@@ -404,13 +404,7 @@ fn par<T: Sync, R: Send>(jobs: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
         let handles: Vec<_> = (0..w)
             .map(|k| {
                 let f = &f;
-                scope.spawn(move || {
-                    jobs.iter()
-                        .skip(k)
-                        .step_by(w)
-                        .map(|j| f(j))
-                        .collect::<Vec<_>>()
-                })
+                scope.spawn(move || jobs.iter().skip(k).step_by(w).map(f).collect::<Vec<_>>())
             })
             .collect();
         handles

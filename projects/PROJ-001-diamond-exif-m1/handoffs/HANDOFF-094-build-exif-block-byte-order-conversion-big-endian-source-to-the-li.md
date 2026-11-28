@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-11-28
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-041
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5          # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result               # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: feat/spec-041-exif-block-byte-order
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-11-28               # YYYY-MM-DD
+  notes: "tokens_total left null: the delegated run cannot see its own spend; the orchestrator records the harness figure."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -185,38 +185,37 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** feat/spec-041-exif-block-byte-order (PR link in the PR description; see the branch)
+- **Completed at:** 2026-11-28
+- **All acceptance criteria met?** yes (AC9, AC11, AC12; Part A did AC1 to AC8 and AC10)
+- **Red then green:** Part A red 624ec8a, green 4b146bb. Part B: table revision red d45a30d, green 397f075 (the library change DEC-014's revision of 2026-11-28 asked for); fuzz pins and guard plants red 5df25b5, green in the commit that follows it. The live tests (AC9) are not red-proofed (SPEC-026); the sweep was shown to fail by dropping the 0x9201 row from the sweep's table mirror.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
+- **Tokens (total):** null: the delegated run cannot see its own spend; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** not measured
+- **Source of the number:** none available
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+### Numbers the live tests reproduced
+
+- AC9(a): 892 cross-order shapes (884 non-empty blocks), 1,784 placed files compared, 1,096 with at least one entry; no new pin.
+- AC9(b): 1,176 keys (0x014A dropped), 51,744 pairs (103,488 files), 1,500 pairs differ (the spec text says 1,516; the AC asserts only the triples, which match), sensitive set 722 triples (Exif 356, Interop 356, GPS 10), 710 less the rule cases (351, 351, 8); table 782 triples (387 per Exif and Interop, 8 GPS), of which 72 are not seen by the sweep (0x8828, 0xA20C, 0xA40B x 12 x 2). Rule cases: 12 places, 508 source and placed pairs, 0 differ.
+- Fuzz seeds: exif_block 1,197 (477 + 712 `order_shapes()` at base word 9 + 8 more).
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** (1) the first sweep run contradicted the design table; question `exif-block-order-sweep-payload` (answered, DEC-014 revised, commit 09c6f1b) and the table was changed by the architect's revision, not by me. (2) The sweep's rule-case pairs are 508 (my payload set: the 7 sweep shapes plus the CFA or UNICODE case lists, both directions); the design's 144 had an unrecorded composition. (3) 0x014A is the only tag excluded from the ExifTool runs; OffsetCarrying and MakerNote tags are read like the rest (the design did the same, 42,336 and now 51,744 pairs), and none showed as sensitive.
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The sweep's payload bytes were not given, and the design had compared only six ExifTool groups; I tried eight payload variants before concluding the table, not the payload, was wrong.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The handoff's hazards (0x014A, alarms, CJK text) were all needed and all listed.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Print the whole failure set of a first sweep run to a file straight away, and compare all groups from the start.

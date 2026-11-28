@@ -9210,7 +9210,7 @@ const EXIF_BLOCK_SEEDS: usize = 477 + EXIF_BLOCK_ORDER_SEEDS;
 /// the every-type shape and the one-entry CFAPattern in both orders at base
 /// word 1001 and `sample-le-b9-cross`.
 const EXIF_BLOCK_ORDER_SEEDS: usize = ORDER_SHAPES_N + 8;
-const ORDER_SHAPES_N: usize = 0;
+const ORDER_SHAPES_N: usize = 712;
 
 fn exif_block_seed_files() -> Vec<(String, Vec<u8>)> {
     let dir = root().join("fuzz/seeds/exif_block");
@@ -9342,7 +9342,10 @@ fn each_exif_block_guard_goes_red_when_planted() {
 fn each_exif_block_guard_goes_red_in_cross_order() {
     let seed = exif_block_seed("sample-le-b9-cross");
     let good = exif_block_invariants::facts(&seed).expect("the sample builds a cross-order block");
-    assert!(good.cross, "bit 0 of the base word asks for the other order");
+    assert!(
+        good.cross,
+        "bit 0 of the base word asks for the other order"
+    );
     assert_ne!(good.be, good.source_be);
     assert!(
         exif_block_invariants::failures(&good).is_empty(),
@@ -9420,7 +9423,7 @@ fn the_exif_block_harness_does_not_read_the_builder() {
     }
     // The only builder items it names are the public API.
     assert!(h.contains(
-        "use exif_core::write::{exif_block, BlockError, BlockIfd, BlockOptions, ExifBlock};"
+        "use exif_core::write::{exif_block, BlockError, BlockIfd, BlockOptions, ExifBlock, OmitReason};"
     ));
     let code_uses = h
         .lines()

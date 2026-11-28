@@ -19,8 +19,9 @@
 // three hand-typed mirrors; here an omission only has to name an entry that
 // exists in the source's selected IFD.
 //
-// Input layout: bytes 0 and 1 are the base (`u16`, little-endian, made even);
-// the rest is the source. Each input is planned under a small budget
+// Input layout: bytes 0 and 1 are the base (`u16`, little-endian; bit 0 chooses
+// the OTHER byte order than the source's, SPEC-041, and the base is then made
+// even); the rest is the source. Each input is planned under a small budget
 // (`SMALL_BUDGET`), and again under the default budget when the small one
 // refuses, or when the small one cannot write at that base (the self-check's
 // scratch image counts against the budget).
@@ -34,7 +35,7 @@ mod exif_block_invariants {
 
     use exif_core::reader::ByteOrder;
     use exif_core::tiff::{Container, IfdKind};
-    use exif_core::write::{exif_block, BlockError, BlockIfd, BlockOptions, ExifBlock};
+    use exif_core::write::{exif_block, BlockError, BlockIfd, BlockOptions, ExifBlock, OmitReason};
 
     /// The small budget of the first run. Small enough that a few hundred
     /// entries refuse it.
@@ -49,7 +50,24 @@ mod exif_block_invariants {
     pub struct Facts {
         pub base: u32,
         pub source: Vec<u8>,
+        /// The block's byte order, as the plan reports it.
         pub be: bool,
+        /// The harness's own reading of the source's header.
+        pub source_be: bool,
+        /// What the plan reports as the source's order.
+        pub reported_source_be: bool,
+        /// The order the input asked for (bit 0 of the base word).
+        pub cross: bool,
+        /// Omissions whose reason is `ByteOrder`.
+        pub order_reasons: usize,
+        /// Rebuilding the placed file in its own order: the block, or `None`
+        /// when that failed; and the number of omissions it reported.
+        pub rebuilt_same: Vec<u8>,
+        pub rebuilt_omissions: usize,
+        pub rebuilt_ok: bool,
+        /// Cross order only: the placed file rebuilt into the source's order,
+        /// placed, and built once more into the block's order.
+        pub there_and_back: Option<Vec<u8>>,
         pub len: u32,
         pub exif_pos: Option<u32>,
         pub gps_pos: Option<u32>,
@@ -76,21 +94,49 @@ mod exif_block_invariants {
         EntriesEqual,
         /// Every omission names an entry that exists in the source.
         OmissionsExist,
+        /// The plan reports the order asked for and the source's own.
+        Order,
+        /// `ByteOrder` is an omission reason only when the orders differ.
+        ReasonOnlyCross,
+        /// The placed file rebuilds to itself, and there and back is stable.
+        RoundTrip,
     }
 
-    pub const GUARDS: [Guard; 6] = [
+    pub const GUARDS: [Guard; 9] = [
         Guard::Length,
         Guard::Positions,
         Guard::Deterministic,
         Guard::PlacesClean,
         Guard::EntriesEqual,
         Guard::OmissionsExist,
+        Guard::Order,
+        Guard::ReasonOnlyCross,
+        Guard::RoundTrip,
     ];
 
-    /// `(base, source)` of an input, or `None` when it is under two bytes.
-    pub fn decode(data: &[u8]) -> Option<(u32, &[u8])> {
+    /// `(base, cross, source)` of an input, or `None` when it is under two
+    /// bytes.
+    pub fn decode(data: &[u8]) -> Option<(u32, bool, &[u8])> {
         let (head, rest) = data.split_first_chunk::<2>()?;
-        Some((u32::from(u16::from_le_bytes(*head) & !1), rest))
+        let word = u16::from_le_bytes(*head);
+        Some((u32::from(word & !1), word & 1 == 1, rest))
+    }
+
+    /// The source's byte order from its header, by the harness's own reading.
+    fn header_order(source: &[u8]) -> Option<bool> {
+        match source.get(..2)? {
+            b"MM" => Some(true),
+            b"II" => Some(false),
+            _ => None,
+        }
+    }
+
+    fn order_of(be: bool) -> ByteOrder {
+        if be {
+            ByteOrder::Big
+        } else {
+            ByteOrder::Little
+        }
     }
 
     fn ifd_code(i: BlockIfd) -> u8 {
@@ -119,20 +165,63 @@ mod exif_block_invariants {
     }
 
     /// Plan under the small budget, then the default when the small refuses.
-    fn plan_for(source: &[u8]) -> Result<ExifBlock<'_>, BlockError> {
-        let small = BlockOptions::new().with_max_len(SMALL_BUDGET);
+    fn plan_for(source: &[u8], order: Option<bool>) -> Result<ExifBlock<'_>, BlockError> {
+        let opts = |o: BlockOptions| match order {
+            Some(be) => o.with_byte_order(order_of(be)),
+            None => o,
+        };
+        let small = opts(BlockOptions::new().with_max_len(SMALL_BUDGET));
         match exif_block(source, &small) {
-            Err(BlockError::OverBudget { .. }) => exif_block(source, &BlockOptions::new()),
+            Err(BlockError::OverBudget { .. }) => exif_block(source, &opts(BlockOptions::new())),
             other => other,
         }
+    }
+
+    /// `(block, be, exif_pos, gps_pos, omissions)` of `source` built at `base`
+    /// in `order`, under the small budget and then the default.
+    type Built = (Vec<u8>, bool, Option<u32>, Option<u32>, usize);
+
+    fn build_at(source: &[u8], base: u32, order: Option<bool>) -> Option<Built> {
+        let plan = plan_for(source, order).ok()?;
+        let block = match plan.write(base) {
+            Ok(b) => b,
+            Err(_) => {
+                let big = exif_block(
+                    source,
+                    &match order {
+                        Some(be) => BlockOptions::new().with_byte_order(order_of(be)),
+                        None => BlockOptions::new(),
+                    },
+                )
+                .ok()?;
+                return Some((
+                    big.write(base).ok()?,
+                    big.byte_order() == ByteOrder::Big,
+                    big.exif_position(),
+                    big.gps_position(),
+                    big.omissions().len(),
+                ));
+            }
+        };
+        Some((
+            block,
+            plan.byte_order() == ByteOrder::Big,
+            plan.exif_position(),
+            plan.gps_position(),
+            plan.omissions().len(),
+        ))
     }
 
     /// The facts for one input, or `None` when the library refused it (typed)
     /// or the input is too short. Panics on an untyped refusal, a refusal
     /// where the library has no right to one, or a failed self-check.
     pub fn facts(data: &[u8]) -> Option<Facts> {
-        let (base, source) = decode(data)?;
-        let plan = match plan_for(source) {
+        let (base, cross, source) = decode(data)?;
+        let header_be = header_order(source);
+        // The order asked for: the other one, when bit 0 is set and the header
+        // can be read (an unreadable one is refused by the library anyway).
+        let asked = header_be.map(|be| be != cross);
+        let plan = match plan_for(source, asked) {
             Ok(p) => p,
             Err(e) => {
                 assert_typed_refusal(&e);
@@ -144,8 +233,14 @@ mod exif_block_invariants {
         let (plan, block) = match plan.write(base) {
             Ok(b) => (plan, b),
             Err(BlockError::OverBudget { .. }) => {
-                let big = exif_block(source, &BlockOptions::new())
-                    .expect("a plan the small budget made is a plan under the default");
+                let big = exif_block(
+                    source,
+                    &match asked {
+                        Some(be) => BlockOptions::new().with_byte_order(order_of(be)),
+                        None => BlockOptions::new(),
+                    },
+                )
+                .expect("a plan the small budget made is a plan under the default");
                 match big.write(base) {
                     Ok(b) => (big, b),
                     // The scratch image alone is over 16 MiB: not at 64 KiB.
@@ -157,19 +252,57 @@ mod exif_block_invariants {
             Err(BlockError::BadBase { base: b }) if b < 8 && !plan.is_empty() => return None,
             Err(e) => panic!("write({base}) failed on a plan that was made: {e:?}"),
         };
-        let again_plan = plan_for(source).expect("the same input plans twice");
+        let again_plan = plan_for(source, asked).expect("the same input plans twice");
         let again = again_plan
             .write(base)
             .or_else(|_| {
-                exif_block(source, &BlockOptions::new())
-                    .expect("plans under the default")
-                    .write(base)
+                exif_block(
+                    source,
+                    &match asked {
+                        Some(be) => BlockOptions::new().with_byte_order(order_of(be)),
+                        None => BlockOptions::new(),
+                    },
+                )
+                .expect("plans under the default")
+                .write(base)
             })
             .expect("the same input writes twice");
+        let be = plan.byte_order() == ByteOrder::Big;
+        let order_reasons = plan
+            .omissions()
+            .iter()
+            .filter(|o| o.reason() == OmitReason::ByteOrder)
+            .count();
+        // The round trips of SPEC-041 AC8, on the harness's own placed file.
+        let placed = place_parts(be, base, &block, plan.exif_position(), plan.gps_position());
+        let same = build_at(&placed, base, None);
+        let (rebuilt_ok, rebuilt_same, rebuilt_omissions) = match same {
+            Some((b, _, _, _, n)) => (true, b, n),
+            None => (false, Vec::new(), 0),
+        };
+        let there_and_back = match (header_be, be) {
+            (Some(src_be), be) if src_be != be => {
+                build_at(&placed, base, Some(src_be)).and_then(|(b, _, e, g, n)| {
+                    let back = place_parts(src_be, base, &b, e, g);
+                    let (again_block, ..) = build_at(&back, base, Some(be))?;
+                    // Converting back must not leave anything out either.
+                    (n == 0).then_some(again_block)
+                })
+            }
+            _ => None,
+        };
         Some(Facts {
             base,
             source: source.to_vec(),
-            be: plan.byte_order() == ByteOrder::Big,
+            be,
+            source_be: header_be.unwrap_or(false),
+            reported_source_be: plan.source_byte_order() == ByteOrder::Big,
+            cross,
+            order_reasons,
+            rebuilt_same,
+            rebuilt_omissions,
+            rebuilt_ok,
+            there_and_back,
             len: plan.len(),
             exif_pos: plan.exif_position(),
             gps_pos: plan.gps_position(),
@@ -187,39 +320,48 @@ mod exif_block_invariants {
     /// the pointers as `base + position` (LONG, count 1, ascending tag order),
     /// next-word 0. An empty block places nothing and IFD0 is at 8.
     pub fn place(f: &Facts) -> Vec<u8> {
+        place_parts(f.be, f.base, &f.block, f.exif_pos, f.gps_pos)
+    }
+
+    fn place_parts(
+        be: bool,
+        base: u32,
+        block: &[u8],
+        exif_pos: Option<u32>,
+        gps_pos: Option<u32>,
+    ) -> Vec<u8> {
         let w16 = |v: u16| {
-            if f.be {
+            if be {
                 v.to_be_bytes()
             } else {
                 v.to_le_bytes()
             }
         };
         let w32 = |v: u32| {
-            if f.be {
+            if be {
                 v.to_be_bytes()
             } else {
                 v.to_le_bytes()
             }
         };
         let mut out = Vec::new();
-        out.extend_from_slice(if f.be { b"MM\0\x2A" } else { b"II\x2A\0" });
-        let ifd0_at = if f.block.is_empty() {
+        out.extend_from_slice(if be { b"MM\0\x2A" } else { b"II\x2A\0" });
+        let ifd0_at = if block.is_empty() {
             8
         } else {
-            f.base
-                .saturating_add(u32::try_from(f.block.len()).unwrap_or(0))
+            base.saturating_add(u32::try_from(block.len()).unwrap_or(0))
         };
         out.extend_from_slice(&w32(ifd0_at));
-        if !f.block.is_empty() {
-            out.resize(usize::try_from(f.base).unwrap_or(0), 0);
-            out.extend_from_slice(&f.block);
+        if !block.is_empty() {
+            out.resize(usize::try_from(base).unwrap_or(0), 0);
+            out.extend_from_slice(block);
         }
         let mut ptrs = Vec::new();
-        if let Some(p) = f.exif_pos {
-            ptrs.push((0x8769u16, f.base.saturating_add(p)));
+        if let Some(p) = exif_pos {
+            ptrs.push((0x8769u16, base.saturating_add(p)));
         }
-        if let Some(p) = f.gps_pos {
-            ptrs.push((0x8825u16, f.base.saturating_add(p)));
+        if let Some(p) = gps_pos {
+            ptrs.push((0x8825u16, base.saturating_add(p)));
         }
         out.extend_from_slice(&w16(u16::try_from(ptrs.len()).unwrap_or(0)));
         for (tag, value) in ptrs {
@@ -234,8 +376,75 @@ mod exif_block_invariants {
 
     // ── reading the IFDs back ───────────────────────────────────────────────
 
-    /// `(tag, type, count, payload)` of every entry of IFD `idx`.
-    type Row = (u16, u16, u32, Vec<u8>);
+    /// `(tag, type, count, value as numbers)` of every entry of IFD `idx`.
+    type Row = (u16, u16, u32, Vec<u64>);
+
+    /// One unit read as a number in the given order.
+    fn read_unit(be: bool, unit: &[u8]) -> u64 {
+        let fold = |acc: u64, b: &u8| acc.wrapping_shl(8) | u64::from(*b);
+        if be {
+            unit.iter().fold(0, fold)
+        } else {
+            unit.iter().rev().fold(0, fold)
+        }
+    }
+
+    /// `bytes` as numbers: whole `width`-byte units in the given order, then a
+    /// trailing partial unit byte by byte.
+    fn units(be: bool, bytes: &[u8], width: usize) -> Vec<u64> {
+        let mut out: Vec<u64> = bytes
+            .chunks_exact(width)
+            .map(|u| read_unit(be, u))
+            .collect();
+        out.extend(
+            bytes
+                .chunks_exact(width)
+                .remainder()
+                .iter()
+                .map(|b| u64::from(*b)),
+        );
+        out
+    }
+
+    /// The swap unit of a declared type (a RATIONAL swaps each 4-byte half).
+    fn unit_width(ty: u16) -> usize {
+        match ty {
+            3 | 8 => 2,
+            4 | 5 | 9 | 10 | 11 => 4,
+            12 => 8,
+            _ => 1,
+        }
+    }
+
+    /// A value as numbers read in its own order, with the harness's own copy of
+    /// DEC-014's items 4 and 5: a CFAPattern's two header words and a UNICODE
+    /// text's 16-bit units are numbers, not bytes. A value that holds the same
+    /// numbers in its own order is the same value.
+    fn decoded(code: u8, tag: u16, ty: u16, bytes: &[u8], be: bool) -> Vec<u64> {
+        let exif_like = code < 2;
+        if exif_like && tag == 0xA302 && ty == 7 {
+            if let Some((head, rest)) = bytes.split_at_checked(4) {
+                let mut v = units(be, head, 2);
+                v.extend(rest.iter().map(|b| u64::from(*b)));
+                return v;
+            }
+        }
+        let text_place = if exif_like {
+            tag == 0x9286 && matches!(ty, 1 | 2 | 6 | 7)
+        } else {
+            matches!(tag, 0x001B | 0x001C) && ty == 7
+        };
+        if text_place && bytes.get(..7) == Some(b"UNICODE".as_slice()) {
+            if let (Some(0x00 | 0x20), Some((code_bytes, text))) =
+                (bytes.get(7), bytes.split_at_checked(8))
+            {
+                let mut v: Vec<u64> = code_bytes.iter().map(|b| u64::from(*b)).collect();
+                v.extend(units(be, text, 2));
+                return v;
+            }
+        }
+        units(be, bytes, unit_width(ty))
+    }
 
     fn by_parent(c: &Container<'_>, kind: IfdKind, parent: usize) -> Option<usize> {
         c.ifds()
@@ -243,15 +452,16 @@ mod exif_block_invariants {
             .position(|i| i.kind() == kind && i.parent() == Some(parent))
     }
 
-    fn rows(c: &Container<'_>, idx: usize) -> Vec<Row> {
+    fn rows(c: &Container<'_>, idx: usize, code: u8, be: bool) -> Vec<Row> {
         c.ifds()
             .get(idx)
             .map(|i| {
                 i.entries()
                     .iter()
                     .map(|e| {
-                        let payload = c.payload(e).map(<[u8]>::to_vec).unwrap_or_default();
-                        (e.tag(), e.field_type(), e.count(), payload)
+                        let payload = c.payload(e).unwrap_or_default();
+                        let value = decoded(code, e.tag(), e.field_type(), payload, be);
+                        (e.tag(), e.field_type(), e.count(), value)
                     })
                     .collect()
             })
@@ -325,31 +535,29 @@ mod exif_block_invariants {
                 continue;
             };
             let omitted = omitted_in(f, code);
-            let mut want: Vec<Row> = rows(&s, src)
+            let mut want: Vec<Row> = rows(&s, src, code, f.source_be)
                 .into_iter()
                 .filter(|r| !omitted.contains(&r.0))
                 .collect();
             want.sort_by_key(|r| r.0);
-            let mut got = rows(&c, plc);
+            let mut got = rows(&c, plc, code, f.be);
             // The Interop pointer is rewritten: LONG, count 1, to the placed
             // Interop IFD.
             if code == 0 {
+                // The pointer's value, read in the block's order, is the
+                // placed Interop IFD's offset.
+                let pointer = got
+                    .iter()
+                    .find(|r| r.0 == 0xA005)
+                    .and_then(|r| r.3.first().copied());
+                if let (Some(value), Some(pi)) = (pointer, pi) {
+                    if Some(value) != c.ifds().get(pi).map(|i| u64::from(i.offset())) {
+                        return false;
+                    }
+                }
                 for r in want.iter_mut().chain(got.iter_mut()) {
                     if r.0 == 0xA005 {
                         *r = (0xA005, 4, 1, Vec::new());
-                    }
-                }
-                if let (Some(row), Some(pi)) = (rows(&c, plc).iter().find(|r| r.0 == 0xA005), pi) {
-                    let v: Option<[u8; 4]> = row.3.get(..4).and_then(|b| b.try_into().ok());
-                    let value = v.map(|v| {
-                        if f.be {
-                            u32::from_be_bytes(v)
-                        } else {
-                            u32::from_le_bytes(v)
-                        }
-                    });
-                    if value != c.ifds().get(pi).map(|i| i.offset()) {
-                        return false;
                     }
                 }
             }
@@ -371,8 +579,30 @@ mod exif_block_invariants {
                 1 => si,
                 _ => sg,
             };
-            idx.is_some_and(|i| rows(&s, i).iter().any(|r| r.0 == o.1 && r.1 == o.2))
+            idx.is_some_and(|i| {
+                rows(&s, i, o.0, f.source_be)
+                    .iter()
+                    .any(|r| r.0 == o.1 && r.1 == o.2)
+            })
         })
+    }
+
+    fn order_holds(f: &Facts) -> bool {
+        f.be == (f.source_be != f.cross) && f.reported_source_be == f.source_be
+    }
+
+    fn reason_only_cross_holds(f: &Facts) -> bool {
+        f.cross || f.order_reasons == 0
+    }
+
+    fn round_trip_holds(f: &Facts) -> bool {
+        let same = f.rebuilt_ok && f.rebuilt_same == f.block && f.rebuilt_omissions == 0;
+        let back = if f.be != f.source_be {
+            f.there_and_back.as_ref() == Some(&f.block)
+        } else {
+            f.there_and_back.is_none()
+        };
+        same && back
     }
 
     pub fn holds(g: Guard, f: &Facts) -> bool {
@@ -383,6 +613,9 @@ mod exif_block_invariants {
             Guard::PlacesClean => placed_clean_holds(f),
             Guard::EntriesEqual => entries_equal_holds(f),
             Guard::OmissionsExist => omissions_exist_holds(f),
+            Guard::Order => order_holds(f),
+            Guard::ReasonOnlyCross => reason_only_cross_holds(f),
+            Guard::RoundTrip => round_trip_holds(f),
         }
     }
 
