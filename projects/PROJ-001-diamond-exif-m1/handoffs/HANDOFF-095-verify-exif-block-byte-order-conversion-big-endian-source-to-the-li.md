@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 282045             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: claude/spec-041-verify
   pr: 73
   completed_at: 2026-11-28         # YYYY-MM-DD
-  notes: "Verify of 60c74ae (PR #73 head): punch list, 3 M and 3 L. The delegated run cannot see its own spend; the orchestrator records the harness figure, so tokens_total is null on purpose."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify of 60c74ae (PR #73 head): punch list, 3 M and 3 L. The delegated run cannot see its own spend; the orchestrator records the harness figure, so tokens_total is null on purpose. The orchestrator transcribed the harness subagent result: 282,045 tokens, 99 tool calls, 1,693 s."
+  synced_at: 2026-11-28
 ---
 
 # HANDOFF-095: SPEC-041 verify: Exif block byte-order conversion
