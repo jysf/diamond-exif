@@ -33,7 +33,10 @@
 //! 0x014A is never given to ExifTool: it follows a SubIFD value that is not a
 //! real IFD offset as an IFD, and hangs. Tags the block leaves out as
 //! `OffsetCarrying` or `MakerNote` are read like any other here (the design did
-//! the same) but sit outside the assertions: they never reach the converter.
+//! the same). A sensitive triple outside the table is tolerated only when the
+//! library's own cross-order plan for it leaves it out for a reason other than
+//! `ByteOrder` (read from `omissions()`, never listed by hand) or refuses a
+//! source holding it: a triple the library keeps and converts always fails.
 //! Every ExifTool run carries an alarm (`perl -e 'alarm N; exec @ARGV'`; macOS
 //! has no `timeout`), and no run is given `-m` (DEC-023).
 //!
@@ -58,9 +61,9 @@ use std::time::Duration;
 
 use exif_block_place::place;
 use exif_block_shapes::{cfa_cases, elem_size, one_entry_source, unicode_cases, Enc};
-use exif_block_sweep_tables::{byte_order_triples, MAKERNOTE, NOT_SEEN_BY_THE_SWEEP};
+use exif_block_sweep_tables::{byte_order_triples, NOT_SEEN_BY_THE_SWEEP};
 use exif_core::reader::ByteOrder;
-use exif_core::write::{exif_block, BlockOptions};
+use exif_core::write::{exif_block, BlockOptions, OmitReason};
 use sweep::{exiftool_listx, live_gate, Scratch};
 
 /// `(IFD, tag, type)`: IFD 0 is the Exif IFD, 1 the Interop IFD, 2 the GPS IFD.
@@ -451,16 +454,57 @@ fn is_rule_case((ifd, tag, ty): Triple) -> bool {
     }
 }
 
-/// What the block leaves out before any `ByteOrder` check (offset-carrying,
-/// MakerNote): typed by hand from the measurement, for the report only.
-fn outside_the_converter(tag: u16) -> bool {
-    MAKERNOTE.contains(&tag)
-        || [
-            0x0111u16, 0x0117, 0x0120, 0x0121, 0x0144, 0x0145, 0x014A, 0x0190, 0x0201, 0x0202,
-            0x0207, 0x0208, 0x0209, 0x8290, 0x8568, 0x8769, 0x8781, 0x8825, 0x888A, 0xA005, 0xA010,
-            0xA011, 0xBCC0, 0xBCC1, 0xBCC2, 0xBCC3, 0xC51B, 0xC6F5, 0xCD41, 0xFE00,
-        ]
-        .contains(&tag)
+/// What the library's own cross-order plan does with one `(IFD, tag, type)`:
+/// derived from `omissions()`, never listed by hand.
+#[derive(Debug, PartialEq, Eq)]
+enum Fate {
+    /// Left out, for this reason.
+    Omitted(OmitReason),
+    /// Kept, and converted by type or by a rule.
+    Kept,
+    /// The builder refuses a source holding it (no block, so no conversion).
+    Refused(String),
+}
+
+/// A one-entry big-endian source of `triple`, built cross-order as the
+/// library builds it.
+fn fate_of(triple: Triple) -> Fate {
+    let (ifd, tag, ty) = triple;
+    let pair = pairs_of(ifd, tag)
+        .into_iter()
+        .find(|p| p.triple == triple)
+        .expect("a pair for every triple");
+    let bytes = source_of(&pair, true);
+    let options = BlockOptions::new().with_byte_order(ByteOrder::Little);
+    match exif_block(&bytes, &options) {
+        Err(e) => Fate::Refused(format!("{e}")),
+        Ok(plan) => {
+            let mine: Vec<OmitReason> = plan
+                .omissions()
+                .iter()
+                .filter(|o| o.tag() == tag && o.field_type() == ty)
+                .map(|o| o.reason())
+                .collect();
+            match mine.as_slice() {
+                [] => Fate::Kept,
+                [reason] => Fate::Omitted(*reason),
+                more => Fate::Refused(format!("{more:?}: more than one omission")),
+            }
+        }
+    }
+}
+
+/// Whether a sensitive triple outside the table is explained by the library
+/// itself: it never reaches the converter, because the builder leaves it out
+/// for a reason other than `ByteOrder` (offset-carrying, MakerNote, unknown
+/// type) or refuses a source holding it. A kept-and-converted triple is never
+/// tolerated: if ExifTool reads one by its own format, the table lacks it.
+fn never_reaches_the_converter(fate: &Fate) -> bool {
+    match fate {
+        Fate::Omitted(reason) => *reason != OmitReason::ByteOrder,
+        Fate::Refused(_) => true,
+        Fate::Kept => false,
+    }
 }
 
 #[test]
@@ -554,12 +598,15 @@ fn cross_order_sweep_matches_byte_order_table() {
     // be inside the table.
     let s_less_rules: BTreeSet<Triple> = s.iter().copied().filter(|t| !is_rule_case(*t)).collect();
     let mut failures: Vec<String> = Vec::new();
-    let mut tolerated: Vec<Triple> = Vec::new();
+    let mut tolerated: Vec<(Triple, Fate)> = Vec::new();
     for t in &s_less_rules {
-        if !table.contains(t) && outside_the_converter(t.1) {
-            tolerated.push(*t);
+        if table.contains(t) {
+            continue;
         }
-        if !table.contains(t) && !outside_the_converter(t.1) {
+        let fate = fate_of(*t);
+        if never_reaches_the_converter(&fate) {
+            tolerated.push((*t, fate));
+        } else {
             let sample: Vec<&String> = differing
                 .iter()
                 .filter(|(x, _)| x == t)
@@ -567,7 +614,8 @@ fn cross_order_sweep_matches_byte_order_table() {
                 .take(2)
                 .collect();
             failures.push(format!(
-                "ExifTool reads {t:?} by its own format and the table lacks it: {sample:?}"
+                "ExifTool reads {t:?} by its own format, the table lacks it and the \
+                 library converts it ({fate:?}): {sample:?}"
             ));
         }
     }
@@ -611,7 +659,9 @@ fn cross_order_sweep_matches_byte_order_table() {
         table.len(),
         unseen.len(),
     );
-    println!("sensitive but never converted (offset-carrying or MakerNote): {tolerated:?}");
+    println!(
+        "sensitive but never converted, by the plan's own omissions or refusal: {tolerated:?}"
+    );
     // The rule cases do not depend on the sweep's verdict: run them first, so
     // a red sweep still reports them.
     rule_cases(&scratch.0);
@@ -757,4 +807,31 @@ fn rule_cases(dir: &Path) {
         "{} rule-case differences: {bad:#?}",
         bad.len()
     );
+}
+
+/// The tolerance comes from the library's own plan, not from a list: tags the
+/// builder keeps and converts are never tolerated, however the sweep reads them.
+/// Runs without ExifTool.
+#[test]
+fn tolerance_is_derived_from_the_plans_omissions() {
+    // Kept and converted as LONG: a sensitive reading of one of these must fail.
+    for tag in [0x0117u16, 0x0121, 0x0145, 0x0202, 0xBCC1, 0xBCC3] {
+        let fate = fate_of((0, tag, 4));
+        assert_eq!(fate, Fate::Kept, "{tag:#06x}");
+        assert!(!never_reaches_the_converter(&fate));
+    }
+    // Left out before any ByteOrder check.
+    assert_eq!(
+        fate_of((0, 0x927C, 7)),
+        Fate::Omitted(OmitReason::MakerNote)
+    );
+    assert_eq!(
+        fate_of((1, 0x0111, 4)),
+        Fate::Omitted(OmitReason::OffsetCarrying)
+    );
+    assert!(never_reaches_the_converter(&fate_of((0, 0x927C, 7))));
+    // A table row is left out as ByteOrder, which is not an excuse.
+    let fate = fate_of((0, 0x8828, 7));
+    assert_eq!(fate, Fate::Omitted(OmitReason::ByteOrder));
+    assert!(!never_reaches_the_converter(&fate));
 }
