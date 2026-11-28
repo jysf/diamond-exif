@@ -811,7 +811,7 @@ fn omission_table_mirrors_agree() {
 use exif_block_model::{byte_order_sensitive, model_to};
 use exif_block_shapes::{
     byte_order_rows, cfa_cases, elem_size, one_entry_source, order_shapes, typed_value,
-    unicode_cases, unicode_places, Enc,
+    unicode_cases, unicode_gps_copied_types, unicode_places, Enc,
 };
 
 /// Every shape that builds a block: SPEC-025's grid, the DNG and the JPEG
@@ -1306,18 +1306,35 @@ fn unicode_text_rule_shapes() {
                 }
             }
         }
-        // Unchanged by the rule: 0x001B as ASCII (type 2) in the GPS IFD is
-        // copied, and 0x9286 as a multi-byte type is left out.
-        let src = unicode_cases()[0].1.clone();
-        let s = Shape {
-            name: format!("unicode gps type 2 be {be}"),
-            bytes: one_entry_source(be, "gps", c.ent(0x001B, 2, src.len() as u32, src.clone())),
-            expect: Expect::Block,
-        };
-        let p = cross_plan(&s);
-        assert!(p.omissions().is_empty());
-        let block = p.write(8).unwrap();
-        assert_eq!(placed_payload(&p, &block, !be, "gps", 0x001B), src);
+        // Unchanged by the rule: 0x001B and 0x001C as BYTE or SBYTE in the GPS
+        // IFD are copied under both codes, and 0x9286 as a multi-byte type is
+        // left out.
+        for ty in unicode_gps_copied_types() {
+            for tag in [0x001Bu16, 0x001C] {
+                for code in [b"UNICODE\0", b"UNICODE "] {
+                    let mut src = code.to_vec();
+                    src.extend_from_slice(&[0x4E, 0x2D, 0x65, 0x87]);
+                    let s = Shape {
+                        name: format!("unicode gps {tag:#06x} type {ty} copied be {be}"),
+                        bytes: one_entry_source(
+                            be,
+                            "gps",
+                            c.ent(tag, ty, src.len() as u32, src.clone()),
+                        ),
+                        expect: Expect::Block,
+                    };
+                    let p = cross_plan(&s);
+                    assert!(p.omissions().is_empty(), "{}", s.name);
+                    let block = p.write(8).unwrap();
+                    assert_eq!(
+                        placed_payload(&p, &block, !be, "gps", tag),
+                        src,
+                        "{}",
+                        s.name
+                    );
+                }
+            }
+        }
         for ty in [3u16, 4, 5, 8, 9, 10, 11, 12] {
             let s = Shape {
                 name: format!("0x9286 as type {ty} be {be}"),
@@ -1374,7 +1391,7 @@ fn decode(ifd: MIfd, tag: u16, ty: u16, p: &[u8], be: bool) -> Vec<u64> {
         return v;
     }
     let text = (ifd != MIfd::Gps && tag == 0x9286 && [1, 2, 6, 7].contains(&ty))
-        || (ifd == MIfd::Gps && (tag == 0x001B || tag == 0x001C) && ty == 7);
+        || (ifd == MIfd::Gps && (tag == 0x001B || tag == 0x001C) && (ty == 2 || ty == 7));
     if text && p.len() >= 8 && &p[..7] == b"UNICODE" && (p[7] == 0 || p[7] == b' ') {
         let mut v: Vec<u64> = p[..8].iter().map(|b| u64::from(*b)).collect();
         v.extend(units(&p[8..], 2));

@@ -88,11 +88,12 @@ pub fn byte_order_sensitive(ifd: Ifd, tag: u16, ty: u16) -> bool {
 }
 
 /// Where the UNICODE rule applies (item 5): 0x9286 as a one-byte type in the
-/// Exif or Interop IFD; 0x001B and 0x001C as UNDEFINED in the GPS IFD.
+/// Exif or Interop IFD; 0x001B and 0x001C as ASCII or UNDEFINED in the GPS IFD
+/// (ASCII since verify round 1: ExifTool reads the text under `UNICODE `).
 pub fn unicode_place(ifd: Ifd, tag: u16, ty: u16) -> bool {
     match ifd {
         Ifd::Exif | Ifd::Interop => tag == 0x9286 && ONE_BYTE_TYPES.contains(&ty),
-        Ifd::Gps => (tag == 0x001B || tag == 0x001C) && ty == 7,
+        Ifd::Gps => (tag == 0x001B || tag == 0x001C) && (ty == 2 || ty == 7),
     }
 }
 

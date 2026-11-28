@@ -9210,7 +9210,7 @@ const EXIF_BLOCK_SEEDS: usize = 477 + EXIF_BLOCK_ORDER_SEEDS;
 /// the every-type shape and the one-entry CFAPattern in both orders at base
 /// word 1001 and `sample-le-b9-cross`.
 const EXIF_BLOCK_ORDER_SEEDS: usize = ORDER_SHAPES_N + 8;
-const ORDER_SHAPES_N: usize = 712;
+const ORDER_SHAPES_N: usize = 772;
 
 fn exif_block_seed_files() -> Vec<(String, Vec<u8>)> {
     let dir = root().join("fuzz/seeds/exif_block");

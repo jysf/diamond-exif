@@ -7,7 +7,7 @@
 //! Candidates: every id of ExifTool's `Exif::Main` (from
 //! `exiftool -listx -EXIF:All`) placed in the Exif IFD and, separately, in the
 //! Interop IFD; every id of `GPS::Main` in the GPS IFD. Each is placed under
-//! all 12 declared types. A one-byte type (1, 2, 6, 7) gets 7 payload shapes; a
+//! all 12 declared types. A one-byte type (1, 2, 6, 7) gets 8 payload shapes; a
 //! multi-byte type gets one 16-byte payload. For each, a big-endian source is
 //! written beside a little-endian copy whose value is swapped element by
 //! element per its declared type (a one-byte value is the same bytes), and
@@ -86,11 +86,13 @@ fn comment(code: &[u8; 8], text: &[u8]) -> Vec<u8> {
     v
 }
 
-/// The seven payload shapes of a one-byte type (the design's), as `(name,
-/// bytes)`: CFA-like dimensions, OECF-like, UNICODE with Latin UCS-2, UNICODE
-/// with CJK UCS-2, bare UTF-16 CJK, DSD-like, and 16 counting bytes. The CJK
-/// text is U+4E2D U+6587: ExifTool guesses the order of Latin UCS-2, so only
-/// CJK shows a wrong order.
+/// The eight payload shapes of a one-byte type (the design's seven, and
+/// `UNICODE ` with CJK since verify round 1), as `(name, bytes)`: CFA-like
+/// dimensions, OECF-like, UNICODE with Latin UCS-2, UNICODE with CJK UCS-2,
+/// the same under the code `UNICODE ` (0x20), bare UTF-16 CJK, DSD-like, and 16
+/// counting bytes. The CJK text is U+4E2D U+6587: ExifTool guesses the order of
+/// Latin UCS-2, so only CJK shows a wrong order. Under `UNICODE\0` ExifTool
+/// stops at the NUL in a type 2 value; only `UNICODE ` shows GPS type 2.
 fn one_byte_payloads() -> Vec<(&'static str, Vec<u8>)> {
     vec![
         ("cfa", vec![0, 2, 0, 2, 0, 1, 1, 2]),
@@ -102,6 +104,10 @@ fn one_byte_payloads() -> Vec<(&'static str, Vec<u8>)> {
         (
             "unicode-cjk",
             comment(b"UNICODE\0", &[0x4E, 0x2D, 0x65, 0x87]),
+        ),
+        (
+            "unicode-space-cjk",
+            comment(b"UNICODE ", &[0x4E, 0x2D, 0x65, 0x87]),
         ),
         ("utf16-cjk", vec![0x4E, 0x2D, 0x65, 0x87]),
         ("dsd", vec![0, 2, 0, 1, 0, b'X', 0, 0, 0, 1, 0, 2]),
@@ -440,7 +446,7 @@ fn read_all(paths: &[PathBuf]) -> (BTreeMap<String, BTreeMap<String, String>>, V
 /// converts by a rule rather than leaving the entry out.
 fn is_rule_case((ifd, tag, ty): Triple) -> bool {
     match ifd {
-        2 => matches!(tag, 0x001B | 0x001C) && ty == 7,
+        2 => matches!(tag, 0x001B | 0x001C) && matches!(ty, 2 | 7),
         _ => (tag == 0xA302 && ty == 7) || (tag == 0x9286 && matches!(ty, 1 | 2 | 6 | 7)),
     }
 }
@@ -531,9 +537,9 @@ fn cross_order_sweep_matches_byte_order_table() {
         problems.len()
     );
     assert_eq!(
-        keys * 44,
+        keys * 48,
         pairs.len(),
-        "12 types, 7 shapes for each one-byte type and 2 payloads for each other"
+        "12 types, 8 shapes for each one-byte type and 2 payloads for each other"
     );
 
     let mut sensitive: BTreeMap<Triple, usize> = BTreeMap::new();
@@ -584,7 +590,7 @@ fn cross_order_sweep_matches_byte_order_table() {
     }
     assert_eq!(
         (s.len(), per_ifd(&s, 0), per_ifd(&s, 1), per_ifd(&s, 2)),
-        (722, 356, 356, 10),
+        (724, 356, 356, 12),
         "the sensitive set of the revised design"
     );
     println!(
@@ -629,8 +635,10 @@ fn rule_cases(dir: &Path) {
             combos.push((ifd, 0x9286, ty));
         }
     }
-    combos.push((2, 0x001B, 7));
-    combos.push((2, 0x001C, 7));
+    for ty in [2u16, 7] {
+        combos.push((2, 0x001B, ty));
+        combos.push((2, 0x001C, ty));
+    }
     let shapes = one_byte_payloads();
 
     struct Case {

@@ -1248,9 +1248,16 @@ pub fn unicode_places() -> Vec<(&'static str, u16, Vec<u16>)> {
     vec![
         ("exif", 0x9286, vec![BYTE, ASCII, SBYTE, UNDEFINED]),
         ("interop", 0x9286, vec![BYTE, ASCII, SBYTE, UNDEFINED]),
-        ("gps", 0x001B, vec![UNDEFINED]),
-        ("gps", 0x001C, vec![UNDEFINED]),
+        ("gps", 0x001B, vec![ASCII, UNDEFINED]),
+        ("gps", 0x001C, vec![ASCII, UNDEFINED]),
     ]
+}
+
+/// The one-byte types of the GPS text tags the rule does not reach: ExifTool
+/// reads 0x001B and 0x001C as text only for types 2 and 7, and swapped, BYTE
+/// and SBYTE read differently from the source. They are copied.
+pub fn unicode_gps_copied_types() -> [u16; 2] {
+    [BYTE, SBYTE]
 }
 
 /// The shapes of cross-order conversion, each in both source orders.

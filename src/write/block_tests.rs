@@ -957,8 +957,8 @@ fn unicode_places() -> Vec<(&'static str, u16, Vec<u16>)> {
     vec![
         ("exif", 0x9286, vec![BYTE, ASCII, SBYTE, UNDEFINED]),
         ("interop", 0x9286, vec![BYTE, ASCII, SBYTE, UNDEFINED]),
-        ("gps", 0x001B, vec![UNDEFINED]),
-        ("gps", 0x001C, vec![UNDEFINED]),
+        ("gps", 0x001B, vec![ASCII, UNDEFINED]),
+        ("gps", 0x001C, vec![ASCII, UNDEFINED]),
     ]
 }
 
@@ -1054,11 +1054,21 @@ fn unicode_codes_measured() {
 fn unicode_rule_does_not_reach_other_places() {
     let value = comment(b"UNICODE\0", &[0x4E, 0x2D, 0x65, 0x87]);
     for src_be in [false, true] {
-        // 0x001B as ASCII (type 2) in the GPS IFD: the rule is type 7 only.
-        assert_eq!(
-            cross_value(src_be, "gps", 0x001B, ASCII, &value).as_ref(),
-            Some(&value)
-        );
+        // 0x001B and 0x001C as BYTE (1) or SBYTE (6) in the GPS IFD: the rule
+        // is types 2 and 7 only. ExifTool reads those two as text only for
+        // types 2 and 7, and swapped they read differently from the source.
+        for code in [b"UNICODE\0", b"UNICODE "] {
+            let value = comment(code, &[0x4E, 0x2D, 0x65, 0x87]);
+            for tag in [0x001Bu16, 0x001C] {
+                for ty in [BYTE, SBYTE] {
+                    assert_eq!(
+                        cross_value(src_be, "gps", tag, ty, &value).as_ref(),
+                        Some(&value),
+                        "{tag:#06x} type {ty}"
+                    );
+                }
+            }
+        }
         // GPSAreaInformation's sibling 0x001D is not text of this kind: a
         // date stamp as type 7 is copied (it is not in the table for type 7).
         assert_eq!(
