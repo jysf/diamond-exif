@@ -49,7 +49,7 @@ handback:
   status: completed                # completed | blocked | rejected
   agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  verdict: approved               # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: 282045             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
@@ -57,7 +57,7 @@ handback:
   branch: claude/spec-041-verify
   pr: 73
   completed_at: 2026-11-28         # YYYY-MM-DD
-  notes: "Verify of 60c74ae (PR #73 head): punch list, 3 M and 3 L. The delegated run cannot see its own spend; the orchestrator records the harness figure, so tokens_total is null on purpose. The orchestrator transcribed the harness subagent result: 282,045 tokens, 99 tool calls, 1,693 s."
+  notes: "Round 2: approved at 49fe3c8 (code of 6d952c9), all six round 1 items fixed. Round 1: punch list (3 M, 3 L) at 60c74ae. tokens_total is left to the orchestrator, which records each round from the harness."
   synced_at: 2026-11-28
 ---
 
@@ -418,3 +418,93 @@ Observation (pre-existing SPEC-025 behaviour, not an item for this spec): the se
 
 3. **If you did this task again, what would you do differently?**
    — Write the payloads from the rules' own edge cases (`UNICODE ` as well as `UNICODE\0`) into the sweep from the start, rather than only the design's shapes. Item 1 came from my predictor's edge probes, not from the sweep. And run one mutant per new check (here, with the value comparison removed) before reading the tests.
+
+### Round 2
+
+- **Verified:** `49fe3c8`, the feature tip and PR #73's head. The code is that of `6d952c9`: `6d952c9..49fe3c8` changes only the spec and this handoff.
+- **Verdict:** ✅ **APPROVED at `49fe3c8`.** All six round 1 items are fixed as asked. I found no regression and no new item.
+- Scratch work is under `/private/tmp/claude-501/spec041-verify/`. I re-ran my round 1 probes against this tip, unchanged except where noted.
+
+#### 1. The six items, re-measured
+
+- **Item 1 (M): GPS 0x001B/0x001C as ASCII. Fixed.**
+  - `is_text_place` now covers GPS types 2 and 7. The decoder's own `reads_as_unicode_text` does too, and so do the model, the shapes and the sweep tables.
+  - I re-ran the ExifTool sweep with `UNICODE ` payloads (14,112 pairs, 0 failed runs) and folded it with round 1's 103,488 pairs (printable raw-dump artefacts aside). Against the table and the revised item 5 that gives **724 triples (Exif 356, Interop 356, GPS 12), 0 outside**.
+  - The builder's cross-order output for GPS 0x1B/0x1C, placed, under types 1, 2, 6 and 7 × `UNICODE\0`/`UNICODE ` × CJK/Latin (128 files) reads the same as the source in ExifTool: **0 of 128 differ** (it was 4).
+  - Mutant M9 reverts type 2 in `is_text_place`. The suite goes red (8 tests), and `write` itself fails in 48 writes, because the decoder's own predicate still expects the rule.
+- **Item 2 (M): memory. Fixed.**
+  - `same_value` compares two lazy iterators. Nothing is collected and the value is not copied.
+  - The same 16,000,000-byte UNDEFINED entry peaks at **49.8 MB in the same order and 49.8 MB in cross order**, in both directions (it was 305.8 MB in cross order).
+- **Item 3 (M): the value comparison is tested. Fixed.**
+  - Mutant M7 disables the `same_value` comparison. The suite is now **red**: `value_comparison_fails_write_when_the_converter_is_wrong` fails. That test uses the `#[cfg(test)]` `FLIP_CONVERTED` hook, which corrupts `convert`'s owned output so that the payload and the block agree.
+- **Item 4 (L): the decoder has its own tables. Fixed.**
+  - `element_width`, `reads_as_cfa_pattern` and `reads_as_unicode_text` share nothing with `swap_unit`, `is_cfa_pattern`, `is_text_place` or `has_unicode_code`.
+  - Mutant M6c (DOUBLE per 4 in `swap_unit`) is now **caught by `write` itself**: 12 `VerifyFailed` writes over my 324 sources, against 0 before. The suite fails 7 tests.
+  - The reverse mutant M8 (DOUBLE per 4 in the decoder's `element_width`) also fails 12 writes and 9 tests.
+- **Item 5 (L): sweep tolerance. Fixed.**
+  - `fate_of` plans the triple's own source in cross order and tolerates a sensitive triple only if the plan omits it for a reason other than `ByteOrder`, or refuses the source.
+  - I confirmed again that 0x0117, 0x0121, 0x0145, 0x0202, 0xBCC1 and 0xBCC3 as LONG are **kept** by the library, so they are now never tolerated. A test (`…never tolerated…`, line ~813) pins that.
+- **Item 6 (L): docs. Fixed.**
+  - The CHANGELOG now splits the 47 rows into 44 measured from ExifTool and 3 from the Exif specification, names the GPS ASCII rule and gives 724 (356 / 356 / 12).
+  - The README says the same.
+  - The README's code blocks are byte-identical to round 1's and still compile and run against a big-endian source.
+
+#### 2. GPS types 1 and 6 stay copied, and the code does the revised item 5, both directions
+
+- My predictor encodes revised item 5 from DEC-014's text:
+  - GPS 0x1B/0x1C as type 2 or 7 with a valid code: converted;
+  - as types 1 and 6: copied, including with the code `UNICODE `.
+- Over 324 hand-built sources in both directions (round 1's plus `ug2_*` and `ug16_*`), it equals `write(8)` and `write(1000)` in **1,296 of 1,296** comparisons, with and without the option.
+- ExifTool reads all 324 placed cross-order outputs as their sources, apart from the expected effects of the omissions (2 warnings and a Composite from entries left out). In round 1 there were also two `uout_space` differences; they are gone.
+
+#### 3. Nothing new
+
+- **AC2:** over 1,004 shapes (`grid()` 232 plus `order_shapes()` 772), default options and `with_byte_order(source's)` are byte-identical to `origin/main` in length, positions, omissions and both bases. There are 0 `ByteOrder` omissions in the same order.
+- **Panic-freedom:** the new code uses `chunks_exact(width.max(1))`, `split_at_checked`, `get` and `wrapping_shl`, and allocates nothing in the value's size. `lint-no-allow` is clean on 1.90.0 and on stable 1.100.1.
+- **The fault hook:** `fault` is `#[cfg(test)] mod`, and its one call in `convert` is `#[cfg(test)]`. My release-mode scratch builds compile without it.
+- **The four table copies:** `byte_order_mirrors_agree` passes. The table itself is unchanged; only item 5's places changed, and those are mirrored in the model, the shapes and the decoder.
+- **Seed pins:** `fuzz/seeds/exif_block` holds **1,257** = 477 + `ORDER_SHAPES_N` **772** + 8, matching `tests/fuzz_layout.rs`.
+- **Mutants** re-run on a scratch copy of this tip (lib + exif_block + fuzz_layout), with the baseline green:
+
+  | Mutant | Suite | Failing tests | `VerifyFailed` writes |
+  | --- | --- | --- | --- |
+  | no SHORT swap | red | 17 | 68 |
+  | RATIONAL as 8 | red | 15 | 20 |
+  | skip the CFA header | red | 9 | 28 |
+  | swap the UNICODE code | red | 10 | 224 |
+  | drop the 0x9201 row | red | 3 | – |
+  | widen 0x87AF | red | 3 | – |
+  | forget the second IFD | red | 16 | 160 |
+  | wrong `byte_order()` | red | 5 | – |
+
+- **Bit flips:** 28,304 single-bit flips over the cross-order blocks pass in only the same 4 places as round 1 (two entries holding identical values; the pre-existing SPEC-025 observation, unchanged).
+
+#### 4. The CHANGELOG's "976 shapes"
+
+- `placed_cross_order_block_reads_as_source_in_exiftool` builds `all_shapes()` plus `order_shapes()` and keeps those with `Expect::Block`.
+- `all_shapes()` is `grid()` (232: 200 blocks, 32 refusals) plus the DNG and the JPEG Exif blob in both orders (4).
+- `order_shapes()` is 772, all blocks.
+- So 236 + 772 − 32 = **976**.
+- Round 1's "892" does not fit the same count at `60c74ae` (236 + 712 − 32 = 916). The old number looks wrong, and the new one is right.
+- The test itself, run alone with `--nocapture`, prints "976 shapes, 1952 placed files compared with ExifTool, 1216 with at least one entry" and "968 non-empty cross-order blocks".
+
+#### 5. Gates and CI
+
+- All of these ran on rustup 1.90.0 with `~/.cargo/bin` first in PATH (`rustc 1.90.0`, `clippy 0.1.90`):
+  - `just lint` (fmt included);
+  - `lint-no-allow`, `forbid-unsafe`, `deny`, `deny-fuzz`;
+  - `cargo fmt --check` in `fuzz/`;
+  - `lint-fuzz`;
+  - `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 45 suites, 0 failed, 0 SKIP lines, with `placed_cross_order_block_reads_as_source_in_exiftool`, `cross_order_sweep_matches_byte_order_table` and the new value-comparison test all passing;
+  - `mutation-oracle`, `validate`, `cost-audit`.
+- Every one exits 0.
+- Clippy (`--all-targets -D warnings` and the no-allow set) is clean on rustup stable 1.100.1.
+- `just fuzz-smoke exif_block` ran for 60 s with no crash: 34,393 runs.
+- `fuzz/Cargo.lock` was restored and the working tree is clean.
+- PR #73's CI at `49fe3c8`: all 27 checks pass, including `test (with pinned ExifTool, oracle REQUIRED)`.
+
+#### Reflection (round 2)
+
+1. **Unclear?** — No. The brief named every probe to re-run, and my scripts from round 1 were reusable as they were.
+2. **Missing constraint or decision?** — No.
+3. **Differently?** — I would add the decoder-side mutant (M8) and the rule-revert mutant (M9) in round 1 as well. They show whether the self-check is independent of the converter better than reading the code does.
