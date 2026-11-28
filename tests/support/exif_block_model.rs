@@ -34,19 +34,19 @@ pub const ONE_BYTE_TYPES: [u16; 4] = [1, 2, 6, 7];
 /// Types 1 to 12.
 pub const EVERY_TYPE: [u16; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
-/// The 35 tags every multi-byte type of which is left out (Exif and Interop).
-pub const MULTI_BYTE_TAGS: [u16; 35] = [
-    0x0303, 0x4747, 0x828E, 0x8298, 0x9009, 0x9101, 0x9286, 0x9C9B, 0x9C9C, 0x9C9D, 0x9C9E, 0x9C9F,
-    0xBC01, 0xC615, 0xC65D, 0xC68B, 0xC68C, 0xC68F, 0xC691, 0xC6D2, 0xC6D3, 0xC6F3, 0xC6F4, 0xC6F6,
-    0xC6F8, 0xC6FE, 0xC716, 0xC717, 0xC718, 0xC719, 0xC71C, 0xC71D, 0xC7A7, 0xC7AA, 0xCD48,
+/// The 39 tags (DEC-014 revision of 2026-11-28) every multi-byte type of which is left out (Exif and Interop).
+pub const MULTI_BYTE_TAGS: [u16; 39] = [
+    0x0303, 0x4747, 0x828E, 0x8298, 0x83BB, 0x9009, 0x9101, 0x9286, 0x9C9B, 0x9C9C, 0x9C9D, 0x9C9E,
+    0x9C9F, 0xA101, 0xBC01, 0xC615, 0xC65D, 0xC68B, 0xC68C, 0xC68F, 0xC691, 0xC6D2, 0xC6D3, 0xC6F3,
+    0xC6F4, 0xC6F6, 0xC6F8, 0xC6FE, 0xC716, 0xC717, 0xC718, 0xC719, 0xC71C, 0xC71D, 0xC7A7, 0xC7AA,
+    0xCD44, 0xCD47, 0xCD48,
 ];
 
 /// The rows with their own masks (Exif and Interop).
-pub const OTHER_ROWS: [(u16, &[u16]); 6] = [
-    (0x87AF, &[12]),
+pub const OTHER_ROWS: [(u16, &[u16]); 5] = [
+    (0x87AF, &[1, 2, 6, 7, 12]),
     (0x9201, &ONE_BYTE_TYPES),
     (0x9204, &[1, 2, 3, 6, 7, 8, 12]),
-    (0xA101, &[4, 5, 9, 10, 11, 12]),
     (0xA302, &[1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12]),
     (0xA462, &EVERY_TYPE),
 ];
@@ -55,7 +55,7 @@ pub const OTHER_ROWS: [(u16, &[u16]); 6] = [
 pub const SPEC_TAGS: [u16; 3] = [0x8828, 0xA20C, 0xA40B];
 
 /// The GPS row.
-pub const GPS_ROWS: [(u16, &[u16]); 1] = [(0x001D, &[4, 5, 9, 10, 11, 12])];
+pub const GPS_ROWS: [(u16, &[u16]); 1] = [(0x001D, &[3, 4, 5, 8, 9, 10, 11, 12])];
 
 /// Every `(tag, types)` row of the Exif and the Interop IFD.
 pub fn exif_rows() -> Vec<(u16, Vec<u16>)> {

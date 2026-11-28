@@ -1043,10 +1043,10 @@ fn byte_order_table_every_row_and_type() {
             }
         }
     }
-    // 45 tags in 3 IFDs under 12 types in 2 directions, 720 + 12 masked
+    // 48 tags in 3 IFDs under 12 types in 2 directions, 782 masked
     // (IFD, tag, type) triples per direction.
-    assert_eq!(masked_seen, 2 * 720, "masked fixtures");
-    assert_eq!(masked_seen + kept_seen, 2 * 3 * 45 * 12);
+    assert_eq!(masked_seen, 2 * 782, "masked fixtures");
+    assert_eq!(masked_seen + kept_seen, 2 * 3 * 48 * 12);
 }
 
 #[test]
@@ -1125,8 +1125,8 @@ fn byte_order_mirrors_agree() {
     let from_sweep_tables: BTreeSet<(u8, u16, u16)> = exif_block_sweep_tables::byte_order_triples()
         .into_iter()
         .collect();
-    // 357 per Exif-style IFD (two of them) and 6 for GPS.
-    assert_eq!(from_model.len(), 720, "size of the table");
+    // 387 per Exif-style IFD (two of them) and 8 for GPS.
+    assert_eq!(from_model.len(), 782, "size of the table");
     assert_eq!(from_shapes, from_model, "shapes file vs model");
     assert_eq!(from_sweep_tables, from_model, "sweep tables vs model");
 
