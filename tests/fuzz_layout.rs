@@ -9203,7 +9203,14 @@ include!("../fuzz/shared/exif_block_invariants.rs");
 /// DNG and a JPEG's Exif TIFF blob, in both byte orders, the refusal shapes
 /// included) at bases 8 and 1000, the design sample at three edge bases (0, 7,
 /// 65534), an empty input and a one-byte one.
-const EXIF_BLOCK_SEEDS: usize = 477;
+const EXIF_BLOCK_SEEDS: usize = 477 + EXIF_BLOCK_ORDER_SEEDS;
+
+/// SPEC-041: `order_shapes()` (every cross-order shape of AC10 items 1 to 5, both
+/// source orders) at base word 9 (base 8, other order), plus the design sample,
+/// the every-type shape and the one-entry CFAPattern in both orders at base
+/// word 1001 and `sample-le-b9-cross`.
+const EXIF_BLOCK_ORDER_SEEDS: usize = ORDER_SHAPES_N + 8;
+const ORDER_SHAPES_N: usize = 0;
 
 fn exif_block_seed_files() -> Vec<(String, Vec<u8>)> {
     let dir = root().join("fuzz/seeds/exif_block");
@@ -9299,13 +9306,21 @@ fn each_exif_block_guard_goes_red_when_planted() {
     assert!(good.exif_pos.is_some() && good.gps_pos.is_some());
     type Plant = fn(&mut exif_block_invariants::Facts);
     use exif_block_invariants::Guard;
-    let plants: [(Guard, Plant); 6] = [
+    let plants: [(Guard, Plant); 9] = [
         (Guard::Length, |f| f.len += 2),
         (Guard::Positions, |f| f.exif_pos = Some(1)),
         (Guard::Deterministic, |f| f.again.push(0)),
         (Guard::PlacesClean, |f| f.gps_pos = Some(f.len + 100)),
         (Guard::EntriesEqual, |f| f.omissions.push((0, 0x9003, 5))),
         (Guard::OmissionsExist, |f| f.omissions.push((0, 0xFFFF, 4))),
+        (Guard::Order, |f| f.be = !f.be),
+        (Guard::ReasonOnlyCross, |f| {
+            f.cross = false;
+            f.order_reasons = 1;
+        }),
+        (Guard::RoundTrip, |f| {
+            f.rebuilt_same.push(0);
+        }),
     ];
     let covered: Vec<Guard> = plants.iter().map(|p| p.0).collect();
     for g in exif_block_invariants::GUARDS {
@@ -9317,6 +9332,51 @@ fn each_exif_block_guard_goes_red_when_planted() {
         assert!(
             exif_block_invariants::failures(&bad).contains(&guard),
             "{guard:?} stayed green on its planted bug"
+        );
+    }
+}
+
+/// SPEC-041: the same guards, planted into a cross-order answer (base word bit
+/// 0 set), plus the two that only a cross-order plan can break.
+#[test]
+fn each_exif_block_guard_goes_red_in_cross_order() {
+    let seed = exif_block_seed("sample-le-b9-cross");
+    let good = exif_block_invariants::facts(&seed).expect("the sample builds a cross-order block");
+    assert!(good.cross, "bit 0 of the base word asks for the other order");
+    assert_ne!(good.be, good.source_be);
+    assert!(
+        exif_block_invariants::failures(&good).is_empty(),
+        "control: {:?}",
+        exif_block_invariants::failures(&good)
+    );
+    assert!(good.there_and_back.is_some());
+    type Plant = fn(&mut exif_block_invariants::Facts);
+    use exif_block_invariants::Guard;
+    let plants: [(Guard, Plant); 5] = [
+        (Guard::Order, |f| f.reported_source_be = f.be),
+        (Guard::RoundTrip, |f| {
+            if let Some(b) = f.there_and_back.as_mut() {
+                b.push(0);
+            }
+        }),
+        (Guard::EntriesEqual, |f| {
+            // The block left in the source's order: its value reads differently.
+            if let Some(b) = f.block.get_mut(f.len as usize / 2) {
+                *b ^= 0x5A;
+            }
+        }),
+        (Guard::Deterministic, |f| f.again_len += 2),
+        (Guard::ReasonOnlyCross, |f| {
+            f.cross = false;
+            f.order_reasons = 1;
+        }),
+    ];
+    for (guard, plant) in plants {
+        let mut bad = good.clone();
+        plant(&mut bad);
+        assert!(
+            exif_block_invariants::failures(&bad).contains(&guard),
+            "{guard:?} stayed green on its cross-order planted bug"
         );
     }
 }
