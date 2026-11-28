@@ -6,19 +6,19 @@
 task:
   id: SPEC-041
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -121,6 +121,7 @@ cost:
     tokens_total: 1621853
     estimated_usd: 0.00
     session_count: 5
+shipped_at: 2026-11-28
 ---
 
 # SPEC-041: Exif block byte-order conversion: a target byte order, conversion by declared type, the measured `ByteOrder` omission table, the CFAPattern and UNICODE-text rules
@@ -129,7 +130,7 @@ cost:
 
 Second spec of STAGE-007 (PROJ-001), split out of SPEC-025 at the 2026-11-27 re-frame. SPEC-025 (shipped 2026-11-27, PR #71) builds the block in the source's own byte order. This spec adds conversion into the other order. The consumer needs it: its block is always little-endian at irradiance's fixed base (DEC-015, irradiance/DEC-072), and "a big-endian source is converted value by value" (monorail-000's `docs/upstream/diamond-exif-requests.md`, request 1). Today a caller with a big-endian source has to pass no block.
 
-The design measured ExifTool 13.55 before writing these criteria (see *Design measurements*). It amends DEC-014 (2026-11-28: the target option, conversion by declared type, the measured `ByteOrder` table, two conversion rules, the value-level self-check) and answers question `exif-block-byte-order-sensitive-undefined`. **The amendment is proposed; jysf accepts or changes it before the build starts.**
+The design measured ExifTool 13.55 before writing these criteria (see *Design measurements*). It amends DEC-014 (2026-11-28: the target option, conversion by declared type, the measured `ByteOrder` table, two conversion rules, the value-level self-check) and answers question `exif-block-byte-order-sensitive-undefined`. **jysf accepted the amendment on 2026-11-28, before the build.** Its item 3 table was revised at build (09c6f1b) and its item 5 rule at verify round 1 (b11730b), each accepted by jysf the same day.
 
 ## Goal
 
@@ -334,34 +335,38 @@ Written red first (in their own commit) by the build, from these names. Each ass
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
-
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure against the whole oracle output with several payload shapes before calling a table measured. Both
+   decision revisions came from my design sweep being narrower than the rule: it compared six ExifTool groups (an
+   allow-list) and one NUL-led multi-byte payload, so Part B's sweep found 0x83BB, 0xA101, 0xCD44, 0xCD47 and GPS
+   0x001D missing from the accepted table; and no payload began with `UNICODE `, so the verifier found GPS 0x1B and
+   0x1C as ASCII outside the UNICODE rule. The build's independent re-measurement (AC9(b)) is what caught the first;
+   keep it.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-014 was revised twice after acceptance (item 3's table at build, item 5's rule at verify round 1) and
+   clarified once (item 6's memory, fix round 1); all are in the decision. Signal `oracle-probe-filters-hide-differences`
+   gets its second data point (the `UNICODE ` payload gap, same spec) and stays watch. Signal
+   `hand-typed-mirrors-of-a-decision-table-drift`: no recurrence here; the four table copies were checked to agree at
+   verify; its third miss (the PR #72 audit fuzz guard) was recorded before this spec's build. Stays watch at N=1.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — SPEC-026 (recorded, red-proofed ExifTool parity over all four byte-order pairs) is next in STAGE-007 and now
+   unblocked. New for the STAGE-007 backlog: SPEC-025's self-check compares each value where its offset points, not at
+   its planned position, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry's identical
+   value); found at SPEC-041 verify, pre-existing. Still carried from SPEC-025: a 24 h `exif_block` fuzz run and real
+   camera files through the builder.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — build
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+   *(Part B's sweep found the design's `ByteOrder` table missing four Exif/Interop tags, three masks and GPS 0x001D;
+   the table was revised in 09c6f1b before verify. Verify round 1 caught the next worst (M): GPS UNICODE text as ASCII
+   read wrong in cross order, from the same probe gap.)*
+
+5. **What can a user do now that they couldn't before?**
+   — Before, a caller with a big-endian source had to pass no block, because `exif_block` built only in the source's
+   order; now `BlockOptions::with_byte_order` returns the block in either order, values converted by declared type and
+   self-checked, with order-sensitive entries reported as `ByteOrder`, and ExifTool reads the placed result as the
+   source (976 shapes placed in the other order; a 56,448-pair sweep finds 724 order-sensitive triples, all inside the
+   table and its two rules).
