@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result               # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 784620             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: feat/spec-041-exif-block-byte-order
   pr: null
   completed_at: 2026-11-28               # YYYY-MM-DD
-  notes: "tokens_total left null: the delegated run cannot see its own spend; the orchestrator records the harness figure."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Recorded by the orchestrator from the harness <usage> subagent_tokens of three runs (each counted separately): Part A 260,599; Part B 225,552 (stopped at the sweep question) + 298,469 (resumed after the DEC-014 table revision) = 524,021; total 784,620."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-11-28
 ---
 
 # HANDOFF-094: SPEC-041 build: Exif block byte-order conversion

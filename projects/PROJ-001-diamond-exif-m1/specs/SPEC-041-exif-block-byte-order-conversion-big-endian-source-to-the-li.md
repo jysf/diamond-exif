@@ -78,10 +78,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-11-28
       notes: "Main-loop design in the orchestrator session (d1fb0ea8): the real-source byte-order survey, the cross-order sweep (42,336 pairs, rerun after the session ended mid-sweep on 2026-11-27), the CFAPattern and UNICODE probes and the rule check (144 pairs), the DEC-014 amendment of 2026-11-28, the spec, HANDOFF-094. Not metered per cycle; it is counted in STAGE-007's orchestration_cost at stage close."
+    - cycle: build
+      handoff: HANDOFF-094
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 784620
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-11-28
+      notes: "Recorded by the orchestrator from the harness <usage> subagent_tokens of three runs (each counted separately): Part A 260,599; Part B 225,552 (stopped at the sweep question) + 298,469 (resumed after the DEC-014 table revision) = 524,021; total 784,620."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 784620
+    estimated_usd: 0.00
+    session_count: 2
 ---
 
 # SPEC-041: Exif block byte-order conversion: a target byte order, conversion by declared type, the measured `ByteOrder` omission table, the CFAPattern and UNICODE-text rules
