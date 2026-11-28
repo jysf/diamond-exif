@@ -1250,3 +1250,206 @@ fn cross_order_budget_is_checked_before_allocation() {
         Err(BlockError::OverBudget { .. })
     ));
 }
+
+// ── AC7, items 2 and 4 of verify round 1: the value comparison ──────────────
+
+/// `bytes` of the declared type `ty`, read in `from`, as the other order would
+/// hold them, swapped here by hand (a full reversal of each unit of `unit`
+/// bytes) so no test value comes from the converter.
+fn swapped_by_hand(bytes: &[u8], unit: usize) -> Vec<u8> {
+    bytes
+        .chunks(unit)
+        .flat_map(|c| {
+            let mut v = c.to_vec();
+            if v.len() == unit {
+                v.reverse();
+            }
+            v
+        })
+        .collect()
+}
+
+#[test]
+fn same_value_accepts_each_type_converted_by_hand() {
+    let p: Vec<u8> = (1..=16u8).collect();
+    for (ty, unit) in [
+        (1u16, 1usize),
+        (2, 1),
+        (3, 2),
+        (4, 4),
+        (5, 4),
+        (6, 1),
+        (7, 1),
+        (8, 2),
+        (9, 4),
+        (10, 4),
+        (11, 4),
+        (12, 8),
+    ] {
+        let out = swapped_by_hand(&p, unit);
+        for (from, to) in [
+            (ByteOrder::Big, ByteOrder::Little),
+            (ByteOrder::Little, ByteOrder::Big),
+        ] {
+            assert!(
+                same_value(BlockIfd::Exif, 0x8827, ty, &out, to, &p, from),
+                "type {ty}"
+            );
+        }
+        // The source's bytes unswapped are not the same value, unless the
+        // type is one byte wide.
+        assert_eq!(
+            same_value(
+                BlockIfd::Exif,
+                0x8827,
+                ty,
+                &p,
+                ByteOrder::Little,
+                &p,
+                ByteOrder::Big
+            ),
+            unit == 1,
+            "type {ty} unswapped"
+        );
+    }
+}
+
+#[test]
+fn same_value_rejects_a_unit_swapped_at_the_wrong_width() {
+    let p: Vec<u8> = (1..=16u8).collect();
+    // DOUBLE per 4 bytes, RATIONAL per 8, SHORT per 4, LONG per 2.
+    for (ty, wrong) in [(12u16, 4usize), (5, 8), (10, 8), (3, 4), (4, 2)] {
+        let out = swapped_by_hand(&p, wrong);
+        assert!(
+            !same_value(
+                BlockIfd::Exif,
+                0x8827,
+                ty,
+                &out,
+                ByteOrder::Little,
+                &p,
+                ByteOrder::Big
+            ),
+            "type {ty} swapped per {wrong}"
+        );
+    }
+}
+
+#[test]
+fn same_value_rules_cfa_header_and_unicode_text() {
+    use ByteOrder::{Big, Little};
+    // CFAPattern: the header's two words are numbers, the rest bytes.
+    let src = [0u8, 2, 0, 3, 9, 8, 7, 6, 5, 4];
+    let ok = [2u8, 0, 3, 0, 9, 8, 7, 6, 5, 4];
+    assert!(same_value(
+        BlockIfd::Exif,
+        0xA302,
+        7,
+        &ok,
+        Little,
+        &src,
+        Big
+    ));
+    assert!(!same_value(
+        BlockIfd::Exif,
+        0xA302,
+        7,
+        &src,
+        Little,
+        &src,
+        Big
+    ));
+    // In the GPS IFD 0xA302 is no CFAPattern: a copy is the same value only
+    // when no swap is wanted, so the swapped header is not.
+    assert!(!same_value(
+        BlockIfd::Gps,
+        0xA302,
+        7,
+        &ok,
+        Little,
+        &src,
+        Big
+    ));
+    // UNICODE text: the code's bytes, then 16-bit units; an odd last byte is a
+    // byte.
+    let src = comment(b"UNICODE\0", &[0x4E, 0x2D, 0x65, 0x87, 0x41]);
+    let ok = comment(b"UNICODE\0", &[0x2D, 0x4E, 0x87, 0x65, 0x41]);
+    for (ifd, tag, ty) in [
+        (BlockIfd::Exif, 0x9286u16, 7u16),
+        (BlockIfd::Interop, 0x9286, 1),
+        (BlockIfd::Gps, 0x001B, 2),
+        (BlockIfd::Gps, 0x001C, 7),
+    ] {
+        assert!(same_value(ifd, tag, ty, &ok, Little, &src, Big));
+        assert!(!same_value(ifd, tag, ty, &src, Little, &src, Big));
+    }
+    // An ASCII code is copied: the swapped text is another value.
+    let src = comment(b"ASCII\0\0\0", b"abcd");
+    assert!(same_value(
+        BlockIfd::Exif,
+        0x9286,
+        7,
+        &src,
+        Little,
+        &src,
+        Big
+    ));
+    assert!(!same_value(
+        BlockIfd::Exif,
+        0x9286,
+        7,
+        &comment(b"ASCII\0\0\0", b"badc"),
+        Little,
+        &src,
+        Big
+    ));
+    // GPS 0x001B as BYTE is no text place.
+    let src = comment(b"UNICODE\0", &[0x4E, 0x2D]);
+    assert!(same_value(
+        BlockIfd::Gps,
+        0x001B,
+        1,
+        &src,
+        Little,
+        &src,
+        Big
+    ));
+    // Different lengths are never the same value.
+    assert!(!same_value(
+        BlockIfd::Exif,
+        0x8827,
+        3,
+        &[1, 2],
+        Big,
+        &[1, 2, 3, 4],
+        Big
+    ));
+}
+
+#[test]
+fn same_value_agrees_with_convert_on_every_place() {
+    // The decoder and the converter keep separate tables: whatever `convert`
+    // writes, `same_value` must judge equal to its source, for every declared
+    // type and the places of both rules.
+    let counting: Vec<u8> = (1..=24u8).collect();
+    let cjk = comment(b"UNICODE ", &[0x4E, 0x2D, 0x65, 0x87, 0x41]);
+    let cfa = vec![0u8, 2, 0, 3, 1, 2, 3, 4, 5, 6, 7];
+    for ifd in [BlockIfd::Exif, BlockIfd::Interop, BlockIfd::Gps] {
+        for tag in [0x8827u16, 0xA302, 0x9286, 0x001B, 0x001C] {
+            for ty in 1..=12u16 {
+                for p in [&counting, &cjk, &cfa] {
+                    for (from, to) in [
+                        (ByteOrder::Big, ByteOrder::Little),
+                        (ByteOrder::Little, ByteOrder::Big),
+                    ] {
+                        let out = convert(ifd, tag, ty, p);
+                        assert!(
+                            same_value(ifd, tag, ty, &out, to, p, from),
+                            "{ifd:?} {tag:#06x} type {ty}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
