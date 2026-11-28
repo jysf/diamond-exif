@@ -373,13 +373,17 @@ fn in_mask(mask: TypeMask, ty: u16) -> bool {
 /// ExifTool 13.55 reads it by a format of its own, so a conversion by declared
 /// type changes what it reads. Measured by SPEC-041's cross-order sweep; the
 /// three last rows (0x8828, 0xA20C, 0xA40B) come from the Exif specification.
-const BYTE_ORDER_EXIF: [(u16, TypeMask); 44] = [
+/// Revised 2026-11-28 after the sweep compared every ExifTool group: 0x83BB,
+/// 0xA101, 0xCD44 and 0xCD47 are multi-byte rows, 0x87AF adds the one-byte
+/// types.
+const BYTE_ORDER_EXIF: [(u16, TypeMask); 47] = [
     (0x0303, MULTI_BYTE),
     (0x4747, MULTI_BYTE),
     (0x828E, MULTI_BYTE),
     (0x8298, MULTI_BYTE),
-    // DOUBLE only.
-    (0x87AF, 0b0001_0000_0000_0000),
+    (0x83BB, MULTI_BYTE),
+    // Types 1, 2, 6, 7 and 12.
+    (0x87AF, ONE_BYTE | 0b0001_0000_0000_0000),
     (0x8828, ALL_TYPES),
     (0x9009, MULTI_BYTE),
     (0x9101, MULTI_BYTE),
@@ -392,8 +396,7 @@ const BYTE_ORDER_EXIF: [(u16, TypeMask); 44] = [
     (0x9C9D, MULTI_BYTE),
     (0x9C9E, MULTI_BYTE),
     (0x9C9F, MULTI_BYTE),
-    // Types 4, 5, 9, 10, 11, 12.
-    (0xA101, 0b0001_1110_0011_0000),
+    (0xA101, MULTI_BYTE),
     (0xA20C, ALL_TYPES),
     // Every type but UNDEFINED: item 4 converts CFAPattern as type 7.
     (0xA302, ALL_TYPES & !0b0000_0000_1000_0000),
@@ -421,12 +424,14 @@ const BYTE_ORDER_EXIF: [(u16, TypeMask); 44] = [
     (0xC71D, MULTI_BYTE),
     (0xC7A7, MULTI_BYTE),
     (0xC7AA, MULTI_BYTE),
+    (0xCD44, MULTI_BYTE),
+    (0xCD47, MULTI_BYTE),
     (0xCD48, MULTI_BYTE),
 ];
 
-/// The `ByteOrder` table for the GPS IFD: 0x001D GPSDateStamp under types 4, 5,
-/// 9, 10, 11, 12.
-const BYTE_ORDER_GPS: [(u16, TypeMask); 1] = [(0x001D, 0b0001_1110_0011_0000)];
+/// The `ByteOrder` table for the GPS IFD: 0x001D GPSDateStamp under every
+/// multi-byte type (revised 2026-11-28; it was types 4, 5, 9 to 12).
+const BYTE_ORDER_GPS: [(u16, TypeMask); 1] = [(0x001D, MULTI_BYTE)];
 
 /// Whether `(ifd, tag, ty)` is on the `ByteOrder` table.
 fn byte_order_sensitive(ifd: BlockIfd, tag: u16, ty: u16) -> bool {
