@@ -6,7 +6,7 @@
 task:
   id: SPEC-026
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: design  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -32,12 +32,12 @@ repo:
 
 handoff:
   from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
-  created_at: null
+  to_agent: claude-sonnet-5-5      # HANDOFF-096 (build, parts A and B)
+  created_at: 2026-11-28
 
 references:
-  decisions: [DEC-014, DEC-015]
-  constraints: [oracle-must-be-shown-red, exiftool-never-linked, test-before-implementation]
+  decisions: [DEC-005, DEC-014, DEC-015, DEC-023]
+  constraints: [oracle-must-be-shown-red, exiftool-never-linked, test-before-implementation, no-new-top-level-deps-without-decision]
   related_specs: [SPEC-025, SPEC-041]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
@@ -67,12 +67,21 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
-  sessions: []
+  tokens_estimate: 800000           # two builder parts plus a verify and a fix round; no library change, so below SPEC-025 (1.10M) and SPEC-041 (1.62M), but the probe mode and the records are new
+  sessions:
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-11-28
+      notes: "Main-loop design in the orchestrator session (d1fb0ea8): survey of what SPEC-025 and SPEC-041 already check live, the shared-fault measurement (a staged copy with DOUBLE sized 4) and the judge-gap runs, the spec, HANDOFF-096. Not metered per cycle; it is counted in STAGE-007's orchestration_cost at stage close."
   totals:
     tokens_total: 0
     estimated_usd: 0
-    session_count: 0
+    session_count: 1
 ---
 
 # SPEC-026: ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed
@@ -84,63 +93,204 @@ cost:
 
 ## Context
 
-Second spec of STAGE-007 (PROJ-001). SPEC-025 checks the block against this crate's own reader. The consumer's acceptance and this repo's oracle discipline also need ExifTool to agree on a block placed in a new file. This spec writes a test-only TIFF placer that uses the DEC-015 API as the irradiance writer would (a header, a minimal IFD0 with the two pointer tags, the block at an arbitrary even base) and compares ExifTool's reading of the placed file with its reading of the source.
+Third spec of STAGE-007 (PROJ-001). SPEC-025 (PR #71) and SPEC-041 (PR #73) built the block and its byte-order conversion, and each already runs ExifTool live on placed blocks: `tests/exif_block_live.rs` places every shape that builds at bases 8 and 1000, through the test placer `tests/support/exif_block_place.rs`, and compares ExifTool's reading of the placed file with its reading of the source, less the reported omissions. Both of those tests say in their headers that nothing they check is recorded or red-proofed, and that this is SPEC-026's job.
 
-Requested by monorail-000 (its `docs/upstream/diamond-exif-requests.md`; consumer decision monorail-000/DEC-075). Cross-repo references are context only and never `depends_on` entries.
+The consumer's acceptance (monorail-000, `docs/upstream/diamond-exif-requests.md`; monorail-000/DEC-075) and this repo's oracle discipline (constraint `oracle-must-be-shown-red`) need three things the live test does not give:
+
+1. **Committed answers.** ExifTool's readings as records under `tests/oracle-fixtures/`, replayed by every `cargo test` without ExifTool and re-recorded byte for byte by CI's `oracle-records` job, so a change in what ExifTool prints shows up as a diff in review.
+2. **Red-proofs.** The judge shown failing on edited records, on corrupted placed bytes, and on a library fault.
+3. **The fault the self-check cannot see.** The design measured that the current judge misses it (*Design measurements*).
+
+Cross-repo references are context only, never `depends_on` entries.
 
 ## Goal
 
-For DNG and TIFF fixtures covering an Interop IFD, no GPS IFD, no Exif IFD and all four source and target byte order pairs, ExifTool (`-T -n -s3`) reads the same Exif, GPS and Interop values from the placed block as from the source, except the reported omissions. Each parity test has been shown red.
+The comparison of ExifTool's reading of a placed block with its reading of the source runs from committed records, needs no ExifTool to replay, has been shown red, and catches a library fault that the block's own readback self-check shares. It covers the four source-and-target byte-order pairs, DNG and TIFF sources, an Interop IFD, no GPS IFD and no Exif IFD.
+
+## Design measurements (ExifTool 13.55, 2026-11-28)
+
+These come from staged copies of the crate at 9006d6c in the scratchpad, with the live tests run under `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
+
+- **What is covered today.**
+  - `placed_block_reads_as_source_in_exiftool`, the same-order run, compares `all_shapes()`: the SPEC-025 grid, the DNG and the JPEG Exif blob in both orders, 236 shapes.
+  - Only the cross-order run adds `order_shapes()`, SPEC-041's 740 shapes. Those include `every-type`, which holds all 12 declared types, inline and out of line, in all three IFDs.
+  - Both runs read with `-a -G1 -s -n -H -Warning -ExifIFD:All -GPS:All -InteropIFD:All`. That has no `-u`, so ExifTool does not print a tag it has no name for, and `every-type`'s 0xF1xx and 0xF2xx entries never reach the comparison.
+- **A shared fault passes.** `type_size` in `src/tiff/types.rs` is used by both the walk and the self-check. In the staged copy it was changed so that DOUBLE (12) is sized 4.
+  - The block still builds and `write` succeeds: the self-check reads the block with the same wrong size.
+  - The same-order live judge, as it stands, passes.
+  - The cross-order run fails, but only because SPEC-041's value decoder keeps its own width table, so the self-check refuses `every-type`. Same order has no such second table.
+- **The same fault with both gaps closed.** The judge was given `-u` and the same-order run given `order_shapes()` too.
+  - On the faulty copy, ExifTool reads `every-type`'s 0xF20C (DOUBLE, count 3) differently in the Exif, GPS and Interop IFDs, at both bases and in both source orders: 4 failures. For example, the source's `4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84` reads as `4.06383202045933e-303 8.4296963314484e+232 8.42969283337264e+232` in the placed file.
+- **Clean code with both gaps closed.** 976 shapes, 1,952 placed files, 1,660 with an entry.
+  - The only difference is `precedence`, in both orders and at both bases: 4 failures. Its entry 0 is 0x8828 of type 0. ExifTool drops the source's Exif IFD silently, while the block leaves the entry out as `UnknownType` and the placed file prints UserComment (0x9286) and DeviceSettingDescription (0xA40B). That is the accepted difference of DEC-014's amendment of 2026-11-27, item 2 (type 0 in entry 0), and it needs a pin like `unknown-types`.
+  - With `-u`, the cross-order run passes unchanged on clean code.
+- **`-T -n -s3` is not the record format.** `-T` prints named tags only, so it cannot list every entry of an IFD or an unnamed id. The records use the live judge's list mode with `-u` added, as the strip records of SPEC-020, SPEC-022 and SPEC-039 do with their own list-mode options.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- **Decisions.**
+  - DEC-014, with its amendments of 2026-11-27 (item 2 is the type-0 pin) and 2026-11-28.
+  - DEC-015 (the offset contract the placer follows).
+  - DEC-023 (no `-m`, FNV-1a record digests, no new dependency).
+  - DEC-005 (the next-word is never followed).
+- **Tests to change:**
+  - `tests/exif_block_live.rs`: `DIFFS`, `SOURCE_NOT_RUN`, `listing`, `live`.
+  - `tests/support/exif_block_place.rs`: the placer, unchanged.
+  - `tests/support/exif_block_shapes.rs`: `grid`, `order_shapes`.
+- **Record patterns to follow:**
+  - `tests/strip_tiff_oracle.rs` with `tests/support/tiff_records.rs`;
+  - `tests/strip_png_webp_oracle.rs` with `tests/support/i3_records.rs` (`fnv1a64`, the `# output:` digest line, replay recomputing the bytes);
+  - `examples/oracle_record.rs`, `app.just` `oracle-record`, and the `.github/workflows/ci.yml` `oracle-records` job.
+- **Red-proof apparatus:**
+  - `tests/support/probe.rs` (`stage_probe_crate`, `inject_replace`, the build and run limits);
+  - `tests/mutation_oracle.rs` (control first, then the mutant);
+  - `tests/support/tools.rs` (`run_tool_with_limit`, `live_gate` and the loud skip).
 
 ## Outputs
 
-What the implementer will produce.
+- **New `tests/support/exif_block_judge.rs`.** The judge, moved out of `tests/exif_block_live.rs` and shared by the live test, the replay test and the recorder:
+  - the selector list;
+  - `listing` (ExifTool's `-H` text to lines by file);
+  - the pins (`DIFFS`, `SOURCE_NOT_RUN`, `DNG_SUBIFD_GPS`, and the new `precedence` pin);
+  - `judge(shape, omitted, source, placed) -> Result<(), Vec<String>>`.
 
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+  The selector list is the current one plus `-u`. No behaviour changes except `-u` and the new pin.
+- **New `tests/support/exif_block_records.rs`.** The record format, its parser, `record_text`, and the set of recorded shapes.
+- **New `tests/exif_block_oracle.rs`.** Replay, live re-record, the comparator red-proofs, the byte-corruption red-proof and the library-fault red-proof.
+- **New records** in `tests/oracle-fixtures/exiftool-exif-block/`, one file per recorded shape, written by `examples/oracle_record.rs`.
+- **Modified:**
+  - `tests/exif_block_live.rs`: it uses the shared judge, and the same-order run also compares `order_shapes()`.
+  - `tests/support/probe.rs`: a block mode, `run_probe_block(bin, file, base) -> Result<Vec<u8>, String>`, that prints the placed file the staged library makes (same order, at `base`) as hex, or the error.
+  - `examples/oracle_record.rs`.
+- **Docs:** `AGENTS.md`'s oracle paragraph names the new records, and a line goes under CHANGELOG `[Unreleased]`, in a Tests or Internal subsection (the same place SPEC-035's oracle change went, if that exists; otherwise under Changed). The README does not change. No library code changes.
+
+### Record format
+
+One file per shape, named from the shape name with `/` replaced by `-` (for example `every-type-le.txt`). It is UTF-8 with `\n` line ends:
+
+```
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: every-type/le
+## source
+# input: <len> <fnv1a64 hex, 16 digits>
+<ExifTool's lines for the source, file header line removed>
+## placed same 8
+# output: <len> <fnv1a64>
+<lines>
+## placed same 1000
+...
+## placed other 8
+...
+## placed other 1000
+...
+```
+
+- **Which sections a record holds:**
+  - A shape whose source is not run (`SOURCE_NOT_RUN`) has a `## source` section holding only `# not run: <reason>`.
+  - A shape that builds in one order but is refused in the other records only the sections that exist, plus a `## placed other` line giving the typed refusal (`# refused: <Display>`).
+- **What a record never holds:** the omissions. Replay recomputes them from the library, so the judge always compares ExifTool's recorded reading with what the library says it left out now.
+- **Lines:** they are ExifTool's text with the per-file `========` header stripped, in ExifTool's order. Nothing is sorted or normalised in the file; the judge sorts.
+
+### The recorded set
+
+The records hold every shape of `all_shapes()` that builds, plus these families from `order_shapes()`, in both source orders:
+- `every-type`;
+- `precedence` and `precedence-9286-type13`;
+- every `cfa-*` shape;
+- every UNICODE-rule shape.
+
+They leave out `order_shapes()`'s per-row table shapes (`row-kept-*`, `row-masked-*`). The live test and the order sweep cover those.
+
+The builder prints the record count and the directory's size. If it is over 1.5 MB, the builder stops and reports, rather than trimming on its own.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
+"Four pairs" means a little-endian source to a little-endian block and to a big-endian block, and a big-endian source to each. Every shape is built in both source orders, and each record holds the same-order and the other-order block, so every record pair covers all four. "Placed" means placed by `tests/support/exif_block_place.rs` at the named base.
 
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] **AC1. The judge is shared and sees every entry.**
+  - `tests/exif_block_live.rs`, the replay test and the recorder all use `tests/support/exif_block_judge.rs`. No second copy of the selectors, the listing parser or the pins exists.
+  - The selectors include `-u`.
+  - The same-order live run compares `all_shapes()` and `order_shapes()`, and its count assertions rise to match (976 shapes and 1,952 files at the time of design).
+- [ ] **AC2. The `precedence` difference is pinned, not tolerated.**
+  - The pin names the shape, the mechanism (type 0 in entry 0; DEC-014's 2026-11-27 amendment, item 2) and the exact placed-only lines, UserComment and DeviceSettingDescription.
+  - It applies in same order only. In cross order those two are `ByteOrder` omissions and the run already agrees.
+  - The live runs are green on clean code with `-u`, and any other difference fails.
+- [ ] **AC3. Records exist for the recorded set,** written only by `just oracle-record` (`examples/oracle_record.rs`), in the format above.
+  - Running the recorder twice gives identical bytes.
+  - CI's `oracle-records` job re-records and fails on any change. Its `git status --porcelain` check names four directories by hand (`exiftool`, `exiftool-inventory`, `exiftool-strip`, `exiftool-strip-tiff`). The recorder also writes `exiftool-strip-png` and `exiftool-strip-webp`, which the check does not name; that was found at this design, and SPEC-039's live reproduce test was their only guard.
+  - The check becomes `tests/oracle-fixtures/` as a whole, so it covers the new directory and those two. At design, a full `just oracle-record` at 9006d6c with ExifTool 13.55 changed no file, PNG and WebP included, so widening the check should stay green.
+- [ ] **AC4. Replay needs no ExifTool, and it judges every record.** For each record, replay does the following:
+  - It rebuilds the shape and fails if the length or digest differs from `# input`.
+  - It builds the plan in each order and writes and places it at each base, then fails if the length or digest differs from `# output`, or if a section exists for a block that is now refused, or is missing for one that now builds.
+  - It runs the judge on the recorded lines with the omissions it just computed.
+
+  Every record passes, and a printed summary gives the counts: records, placed sections, sections with at least one entry, and per pair.
+- [ ] **AC5. Live re-recording reproduces every record byte for byte.**
+  - Without ExifTool it prints `SKIP <test> — exiftool not on PATH` and passes, unless `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
+  - Every ExifTool run has a wall-clock limit (`tools::run_tool_with_limit`).
+  - `-m` is never passed.
+  - 0x014A and the two-hop-cycle seed are never given to ExifTool.
+- [ ] **AC6. The comparator is red on edited records,** with no ExifTool needed. Each case edits one committed record in memory and must fail with a message naming the shape and section:
+  - (a) a placed line's value changed;
+  - (b) a placed line removed;
+  - (c) a placed line added for an entry the library reports as omitted;
+  - (d) a placed `Warning` line the source did not print;
+  - (e) a source line removed, which leaves an extra placed line;
+  - (f) a `# output` digest changed, which replay must refuse before judging.
+
+  Each case first runs the same record unedited and requires it to pass.
+- [ ] **AC7. The judge is red on corrupted placed bytes** (live; it skips loudly without ExifTool). On `sample/le` placed at base 8, each corruption must turn the judge red, after a control run on the uncorrupted file passes:
+  - (a) one value byte of a kept out-of-line RATIONAL is flipped;
+  - (b) IFD0's 0x8769 pointer is moved by +2;
+  - (c) the GPS IFD's entry count is lowered by one.
+- [ ] **AC8. The judge catches a fault the self-check shares** (live; it skips loudly without ExifTool).
+  - It stages the crate twice with `tests/support/probe.rs`: a control copy, and a mutant with `type_size`'s DOUBLE arm made 4 (`inject_replace`, needle-guarded).
+  - For `every-type/le` and `every-type/be`, placed at base 8 in same order:
+    - **Control:** the placed file equals the one the repo's library makes, and the judge passes.
+    - **Mutant:** `write` succeeds, which is the point (the self-check is blind to it), and the judge fails naming 0xF20C in each of the ExifIFD, GPS and InteropIFD groups.
+  - A test comment cites this spec's *Design measurements*.
+- [ ] **AC9. Coverage is asserted, not assumed.** The replay test asserts that the recorded set contains, in each source order:
+  - (a) a DNG source (`dng/le`, `dng/be`);
+  - (b) a TIFF source with an Interop IFD;
+  - (c) a block with no GPS IFD;
+  - (d) a block with no Exif IFD (`gps-only`);
+  - (e) an empty block (`neither`);
+  - (f) at least one `ByteOrder` omission in the other-order section;
+  - (g) at least one section of each of the four pairs with a non-empty entry list.
+
+  Each check is computed from the records and the plans, not from a typed list of names, apart from the shape names given here.
+- [ ] **AC10. Gates.** `just test`, `just lint`, `just mutation-oracle`, `just validate` and the CI-equivalent oracle run (`DIAMOND_EXIF_REQUIRE_ORACLE=1`) all pass on 1.90.0, and clippy is clean on stable. No file under `src/` changes, and no dependency is added.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Written to fail before the build, which adds them.
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+- **`tests/exif_block_live.rs`**
+  - `placed_block_reads_as_source_in_exiftool`, extended (AC1, AC2): `-u`, `order_shapes()` in same order, and the `precedence` pin. It is red until the pin exists. That is the first commit of Part A, to show the gap.
+- **`tests/exif_block_oracle.rs`**
+  - `exif_block_records_replay` (AC4, AC9).
+  - `exif_block_records_reproduce_live` (AC5).
+  - `exif_block_comparator_is_red_when_{value_changed, line_removed, omitted_line_added, new_warning, source_line_removed, digest_changed}` (AC6).
+  - `exif_block_judge_is_red_on_{flipped_value_byte, moved_exif_pointer, short_gps_count}` (AC7).
+  - `exif_block_judge_catches_a_fault_the_self_check_shares` (AC8).
+- **`tests/fuzz_layout.rs` or `tests/exif_block.rs`**
+  - `exif_block_judge_is_the_only_copy` (AC1): source-text check that `exif_block_live.rs` and `exif_block_oracle.rs` hold no selector array or pin table of their own. Use a grep-style check like the existing mirror checks.
 
 ## Non-Goals
 
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
-
-- ...
+- **No library change.** A fault found here is reported and stops the build. It is not fixed in this spec. The pre-existing self-check gap from SPEC-041 verify (4 of 28,304 bit flips pass, offsets redirected to identical values) is a STAGE-007 backlog item, not this spec.
+- **No recording of the per-row table shapes or the sweeps.** Those stay live only (SPEC-025 and SPEC-041 AC9(b)).
+- **No `-T -n -s3` selector records** (see *Design measurements*).
+- **No real camera files.** They cannot be committed, and the shapes are synthetic as SPEC-019 established.
+- **No presets** (SPEC-027) and no release work.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- **Keep the judge's behaviour while moving it.** Part A's first commit is the extended live test, red on `precedence`. The pin then makes it green. A diff of the judge's logic before and after the move should show only `-u` and the pin.
+- **The record must not vouch for bytes the library no longer makes.** That is why replay checks digests before judging (the SPEC-039 lesson).
+- **The probe block mode is the only new apparatus.** It builds the staged library's block and places it with a copy of `exif_block_place.rs`, copied in the way `oracle.rs` is. The placer imports nothing from `exif_core`, so it can be copied.
+- **ExifTool rules:** it is run, never read, and never with `-m`. Each run has an alarm or a limit. Never give it 0x014A or `fuzz/seeds/tiff_ifd/two-hop-cycle`.
 
 ---
 
