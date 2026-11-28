@@ -195,6 +195,38 @@ About 150 tool calls or 350k context. If you get near either, report what you es
 then stop. Do not wait on background work at the end.
 
 ---
+## Verify round 2 (2026-11-28)
+
+Round 1 (below, in the Handback) was a punch list of 3 M and 3 L at `60c74ae`. jysf accepted all six fixes,
+including the DEC-014 item 5 revision for item 1 (`b11730b`: GPS 0x001B and 0x001C as type 2 get the UNICODE rule).
+One `claude-sonnet-5-5` fix round pushed `b11730b..6d952c9`:
+- item 1: red `55ba129` (assertion), green `f1ce495`; the sweep has a `UNICODE ` + CJK payload and finds 724 triples;
+- items 2 and 4: red `b052dd8` (compile), green `c10b337`: a lazy, in-step `same_value` with its own width table
+  and predicates;
+- item 3: `852dc55`, a `#[cfg(test)]` converter fault hook; red evidence by disabling the comparison in a scratch run;
+- items 5 and 6: `6d952c9`, sweep tolerance from the plan's omissions (`fate_of`), CHANGELOG and README.
+Its gates were all green, including `just test` with the oracle required, stable clippy, the lint red-proof and a
+60 s `exif_block` smoke.
+
+**Round 2 scope:** check out `origin/feat/spec-041-exif-block-byte-order` at `6d952c9` or later, on
+`claude/spec-041-verify` (reset it to that tip; it holds only round 1's handback commit, which is already on the
+feature branch). Establish, with evidence:
+1. Each of the six items is fixed as the punch list asked, re-running your round 1 probes (your scripts are in
+   `/private/tmp/claude-501/spec041-verify/`): the `UNICODE ` sweep (no triple outside the table and rules; 724 in
+   all), the 16 MB memory measurement in both orders, mutant M7 (comparison disabled) now red, DOUBLE-per-4 in
+   `swap_unit` now caught by `write` itself, and the six LONG tags not tolerated.
+2. GPS types 1 and 6 stay copied, and the revised item 5 is what the code does, in both directions.
+3. The fix round introduced nothing new: no regression in AC2 (default and same-order output byte-identical to
+   main), no new panic or unbudgeted allocation, the fault hook absent outside `#[cfg(test)]`, the four table copies
+   still agree, the seed pins right (exif_block 1,257, `ORDER_SHAPES_N` 772).
+4. The CHANGELOG's "976 shapes" (it said 892 before): trace the number to what `exif_block_live` builds.
+5. Gates as in point 10 above, both toolchains; PR #73's CI once it finishes.
+
+Output exactly ONE verdict, as before, and update the `handback:` front-matter for round 2 (`verdict`,
+`completed_at`, `notes` naming round 2 and the SHA). Append your round 2 report under a `### Round 2` heading in the
+Handback; keep round 1's text. Leave `tokens_total` as it is: the orchestrator records each round's harness figure in
+the spec. Budget: about 80 tool calls.
+
 ## Handback
 
 *Filled in by the receiving agent. The orchestrator does not reconstruct any of

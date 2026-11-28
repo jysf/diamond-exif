@@ -6,7 +6,7 @@
 task:
   id: SPEC-041
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -98,10 +98,19 @@ cost:
       duration_minutes: null
       recorded_at: 2026-11-28
       notes: "Verify of 60c74ae (PR #73 head): punch list, 3 M and 3 L. The delegated run cannot see its own spend; the orchestrator records the harness figure, so tokens_total is null on purpose. The orchestrator transcribed the harness subagent result: 282,045 tokens, 99 tool calls, 1,693 s."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 225158
+      estimated_usd: null
+      duration_minutes: 18
+      recorded_at: 2026-11-28
+      notes: "Verify round 1 fix round, one subagent: GPS 0x001B/0x001C as ASCII get the UNICODE rule (red 55ba129), the lazy in-step value comparison with its own width table and predicates (red b052dd8), a converter fault hook for the value comparison, sweep tolerance from the plan's omissions, CHANGELOG and README. Pushed b11730b..6d952c9. The orchestrator stopped the run after its report (it kept waking on finished background work) and transcribed the last harness subagent result: 225,158 tokens, 84 tool calls, 1,065 s."
   totals:
-    tokens_total: 1066665
+    tokens_total: 1291823
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-041: Exif block byte-order conversion: a target byte order, conversion by declared type, the measured `ByteOrder` omission table, the CFAPattern and UNICODE-text rules
