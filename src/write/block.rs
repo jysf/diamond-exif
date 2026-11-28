@@ -544,14 +544,14 @@ fn convert<'a>(ifd: BlockIfd, tag: u16, ty: u16, bytes: &'a [u8]) -> Cow<'a, [u8
     }
     if cfa {
         if let Some(header) = out.get_mut(..4) {
-            for word in header.chunks_exact_mut(2) {
+            for word in header.as_chunks_mut::<2>().0 {
                 word.reverse();
             }
         }
     }
     if text {
         if let Some(units) = out.get_mut(8..) {
-            for unit in units.chunks_exact_mut(2) {
+            for unit in units.as_chunks_mut::<2>().0 {
                 unit.reverse();
             }
         }

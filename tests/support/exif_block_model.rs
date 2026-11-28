@@ -120,7 +120,7 @@ pub fn convert(ifd: Ifd, tag: u16, ty: u16, p: &[u8]) -> Vec<u8> {
         && &p[..7] == b"UNICODE"
         && (p[7] == 0x00 || p[7] == 0x20)
     {
-        for c in out[8..].chunks_exact_mut(2) {
+        for c in out[8..].as_chunks_mut::<2>().0 {
             c.reverse();
         }
     }
