@@ -1453,3 +1453,89 @@ fn same_value_agrees_with_convert_on_every_place() {
         }
     }
 }
+
+/// Sets the converter fault for a scope: byte `at` of every converted payload.
+struct ConvertFault;
+
+impl ConvertFault {
+    fn flip(at: usize) -> Self {
+        fault::FLIP_CONVERTED.with(|f| f.set(Some(at)));
+        ConvertFault
+    }
+}
+
+impl Drop for ConvertFault {
+    fn drop(&mut self) {
+        fault::FLIP_CONVERTED.with(|f| f.set(None));
+    }
+}
+
+#[test]
+fn value_comparison_fails_write_when_the_converter_is_wrong() {
+    // A converter that writes a wrong value, consistently into the plan and
+    // the block: the bytes the self-check reads back equal the plan's, so only
+    // the comparison of values (item 6) can refuse it. One entry of each kind
+    // the converter changes, in both source orders.
+    type Case = (&'static str, u16, u16, u32, Vec<u8>, usize);
+    let cases: Vec<Case> = vec![
+        ("SHORT", 0x8827, SHORT, 1, vec![0x01, 0x02], 0),
+        ("LONG", 0x8827, LONG, 1, vec![1, 2, 3, 4], 3),
+        (
+            "RATIONAL",
+            0x829A,
+            RATIONAL,
+            1,
+            vec![1, 2, 3, 4, 5, 6, 7, 8],
+            5,
+        ),
+        (
+            "CFAPattern",
+            0xA302,
+            UNDEFINED,
+            6,
+            vec![0, 2, 0, 1, 1, 2],
+            1,
+        ),
+        (
+            "UNICODE text",
+            0x9286,
+            UNDEFINED,
+            12,
+            comment(b"UNICODE\0", &[0x4E, 0x2D, 0x65, 0x87]),
+            9,
+        ),
+    ];
+    for src_be in [false, true] {
+        for (name, tag, ty, count, value, at) in &cases {
+            let data = one_value_source(src_be, "exif", e(*tag, *ty, *count, value.clone()));
+            // Without the fault the same source writes.
+            assert!(cross_plan(&data, src_be).write(8).is_ok(), "{name}: clean");
+            let plan = {
+                let _fault = ConvertFault::flip(*at);
+                cross_plan(&data, src_be)
+            };
+            assert_eq!(
+                plan.write(8),
+                Err(BlockError::VerifyFailed {
+                    check: BlockCheck::Entries
+                }),
+                "{name}, source big-endian {src_be}"
+            );
+        }
+        // GPSProcessingMethod as ASCII (verify round 1, item 1) is converted
+        // by the rule, and a wrong conversion is caught the same way.
+        let value = comment(b"UNICODE ", &[0x4E, 0x2D, 0x65, 0x87]);
+        let data = one_value_source(src_be, "gps", e(0x001B, ASCII, 12, value));
+        let plan = {
+            let _fault = ConvertFault::flip(10);
+            cross_plan(&data, src_be)
+        };
+        assert_eq!(
+            plan.write(8),
+            Err(BlockError::VerifyFailed {
+                check: BlockCheck::Entries
+            }),
+            "GPS ASCII text, source big-endian {src_be}"
+        );
+    }
+}

@@ -560,6 +560,8 @@ fn convert<'a>(ifd: BlockIfd, tag: u16, ty: u16, bytes: &'a [u8]) -> Cow<'a, [u8
             }
         }
     }
+    #[cfg(test)]
+    fault::corrupt_converted(&mut out);
     Cow::Owned(out)
 }
 
@@ -1348,6 +1350,23 @@ mod fault {
 
     pub(super) fn apply(out: &mut [u8]) {
         if let Some(i) = FLIP.with(Cell::get) {
+            if let Some(b) = out.get_mut(i) {
+                *b ^= 1;
+            }
+        }
+    }
+
+    std::thread_local! {
+        /// Index of the byte to flip in every payload `convert` returns owned
+        /// while set (verify round 1 item 3). The plan then holds the wrong
+        /// value, and the block written from it holds the same: the byte
+        /// comparison of the self-check agrees, so only the value comparison
+        /// can tell.
+        pub(super) static FLIP_CONVERTED: Cell<Option<usize>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn corrupt_converted(out: &mut [u8]) {
+        if let Some(i) = FLIP_CONVERTED.with(Cell::get) {
             if let Some(b) = out.get_mut(i) {
                 *b ^= 1;
             }
