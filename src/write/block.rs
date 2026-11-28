@@ -563,53 +563,99 @@ fn convert<'a>(ifd: BlockIfd, tag: u16, ty: u16, bytes: &'a [u8]) -> Cow<'a, [u8
     Cow::Owned(out)
 }
 
-/// One unit of `bytes` as a number, read in `order`.
-fn read_unit(order: ByteOrder, bytes: &[u8]) -> u64 {
-    let fold = |acc: u64, b: &u8| acc.wrapping_shl(8) | u64::from(*b);
-    match order {
-        ByteOrder::Big => bytes.iter().fold(0, fold),
-        ByteOrder::Little => bytes.iter().rev().fold(0, fold),
+// The self-check's value comparison (DEC-014 amendment item 6). It keeps its
+// own tables and predicates, none shared with `convert` above, so a wrong
+// width or a wrong place in the converter does not also fool the check.
+
+/// The width of one number of a declared type: its element size, a RATIONAL
+/// and an SRATIONAL as the two 4-byte halves they are. Never 0.
+fn element_width(ty: u16) -> usize {
+    match ty {
+        5 | 10 => 4,
+        _ => type_size(ty)
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|n| *n > 0)
+            .unwrap_or(1),
     }
 }
 
-/// `bytes` as numbers: each whole `width`-byte unit read in `order`, then a
-/// trailing partial unit byte by byte.
-fn read_units(order: ByteOrder, bytes: &[u8], width: usize) -> Vec<u64> {
-    let mut numbers: Vec<u64> = bytes
-        .chunks_exact(width)
-        .map(|unit| read_unit(order, unit))
-        .collect();
-    numbers.extend(
-        bytes
-            .chunks_exact(width)
-            .remainder()
-            .iter()
-            .map(|b| u64::from(*b)),
+/// A CFAPattern: UNDEFINED 0xA302 outside the GPS IFD.
+fn reads_as_cfa_pattern(ifd: BlockIfd, tag: u16, ty: u16) -> bool {
+    matches!(
+        (ifd, tag, ty),
+        (BlockIfd::Exif | BlockIfd::Interop, 0xA302, 7)
+    )
+}
+
+/// UNICODE text: a place ExifTool decodes as text and a value that starts with
+/// the 8-byte code `UNICODE\0` or `UNICODE `.
+fn reads_as_unicode_text(ifd: BlockIfd, tag: u16, ty: u16, bytes: &[u8]) -> bool {
+    let place = matches!(
+        (ifd, tag, ty),
+        (BlockIfd::Exif | BlockIfd::Interop, 0x9286, 1 | 2 | 6 | 7)
+            | (BlockIfd::Gps, 0x001B | 0x001C, 2 | 7)
     );
-    numbers
+    place
+        && matches!(
+            bytes.get(..8),
+            Some([b'U', b'N', b'I', b'C', b'O', b'D', b'E', 0x00 | 0x20])
+        )
 }
 
-/// An entry's value as numbers, read in `order` (DEC-014 amendment item 6). It
-/// does not call [`convert`]: it reads each swap unit as a number, a
-/// CFAPattern's two header words as numbers and the rest as bytes, and the
-/// units of UNICODE text as numbers after the code's bytes. Equal values read
-/// in their own orders give equal numbers.
-fn decode_value(ifd: BlockIfd, tag: u16, ty: u16, bytes: &[u8], order: ByteOrder) -> Vec<u64> {
-    if is_cfa_pattern(ifd, tag, ty) {
+/// A value's runs: `(bytes, width)`, each run read as numbers of `width` bytes.
+/// A CFAPattern's header is two 16-bit words and the rest bytes; UNICODE text
+/// is the code's 8 bytes and then 16-bit units; any other value is one run of
+/// its type's elements.
+fn runs(ifd: BlockIfd, tag: u16, ty: u16, bytes: &[u8]) -> [(&[u8], usize); 2] {
+    if reads_as_cfa_pattern(ifd, tag, ty) {
         if let Some((header, rest)) = bytes.split_at_checked(4) {
-            let mut numbers = read_units(order, header, 2);
-            numbers.extend(rest.iter().map(|b| u64::from(*b)));
-            return numbers;
+            return [(header, 2), (rest, 1)];
         }
     }
-    if is_text_place(ifd, tag, ty) && has_unicode_code(bytes) {
+    if reads_as_unicode_text(ifd, tag, ty, bytes) {
         if let Some((code, text)) = bytes.split_at_checked(8) {
-            let mut numbers: Vec<u64> = code.iter().map(|b| u64::from(*b)).collect();
-            numbers.extend(read_units(order, text, 2));
-            return numbers;
+            return [(code, 1), (text, 2)];
         }
     }
-    read_units(order, bytes, swap_unit(ty))
+    [(bytes, element_width(ty)), (&[], 1)]
+}
+
+/// The numbers of `runs`, each whole unit read in `order`, a partial unit at
+/// the end of a run byte by byte. Lazy: the value is never copied.
+fn numbers<'a>(order: ByteOrder, runs: [(&'a [u8], usize); 2]) -> impl Iterator<Item = u64> + 'a {
+    runs.into_iter().flat_map(move |(bytes, width)| {
+        let units = bytes.chunks_exact(width.max(1));
+        let partial = units.remainder();
+        units
+            .map(move |unit| match order {
+                ByteOrder::Big => unit
+                    .iter()
+                    .fold(0u64, |n, b| n.wrapping_shl(8) | u64::from(*b)),
+                ByteOrder::Little => unit
+                    .iter()
+                    .rev()
+                    .fold(0u64, |n, b| n.wrapping_shl(8) | u64::from(*b)),
+            })
+            .chain(partial.iter().map(|b| u64::from(*b)))
+    })
+}
+
+/// Whether the block's value (`block`, read in `block_order`) is the source's
+/// value (`source`, read in `source_order`). The two are compared number by
+/// number, in step, so the comparison allocates nothing in the value's size:
+/// the budget bounds a write's memory, and a 16 MiB value must not need a
+/// second copy of it as numbers. It does not call [`convert`].
+fn same_value(
+    ifd: BlockIfd,
+    tag: u16,
+    ty: u16,
+    block: &[u8],
+    block_order: ByteOrder,
+    source: &[u8],
+    source_order: ByteOrder,
+) -> bool {
+    numbers(block_order, runs(ifd, tag, ty, block))
+        .eq(numbers(source_order, runs(ifd, tag, ty, source)))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1198,14 +1244,15 @@ fn check_block(plan: &ExifBlock<'_>, base: u32, block: &[u8]) -> Result<(), Bloc
                 // design: compare the values, each decoded in its own order
                 // by a decoder that does not call the converter (item 6).
                 if cross
-                    && decode_value(table.ifd, kept.tag, kept.field_type, got, order)
-                        != decode_value(
-                            table.ifd,
-                            kept.tag,
-                            kept.field_type,
-                            kept.src_payload,
-                            plan.source_order,
-                        )
+                    && !same_value(
+                        table.ifd,
+                        kept.tag,
+                        kept.field_type,
+                        got,
+                        order,
+                        kept.src_payload,
+                        plan.source_order,
+                    )
                 {
                     return Err(BlockCheck::Entries);
                 }
