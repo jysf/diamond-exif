@@ -97,11 +97,12 @@ The original framing (2026-11-20) gave these reasons. The first two still hold; 
 ## Spec Backlog
 
 - [x] SPEC-025 (shipped on 2026-11-27) — [M, was L; split 2026-11-27] Exif block builder in the source's byte order: DEC-014 and DEC-015 contract, size query and write at a base, MakerNote and unsafe entries left out and reported, budget, readback self-check, `exif_block` fuzz target
-- [ ] SPEC-041 (design, 2026-11-28: DEC-014 amendment proposed, HANDOFF-094) — [M, split out of SPEC-025 on 2026-11-27] Byte-order conversion: a big-endian source to the little-endian block the consumer needs, value by value; the UNDEFINED rule (question `exif-block-byte-order-sensitive-undefined`); self-check and fuzz cover the cross-order path
+- [x] SPEC-041 (shipped on 2026-11-28) — [M, actual L; split out of SPEC-025 on 2026-11-27] Byte-order conversion: a big-endian source to the little-endian block the consumer needs, value by value; the UNDEFINED rule (question `exif-block-byte-order-sensitive-undefined`); self-check and fuzz cover the cross-order path
 - [ ] SPEC-026 (frame) — [M] ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed
 - [ ] SPEC-027 (frame) — [S] Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy
+- [ ] (not yet specced) — [S] Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
 
-**Count:** 1 shipped / 3 active / 0 pending
+**Count:** 2 shipped / 2 active / 1 pending
 
 ## Design Notes
 

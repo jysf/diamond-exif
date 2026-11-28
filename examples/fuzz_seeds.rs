@@ -3081,6 +3081,7 @@ fn exif_block_seeds() -> Vec<(String, Vec<u8>)> {
         v.extend_from_slice(src);
         v
     };
+    let order_shapes_again = exif_block_shapes::order_shapes();
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     for s in &shapes {
         for base in [8u16, 1000] {
@@ -3102,6 +3103,40 @@ fn exif_block_seeds() -> Vec<(String, Vec<u8>)> {
     }
     out.push(("short-empty".to_string(), Vec::new()));
     out.push(("short-one-byte".to_string(), vec![8]));
+
+    // SPEC-041: bit 0 of the base word asks for the other byte order. Every
+    // cross-order shape (both source orders) at base 8, and a few at base 1000.
+    for s in exif_block_shapes::order_shapes() {
+        out.push((
+            format!("order-{}-b9", s.name.replace('/', "-")),
+            with_base(9, &s.bytes),
+        ));
+    }
+    for name in [
+        "sample/le",
+        "sample/be",
+        "every-type/le",
+        "every-type/be",
+        "cfa-exif-2x2/le",
+        "cfa-exif-2x2/be",
+    ] {
+        let shape = shapes
+            .iter()
+            .chain(order_shapes_again.iter())
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("no shape {name}"));
+        out.push((
+            format!("cross-{}-b1001", name.replace('/', "-")),
+            with_base(1001, &shape.bytes),
+        ));
+    }
+    for tag in ["le", "be"] {
+        let shape = shapes
+            .iter()
+            .find(|s| s.name == format!("sample/{tag}"))
+            .expect("the design sample");
+        out.push((format!("sample-{tag}-b9-cross"), with_base(9, &shape.bytes)));
+    }
     out
 }
 

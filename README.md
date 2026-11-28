@@ -155,7 +155,22 @@ if let Some(p) = plan.gps_position() {
 }
 ```
 
-The block is in the source's byte order. It is read back through the crate's own walk before it is returned, and an entry it leaves out is named in `plan.omissions()` with a reason: a MakerNote (never moved), an entry that carries an offset the block does not rewrite (the strip and tile offsets, `SubIFDs`, and the others ExifTool relocates), or a field type it cannot size. A source it cannot rebuild safely is refused with a typed reason and no bytes. A non-empty block cannot start inside the TIFF header (`base` of at least 8). A cross-byte-order request is not available yet.
+By default the block is in the source's byte order. To get a little-endian block from a big-endian source (the order a writer with a fixed little-endian layout needs), ask for it; the values are converted by their declared type:
+
+```rust
+use exif_core::reader::ByteOrder;
+use exif_core::write::{exif_block, BlockOptions};
+
+let options = BlockOptions::new().with_byte_order(ByteOrder::Little);
+let plan = exif_block(big_endian_source_bytes, &options)?;
+assert_eq!(plan.byte_order(), ByteOrder::Little);
+assert_eq!(plan.source_byte_order(), ByteOrder::Big);
+let block = plan.write(8)?;           // little-endian bytes, final offsets
+```
+
+Two content rules keep values readable across the swap: a CFAPattern (0xA302) has its two header SHORTs swapped and the rest copied, and `UNICODE` text in UserComment, GPSProcessingMethod and GPSAreaInformation (the last two as ASCII or UNDEFINED) has its 16-bit units swapped. An entry whose meaning depends on the byte order and that no measured rule converts (OECF, SpatialFrequencyResponse and DeviceSettingDescription, which the Exif specification starts with two SHORTs, and the tags ExifTool 13.55 reads with a format of its own under some declared types) is left out and reported as `OmitReason::ByteOrder`; this happens only when the orders differ. In a cross-order block the self-check compares each entry's decoded value with the source's, not its bytes.
+
+The block is in the requested byte order (the source's when none is asked for). It is read back through the crate's own walk before it is returned, and an entry it leaves out is named in `plan.omissions()` with a reason: a MakerNote (never moved), an entry that carries an offset the block does not rewrite (the strip and tile offsets, `SubIFDs`, and the others ExifTool relocates), or a field type it cannot size. A source it cannot rebuild safely is refused with a typed reason and no bytes. A non-empty block cannot start inside the TIFF header (`base` of at least 8).
 
 ## Build and test
 

@@ -1,8 +1,8 @@
 //! Fuzz target for the Exif block builder (SPEC-025, DEC-014, DEC-015).
 //!
 //! `exif_core::write::exif_block(source, &options)` then `write(base)`: the
-//! first two bytes are the base (`u16`, little-endian, made even), the rest is
-//! the source. Each input is planned under a small budget, and under the
+//! first two bytes are the base (`u16`, little-endian, made even; bit 0 asks
+//! for the OTHER byte order than the source's, SPEC-041), the rest is the source. Each input is planned under a small budget, and under the
 //! default when the small one refuses.
 //!
 //! The invariants live in `fuzz/shared/exif_block_invariants.rs` (included
@@ -17,7 +17,12 @@
 //! * the placed file parses clean with exactly the IFDs the source has, and its
 //!   entries equal the source's less `omissions()`;
 //! * every omission names an entry that exists in the source;
-//! * two runs give equal bytes and omissions.
+//! * two runs give equal bytes and omissions;
+//! * (SPEC-041) the plan reports the order asked for and the source's own;
+//!   `ByteOrder` is a reason only in cross order; entries equal the source's
+//!   decoded each in its own order (the harness applies the CFAPattern and
+//!   UNICODE rules itself); the placed file rebuilds to the same block, and
+//!   there and back (cross order) gives the block again.
 //!
 //! This target CANNOT be run with the default PATH (see `audit.rs`): use
 //! `just fuzz-smoke exif_block`. Seeds are written by
