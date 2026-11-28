@@ -109,20 +109,24 @@ fn one_byte_payloads() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-/// The multi-byte payload: the 16 counting bytes 0 to 15 as logical values,
-/// each swap unit written in the given order. SPEC-041's design does not pin
-/// these bytes (question `exif-block-order-sweep-payload`); this choice makes
-/// the table less the sensitive set exactly OECF, SFR and DSD, and it shows
-/// the entries listed in that question as sensitive although the table lacks
-/// them. A printable payload reads some string tags (ColorMap, ThumbnailData,
-/// GeoTiff params) as differing text where the design counted them equal.
-fn counting_value(be: bool, ty: u16) -> Vec<u8> {
+/// The two multi-byte payloads (DEC-014's revision of 2026-11-28): the SHORTs
+/// `0001 0002 ... 0008`, and the bytes `01` to `10`. The first begins with a
+/// NUL, so a text-read tag reads empty both ways; the second has none. A
+/// triple is sensitive when either payload reads differently. Each is given as
+/// logical bytes; every swap unit is written in the given order.
+fn multi_payloads() -> [Vec<u8>; 2] {
+    [
+        (1..=8u8).flat_map(|n| [0, n]).collect(),
+        (1..=16u8).collect(),
+    ]
+}
+
+fn swapped_value(be: bool, ty: u16, logical: &[u8]) -> Vec<u8> {
     let unit = match ty {
         3 | 8 => 2,
         12 => 8,
         _ => 4,
     };
-    let logical: Vec<u8> = (0..16).collect();
     let mut out = Vec::new();
     for u in logical.chunks(unit) {
         if be {
@@ -160,13 +164,15 @@ fn pairs_of(ifd: u8, tag: u16) -> Vec<Pair> {
             }
         } else {
             let count = (16 / elem_size(ty)) as u32;
-            out.push(Pair {
-                triple: (ifd, tag, ty),
-                payload: 0,
-                count,
-                be_value: counting_value(true, ty),
-                le_value: counting_value(false, ty),
-            });
+            for (p, logical) in multi_payloads().iter().enumerate() {
+                out.push(Pair {
+                    triple: (ifd, tag, ty),
+                    payload: p,
+                    count,
+                    be_value: swapped_value(true, ty, logical),
+                    le_value: swapped_value(false, ty, logical),
+                });
+            }
         }
     }
     out
@@ -311,7 +317,13 @@ fn parse_json(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
                 s.rsplit('/').next().unwrap_or("").to_string()
             })
             .unwrap_or_default();
-        obj.retain(|k, _| !k.starts_with("System:") && !k.starts_with("File:"));
+        // ExifTool's version and the byte-order marker differ by construction.
+        obj.retain(|k, _| {
+            !k.starts_with("System:")
+                && !k.starts_with("File:")
+                && k != "ExifTool:ExifToolVersion"
+                && !k.ends_with(":ExifByteOrder")
+        });
         files.insert(name, obj);
     }
     files
@@ -525,9 +537,9 @@ fn cross_order_sweep_matches_byte_order_table() {
         problems.len()
     );
     assert_eq!(
-        keys * 36,
+        keys * 44,
         pairs.len(),
-        "12 types, 7 shapes for each one-byte type and 1 for each other"
+        "12 types, 7 shapes for each one-byte type and 2 payloads for each other"
     );
 
     let mut sensitive: BTreeMap<Triple, usize> = BTreeMap::new();
@@ -576,6 +588,11 @@ fn cross_order_sweep_matches_byte_order_table() {
             expected_unseen.difference(&unseen).collect::<Vec<_>>()
         ));
     }
+    assert_eq!(
+        (s.len(), per_ifd(&s, 0), per_ifd(&s, 1), per_ifd(&s, 2)),
+        (722, 356, 356, 10),
+        "the sensitive set of the revised design"
+    );
     println!(
         "sweep: {keys} keys, {} pairs ({} files); {} pairs differ; sensitive set {} triples \
          (Exif {}, Interop {}, GPS {}); less rule cases {} (Exif {}, Interop {}, GPS {}); \
