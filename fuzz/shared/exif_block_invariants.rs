@@ -432,7 +432,7 @@ mod exif_block_invariants {
         let text_place = if exif_like {
             tag == 0x9286 && matches!(ty, 1 | 2 | 6 | 7)
         } else {
-            matches!(tag, 0x001B | 0x001C) && ty == 7
+            matches!(tag, 0x001B | 0x001C) && matches!(ty, 2 | 7)
         };
         if text_place && bytes.get(..7) == Some(b"UNICODE".as_slice()) {
             if let (Some(0x00 | 0x20), Some((code_bytes, text))) =

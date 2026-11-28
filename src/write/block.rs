@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 
 use crate::error::Error;
 use crate::reader::ByteOrder;
-use crate::tiff::types::{type_size, TYPE_IFD, TYPE_LONG, TYPE_UNDEFINED};
+use crate::tiff::types::{type_size, TYPE_ASCII, TYPE_IFD, TYPE_LONG, TYPE_UNDEFINED};
 use crate::tiff::{Container, Entry, Ifd, IfdKind, Link};
 
 use super::exif::{
@@ -513,10 +513,14 @@ fn is_cfa_pattern(ifd: BlockIfd, tag: u16, ty: u16) -> bool {
 
 /// Where a value may be UNICODE text (item 5): UserComment 0x9286 as a one-byte
 /// type in the Exif or Interop IFD; GPSProcessingMethod 0x001B and
-/// GPSAreaInformation 0x001C as UNDEFINED in the GPS IFD.
+/// GPSAreaInformation 0x001C as ASCII or UNDEFINED in the GPS IFD (ExifTool
+/// decodes both as text under the code, so a copied ASCII value reads wrong;
+/// as BYTE or SBYTE it does not, and those are copied).
 fn is_text_place(ifd: BlockIfd, tag: u16, ty: u16) -> bool {
     match ifd {
-        BlockIfd::Gps => (tag == 0x001B || tag == 0x001C) && ty == TYPE_UNDEFINED,
+        BlockIfd::Gps => {
+            (tag == 0x001B || tag == 0x001C) && (ty == TYPE_ASCII || ty == TYPE_UNDEFINED)
+        }
         _ => tag == 0x9286 && in_mask(ONE_BYTE, ty),
     }
 }
