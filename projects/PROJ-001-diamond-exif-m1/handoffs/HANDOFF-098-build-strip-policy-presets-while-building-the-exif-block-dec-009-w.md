@@ -67,7 +67,7 @@ handback:
 
 `claude-opus-5-5` (architect) hands SPEC-027 to `claude-sonnet-5-5` (implementer) for the **build** cycle, in **one part**: AC1 to AC10, ending with every gate in AC10 green and the PR opened.
 
-The design is done. The spec's *Design measurements* and **DEC-014's amendment of 2026-12-02 (SPEC-027 design)** are normative. Before you start, check that amendment is marked accepted by jysf; if it still says "Proposed", stop and report.
+The design is done. The spec's *Design measurements* and **DEC-014's amendment of 2026-12-02 (SPEC-027 design)** are normative. Before you start, check that amendment is marked accepted by jysf (two of its points, refusals unchanged and the JPEG difference, were already decided by jysf at the design review); if it still says "Proposed", stop and report.
 - **If something contradicts them** (a measurement does not reproduce, the AC4 cell table disagrees with DEC-009, an AC1 shape changes bytes with no policy, or ExifTool prints a removed category in a placed block), add a question to `guidance/questions.yaml`, stop, and report it. Do not edit DEC-009, DEC-014 or the AC4 table to make a test pass.
 
 ## Context the Receiving Agent Needs
@@ -109,6 +109,8 @@ Read in this order:
 - **ExifTool hangs or recurses** on 0x014A whose value is not a real IFD, on SubIFD cycles, and on `fuzz/seeds/tiff_ifd/two-hop-cycle`. Never give it any of these. Every run has a limit (`tools::run_tool_with_limit`; macOS has no `timeout`).
 - **Changing the fuzz input format** (a third leading byte) changes what every seed means: regenerate the seeds with `cargo run --example fuzz_seeds` and keep `tests/fuzz_layout.rs` in step. Restore `fuzz/Cargo.lock` if a fuzz build rewrites it.
 - **Toolchains.** Gates run on `RUSTUP_TOOLCHAIN=1.90.0` with `~/.cargo/bin` first in PATH; CI's clippy runs on latest stable, so run that too.
+- **A policy must not skip the value read.** `plan_table` `continue`s right after `classify` returns a reason, before `container.payload`. A `Policy` entry must have its value read first, or `refuse-unreadable-gps-value` builds under `Gps` (AC2).
+- **The design review's red-proof notes are in AC6** (which guard each doctoring targets, and the recipe for (b)). Keep each red-proof aimed at one guard.
 - **SPEC-026's records must not change.** With no policy the builder is unchanged (AC1), so `just oracle-record` must rewrite nothing. If it does, stop and report.
 
 ### Prior related work
@@ -155,24 +157,6 @@ Read in this order:
 
 ---
 
-## Handback` section below.** An unfilled handback is an
-incomplete cycle, and `just handback-sync` will tell the orchestrator so.
-
-On success:
-1. Fill the `handback:` front-matter — **including a real `tokens_total`**.
-2. Fill the `## Handback` section (the reflection is part of it, not optional).
-3. Set `handoff.status` → `completed` and `handback.status` → `completed`.
-4. Open a PR (build) or return your verdict (verify).
-
-If you cannot complete the task:
-1. Fill the `## Handback` section with what was done and what blocked you.
-2. Set `handoff.status` → `rejected`, `handback.status` → `blocked`.
-3. **Still report your token usage** — blocked work costs money too.
-4. Set the spec's `task.blocked: true` and add a question to
-   `/guidance/questions.yaml`.
-
----
-
 ## Handback
 
 *Filled in by the receiving agent. The orchestrator does not reconstruct any of
@@ -191,7 +175,7 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
+- **Tokens (total):** null (the orchestrator records the harness figure)
 - **Estimated USD:** <number, or null>
 - **Duration (minutes):** <estimate>
 - **Source of the number:** `/cost` | API `usage` | harness report | none available

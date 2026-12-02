@@ -9,7 +9,7 @@ task:
   cycle: design  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
-  complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
+  complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
@@ -67,12 +67,30 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: 600000
-  sessions: []
+  tokens_estimate: 1100000           # this stage's block specs: SPEC-025 1.10M, SPEC-041 1.62M, SPEC-026 1.05M; a new self-check, a live test and a fuzz input-format change (design review)
+  sessions:
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-02
+      notes: "Main-loop design in the orchestrator session (d1fb0ea8): survey of block.rs, the strip's policy path and DEC-009; ExifTool runs on hand-built shapes (Interop category tags, the every-category shape); the spec, the DEC-014 amendment, HANDOFF-098. Not metered per cycle; counted in STAGE-007's orchestration_cost at stage close."
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 188004
+      estimated_usd: null
+      duration_minutes: 5
+      recorded_at: 2026-12-02
+      notes: "Independent design review (read-only subagent) of 821fc9d. The orchestrator recorded the harness figure: 188,004 tokens, 40 tool calls, 300 s. 1 blocking (a Policy entry skipped the value read, so a policy turned an UnreadableValue refusal into a block; jysf: refuse as today), 8 should-fix (fuzz GPS guard rule, AC6(c) and AC6(b) red-proofs not aimed at one guard, the JPEG All/Everything difference (jysf: accept), AC4 types, emptied Interop AC, handoff template fragment, estimate low), nits. The AC4 cell table and the design measurements were confirmed."
   totals:
-    tokens_total: 0
+    tokens_total: 188004
     estimated_usd: 0
-    session_count: 0
+    session_count: 2
 ---
 
 # SPEC-027: Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy
@@ -116,13 +134,15 @@ Hand-built TIFFs in both byte orders (IFD0 → Exif IFD → Interop IFD, and a G
 
 ## Acceptance Criteria
 
-- [ ] **AC1. No policy, no change.** With no policy, and with `StripPolicy::Custom(StripSpec::empty())` (or the crate's way to spell the empty set), every shape of `exif_block_shapes::grid()` plus `order_shapes()`, `dng/le`, `dng/be` and the JPEG Exif blobs gives, in the source's order and in the other order, the same `Result` as today: equal bytes at base 8, equal positions, equal omissions, or the same refusal. `BlockOptions::default().policy()` is `None`.
-- [ ] **AC2. Which entries `Policy` takes.** An entry is classified as today (`UnknownType`, then `MakerNote`, then `OffsetCarrying`, then `ByteOrder`); only an entry those four keep is tested against the policy. It is left out as `Policy { category }` when `category` is in `policy.spec()`, where `category` is `categorize(IfdKind::Exif, tag)` in the Exif IFD, `categorize(IfdKind::Gps, tag)` (always `Gps`) in the GPS IFD, and `categorize(IfdKind::Ifd0, tag)` in the Interop IFD. 0xA005 in the Exif IFD is never left out by a policy (it has no category). Consequence, tested over every AC1 shape × the five presets and two custom sets × both orders: the non-`Policy` omissions equal the no-policy omissions exactly, and the `Policy` omissions are exactly the no-policy kept entries whose category is in the set.
-- [ ] **AC3. The GPS IFD under `Gps`.** When `policy.spec()` contains `Gps`, the GPS IFD is not written: `gps_position()` is `None`, the block holds no GPS table, and every source GPS entry is reported exactly once (as `Policy { category: Gps }` unless one of the four earlier reasons took it). A GPS-only source then gives an empty result (`len() == 0`, both positions `None`), which DEC-014 item 1 already tells the consumer to pass as no block. An Exif IFD the policy empties is still written, with zero entries (or holding only 0xA005), and `exif_position()` is `Some`: the source had it, and the strip leaves an emptied IFD in place too. An empty GPS IFD in the source is not written under `Gps` either.
+- [ ] **AC1. No policy, no change.** With no policy, and with `StripPolicy::Custom(StripSpec::none())`, every shape of `exif_block_shapes::grid()` plus `order_shapes()`, `dng/le`, `dng/be` and the JPEG Exif blobs gives, in the source's order and in the other order, the same `Result` as today: equal bytes at base 8, equal positions, equal omissions, or the same refusal. `BlockOptions::default().policy()` is `None`.
+- [ ] **AC2. Which entries `Policy` takes.** An entry is classified as today (`UnknownType`, then `MakerNote`, then `OffsetCarrying`, then `ByteOrder`); only an entry those four keep is tested against the policy. **Its value is read first, exactly as for a kept entry** (`Container::payload`), so an unreadable value refuses with `UnreadableValue` whatever the policy (jysf, 2026-12-02: a policy never changes whether a source builds). Then it is left out as `Policy { category }` when `category` is in `policy.spec()`, where `category` is `categorize(IfdKind::Exif, tag)` in the Exif IFD, `categorize(IfdKind::Gps, tag)` (always `Gps`) in the GPS IFD, and `categorize(IfdKind::Ifd0, tag)` in the Interop IFD. 0xA005 in the Exif IFD is never left out by a policy (it has no category). Consequence, tested over every AC1 shape × the five presets and two custom sets (`StripSpec::all().exclude(Category::Gps)`, `StripSpec::none()`) × both orders: a shape that refuses with no policy refuses with the same error under every policy (`refuse-unreadable-gps-value` under `Gps` included); for the others, the non-`Policy` omissions equal the no-policy omissions exactly, and the `Policy` omissions are exactly the no-policy kept entries whose category is in the set.
+- [ ] **AC3. The GPS IFD under `Gps`.** When `policy.spec()` contains `Gps`, the GPS IFD is not written: `gps_position()` is `None`, the block holds no GPS table, and every source GPS entry is reported exactly once (as `Policy { category: Gps }` unless one of the four earlier reasons took it). A GPS-only source then gives an empty result (`len() == 0`, both positions `None`), which DEC-014 item 1 already tells the consumer to pass as no block. An Exif IFD the policy empties is still written, with zero entries (or holding only 0xA005), and `exif_position()` is `Some`: the source had it, and the strip leaves an emptied IFD in place too. An empty GPS IFD in the source is not written under `Gps` either. An Interop IFD the policy empties is written with zero entries and the Exif IFD's 0xA005 is kept: a shape `policy/interop-all-categorised` (Exif IFD 0x829A and 0xA005; Interop IFD 0x9003 ASCII and 0xA431 ASCII only) under `AllPii` gives an Interop IFD of zero entries, both entries reported as `Policy`. (ExifTool, checked at the design review: an empty Exif or Interop IFD prints no line and no warning under the judge's selectors, in both orders.) A result emptied by the policy (a GPS-only source under `Gps`) is never read back, since `write` returns early on an empty block; the test asserts its omissions directly, and `is_empty`'s doc comment changes from "the source has neither IFD" to "nothing is left to write".
 - [ ] **AC4. Cell table on the policy shape.** A new shape `policy/every-category` (built little- and big-endian) holds:
   - Exif IFD: 0x829A ExposureTime (RATIONAL, no category), 0x9003 (ASCII, Timestamps), 0xA431 (ASCII, DeviceId), 0xA430 (ASCII, Authorship), 0x8298 (ASCII, Rights), 0x9286 (UNDEFINED, `ASCII\0\0\0` code, FreeText), 0xA433 (ASCII, CameraModel), 0xA439 (ASCII, Software), 0xC634 (BYTE, MakerNote), 0x02BC (BYTE, Xmp), 0x83BB (UNDEFINED, Iptc), 0x8773 (UNDEFINED, Icc), 0x927C (UNDEFINED), 0xA005 → Interop.
-  - Interop IFD: 0x0001 InteropIndex `R98` (no category), 0x9003 (Timestamps), 0x9286 (FreeText), 0xA431 (DeviceId).
-  - GPS IFD: 0x0000 GPSVersionID, 0x0001 GPSLatitudeRef, 0x0002 GPSLatitude (RATIONAL × 3).
+  - Interop IFD: 0x0001 InteropIndex `R98` (ASCII, no category), 0x9003 (ASCII, Timestamps), 0x9286 (UNDEFINED, `ASCII\0\0\0` code, FreeText), 0xA431 (ASCII, DeviceId).
+  - GPS IFD: 0x0000 GPSVersionID (BYTE × 4), 0x0001 GPSLatitudeRef (ASCII), 0x0002 GPSLatitude (RATIONAL × 3).
+
+  The types matter: a multi-byte type on 0x8298, 0x83BB or 0x9286 would make it a `ByteOrder` omission in cross order (DEC-014, 2026-11-28 amendment item 3). With these types none of the four earlier reasons takes any entry but 0x927C, in either order (checked at the design review).
 
   The test types out, **by hand from DEC-009's table** (not from `spec()` or `categorize`), the `(IFD, tag)` set left out as `Policy` under each preset, in both orders and both target orders:
 
@@ -135,13 +155,20 @@ Hand-built TIFFs in both byte orders (IFD0 → Exif IFD → Interop IFD, and a G
   | `Everything` | Exif 0x8773 |
 
   Under every preset 0x927C is left out as `MakerNote` (never `Policy`), and 0x829A, 0xA005 and Interop 0x0001 are kept. Each `Policy` omission carries the category the table row names. Under `Everything` the Exif IFD holds 0x829A and 0xA005 and the Interop IFD 0x0001.
-- [ ] **AC5. Custom sets.** `Custom` of everything but `Gps` keeps the GPS IFD whole (position `Some`, all three entries) and removes every other category of the shape. `Custom` of `{Rights}` alone removes only Exif 0x8298. `Custom` of `{Gps}` gives the same bytes and omissions as `StripPolicy::Gps`.
-- [ ] **AC6. The self-check covers the policy, and is shown red.** `check_block`, after the existing checks, parses the block it is checking and fails with `BlockCheck::Policy` when: (a) an entry left in the block's Exif, Interop or GPS IFD has a category in the policy's set (same lookup as AC2, applied to the **readback**, not to the plan); (b) a `Policy` omission's category is not in the set, or is not the category the lookup gives its tag; (c) the policy holds `Gps` and a GPS IFD was written. Red-proofs in `src/write/block_tests.rs` hand `check_block` a doctored plan and the bytes it encodes: (a) a plan that keeps 0xA431 under `GpsAndDevice` and reports no omission for it (the `Omissions` check passes, the `Policy` check fails); (b) a plan that drops the uncategorised 0x829A and reports it as `Policy { category: Timestamps }`; (b') a plan that reports 0x9003 as `Policy { category: DeviceId }`; (c) a plan that keeps the GPS table under `Gps`. Each returns `Err(BlockCheck::Policy)`; the undoctored plan returns `Ok`. With no policy the check does nothing new.
+- [ ] **AC5. Custom sets.** `Custom(StripSpec::all().exclude(Category::Gps))` keeps the GPS IFD whole (position `Some`, all three entries) and removes every other category of the shape. `Custom` of `{Rights}` alone removes only Exif 0x8298. `Custom` of `{Gps}` gives the same bytes and omissions as `StripPolicy::Gps`.
+- [ ] **AC6. The self-check covers the policy, and is shown red.** `check_block`, after the existing checks, parses the block it is checking and fails with `BlockCheck::Policy` when: (a) an entry left in the block's Exif, Interop or GPS IFD has a category in the policy's set (same lookup as AC2, applied to the **readback**, not to the plan); (b) a `Policy` omission's category is not in the set, or is not the category the lookup gives its tag; (c) the policy holds `Gps` and a GPS IFD was written. `ExifBlock` stores the policy so `check_block` can see it. Red-proofs in `src/write/block_tests.rs` hand `check_block` a doctored plan and the bytes it encodes; each targets one guard, so removing that guard alone turns its test green:
+  - (a) under `GpsAndDevice`, a plan that keeps 0xA431 and reports no omission for it (the `Omissions` check passes, the `Policy` check fails);
+  - (b) under `AllPii`, a plan that reports the uncategorised 0x829A as `Policy { category: Timestamps }`. Recipe: plan a source **without** 0x829A, then push `(0x829A, 5)` into that table's `source` and the omission into `omissions` (removing a kept out-of-line entry from a plan would need a new layout);
+  - (b') under `AllPii`, a plan that reports 0x9003 as `Policy { category: DeviceId }` (category not its tag's);
+  - (b'') under `Gps`, a plan that reports 0xA431 as `Policy { category: DeviceId }` (its tag's category, but not in the set);
+  - (c) under `Gps`, the grid shape `empty-exif-and-gps` with its (empty) GPS table kept: only guard (c) can fire, since an empty table has no entry for guard (a) to see.
+
+  Each returns `Err(BlockCheck::Policy)`; the undoctored plan returns `Ok`. With no policy the check does nothing new.
 - [ ] **AC7. ExifTool, live, shown red.** `tests/exif_block_policy_live.rs`, gated like `exif_block_live.rs` (prints `SKIP` without ExifTool unless `DIAMOND_EXIF_REQUIRE_ORACLE=1`; runs in CI's oracle-required job), uses the shared judge. For `policy/every-category`, `dng/le`, `dng/be` and the two JPEG Exif blobs, in the source's order and the other order, placed at base 8, under each of the five presets:
   - (a) `judge(...)` passes with the library's omissions (`omitted_of(block.omissions())`);
   - (b) no line of ExifTool's reading of the placed file is in the policy's set by the AC2 lookup (`ExifIFD` → Exif kind, `GPS` → Gps, `InteropIFD` → IFD0 kind; warnings aside), and under `Gps` no `GPS` line is printed at all.
   - Red: (i) for each preset, the judge on the policy shape given the omissions **less the `Policy` ones** fails with `entries differ`; (ii) check (b) run on the **source's** reading reports, for each preset, exactly the categories among the shape's eight tag categories that the preset holds (so it can see each of them).
-- [ ] **AC8. Fuzz.** The `exif_block` target's input gains a third leading byte choosing the policy: `b % 8` → 0 none, 1–5 `StripPolicy::PRESETS[b-1]`, 6 `Custom(everything but Gps)`, 7 `Custom(empty)`. New invariants in `fuzz/shared/exif_block_invariants.rs`, each checked on the placed readback with the crate's walk and the public `categorize`: no entry of a category in the set (AC2 lookup); no GPS IFD under `Gps`; the non-`Policy` omissions equal those of the same source built with no policy; `Custom(empty)` gives the no-policy bytes and omissions. `tests/fuzz_layout.rs` plants each guard's bug and shows it red, as for SPEC-025's. Seeds regenerated by `cargo run --example fuzz_seeds`; `just fuzz-smoke exif_block` 60 s clean.
+- [ ] **AC8. Fuzz.** The `exif_block` target's input gains a third leading byte choosing the policy: `b % 8` → 0 none, 1–5 `StripPolicy::PRESETS[b-1]`, 6 `Custom(everything but Gps)`, 7 `Custom(empty)`. New invariants in `fuzz/shared/exif_block_invariants.rs`, each checked on the placed readback with the crate's walk and the public `categorize`: no entry of a category in the set (AC2 lookup); no GPS IFD under `Gps`; the policy build refuses exactly when the no-policy build does, and otherwise its non-`Policy` omissions equal the no-policy ones; `Custom(StripSpec::none())` gives the no-policy bytes and omissions. The no-policy comparison build uses the **default** budget (the small budget can refuse it where the policy build fits). The existing guard in `placed_clean_holds` (`sg.is_some() == pg.is_some()`) becomes: the placed file has no GPS IFD exactly when the source has none **or** the set contains `Gps`. Change it to that rule, no looser. Say in the handback whether the seed count pinned as `EXIF_BLOCK_SEEDS` (236) changes and why. `tests/fuzz_layout.rs` plants each guard's bug and shows it red, as for SPEC-025's. Seeds regenerated by `cargo run --example fuzz_seeds`; `just fuzz-smoke exif_block` 60 s clean.
 - [ ] **AC9. Documentation.** `BlockOptions::with_policy`'s doc comment says: a policy reaches only the block (IFD0's identity tags are the caller's); inventory-only entries (no category) are kept under every preset, `All` and `Everything` included (a caller who wants no Exif passes no block); a kept block-category entry is not reported as may-hold (run `audit::preview` on the source for that); the Interop lookup. CHANGELOG entry under Unreleased.
 - [ ] **AC10. Gates.** Every gate passes on 1.90.0, clippy on latest stable, the full test run with `DIAMOND_EXIF_REQUIRE_ORACLE=1` has no skips, `#![forbid(unsafe_code)]` untouched, no new dependency. SPEC-026's records replay unchanged (no record is rewritten).
 
@@ -152,7 +179,7 @@ Written at design; the build makes them pass.
 - **`src/write/block_tests.rs`**
   - `policy_none_and_empty_custom_build_what_spec_041_builds` — AC1 on the unit shapes.
   - `policy_check_fails_on_a_kept_entry_of_a_removed_category` — AC6(a).
-  - `policy_check_fails_on_a_policy_omission_outside_the_set` — AC6(b), both doctorings.
+  - `policy_check_fails_on_a_policy_omission_outside_the_set` — AC6(b), (b'), (b'').
   - `policy_check_fails_on_a_gps_table_under_gps` — AC6(c).
   - `policy_check_passes_the_undoctored_plan` — AC6 control.
 - **`tests/exif_block.rs`**
@@ -161,6 +188,8 @@ Written at design; the build makes them pass.
   - `exif_block_policy_gps_leaves_the_gps_ifd_out` — AC3, including the GPS-only source → empty result and the emptied Exif IFD.
   - `exif_block_policy_cells_on_every_category_shape` — AC4, the hand-typed table.
   - `exif_block_policy_custom_sets` — AC5.
+  - `exif_block_policy_never_changes_a_refusal` — AC2's refusal half, including `refuse-unreadable-gps-value` under `Gps`.
+  - `exif_block_policy_empties_interop_and_keeps_its_pointer` — AC3, `policy/interop-all-categorised`.
   - `omit_reason_policy_and_block_check_policy_display` — the two Display strings.
 - **`tests/exif_block_policy_live.rs`**
   - `placed_policy_block_reads_as_source_less_omissions_in_exiftool` — AC7(a), (b).
@@ -172,8 +201,8 @@ Written at design; the build makes them pass.
 
 - IFD0 and its identity tags (the consumer's; see Context).
 - Reporting may-hold or `KeptUnread` for a kept block-category entry: that is the preview's job (DEC-009), run on the source.
-- Removing inventory-only entries under `All` or `Everything`; emptying or dropping the Exif IFD because a policy emptied it.
-- Relaxing any DEC-014 refusal under a policy (a broken GPS pointer still refuses under `Gps`).
+- Removing inventory-only entries under `All` or `Everything`; emptying or dropping the Exif IFD because a policy emptied it. The JPEG strip differs here: when a policy holds all ten Exif categories it removes the whole Exif segment, uncategorised tags such as ExposureTime included; the block keeps them (jysf, 2026-12-02).
+- Relaxing any DEC-014 refusal under a policy (a broken GPS pointer, or an unreadable value of an entry the policy removes, still refuses).
 - Recorded ExifTool fixtures for policy blocks: SPEC-026's records stay as they are; the policy parity is live, red-proofed, and run in CI's oracle-required job.
 - A CLI flag (the `exif-audit` binary does not build blocks).
 - The three STAGE-007 backlog items (self-check at planned positions, blind blobs, lossless decode in the old sweeps).
@@ -184,6 +213,7 @@ Written at design; the build makes them pass.
 - `Policy` is the **last** reason. Do not move it ahead of the four: AC2's "non-`Policy` omissions are unchanged" property depends on it.
 - **The omissions check must still account for a GPS IFD that is not written.** Today `check_block` zips `plan.tables` with the IFDs found; a GPS table left out by the policy has omissions but no block IFD. Account for them (every source GPS entry reported once) rather than skipping them, or the `accounted != plan.omissions.len()` guard will fail, or worse, be loosened.
 - The AC6 check must read the **readback** container, not the plan's tables, so it does not share the plan's decision. It does share `categorize`: that table is the single definition by DEC-008/DEC-009, and is tested cell by cell elsewhere.
+- `StripSpec::none()` is the empty set; `StripSpec::all().exclude(c)` removes one category.
 - No hand-typed copy of DEC-009's columns in `src` or `fuzz`: use `StripPolicy::spec()` and `categorize` (signal `hand-typed-mirrors-of-a-decision-table-drift`). The AC4 table is a test oracle and is the only typed copy; say so in its comment.
 - Test payloads that ExifTool parses as subdirectories (0x02BC, 0x83BB, 0x8773, 0xC634) print warnings for the source; the judge only rejects warnings the source did not print, so that is fine. Make the payloads small and fixed.
 - ExifTool rules as before: run, never read, no `-m`, `alarm` on every run, never give it 0x014A or the `two-hop-cycle` seed.
