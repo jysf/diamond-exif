@@ -97,10 +97,20 @@ cost:
       duration_minutes: 31
       recorded_at: 2026-12-02
       notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 341,463 tokens, 97 tool calls, 1,868 s (the agent kept waking on background work after its report; the orchestrator stopped it at that figure). PR #75 at c48a25e."
+    - cycle: verify
+      handoff: HANDOFF-099
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 204072
+      estimated_usd: null
+      duration_minutes: 16
+      recorded_at: 2026-12-02
+      notes: "Verify subagent; the orchestrator recorded the harness figure: 204,072 tokens, 63 tool calls, 942 s. Approved at ac849cf (code unchanged since 2a94e0c)."
   totals:
-    tokens_total: 529467
+    tokens_total: 733539
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-027: Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy

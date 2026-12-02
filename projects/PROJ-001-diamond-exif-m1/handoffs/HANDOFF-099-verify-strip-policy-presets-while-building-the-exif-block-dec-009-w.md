@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 204072               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 16
   branch: claude/spec-027-verify
   pr: 75
   completed_at: 2026-12-02               # YYYY-MM-DD
-  notes: "Verify subagent; tokens_total left null for the orchestrator to record the harness figure. Approved at ac849cf (code unchanged since 2a94e0c)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify subagent; the orchestrator recorded the harness figure: 204,072 tokens, 63 tool calls, 942 s. Approved at ac849cf (code unchanged since 2a94e0c)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-02
 ---
 
 # HANDOFF-099: Strip policy presets while building the Exif block (DEC-009 within DEC-014)
@@ -236,7 +236,7 @@ Evidence per item. Fault injection was done in a scratch copy (`/private/tmp/cla
 
 ### Cost self-report
 
-- **Tokens (total):** null. This is a verify subagent, and the orchestrator records the harness figure.
+- **Tokens (total):** 204,072 (harness figure, recorded by the orchestrator; 63 tool calls, 942 s).
 - **Estimated USD:** null
 - **Duration (minutes):** ~60
 - **Source of the number:** harness report (to be recorded by the orchestrator)
