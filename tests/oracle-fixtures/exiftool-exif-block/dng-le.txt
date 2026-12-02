@@ -1,0 +1,32 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: dng/le
+## source
+# input: 5690 2e00d719b1341c25
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0x9003 DateTimeOriginal                : 2032:07:08 09:10:11
+[ExifIFD]       0x9286 UserComment                     : CANARY-TIFF-USERCOMMENT\\x11"3DU
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 52.5041666666667
+[GPS]           0x001c GPSAreaInformation              : CANARY-SUBIFD-GPS-AREA\\t\\t\\t
+## placed same 8
+# output: 104 3249435b2d91e10d
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0x9003 DateTimeOriginal                : 2032:07:08 09:10:11
+[ExifIFD]       0x9286 UserComment                     : CANARY-TIFF-USERCOMMENT\\x11"3DU
+## placed same 1000
+# output: 1096 5c7f985e426d5618
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0x9003 DateTimeOriginal                : 2032:07:08 09:10:11
+[ExifIFD]       0x9286 UserComment                     : CANARY-TIFF-USERCOMMENT\\x11"3DU
+## placed other 8
+# output: 104 b1b62afe22825611
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0x9003 DateTimeOriginal                : 2032:07:08 09:10:11
+[ExifIFD]       0x9286 UserComment                     : CANARY-TIFF-USERCOMMENT\\x11"3DU
+## placed other 1000
+# output: 1096 dc57dc2021a64e8e
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0x9003 DateTimeOriginal                : 2032:07:08 09:10:11
+[ExifIFD]       0x9286 UserComment                     : CANARY-TIFF-USERCOMMENT\\x11"3DU

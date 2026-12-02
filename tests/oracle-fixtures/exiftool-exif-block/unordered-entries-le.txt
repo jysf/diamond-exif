@@ -1,0 +1,58 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: unordered-entries/le
+## source
+# input: 252 14a1fa23b9270016
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x8827 ISO                             : 5
+[ExifIFD]       0x829a ExposureTime                    : 0.01666666667
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[InteropIFD]    0x0002 InteropVersion                  : 0100
+[InteropIFD]    0x0001 InteropIndex                    : R98
+## placed same 8
+# output: 252 d40202d0659b020e
+[ExifIFD]       0x829a ExposureTime                    : 0.01666666667
+[ExifIFD]       0x8827 ISO                             : 5
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[InteropIFD]    0x0001 InteropIndex                    : R98
+[InteropIFD]    0x0002 InteropVersion                  : 0100
+## placed same 1000
+# output: 1244 f7d0929c2630585f
+[ExifIFD]       0x829a ExposureTime                    : 0.01666666667
+[ExifIFD]       0x8827 ISO                             : 5
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[InteropIFD]    0x0001 InteropIndex                    : R98
+[InteropIFD]    0x0002 InteropVersion                  : 0100
+## placed other 8
+# output: 252 b93ded99af3270c2
+[ExifIFD]       0x829a ExposureTime                    : 0.01666666667
+[ExifIFD]       0x8827 ISO                             : 5
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[InteropIFD]    0x0001 InteropIndex                    : R98
+[InteropIFD]    0x0002 InteropVersion                  : 0100
+## placed other 1000
+# output: 1244 dda2fcc9e0c3fba5
+[ExifIFD]       0x829a ExposureTime                    : 0.01666666667
+[ExifIFD]       0x8827 ISO                             : 5
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[InteropIFD]    0x0001 InteropIndex                    : R98
+[InteropIFD]    0x0002 InteropVersion                  : 0100

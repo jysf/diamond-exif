@@ -1,0 +1,28 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: unicode-gps-0x001c-t2-under-8/be
+## source
+# input: 74 7b7be13109863855
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0x001c GPSAreaInformation              : UNICOD
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed same 8
+# output: 74 7e8dda52656ec615
+[GPS]           0x001c GPSAreaInformation              : UNICOD
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed same 1000
+# output: 1066 3002f01db473e17e
+[GPS]           0x001c GPSAreaInformation              : UNICOD
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed other 8
+# output: 74 c0440e393a713205
+[GPS]           0x001c GPSAreaInformation              : UNICOD
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed other 1000
+# output: 1066 7a7cfd53d8a2ae44
+[GPS]           0x001c GPSAreaInformation              : UNICOD
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772

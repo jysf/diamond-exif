@@ -1,0 +1,33 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: unicode-gps-0x001c-t7-short-code/be
+## source
+# input: 80 a027e43a9efc45d5
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0x001c GPSAreaInformation              : UNICOD\\x00\\x00N-e\x87
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed same 8
+# output: 80 cbe7676170863f7b
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
+[GPS]           0x001c GPSAreaInformation              : UNICOD\\x00\\x00N-e\x87
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed same 1000
+# output: 1072 d2b2c245f71bf7f0
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
+[GPS]           0x001c GPSAreaInformation              : UNICOD\\x00\\x00N-e\x87
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed other 8
+# output: 80 449b40aec6280fa5
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
+[GPS]           0x001c GPSAreaInformation              : UNICOD\\x00\\x00N-e\x87
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed other 1000
+# output: 1072 bb32a22d95e9e924
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
+[GPS]           0x001c GPSAreaInformation              : UNICOD\\x00\\x00N-e\x87
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772

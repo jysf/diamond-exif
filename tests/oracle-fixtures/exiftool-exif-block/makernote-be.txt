@@ -1,0 +1,20 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: makernote/be
+## source
+# input: 117 b8f1818e904ab9e7
+[ExifTool]           - Warning                         : [minor] Bad MakerNotes directory
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0xea1d OffsetSchema                    : 12
+## placed same 8
+# output: 64 3d4261f85c257755
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+## placed same 1000
+# output: 1056 474ea7af6344f219
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+## placed other 8
+# output: 64 8a9d52800d675cd9
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+## placed other 1000
+# output: 1056 bed4a81c54b81e3d
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06

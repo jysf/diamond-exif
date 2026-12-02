@@ -1,0 +1,739 @@
+//! SPEC-026: ExifTool's reading of a placed Exif block, recorded, replayed and
+//! red-proofed.
+//!
+//! The records are `tests/oracle-fixtures/exiftool-exif-block/<shape>.txt`
+//! (format and recorded set in `tests/support/exif_block_records.rs`), written
+//! by `just oracle-record`. Replay needs no ExifTool: it rebuilds each shape,
+//! the blocks and the placed files, checks their lengths and digests against
+//! the record, then runs the shared judge (`tests/support/exif_block_judge.rs`)
+//! on the recorded lines with the omissions the library reports now.
+//!
+//! The comparator is shown red on records edited in memory (AC6), each case
+//! after a control run of the same record unedited. The judge itself is the
+//! live test's (`tests/exif_block_live.rs`); this file holds no selector list
+//! and no pin table of its own (`exif_block_judge_is_the_only_copy`, in
+//! `tests/exif_block.rs`).
+
+#[path = "support/exif_block_judge.rs"]
+mod exif_block_judge;
+#[path = "support/exif_block_place.rs"]
+mod exif_block_place;
+#[path = "support/exif_block_records.rs"]
+mod exif_block_records;
+#[path = "support/exif_block_shapes.rs"]
+mod exif_block_shapes;
+#[path = "support/oracle_tiff.rs"]
+mod oracle_tiff;
+#[path = "support/probe.rs"]
+mod probe;
+#[path = "support/real_shapes.rs"]
+mod real_shapes;
+#[path = "support/strip_shapes.rs"]
+mod strip_shapes;
+#[path = "support/sweep.rs"]
+mod sweep;
+#[path = "support/tiff_shapes.rs"]
+mod tiff_shapes;
+#[path = "support/tools.rs"]
+mod tools;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::time::Duration;
+
+use exif_block_judge::{decode_lossless, judge, listing, parse_lines, selector_args, Line};
+use exif_block_records::{
+    check_record, file_name, load_records, parse_record, plan_shape, record_all, recorded_shapes,
+    Checked, Record,
+};
+use sweep::{live_gate, Scratch};
+
+fn root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// The committed record text of a shape.
+fn committed(shape: &str) -> String {
+    let want = file_name(shape);
+    load_records(root())
+        .into_iter()
+        .find(|(name, _)| *name == want)
+        .unwrap_or_else(|| panic!("no committed record {want}"))
+        .1
+}
+
+fn pair(source_be: bool, block_be: bool) -> &'static str {
+    match (source_be, block_be) {
+        (false, false) => "le source, le block",
+        (false, true) => "le source, be block",
+        (true, false) => "be source, le block",
+        (true, true) => "be source, be block",
+    }
+}
+
+// ── AC4 and AC9: replay and coverage ───────────────────────────────────────
+
+#[test]
+fn exif_block_records_replay() {
+    let records = load_records(root());
+    let have: BTreeSet<String> = records.iter().map(|(n, _)| n.clone()).collect();
+    let want: BTreeSet<String> = recorded_shapes()
+        .iter()
+        .map(|s| file_name(&s.name))
+        .collect();
+    assert_eq!(
+        have.difference(&want).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "records of shapes that are not in the recorded set"
+    );
+    assert_eq!(
+        want.difference(&have).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "shapes in the recorded set with no record (run `just oracle-record`)"
+    );
+
+    let mut failures: Vec<String> = Vec::new();
+    let mut checked: Vec<Checked> = Vec::new();
+    for (file, text) in &records {
+        match check_record(text) {
+            Ok(c) => {
+                if file_name(&c.shape) != *file {
+                    failures.push(format!("{file}: holds the record of {}", c.shape));
+                }
+                let again = parse_record(text).map(|r| r.to_text());
+                if again.as_deref() != Ok(text.as_str()) {
+                    failures.push(format!("{file}: does not round-trip through the parser"));
+                }
+                checked.push(c);
+            }
+            Err(e) => failures.extend(e),
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{failures:#?}",
+        failures.len()
+    );
+
+    // The summary: records, placed sections, sections with an entry, per pair.
+    let sections: Vec<_> = checked
+        .iter()
+        .flat_map(|c| c.sections.iter().map(move |s| (c.source_be, s)))
+        .collect();
+    let with_entry = sections.iter().filter(|(_, s)| s.entries > 0).count();
+    println!(
+        "{} records, {} placed sections, {} with at least one entry",
+        checked.len(),
+        sections.len(),
+        with_entry
+    );
+    let mut pair_with_entry = [0usize; 4];
+    for (sb, bb) in [(false, false), (false, true), (true, false), (true, true)] {
+        let in_pair: Vec<_> = sections
+            .iter()
+            .filter(|(source_be, s)| *source_be == sb && s.facts.block_be == bb)
+            .collect();
+        let n = in_pair.iter().filter(|(_, s)| s.entries > 0).count();
+        pair_with_entry[usize::from(sb) * 2 + usize::from(bb)] = n;
+        println!(
+            "  {}: {} sections, {n} with an entry",
+            pair(sb, bb),
+            in_pair.len()
+        );
+    }
+
+    // AC9: coverage, computed from the records and the plans.
+    let by_order = |source_be: bool| checked.iter().filter(move |c| c.source_be == source_be);
+    for source_be in [false, true] {
+        let tag = if source_be { "be" } else { "le" };
+        let says = |what: &str| format!("no {what} in the {tag}-source records");
+        // (a) a DNG source.
+        assert!(
+            by_order(source_be).any(|c| c.shape == format!("dng/{tag}")),
+            "{}",
+            says("DNG source")
+        );
+        // (b) a TIFF source with an Interop IFD: a placed reading that holds an
+        // InteropIFD entry, from a shape that is neither the DNG nor the JPEG blob.
+        assert!(
+            by_order(source_be)
+                .filter(|c| !c.shape.starts_with("dng/") && !c.shape.starts_with("jpeg-"))
+                .any(|c| c.sections.iter().any(|s| s.interop_entries)),
+            "{}",
+            says("TIFF source with an Interop IFD")
+        );
+        let blocks = || {
+            by_order(source_be).flat_map(|c| c.sections.iter().map(move |s| (c.shape.as_str(), s)))
+        };
+        // (c) a block with an Exif IFD and no GPS IFD.
+        assert!(
+            blocks().any(|(_, s)| s.facts.has_exif && !s.facts.has_gps),
+            "{}",
+            says("block with no GPS IFD")
+        );
+        // (d) a block with a GPS IFD and no Exif IFD (`gps-only`).
+        assert!(
+            blocks().any(|(n, s)| n == format!("gps-only/{tag}")
+                && s.facts.has_gps
+                && !s.facts.has_exif),
+            "{}",
+            says("block with no Exif IFD")
+        );
+        // (e) an empty block (`neither`).
+        assert!(
+            blocks().any(|(n, s)| n == format!("neither/{tag}") && s.facts.empty),
+            "{}",
+            says("empty block")
+        );
+        // (f) a ByteOrder omission in an other-order section.
+        assert!(
+            blocks().any(|(_, s)| !s.same_order && s.facts.byte_order_omissions > 0),
+            "{}",
+            says("ByteOrder omission in the other order")
+        );
+    }
+    // (g) each of the four pairs has a section with a non-empty entry list.
+    for (i, n) in pair_with_entry.iter().enumerate() {
+        assert!(
+            *n > 0,
+            "{}: no section with an entry",
+            pair(i / 2 == 1, i % 2 == 1)
+        );
+    }
+}
+
+// ── AC6: the comparator is red on edited records ───────────────────────────
+
+/// The record of `sample/le` (a source with Exif, GPS and Interop entries).
+const SAMPLE: &str = "sample/le";
+const SECTION: &str = "placed same 8";
+
+/// A control run (the record as committed passes), then the edited record,
+/// which must fail with a message naming the shape and the section, and
+/// containing `what`. Returns the messages.
+fn must_fail(edit: impl FnOnce(&mut Record), shape: &str, section: &str, what: &str) -> String {
+    let mut rec = parse_record(&committed(shape)).expect("parse the committed record");
+    let control = check_record(&rec.to_text());
+    assert!(control.is_ok(), "control {shape}: {control:?}");
+    edit(&mut rec);
+    let Err(msgs) = check_record(&rec.to_text()) else {
+        panic!("{shape} {section}: the edited record still passes");
+    };
+    let all = msgs.join("\n");
+    let named = format!("{shape} {section}");
+    assert!(all.contains(&named), "no message names {named:?}:\n{all}");
+    assert!(all.contains(what), "no message holds {what:?}:\n{all}");
+    all
+}
+
+fn section_mut<'a>(rec: &'a mut Record, name: &str) -> &'a mut exif_block_records::SectionRec {
+    rec.sections
+        .iter_mut()
+        .find(|s| s.name == name)
+        .unwrap_or_else(|| panic!("no section {name}"))
+}
+
+/// The index of the first line of `lines` that is an entry (not a warning).
+fn first_entry(lines: &[String]) -> usize {
+    lines
+        .iter()
+        .position(|l| exif_block_judge::parse_line(l).is_some_and(|p| p.2 != "Warning"))
+        .expect("a section with an entry")
+}
+
+#[test]
+fn exif_block_comparator_is_red_when_value_changed() {
+    must_fail(
+        |rec| {
+            let s = section_mut(rec, SECTION);
+            let i = first_entry(&s.lines);
+            s.lines[i].push_str("-CHANGED");
+        },
+        SAMPLE,
+        SECTION,
+        "entries differ",
+    );
+}
+
+#[test]
+fn exif_block_comparator_is_red_when_line_removed() {
+    must_fail(
+        |rec| {
+            let s = section_mut(rec, SECTION);
+            let i = first_entry(&s.lines);
+            s.lines.remove(i);
+        },
+        SAMPLE,
+        SECTION,
+        "entries differ",
+    );
+}
+
+#[test]
+fn exif_block_comparator_is_red_when_omitted_line_added() {
+    // Find, from the records and the plans, a section the library leaves an
+    // entry out of whose source prints that entry; add the source's line to the
+    // placed reading.
+    let (shape, section, line) = recorded_shapes()
+        .iter()
+        .find_map(|s| {
+            let rec = parse_record(&committed(&s.name)).ok()?;
+            let exif_block_records::SourceRec::Input { lines, .. } = &rec.source else {
+                return None;
+            };
+            let planned = plan_shape(s).ok()?;
+            let src = parse_lines(lines);
+            planned
+                .sections
+                .iter()
+                .filter(|p| p.placed.is_ok())
+                .find_map(|p| {
+                    let at = src
+                        .iter()
+                        .position(|l| p.omitted.contains(&(l.0.clone(), l.1.clone())))?;
+                    let raw = lines
+                        .iter()
+                        .find(|l| exif_block_judge::parse_line(l).as_ref() == Some(&src[at]))?;
+                    Some((s.name.clone(), p.name.clone(), raw.clone()))
+                })
+        })
+        .expect("a shape whose omitted entry the source prints");
+    must_fail(
+        |rec| section_mut(rec, &section).lines.push(line),
+        &shape,
+        &section,
+        "entries differ",
+    );
+}
+
+#[test]
+fn exif_block_comparator_is_red_when_new_warning() {
+    must_fail(
+        |rec| {
+            section_mut(rec, SECTION)
+                .lines
+                .push("[ExifTool] -      Warning : invented by the red-proof".to_string());
+        },
+        SAMPLE,
+        SECTION,
+        "new warning",
+    );
+}
+
+#[test]
+fn exif_block_comparator_is_red_when_source_line_removed() {
+    must_fail(
+        |rec| {
+            // A source line the placed file also prints: dropping it from the
+            // source leaves the placed reading with an extra line.
+            let placed = parse_lines(&section_mut(rec, SECTION).lines);
+            let exif_block_records::SourceRec::Input { lines, .. } = &mut rec.source else {
+                panic!("the sample's source is run");
+            };
+            let at = lines
+                .iter()
+                .position(|l| {
+                    exif_block_judge::parse_line(l)
+                        .is_some_and(|p| p.2 != "Warning" && placed.contains(&p))
+                })
+                .expect("a source line the placed file prints");
+            lines.remove(at);
+        },
+        SAMPLE,
+        SECTION,
+        "entries differ",
+    );
+}
+
+#[test]
+fn exif_block_comparator_is_red_when_digest_changed() {
+    let all = must_fail(
+        |rec| {
+            let s = section_mut(rec, SECTION);
+            let (len, digest) = s.output.expect("an output");
+            s.output = Some((len, digest ^ 1));
+            // Also change a line of the same section, so the judge would fail
+            // if it were reached: without this, the assertion below holds
+            // whether or not the digest failure stops the section.
+            let i = first_entry(&s.lines);
+            s.lines[i].push_str("-CHANGED");
+        },
+        SAMPLE,
+        SECTION,
+        "output digest differs",
+    );
+    // Refused before judging: the section's lines describe other bytes.
+    assert!(
+        !all.contains(&format!("{SAMPLE} {SECTION}: entries differ")),
+        "the digest failure must stop the section before the judge:\n{all}"
+    );
+}
+
+// ── AC5: live re-recording ─────────────────────────────────────────────────
+
+/// ExifTool is run again over every recorded shape and each record must come
+/// back byte for byte as committed (the CI `oracle-records` job does the same
+/// through `just oracle-record`). Skips loudly without ExifTool, and fails
+/// without it under `DIAMOND_EXIF_REQUIRE_ORACLE=1`. Every run is under a 60 s
+/// limit (`exif_block_records::RUN_LIMIT`); `-m` is never passed; the shapes
+/// never hold a 0x014A probe and `two-hop-cycle` is not among them.
+#[test]
+fn exif_block_records_reproduce_live() {
+    let test = "exif_block_records_reproduce_live";
+    if !live_gate(test) {
+        return;
+    }
+    let version = tools::exiftool_version().expect("exiftool -ver");
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    let fresh = record_all(&version, threads).unwrap_or_else(|e| panic!("{test}: {e}"));
+    let committed: BTreeMap<String, String> = load_records(root()).into_iter().collect();
+    let mut failures: Vec<String> = Vec::new();
+    for (name, text) in &fresh {
+        match committed.get(name) {
+            None => failures.push(format!("{name}: ExifTool made a record, none is committed")),
+            Some(old) if old != text => {
+                let at = old
+                    .lines()
+                    .zip(text.lines())
+                    .position(|(a, b)| a != b)
+                    .map_or_else(|| "a line count".to_string(), |i| format!("line {}", i + 1));
+                failures.push(format!("{name}: differs from the committed record at {at}"));
+            }
+            Some(_) => {}
+        }
+    }
+    let fresh_names: BTreeSet<&String> = fresh.iter().map(|(n, _)| n).collect();
+    for name in committed.keys() {
+        if !fresh_names.contains(name) {
+            failures.push(format!("{name}: committed, but not in the recorded set"));
+        }
+    }
+    println!(
+        "{} records re-recorded with ExifTool {version}, {} differ",
+        fresh.len(),
+        failures.len()
+    );
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+// ── Live helpers for AC7 and AC8 ───────────────────────────────────────────
+
+/// One ExifTool run (60 s limit, the judge's selectors, no `-m`) over `files`
+/// (at least two, so ExifTool prints a header for each): its listing by name.
+fn read_live(label: &str, files: &[(&str, &[u8])]) -> BTreeMap<String, Vec<Line>> {
+    assert!(files.len() >= 2, "ExifTool prints no header for one file");
+    let scratch = Scratch::new(label);
+    for (name, bytes) in files {
+        std::fs::write(scratch.0.join(name), bytes).expect("write file");
+    }
+    let mut args = selector_args();
+    let paths: Vec<_> = files.iter().map(|(n, _)| scratch.0.join(n)).collect();
+    let (last, rest) = paths.split_last().expect("files");
+    args.extend(rest.iter().map(|p| p.display().to_string()));
+    let out = tools::run_tool_with_limit("exiftool", &args, last, Duration::from_secs(60))
+        .unwrap_or_else(|e| panic!("{label}: exiftool: {e:?}"));
+    let map = listing(&decode_lossless(&out.stdout));
+    for (name, _) in files {
+        assert!(map.contains_key(*name), "{label}: no listing for {name}");
+    }
+    map
+}
+
+fn rd16(b: &[u8], at: usize, be: bool) -> u16 {
+    let w: [u8; 2] = b[at..at + 2].try_into().expect("two bytes");
+    if be {
+        u16::from_be_bytes(w)
+    } else {
+        u16::from_le_bytes(w)
+    }
+}
+
+fn rd32(b: &[u8], at: usize, be: bool) -> u32 {
+    let w: [u8; 4] = b[at..at + 4].try_into().expect("four bytes");
+    if be {
+        u32::from_be_bytes(w)
+    } else {
+        u32::from_le_bytes(w)
+    }
+}
+
+/// An IFD's entries as (offset of the entry, tag, type, count, value field).
+fn ifd_entries(b: &[u8], ifd: usize, be: bool) -> Vec<(usize, u16, u16, u32, u32)> {
+    (0..usize::from(rd16(b, ifd, be)))
+        .map(|i| {
+            let e = ifd + 2 + i * 12;
+            (
+                e,
+                rd16(b, e, be),
+                rd16(b, e + 2, be),
+                rd32(b, e + 4, be),
+                rd32(b, e + 8, be),
+            )
+        })
+        .collect()
+}
+
+/// IFD0's entry for `tag` (the placed file's IFD0 follows the block): the
+/// entry's offset and its pointer value.
+fn ifd0_pointer(b: &[u8], tag: u16, be: bool) -> (usize, usize) {
+    let ifd0 = rd32(b, 4, be) as usize;
+    let (e, _, _, _, v) = ifd_entries(b, ifd0, be)
+        .into_iter()
+        .find(|e| e.1 == tag)
+        .unwrap_or_else(|| panic!("no 0x{tag:04x} in IFD0"));
+    (e, v as usize)
+}
+
+/// The offset of the value of the first out-of-line RATIONAL (type 5, more than
+/// 4 bytes) in the Exif, GPS or Interop IFD of a little-endian placed file.
+fn out_of_line_rational(b: &[u8]) -> usize {
+    let exif = ifd0_pointer(b, 0x8769, false).1;
+    let gps = ifd0_pointer(b, 0x8825, false).1;
+    let mut ifds = vec![exif, gps];
+    if let Some(i) = ifd_entries(b, exif, false).iter().find(|e| e.1 == 0xA005) {
+        ifds.push(i.4 as usize);
+    }
+    ifds.iter()
+        .flat_map(|&i| ifd_entries(b, i, false))
+        .find(|e| e.2 == 5 && e.3 * 8 > 4)
+        .map(|e| e.4 as usize)
+        .expect("an out-of-line RATIONAL in the placed block")
+}
+
+/// AC7: `sample/le` placed at base 8 in its own order. A control run of the
+/// uncorrupted file passes the judge; the corrupted one must fail it.
+fn judge_is_red_on(test: &str, corrupt: impl FnOnce(&mut Vec<u8>)) -> Vec<String> {
+    judge_is_red_on_shape(test, SAMPLE, corrupt)
+}
+
+/// [`judge_is_red_on`] for any recorded shape, placed at base 8 in its own
+/// order.
+fn judge_is_red_on_shape(
+    test: &str,
+    shape_name: &str,
+    corrupt: impl FnOnce(&mut Vec<u8>),
+) -> Vec<String> {
+    if !live_gate(test) {
+        return Vec::new();
+    }
+    let shape = recorded_shapes()
+        .iter()
+        .find(|s| s.name == shape_name)
+        .unwrap_or_else(|| panic!("no shape {shape_name}"));
+    let planned = plan_shape(shape).expect("plan the sample");
+    let section = planned
+        .sections
+        .iter()
+        .find(|s| s.name == SECTION)
+        .expect("placed same 8");
+    let good = section.placed.clone().expect("the sample builds");
+    let mut bad = good.clone();
+    corrupt(&mut bad);
+    assert_ne!(good, bad, "{test}: the corruption changed nothing");
+    let read = read_live(
+        test,
+        &[
+            ("src.tif", &shape.bytes),
+            ("good.tif", &good),
+            ("bad.tif", &bad),
+        ],
+    );
+    let run = |file: &str| {
+        judge(
+            shape_name,
+            SECTION,
+            true,
+            &section.omitted,
+            Some(&read["src.tif"]),
+            &read[file],
+        )
+    };
+    assert_eq!(run("good.tif"), Ok(()), "{test}: the control must pass");
+    let Err(msgs) = run("bad.tif") else {
+        panic!("{test}: the judge passed the corrupted file");
+    };
+    println!("{test}: red with {} message(s): {}", msgs.len(), msgs[0]);
+    msgs
+}
+
+#[test]
+fn exif_block_judge_is_red_on_flipped_value_byte() {
+    judge_is_red_on("exif_block_judge_is_red_on_flipped_value_byte", |b| {
+        let at = out_of_line_rational(b);
+        b[at] ^= 0x01;
+    });
+}
+
+#[test]
+fn exif_block_judge_is_red_on_moved_exif_pointer() {
+    judge_is_red_on("exif_block_judge_is_red_on_moved_exif_pointer", |b| {
+        let (entry, target) = ifd0_pointer(b, 0x8769, false);
+        let moved = u32::try_from(target + 2).expect("offset");
+        b[entry + 8..entry + 12].copy_from_slice(&moved.to_le_bytes());
+    });
+}
+
+#[test]
+fn exif_block_judge_is_red_on_short_gps_count() {
+    judge_is_red_on("exif_block_judge_is_red_on_short_gps_count", |b| {
+        let gps = ifd0_pointer(b, 0x8825, false).1;
+        let count = rd16(b, gps, false);
+        assert!(count > 1, "the sample's GPS IFD has entries");
+        b[gps..gps + 2].copy_from_slice(&(count - 1).to_le_bytes());
+    });
+}
+
+/// The offset of the value of `tag` (more than 4 bytes, so out of line) in the
+/// Exif IFD of a little-endian placed file.
+fn exif_value_offset(b: &[u8], tag: u16) -> usize {
+    let exif = ifd0_pointer(b, 0x8769, false).1;
+    ifd_entries(b, exif, false)
+        .into_iter()
+        .find(|e| e.1 == tag && e.3 > 4)
+        .map(|e| e.4 as usize)
+        .unwrap_or_else(|| panic!("no out-of-line 0x{tag:04x} in the Exif IFD"))
+}
+
+/// `every-type/le`'s 0xF202 (ASCII) and 0xF207 (UNDEFINED) both hold the seven
+/// bytes `01 26 4b 70 95 ba df`. ExifTool prints a control byte as `.` in a
+/// plain value and a byte that is not UTF-8 as its own (invalid) byte; the
+/// harness used to turn that byte into U+FFFD, so changing `0x95` to `0x94`
+/// went unseen. SPEC-026 verify round 1, item 1.
+const EVERY_TYPE: &str = "every-type/le";
+const SEVEN_BYTES: [u8; 7] = [0x01, 0x26, 0x4b, 0x70, 0x95, 0xba, 0xdf];
+
+#[test]
+fn exif_block_judge_is_red_on_non_utf8_byte() {
+    judge_is_red_on_shape(
+        "exif_block_judge_is_red_on_non_utf8_byte",
+        EVERY_TYPE,
+        |b| {
+            let at = exif_value_offset(b, 0xF207);
+            assert_eq!(b[at..at + 7], SEVEN_BYTES, "0xF207 holds other bytes");
+            b[at + 4] = 0x94;
+        },
+    );
+}
+
+#[test]
+fn exif_block_judge_is_red_on_control_byte() {
+    judge_is_red_on_shape("exif_block_judge_is_red_on_control_byte", EVERY_TYPE, |b| {
+        let at = exif_value_offset(b, 0xF202);
+        assert_eq!(b[at..at + 7], SEVEN_BYTES, "0xF202 holds other bytes");
+        b[at] = 0x02;
+    });
+}
+
+// ── AC8: a fault the block's own self-check shares ─────────────────────────
+
+/// SPEC-026 Design measurements: `type_size` in `src/tiff/types.rs` serves the
+/// walk and the block's readback self-check alike. Sizing DOUBLE (12) as 4 in a
+/// staged copy leaves `exif_block` and `write` succeeding (the self-check reads
+/// with the same wrong size), and ExifTool reads `every-type`'s 0xF20C (DOUBLE,
+/// count 3) differently in the Exif, GPS and Interop IFDs. It shows only with
+/// `-u` (0xF2xx has no name) and only in the same-order run, which is why the
+/// judge reads `-u` and the live test compares `order_shapes()` in both runs.
+///
+/// A control copy (no injection) and the mutant are staged apart, each with its
+/// own target directory (one shared directory gave the second run the first's
+/// binary at design). Per shape, `every-type/le` and `every-type/be` at base 8:
+/// the control's placed file equals the repo library's and the judge passes;
+/// the mutant's `write` succeeds, the judge fails, and 0xF20C differs in all
+/// three groups.
+#[test]
+fn exif_block_judge_catches_a_fault_the_self_check_shares() {
+    let test = "exif_block_judge_catches_a_fault_the_self_check_shares";
+    if !live_gate(test) {
+        return;
+    }
+    let control_dir = probe::TempDir::new("block-control");
+    let mutant_dir = probe::TempDir::new("block-mutant");
+    probe::stage_probe_crate(control_dir.path(), None);
+    let inject = |src: &Path| {
+        probe::inject_replace(
+            &src.join("tiff/types.rs"),
+            "5 | 10 | 12 => Some(8),",
+            &format!("5 | 10 => Some(8), 12 => Some(4), {}", probe::MARKER),
+        );
+    };
+    probe::stage_probe_crate(mutant_dir.path(), Some(&inject));
+    let control_bin = probe::build_probe(control_dir.path()).expect("build the control probe");
+    let mutant_bin = probe::build_probe(mutant_dir.path()).expect("build the mutant probe");
+    assert_ne!(control_bin, mutant_bin, "the two copies share a binary");
+
+    let work = Scratch::new("block-shared-fault");
+    for tag in ["le", "be"] {
+        let name = format!("every-type/{tag}");
+        let shape = recorded_shapes()
+            .iter()
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("no shape {name}"));
+        let planned = plan_shape(shape).expect("plan every-type");
+        let section = planned
+            .sections
+            .iter()
+            .find(|s| s.name == SECTION)
+            .expect("placed same 8");
+        let repo = section.placed.clone().expect("every-type builds");
+        let input = work.0.join(format!("every-type-{tag}.tif"));
+        std::fs::write(&input, &shape.bytes).expect("write the source");
+
+        let control = probe::run_probe_block(&control_bin, &input, 8)
+            .unwrap_or_else(|e| panic!("{name}: control probe: {e}"));
+        assert_eq!(control, repo, "{name}: the control copy places other bytes");
+        let mutant = probe::run_probe_block(&mutant_bin, &input, 8)
+            .unwrap_or_else(|e| panic!("{name}: the mutant's write must succeed: {e}"));
+        assert_ne!(mutant, repo, "{name}: the mutant made the same file");
+
+        let read = read_live(
+            &format!("{test}-{tag}"),
+            &[
+                ("src.tif", &shape.bytes),
+                ("control.tif", &control),
+                ("mutant.tif", &mutant),
+            ],
+        );
+        let run = |file: &str| {
+            judge(
+                &name,
+                SECTION,
+                true,
+                &section.omitted,
+                Some(&read["src.tif"]),
+                &read[file],
+            )
+        };
+        assert_eq!(run("control.tif"), Ok(()), "{name}: the control must pass");
+        let Err(msgs) = run("mutant.tif") else {
+            panic!("{name}: the judge passed the DOUBLE-is-4 mutant");
+        };
+        assert!(msgs
+            .iter()
+            .all(|m| m.starts_with(&format!("{name} {SECTION}: "))));
+
+        // 0xF20C must differ in each of the three groups, computed from the two
+        // readings (the judge's message prints both lists whole).
+        let f20c = |lines: &[Line], group: &str| -> Vec<String> {
+            lines
+                .iter()
+                .filter(|l| l.0 == group && l.1 == "0xf20c")
+                .map(|l| l.3.clone())
+                .collect()
+        };
+        for group in ["ExifIFD", "GPS", "InteropIFD"] {
+            let (src, got) = (
+                f20c(&read["src.tif"], group),
+                f20c(&read["mutant.tif"], group),
+            );
+            assert!(
+                !src.is_empty(),
+                "{name}: the source prints no {group} 0xF20C"
+            );
+            assert_ne!(src, got, "{name}: 0xF20C reads the same in {group}");
+        }
+        println!(
+            "{name}: control green, mutant red ({} message(s))",
+            msgs.len()
+        );
+    }
+}

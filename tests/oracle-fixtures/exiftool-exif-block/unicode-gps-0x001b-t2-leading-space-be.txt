@@ -1,0 +1,33 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: unicode-gps-0x001b-t2-leading-space/be
+## source
+# input: 80 a6bdafaa49880b94
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0x001b GPSProcessingMethod             :  UNICODEN-e\x87
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed same 8
+# output: 80 31d95d9aefbee406
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
+[GPS]           0x001b GPSProcessingMethod             :  UNICODEN-e\x87
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed same 1000
+# output: 1072 f20742a079d418ad
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
+[GPS]           0x001b GPSProcessingMethod             :  UNICODEN-e\x87
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed other 8
+# output: 80 3eb86f2c18405ac4
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
+[GPS]           0x001b GPSProcessingMethod             :  UNICODEN-e\x87
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed other 1000
+# output: 1072 556cef9400fd3265
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
+[GPS]           0x001b GPSProcessingMethod             :  UNICODEN-e\x87
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772

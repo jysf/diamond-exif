@@ -1,0 +1,24 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: ifd0-and-ifd1-exif/be
+## source
+# input: 110 30e4834e93858f92
+[ExifIFD]       0x8827 ISO                             : 7
+[ExifIFD]       0x8827 ISO                             : 99
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed same 8
+# output: 74 fe89397570796c59
+[ExifIFD]       0x8827 ISO                             : 7
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed same 1000
+# output: 1066 763c2f1896902825
+[ExifIFD]       0x8827 ISO                             : 7
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed other 8
+# output: 74 07abbcd9b7a7e489
+[ExifIFD]       0x8827 ISO                             : 7
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed other 1000
+# output: 1066 9a85a3b8c3a2b449
+[ExifIFD]       0x8827 ISO                             : 7
+[GPS]           0x0001 GPSLatitudeRef                  : N

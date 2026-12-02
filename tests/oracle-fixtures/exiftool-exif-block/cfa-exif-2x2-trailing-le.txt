@@ -1,0 +1,28 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: cfa-exif-2x2-trailing/le
+## source
+# input: 78 69e185cf6931afbb
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed same 8
+# output: 78 603ec4a92b5f49fb
+[ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed same 1000
+# output: 1070 059a05cdd55e3d9e
+[ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed other 8
+# output: 78 f803061f5ace8d45
+[ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed other 1000
+# output: 1070 5e0feec2395d40e6
+[ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772

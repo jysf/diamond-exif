@@ -1,0 +1,15 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: precedence-9286-type13/be
+## source
+# input: 50 3c7d81452ab70390
+[ExifTool]           - Warning                         : ExifIFD tag 0x9286 IFD format not handled
+[ExifIFD]       0x9286 UserComment                     : \\x00\\x00\\x00,
+## placed same 8
+# output: 32 1440ee14efa2c4eb
+## placed same 1000
+# output: 1024 6da3c560b13315c7
+## placed other 8
+# output: 32 9aa6a207a063589f
+## placed other 1000
+# output: 1024 16eeb661201be42f

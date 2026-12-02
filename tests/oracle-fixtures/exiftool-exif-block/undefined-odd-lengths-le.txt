@@ -1,0 +1,43 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: undefined-odd-lengths/le
+## source
+# input: 111 65195b1635466c79
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0x9000 ExifVersion                     : 0230
+[ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99
+[ExifIFD]       0xa300 FileSource                      : 3
+[ExifIFD]       0xa302 CFAPattern                      : 12849 13363 53 54 55
+[ExifIFD]       0x9286 UserComment                     : odd
+## placed same 8
+# output: 112 fbd165573cb98f0b
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0x9000 ExifVersion                     : 0230
+[ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99
+[ExifIFD]       0x9286 UserComment                     : odd
+[ExifIFD]       0xa300 FileSource                      : 3
+[ExifIFD]       0xa302 CFAPattern                      : 12849 13363 53 54 55
+## placed same 1000
+# output: 1104 ec1b7825dcbe3c02
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0x9000 ExifVersion                     : 0230
+[ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99
+[ExifIFD]       0x9286 UserComment                     : odd
+[ExifIFD]       0xa300 FileSource                      : 3
+[ExifIFD]       0xa302 CFAPattern                      : 12849 13363 53 54 55
+## placed other 8
+# output: 112 fe65629a8c0672b3
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0x9000 ExifVersion                     : 0230
+[ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99
+[ExifIFD]       0x9286 UserComment                     : odd
+[ExifIFD]       0xa300 FileSource                      : 3
+[ExifIFD]       0xa302 CFAPattern                      : 12849 13363 53 54 55
+## placed other 1000
+# output: 1104 e23c8a7d547c843c
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0x9000 ExifVersion                     : 0230
+[ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99
+[ExifIFD]       0x9286 UserComment                     : odd
+[ExifIFD]       0xa300 FileSource                      : 3
+[ExifIFD]       0xa302 CFAPattern                      : 12849 13363 53 54 55

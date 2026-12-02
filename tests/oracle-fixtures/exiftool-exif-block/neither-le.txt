@@ -1,0 +1,13 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: neither/le
+## source
+# input: 36 6e7d499183ca6fd4
+## placed same 8
+# output: 14 2d6f6b4371adecb5
+## placed same 1000
+# output: 14 2d6f6b4371adecb5
+## placed other 8
+# output: 14 2a39e9dc873522d5
+## placed other 1000
+# output: 14 2a39e9dc873522d5

@@ -1,0 +1,54 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: jpeg-exif-blob/le
+## source
+# input: 549 5ea97b3322295c83
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0xa431 SerialNumber                    : CANARY-EXIF-SERIAL
+[ExifIFD]       0x9286 UserComment                     : CANARY-EXIF-USERCOMMENT
+[ExifIFD]       0x927c MakerNoteUnknownText            : CANARY-EXIF-MAKERNOTE
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[GPS]           0x001c GPSAreaInformation              : ASCII
+## placed same 8
+# output: 290 8fd5d0741b55c97d
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9286 UserComment                     : CANARY-EXIF-USERCOMMENT
+[ExifIFD]       0xa431 SerialNumber                    : CANARY-EXIF-SERIAL
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[GPS]           0x001c GPSAreaInformation              : ASCII
+## placed same 1000
+# output: 1282 ee2555dcd04df817
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9286 UserComment                     : CANARY-EXIF-USERCOMMENT
+[ExifIFD]       0xa431 SerialNumber                    : CANARY-EXIF-SERIAL
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[GPS]           0x001c GPSAreaInformation              : ASCII
+## placed other 8
+# output: 290 a368298f2706524d
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9286 UserComment                     : CANARY-EXIF-USERCOMMENT
+[ExifIFD]       0xa431 SerialNumber                    : CANARY-EXIF-SERIAL
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[GPS]           0x001c GPSAreaInformation              : ASCII
+## placed other 1000
+# output: 1282 175cd3652dee5653
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9286 UserComment                     : CANARY-EXIF-USERCOMMENT
+[ExifIFD]       0xa431 SerialNumber                    : CANARY-EXIF-SERIAL
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[GPS]           0x0004 GPSLongitude                    : 19.9333333333333
+[GPS]           0x001c GPSAreaInformation              : ASCII

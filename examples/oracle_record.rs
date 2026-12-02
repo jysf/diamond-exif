@@ -36,6 +36,14 @@
 
 #[path = "../tests/support/audit_tags.rs"]
 mod audit_tags;
+#[path = "../tests/support/exif_block_judge.rs"]
+mod exif_block_judge;
+#[path = "../tests/support/exif_block_place.rs"]
+mod exif_block_place;
+#[path = "../tests/support/exif_block_records.rs"]
+mod exif_block_records;
+#[path = "../tests/support/exif_block_shapes.rs"]
+mod exif_block_shapes;
 #[path = "../tests/support/exif_layout.rs"]
 mod exif_layout;
 #[path = "../tests/support/exif_records.rs"]
@@ -233,6 +241,53 @@ fn main() {
     record_strip(&root, &version);
     record_strip_tiff(&root, &version);
     record_strip_png_webp(&root, &version);
+    record_exif_block(&root, &version);
+}
+
+/// SPEC-026: ExifTool's reading of the placed Exif block. For every shape of
+/// `exif_block_records::recorded_shapes()`, one record in
+/// `tests/oracle-fixtures/exiftool-exif-block/<shape>.txt`: the source, and the
+/// block in each byte order placed at bases 8 and 1000 (`-a -G1 -s -n -H -u
+/// -Warning -ExifIFD:All -GPS:All -InteropIFD:All`, one run per shape under a
+/// 60 s limit; `-m` is never passed). Stops, without trimming, if the directory
+/// is over `SIZE_LIMIT`.
+fn record_exif_block(root: &std::path::Path, version: &str) {
+    let dir = root.join(exif_block_records::RECORD_DIR);
+    fs::create_dir_all(&dir).expect("create exif-block record dir");
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    let records = exif_block_records::record_all(version, threads)
+        .unwrap_or_else(|e| panic!("exif-block records: {e}"));
+    // A record whose shape left the recorded set is stale: remove it, so the
+    // directory is exactly what this run wrote.
+    let keep: std::collections::BTreeSet<&str> = records.iter().map(|(n, _)| n.as_str()).collect();
+    for e in fs::read_dir(&dir).expect("read exif-block record dir") {
+        let path = e.expect("dir entry").path();
+        let name = path
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        if name.ends_with(".txt") && !keep.contains(name.as_str()) {
+            fs::remove_file(&path).expect("remove stale exif-block record");
+        }
+    }
+    let mut bytes = 0u64;
+    for (name, text) in &records {
+        bytes += text.len() as u64;
+        fs::write(dir.join(name), text).expect("write exif-block record");
+    }
+    println!(
+        "oracle-record: wrote {} exif-block records, {bytes} bytes in {}",
+        records.len(),
+        dir.display()
+    );
+    if bytes > exif_block_records::SIZE_LIMIT {
+        eprintln!(
+            "oracle-record: the exif-block records are {bytes} bytes, over the {} limit; stopping",
+            exif_block_records::SIZE_LIMIT
+        );
+        std::process::exit(1);
+    }
 }
 
 /// SPEC-039 (DEC-023): the PNG and WebP write-parity records. For every I3

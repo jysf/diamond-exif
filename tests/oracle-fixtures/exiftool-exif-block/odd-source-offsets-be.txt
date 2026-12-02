@@ -1,0 +1,28 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: odd-source-offsets/be
+## source
+# input: 141 95c673a955bc79ac
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x829a ExposureTime                    : 0.008
+[GPS]           0x0002 GPSLatitude                     : 1.03416666666667
+## placed same 8
+# output: 138 3071715809c63baf
+[ExifIFD]       0x829a ExposureTime                    : 0.008
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[GPS]           0x0002 GPSLatitude                     : 1.03416666666667
+## placed same 1000
+# output: 1130 4585315b3bc1152c
+[ExifIFD]       0x829a ExposureTime                    : 0.008
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[GPS]           0x0002 GPSLatitude                     : 1.03416666666667
+## placed other 8
+# output: 138 3a4eba34e2883f6b
+[ExifIFD]       0x829a ExposureTime                    : 0.008
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[GPS]           0x0002 GPSLatitude                     : 1.03416666666667
+## placed other 1000
+# output: 1130 54affe78c61c45b6
+[ExifIFD]       0x829a ExposureTime                    : 0.008
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[GPS]           0x0002 GPSLatitude                     : 1.03416666666667
