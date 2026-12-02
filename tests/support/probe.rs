@@ -566,6 +566,14 @@ pub fn run_probe_strip(bin: &Path, file: &Path, policy: &str) -> Result<StripRun
     Ok(StripRun::Ok(bytes))
 }
 
+/// Run a built probe in `--block` mode: the placed file the (possibly faulted)
+/// staged library makes from the TIFF `file`, in the source's own byte order at
+/// `base` (SPEC-026 AC8). Not implemented yet.
+pub fn run_probe_block(bin: &Path, file: &Path, base: u32) -> Result<Vec<u8>, String> {
+    let _ = (bin, file, base);
+    Err("run_probe_block: not implemented".to_string())
+}
+
 /// Build the staged crate in `dir` and run its probe on `file`.
 pub fn build_and_run_probe(dir: &Path, file: &Path) -> Result<Vec<Option<String>>, String> {
     let bin = build_probe(dir)?;
