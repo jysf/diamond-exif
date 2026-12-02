@@ -92,13 +92,13 @@ cost:
       agent: claude-sonnet-5-5
       interface: other
       basis: agent-result
-      tokens_total: 338236
+      tokens_total: 341463
       estimated_usd: null
-      duration_minutes: 25
+      duration_minutes: 31
       recorded_at: 2026-12-02
-      notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 338,236 tokens, 97 tool calls, 1,510 s. PR #75 at c48a25e."
+      notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 341,463 tokens, 97 tool calls, 1,868 s (the agent kept waking on background work after its report; the orchestrator stopped it at that figure). PR #75 at c48a25e."
   totals:
-    tokens_total: 526240
+    tokens_total: 529467
     estimated_usd: 0.00
     session_count: 3
 ---
