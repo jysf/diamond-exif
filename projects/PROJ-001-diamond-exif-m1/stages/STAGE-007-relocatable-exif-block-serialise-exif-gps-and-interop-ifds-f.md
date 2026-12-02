@@ -101,8 +101,9 @@ The original framing (2026-11-20) gave these reasons. The first two still hold; 
 - [ ] SPEC-026 (build, 2026-12-01: HANDOFF-096) — [M] ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed
 - [ ] SPEC-027 (frame) — [S] Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy
 - [ ] (not yet specced) — [S] Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
+- [ ] (not yet specced) — [S] Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (4 lines in the SPEC-026 records, all on the `precedence` pin); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1
 
-**Count:** 2 shipped / 2 active / 1 pending
+**Count:** 2 shipped / 2 active / 2 pending
 
 ## Design Notes
 
