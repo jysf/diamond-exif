@@ -352,6 +352,11 @@ fn exif_block_comparator_is_red_when_digest_changed() {
             let s = section_mut(rec, SECTION);
             let (len, digest) = s.output.expect("an output");
             s.output = Some((len, digest ^ 1));
+            // Also change a line of the same section, so the judge would fail
+            // if it were reached: without this, the assertion below holds
+            // whether or not the digest failure stops the section.
+            let i = first_entry(&s.lines);
+            s.lines[i].push_str("-CHANGED");
         },
         SAMPLE,
         SECTION,

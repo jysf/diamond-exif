@@ -218,13 +218,16 @@ The records hold every shape of `all_shapes()` that builds, plus these families 
 - `every-type`;
 - `precedence` and `precedence-9286-type13`;
 - every `cfa-*` shape;
-- every UNICODE-rule shape.
+- every UNICODE-rule shape;
+- `oecf-sfr-dsd`.
 
 They leave out `order_shapes()`'s per-row table shapes (`row-kept-*`, `row-masked-*`). The live test and the order sweep cover those.
 
 The builder prints the record count and the directory's size. If it is over 1.5 MB, the builder stops and reports, rather than trimming on its own.
 
 *Revised at build (2026-12-01, question `exif-block-records-over-size-limit`, answered by jysf):* the set as written came to 21.8 MB, because `shared-2k-x1000/` (1,000 entries sharing one 2 KiB value, printed in full by ExifTool) was 10.5 MB per source order. It is left out of the records (`NOT_RECORDED`) and stays in the live test. The recorded set is 608 records, 798,805 bytes.
+
+*Revised at verify round 1 (2026-12-02):* `oecf-sfr-dsd` (OECF, SFR and DeviceSettingDescription, the `ByteOrder` omissions) is a recorded family; the list above had left it out without naming it. The selectors also gain `-ec`, and ExifTool's output is decoded without loss. The recorded set is now 610 records, 807,727 bytes.
 
 ## Acceptance Criteria
 
