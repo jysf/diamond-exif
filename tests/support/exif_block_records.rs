@@ -97,10 +97,14 @@ pub fn all_shapes() -> Vec<Shape> {
     v
 }
 
-/// The families of `order_shapes()` that are recorded; the per-row table
+/// The families of `order_shapes()` that are recorded: `every-type`,
+/// `precedence`, `precedence-9286-type13`, `cfa-*`, `unicode-*` and
+/// `oecf-sfr-dsd` (added at verify round 1: it carries OECF, SFR and
+/// DeviceSettingDescription, the `ByteOrder` omissions). Only the per-row table
 /// shapes (`row-kept-*`, `row-masked-*`) stay live only.
 fn recorded_family(name: &str) -> bool {
     name.starts_with("every-type/")
+        || name.starts_with("oecf-sfr-dsd/")
         || name.starts_with("precedence/")
         || name.starts_with("precedence-9286-type13/")
         || name.starts_with("cfa-")
