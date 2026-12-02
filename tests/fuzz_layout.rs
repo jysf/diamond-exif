@@ -9350,7 +9350,7 @@ fn each_exif_block_guard_goes_red_when_planted() {
     let covered: Vec<Guard> = plants.iter().map(|p| p.0).collect();
     for g in exif_block_invariants::GUARDS {
         // The SPEC-027 guards are planted by their own test below.
-        if exif_block_invariants::POLICY_GUARDS.contains(&g) {
+        if POLICY_GUARDS.contains(&g) {
             continue;
         }
         assert!(covered.contains(&g), "{g:?} has no plant");
@@ -9364,6 +9364,15 @@ fn each_exif_block_guard_goes_red_when_planted() {
         );
     }
 }
+
+/// The guards SPEC-027 added: they do nothing with no policy.
+const POLICY_GUARDS: [exif_block_invariants::Guard; 5] = [
+    exif_block_invariants::Guard::PolicyEntries,
+    exif_block_invariants::Guard::PolicyGps,
+    exif_block_invariants::Guard::PolicyPlain,
+    exif_block_invariants::Guard::PolicyEmptySet,
+    exif_block_invariants::Guard::PolicyCategory,
+];
 
 /// SPEC-027 AC8: each policy guard goes red when its bug is planted, and its
 /// control (the unplanted answer, on a seed with a policy) is green. The seeds
@@ -9453,7 +9462,7 @@ fn each_exif_block_policy_guard_goes_red_when_planted() {
         );
     }
     // Every policy guard has a plant.
-    for g in exif_block_invariants::POLICY_GUARDS {
+    for g in POLICY_GUARDS {
         assert!(cases.iter().any(|c| c.0 == g), "{g:?} has no plant");
     }
     // The guards do nothing with no policy.

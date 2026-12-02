@@ -806,15 +806,6 @@ mod exif_block_invariants {
         })
     }
 
-    /// The guards SPEC-027 added: they do nothing with no policy.
-    pub const POLICY_GUARDS: [Guard; 5] = [
-        Guard::PolicyEntries,
-        Guard::PolicyGps,
-        Guard::PolicyPlain,
-        Guard::PolicyEmptySet,
-        Guard::PolicyCategory,
-    ];
-
     pub fn holds(g: Guard, f: &Facts) -> bool {
         match g {
             Guard::Length => length_holds(f),
