@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-02
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-027
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null               # the delegated run cannot see its own spend; the orchestrator records the harness figure
+  estimated_usd: null
   duration_minutes: null
-  branch: null
+  branch: feat/spec-027-exif-block-presets
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-02
+  notes: "tokens_total left null on purpose: the delegated run cannot see its own spend, the orchestrator records the harness figure."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -164,38 +163,42 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** feat/spec-027-exif-block-presets (PR number in the final report)
+- **Completed at:** 2026-12-02
+- **All acceptance criteria met?** yes (AC1 to AC10)
+- **Red then green:** red 09da901 (tests plus the API surface only: `with_policy`, `policy()`, `OmitReason::Policy`, `BlockCheck::Policy`, the policy stored on the plan, none acting, so the tests failed at run time: 7 of 8 integration tests, 4 unit tests, 2 live tests, 3 fuzz_layout tests; the AC1 and refusal tests assert nothing changes and pass at red). Green 17823c8. Then 5481c58 (changelog, README, two more unit tests, clippy fixes) and 2a94e0c (fuzz-graph dead-code fix).
+- **AC2:** 1,012 shapes (grid, DNG, JPEG blobs, `order_shapes()`, policy shapes) x 7 policies x 2 orders = 14,168 checks, 448 of them refusals that stayed the same refusal; 7,898 `Policy` omissions in 4,080 builds. AC1: 1,960 builds and 64 refusals equal with no policy and with the empty set. The refusal test: 224 refusals under a policy equal the shape's key.
+- **AC4 table as built:** equals the spec's (typed by hand in `tests/exif_block.rs`; 20 cells: 2 source orders x 2 block orders x 5 presets). Under every preset 0x927C is `MakerNote`; under Everything the Exif IFD holds 0x829A and 0xA005 and the Interop IFD 0x0001.
+- **AC6 red-proofs:** control (undoctored plan, built under the policy) returns `Ok` for each; (a), (b), (b'), (b''), (c) each return `Err(BlockCheck::Policy)`. Each guard was then removed alone in `check_policy` and only its own test went red: (a) dropped: `policy_check_fails_on_a_kept_entry_of_a_removed_category`; "not its tag's" dropped: the `(b)` assertion; "not in the set" dropped: the `(b'')` assertion; (c) dropped: `policy_check_fails_on_a_gps_table_under_gps`. An added unit test shows a dropped GPS table's entries must be reported once (missing, doubled or invented: `Omissions`).
+- **AC7 (live, ExifTool 13.55, `DIAMOND_EXIF_REQUIRE_ORACLE=1`):** 8 shapes (the spec's six: `policy/every-category`, `dng`, `jpeg-exif-blob`, each in both orders, plus `policy/interop-all-categorised` in both) x 2 block orders x 5 presets = 80 placed files judged (56 with at least one entry), 80 category checks, no failure. Red (i): the judge given the omissions less the `Policy` ones fails with `entries differ` for 10 of 10 (2 source orders x 5 presets), control passing. Red (ii): check (b) on the source's reading reports exactly the preset's tag categories (1, 2, 6, 8, 8 for the five presets, both orders).
+- **AC8:** the third leading byte is `b % 8`; five new guards (PolicyEntries, PolicyGps, PolicyPlain, PolicyEmptySet, PolicyCategory), the `placed_clean_holds` GPS rule changed to exactly "no GPS IFD when the source has none or the set holds Gps", refusal parity asserted in `facts()` (policy refuses iff no-policy refuses). `tests/fuzz_layout.rs`: `each_exif_block_policy_guard_goes_red_when_planted` (7 plants over the 5 guards, each with a green control), `exif_block_policy_byte_decodes`, and the refusal-parity function. `EXIF_BLOCK_SEEDS` 1,257 to 1,302: +45 policy seeds (28 policy shapes x bytes 1 to 7, 15 grid shapes x 3 policies, 2 cross-order); every older seed gained the byte 0 and the other fuzz seed sets regenerated byte-identically. `just fuzz-smoke exif_block`: 199,524 runs in 61 s, clean.
+- **AC10:** fmt, clippy `-D warnings` on 1.90.0 and on latest stable, fuzz-graph clippy, cargo-deny (both graphs), `-F unsafe_code`, no-allow lint, lint and fuzz-lint red-proofs, `just mutation-oracle`, and the whole `cargo test --all-features` with `DIAMOND_EXIF_REQUIRE_ORACLE=1` (no SKIP, 0 failed). `cargo run --example oracle_record` rewrote nothing (SPEC-026's 610 records and every other record unchanged).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
 - **Tokens (total):** null (the orchestrator records the harness figure)
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Estimated USD:** null
+- **Duration (minutes):** about 120 (a long share was the full test suite)
+- **Source of the number:** none available to the delegated run
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The red commit carries the API surface as non-acting stubs (so tests compile and fail at run time) rather than failing to compile.
+  - `policy_shapes()` is a new function in `tests/support/exif_block_shapes.rs`, not part of `grid()` or `order_shapes()`, so SPEC-026's records are unchanged.
+  - The live test also judges `policy/interop-all-categorised` (8 shapes, not 6).
+  - `POLICY_GUARDS` is in `tests/fuzz_layout.rs`, not the shared harness (the fuzz graph's dead-code lint rejects a constant only tests use).
+  - `with_policy`'s doc links `audit::preview`.
+- **Follow-up work identified:** none new; the three STAGE-007 backlog items stand.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. The AC7(ii) wording ("categories among the shape's eight") needed the MakerNote line of the source filtered out; the red-proof of the fuzz refusal-parity half needed a pure function to plant.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The fuzz graph's `-D warnings` dead-code lint on harness items only the layout test uses; it is in the toolchain brief only by implication.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the fuzz-graph clippy right after writing the harness, not at the gates; and start the full test suite earlier in the background.
