@@ -1573,11 +1573,12 @@ fn cross_order_over_budget_and_bad_base_are_the_same_errors() {
     );
 }
 
-/// SPEC-026 AC1: the judge has one copy. The live test and the replay and
-/// red-proof test use `tests/support/exif_block_judge.rs`; neither holds a
-/// selector list, a pin table or a listing parser of its own. (The records
-/// module and the recorder import the judge's items and are checked by
-/// `tests/exif_block_oracle.rs` running them.)
+/// SPEC-026 AC1: the judge has one copy. The live test, the replay and
+/// red-proof test, the records module and the recorder all use
+/// `tests/support/exif_block_judge.rs`; none holds a selector list, a pin table
+/// (under any name: the needles name the pin and diff TYPES and their tuple
+/// shape too) or a listing parser of its own. (Verify round 1 added the records
+/// module and the recorder to the files scanned, and the type needles.)
 #[test]
 fn exif_block_judge_is_the_only_copy() {
     let judge = include_str!("support/exif_block_judge.rs");
@@ -1588,20 +1589,34 @@ fn exif_block_judge_is_the_only_copy() {
         "const DNG_SUBIFD_GPS",
         "pub fn judge(",
         "pub fn listing(",
+        "pub fn decode_lossless(",
     ] {
         assert!(judge.contains(needle), "the judge lost {needle}");
     }
+    // (file, text, how it reaches the judge)
     let others = [
         (
             "tests/exif_block_live.rs",
             include_str!("exif_block_live.rs"),
+            "mod exif_block_judge;",
         ),
         (
             "tests/exif_block_oracle.rs",
             include_str!("exif_block_oracle.rs"),
+            "mod exif_block_judge;",
+        ),
+        (
+            "tests/support/exif_block_records.rs",
+            include_str!("support/exif_block_records.rs"),
+            "use crate::exif_block_judge::",
+        ),
+        (
+            "examples/oracle_record.rs",
+            include_str!("../examples/oracle_record.rs"),
+            "mod exif_block_judge;",
         ),
     ];
-    for (file, text) in others {
+    for (file, text, reaches) in others {
         for needle in [
             "\"-ExifIFD:All\"",
             "\"-InteropIFD:All\"",
@@ -1612,12 +1627,25 @@ fn exif_block_judge_is_the_only_copy() {
             "fn listing(",
             "fn judge(",
             "fn apply_diffs(",
+            "fn decode_lossless(",
+            // A pin table or a diff table under any name: the types, and the
+            // tuple a `Pin` is.
+            "Pin;",
+            "Pin]",
+            "Pin>",
+            "Pin =",
+            "Diff {",
+            "Diff;",
+            "Diff]",
+            "Diff>",
+            "(&str, &str, &str, &str)",
+            "(&'static str, &'static str, &'static str, &'static str)",
         ] {
             assert!(!text.contains(needle), "{file} holds its own {needle}");
         }
         assert!(
-            text.contains("mod exif_block_judge;"),
-            "{file} does not include the shared judge"
+            text.contains(reaches),
+            "{file} does not use the shared judge ({reaches})"
         );
     }
 }
