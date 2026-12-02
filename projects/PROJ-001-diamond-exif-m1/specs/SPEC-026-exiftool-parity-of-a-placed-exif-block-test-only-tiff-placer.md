@@ -6,7 +6,7 @@
 task:
   id: SPEC-026
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -97,11 +97,20 @@ cost:
       estimated_usd: null
       duration_minutes: 13
       recorded_at: 2026-12-01
-      notes: "Verdict against 59d1714 (PR #74). tokens_total is null here: the orchestrator recorded the harness figure: 228,643 tokens, 74 tool calls, 800 s. PUNCH LIST, 4 items: 1 (M) the judge cannot see a value byte ExifTool masks (Binary data N bytes; control bytes printed as .) or that the harness decodes lossily (from_utf8_lossy: 820 lines in 154 of 608 records hold U+FFFD; ExifTool raw output differs, judge and records do not); 2 (L) AC6(f) stops-before-the-judge assertion is vacuous (green with the continue removed); 3 (L) exif_block_judge_is_the_only_copy misses a renamed pin table and does not scan exif_block_records.rs or examples/oracle_record.rs; 4 (L) oecf-sfr-dsd is neither recorded nor named as left out. AC1-AC10 hold; gates green (1,678 passed, no SKIP; mutation-oracle 152 passed); SRATIONAL-sized-4 shared fault caught by the judge; SSHORT-sized-4 passes the judge because ExifTool reads the same values."
+      notes: "Verdict against 59d1714 (PR #74). The orchestrator recorded the harness figure: 228,643 tokens, 74 tool calls, 800 s. PUNCH LIST, 4 items: 1 (M) the judge cannot see a value byte ExifTool masks (Binary data N bytes; control bytes printed as .) or that the harness decodes lossily (from_utf8_lossy: 820 lines in 154 of 608 records hold U+FFFD; ExifTool raw output differs, judge and records do not); 2 (L) AC6(f) stops-before-the-judge assertion is vacuous (green with the continue removed); 3 (L) exif_block_judge_is_the_only_copy misses a renamed pin table and does not scan exif_block_records.rs or examples/oracle_record.rs; 4 (L) oecf-sfr-dsd is neither recorded nor named as left out. AC1-AC10 hold; gates green (1,678 passed, no SKIP; mutation-oracle 152 passed); SRATIONAL-sized-4 shared fault caught by the judge; SSHORT-sized-4 passes the judge because ExifTool reads the same values."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 153094
+      estimated_usd: null
+      duration_minutes: 23
+      recorded_at: 2026-12-02
+      notes: "Verify round 1 fix round, one subagent: lossless decode of ExifTool's output and -ec (red 0971d13, green b29a65e; pins re-typed from the unmasked text, precedence split by source order), AC6(f) also edits a placed line, the only-copy check scans the records module and the recorder and catches a renamed pin table, oecf-sfr-dsd recorded (red 06983f0, green a983520). 610 records, 807,727 bytes. Pushed 0971d13..0c5fd65. The orchestrator transcribed the harness subagent result: 153,094 tokens, 48 tool calls, 1,365 s."
   totals:
-    tokens_total: 624887
+    tokens_total: 777981
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-026: ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed

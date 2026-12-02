@@ -167,6 +167,29 @@ Write it into the `## Handback` section and into `handback.verdict` (approved | 
 
 About 150 tool calls or 350k context. If you get near either, report what you established and what you did not, then stop. Do not wait on background work at the end.
 
+## Verify round 2 (2026-12-02)
+
+Round 1 (below, in the Handback) was a punch list of 1 M and 3 L at `59d1714`. jysf accepted all four fixes. One `claude-sonnet-5-5` fix round pushed `0971d13..0c5fd65`:
+- **Item 1:** red `0971d13`, green `b29a65e`.
+  - `decode_lossless` in the judge: a non-UTF-8 byte becomes `\xNN`, and a backslash becomes `\\`.
+  - `-ec` added to the selectors, and the records re-recorded.
+  - Two new live red-proofs, `exif_block_judge_is_red_on_{non_utf8_byte, control_byte}`.
+  - The pins were re-typed from the unmasked text, with `precedence` split into `/le` and `/be`.
+  - The judge's header names the `(Binary data N bytes)` case as still blind (STAGE-007 backlog).
+- **Item 2:** `dafb7b0`. AC6(f) also edits a placed line. The red evidence is a throwaway copy with the `continue;` removed.
+- **Item 3:** `0c5fd65`. The only-copy check scans the records module and the recorder, and has pin-shaped needles. The red evidence is throwaway injections.
+- **Item 4:** red `06983f0`, green `a983520`. `oecf-sfr-dsd` is recorded: 610 records, 807,727 bytes. The orchestrator re-ran replay: 2,440 sections, 1,852 with an entry, per pair 464, 462, 462 and 464.
+
+**Round 2 scope:** check out `origin/feat/spec-026-exif-block-parity` at its tip, on `claude/spec-026-verify` (reset it to that tip). Establish, with evidence:
+1. **Each of the four items is fixed as the punch list asked.** Re-run your round 1 probes (your scripts are in `/private/tmp/claude-501/spec026-verify/`): the 0x95→0x94 and control-byte corruptions now red, AC6(f) red without the `continue;`, the three only-copy injections red, and `oecf-sfr-dsd` recorded.
+2. **The pin re-typing hides nothing.** Every changed pin line is the same difference as before, now printed unmasked, and no new source-vs-placed difference was pinned. Compare each pin's old and new value against ExifTool's raw output.
+3. **The decoder is one to one.** Under `-ec`, ExifTool itself prints `\x07` and `\\`, which the decoder doubles. Can two different ExifTool outputs decode to the same text? Check against a few constructed byte strings.
+4. **No regression:**
+   - the records reproduce twice with an empty porcelain;
+   - live counts: 976 shapes and 1,952 files, 1,660 and 1,656 with an entry;
+   - every earlier red-proof still red, every gate green, no change under `src/`;
+   - PR #74's CI green at the new tip.
+
 ---
 
 ## Handback
