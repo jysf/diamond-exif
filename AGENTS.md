@@ -640,6 +640,18 @@ fixtures already hold the shapes verify kept finding (signal
 `design-must-measure-hostile-edges-not-only-the-happy-keys`, codified at
 STAGE-010 close, N=6).
 
+**Every comparison against the oracle, in a design probe or in a committed
+judge, reads the oracle's whole output and filters it only by a named
+deny-list** (file-system fields and the like), never by an allow-list of groups
+or tags. It asks for unknown and unnamed tags too (`-u`), decodes the output
+losslessly (bytes that are not UTF-8, and control bytes, are escaped, never
+replaced), and varies payload *content* as well as type and position: at least
+one NUL-free payload, one NUL-led payload, and one that starts with a known
+prefix such as `UNICODE `. Each of these filters once let two different
+readings compare equal: six groups compared out of all of them, `-u` left off,
+and `from_utf8_lossy` (signal `oracle-probe-filters-hide-differences`, codified
+at STAGE-007 close, N=4).
+
 ### During **build** (implementer reads this)
 
 Before writing code:
