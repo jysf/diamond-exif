@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 228643             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 60
+  duration_minutes: 13
   branch: claude/spec-026-verify
   pr: 74
   completed_at: 2026-12-01         # YYYY-MM-DD
-  notes: "Verdict against 59d1714 (PR #74). tokens_total is null here: the orchestrator records the harness figure for this subagent. PUNCH LIST, 4 items: 1 (M) the judge cannot see a value byte ExifTool masks (Binary data N bytes; control bytes printed as .) or that the harness decodes lossily (from_utf8_lossy: 820 lines in 154 of 608 records hold U+FFFD; ExifTool raw output differs, judge and records do not); 2 (L) AC6(f) stops-before-the-judge assertion is vacuous (green with the continue removed); 3 (L) exif_block_judge_is_the_only_copy misses a renamed pin table and does not scan exif_block_records.rs or examples/oracle_record.rs; 4 (L) oecf-sfr-dsd is neither recorded nor named as left out. AC1-AC10 hold; gates green (1,678 passed, no SKIP; mutation-oracle 152 passed); SRATIONAL-sized-4 shared fault caught by the judge; SSHORT-sized-4 passes the judge because ExifTool reads the same values."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verdict against 59d1714 (PR #74). tokens_total is null here: the orchestrator recorded the harness figure: 228,643 tokens, 74 tool calls, 800 s. PUNCH LIST, 4 items: 1 (M) the judge cannot see a value byte ExifTool masks (Binary data N bytes; control bytes printed as .) or that the harness decodes lossily (from_utf8_lossy: 820 lines in 154 of 608 records hold U+FFFD; ExifTool raw output differs, judge and records do not); 2 (L) AC6(f) stops-before-the-judge assertion is vacuous (green with the continue removed); 3 (L) exif_block_judge_is_the_only_copy misses a renamed pin table and does not scan exif_block_records.rs or examples/oracle_record.rs; 4 (L) oecf-sfr-dsd is neither recorded nor named as left out. AC1-AC10 hold; gates green (1,678 passed, no SKIP; mutation-oracle 152 passed); SRATIONAL-sized-4 shared fault caught by the judge; SSHORT-sized-4 passes the judge because ExifTool reads the same values."
+  synced_at: 2026-12-01
 ---
 
 # HANDOFF-097: <Task Title — same as the spec's title>

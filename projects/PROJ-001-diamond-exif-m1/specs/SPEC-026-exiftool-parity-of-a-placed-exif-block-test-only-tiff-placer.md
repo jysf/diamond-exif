@@ -88,10 +88,20 @@ cost:
       duration_minutes: 27
       recorded_at: 2026-12-01
       notes: "Parts A and B, one subagent each (claude-sonnet-5-5). tokens_total and duration are the sums of the harness subagent results, filled by the orchestrator: A 194,717 tokens / 47 tool calls / 592 s; B 201,527 tokens / 64 tool calls / 1,019 s. The orchestrator's own change (d5e3be7, shared-2k-x1000 left out of the records after jysf answered exif-block-records-over-size-limit) is main-loop work, counted in STAGE-007's orchestration cost."
+    - cycle: verify
+      handoff: HANDOFF-097
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 228643
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-01
+      notes: "Verdict against 59d1714 (PR #74). tokens_total is null here: the orchestrator recorded the harness figure: 228,643 tokens, 74 tool calls, 800 s. PUNCH LIST, 4 items: 1 (M) the judge cannot see a value byte ExifTool masks (Binary data N bytes; control bytes printed as .) or that the harness decodes lossily (from_utf8_lossy: 820 lines in 154 of 608 records hold U+FFFD; ExifTool raw output differs, judge and records do not); 2 (L) AC6(f) stops-before-the-judge assertion is vacuous (green with the continue removed); 3 (L) exif_block_judge_is_the_only_copy misses a renamed pin table and does not scan exif_block_records.rs or examples/oracle_record.rs; 4 (L) oecf-sfr-dsd is neither recorded nor named as left out. AC1-AC10 hold; gates green (1,678 passed, no SKIP; mutation-oracle 152 passed); SRATIONAL-sized-4 shared fault caught by the judge; SSHORT-sized-4 passes the judge because ExifTool reads the same values."
   totals:
-    tokens_total: 396244
+    tokens_total: 624887
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-026: ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed
