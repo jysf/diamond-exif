@@ -9387,9 +9387,13 @@ fn each_exif_block_policy_guard_goes_red_when_planted() {
             },
         ),
         // A GPS IFD in the placed file under `Gps`.
-        (Guard::PolicyGps, "policy-sample-le-p7-b8", |f| {
-            f.policy = Some(StripPolicy::Gps);
-        }),
+        (
+            Guard::PolicyGps,
+            "policy-policy-every-category-le-p7-b8",
+            |f| {
+                f.policy = Some(StripPolicy::Gps);
+            },
+        ),
         // A non-Policy omission the no-policy build does not have.
         (
             Guard::PolicyPlain,
@@ -9416,9 +9420,13 @@ fn each_exif_block_policy_guard_goes_red_when_planted() {
             },
         ),
         // The empty set, with a block that differs from the no-policy one.
-        (Guard::PolicyEmptySet, "policy-sample-le-p7-b8", |f| {
-            f.block.push(0);
-        }),
+        (
+            Guard::PolicyEmptySet,
+            "policy-policy-every-category-le-p7-b8",
+            |f| {
+                f.block.push(0);
+            },
+        ),
         // A Policy omission whose category is not its tag's.
         (
             Guard::PolicyCategory,
