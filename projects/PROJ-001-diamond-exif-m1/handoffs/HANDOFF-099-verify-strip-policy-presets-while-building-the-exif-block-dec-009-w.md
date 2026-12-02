@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-02
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-027
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                    # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: claude/spec-027-verify
+  pr: 75
+  completed_at: 2026-12-02               # YYYY-MM-DD
+  notes: "Verify subagent; tokens_total left null for the orchestrator to record the harness figure. Approved at ac849cf (code unchanged since 2a94e0c)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -157,62 +157,105 @@ Output exactly ONE verdict:
 - ⚠ PUNCH LIST: numbered items, each with severity H/M/L, evidence and a suggested fix;
 - ❌ REJECTED.
 
-Write it into the `## Handback` section and into `handback.verdict` (approved | punch-list | rejected). Set `handback.agent`, `basis: agent-result`, `branch`, `pr: 75` and `completed_at`. Leave `tokens_total` null with a note; the orchestrator records the harness figure. Commit the handback on your branch and push it.
-
-## Budget
-
-About 150 tool calls or 350k context. If you get near either, report what you established and what you did not, then stop. Do not leave background work running when you report.
-
-## Return Criteria — how to hand back
-
-**Completing this handoff means filling in the `handback:` front-matter block above AND the `## Handback` section below.**
-
-1. Fill the `handback:` front-matter (verdict, agent, basis, branch, pr, completed_at; `tokens_total: null` with a note).
-2. Fill the `## Handback` section, the reflection included.
-3. Set `handoff.status` → `completed` and `handback.status` → `completed` (or `blocked` if you could not finish, saying what blocked you).
-4. Commit on `claude/spec-027-verify`, push, and return your verdict.
-
----
-
-## Handback
-
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+Write it into the `## Handback
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `claude/spec-027-verify` (from `ac849cf`); PR #75 (https://github.com/jysf/diamond-exif/pull/75)
+- **Completed at:** 2026-12-02
+- **All acceptance criteria met?** yes
+- **For `verify`:** ✅ APPROVED at `ac849cf` (code unchanged since `2a94e0c`).
+
+**Verdict: ✅ APPROVED (at `ac849cf`).** No punch-list items. The notes below are observations, not defects.
+
+Evidence per item. Fault injection was done in a scratch copy (`/private/tmp/claude-501/spec027-verify/copy`, its own target dir), with one fault at a time, reverted between runs. Each fault ran `--lib policy`, `--test exif_block policy`, `--test fuzz_layout exif_block`, `--test exif_block_policy_live` and `--test exif_block_live`, all with `DIAMOND_EXIF_REQUIRE_ORACLE=1`. The unmutated control was green on all five.
+
+1. **AC2 ordering is real.** In `plan_table`, `container.payload(entry)` (which can fail with `UnreadableValue`) comes before the `policy_category` test. The four earlier reasons are all handled first, each with `continue`. This holds for every IFD, because the one function plans all three. Evidence:
+   - Running a scratch source (GPSLatitude RATIONAL×3 at offset 0xFFFFF0) under none, `Gps` and `Everything` refuses identically. This is the builder's `policy_reads_the_value_before_leaving_an_entry_out`, and `refuse-unreadable-gps-value` × 7 policies does the same in `exif_block_policy_never_changes_a_refusal`.
+   - Fault "policy before the value read" goes red in the unit test, AC2, the refusal test, the fuzz harness test and the seed sweep.
+   - In AC4, 0x927C stays `MakerNote` under every preset. AC2's "non-Policy omissions equal" holds over 1,012 shapes × 7 × 2 orders, the `ByteOrder` shapes in `order_shapes()` included.
+2. **The lookups.** The code uses Exif → `IfdKind::Exif`, GPS → `IfdKind::Gps`, Interop → `IfdKind::Ifd0`.
+   - The plan and `check_block` share one helper, `policy_category`. So a fault in that mapping is invisible to the self-check: with the Interop IFD mutated to `IfdKind::Interop`, `check_block` still passes.
+   - Independent lookups catch that fault:
+     - the test's own `lookup` (AC2/AC3/AC5);
+     - the hand-typed AC4 table;
+     - the fuzz `lookup(code, tag)` in `exif_block_invariants.rs`, which is separate code (seed sweep red);
+     - the live `violations()`, keyed on ExifTool's group name (AC7(a) red).
+   - ExifTool's reading (AC7) is therefore a real independent check on the Interop mapping.
+   - Mutating Interop to `IfdKind::Exif` turns nothing red, and cannot: `categorize(Exif, t) == categorize(Ifd0, t)` for every tag, since both fall to `by_id`. It is an equivalent mutant.
+3. **The AC4 table is independent.** `ADDED` in `tests/exif_block.rs` matches DEC-009 line by line, `Rights` under `All` included (SPEC-033 amendment):
+   - Gps: GPS×3
+   - GpsAndDevice: +0xA431 Exif and Interop
+   - AllPii: +0x9003, 0xA430, 0x9286, 0xA433, 0xC634 (MakerNote), Interop 0x9003 and 0x9286
+   - All: +0x8298 Rights, 0xA439, 0x02BC, 0x83BB
+   - Everything: +0x8773
+
+   Categories and tags are literals. No cell is computed from `spec()` or `categorize`; the test only reads `preset.name()` to check the order.
+4. **Red-proofs fail for the claimed reason.**
+   - **AC6:** removing guard (a), (b) "not in set", (b) "not its tag's", or (c) alone turns only its own unit test red. With each guard removed, the doctored plan returns `Ok(())`, which means no other `BlockCheck` fires, so none of the proofs is vacuous.
+     - Clause "not in set" fails at (b'').
+     - Clause "not its tag's" fails at (b), and (b') targets the same clause.
+   - **AC7:** re-run live with `DIAMOND_EXIF_REQUIRE_ORACLE=1`:
+     - 8 shapes, 80 placed files judged (56 with an entry), 80 category checks.
+     - Red (i): 10 of 10, asserting `entries differ`.
+     - Red (ii): 1, 2, 6, 8, 8 per preset in both orders. This equals DEC-009's count of the 8 tag categories in each preset: Gps; +DeviceId; +Authorship, FreeText, Timestamps, CameraModel; +Rights, Software; the same 8.
+   - **AC8:** all 7 plants call the real `exif_block_invariants::failures` (the file is `include!`d), and each has a green control on a policy seed.
+5. **Faults the checks might miss.** Every fault but the equivalent mutant goes red:
+   - Interop looked up as `Ifd0` → `Interop`: AC2, AC4, AC5 and AC3 interop tests; the fuzz seed sweep and plants; the live test.
+   - Interop looked up as `Exif`: equivalent mutant (item 2), not a gap.
+   - GPS dropped and its entries unreported, or reported twice: the self-check (`Omissions`) fails the write, so the unit, AC2/3/4, fuzz layout and live tests go red.
+   - GPS IFD discarded along with its omissions, so the plan stays self-consistent: the self-check cannot see this. AC2, AC3, AC4, both unit GPS tests and the fuzz harness and seeds go red.
+   - Wrong category (DeviceId reported as Timestamps): self-check (b) fails the write, so the unit, AC2, AC4, AC5, fuzz and live tests go red.
+   - Exif IFD not written when the policy empties it: the self-check passes, but the AC3 test, AC1 (the empty custom set) and the fuzz seed sweep (`placed_clean_holds` presence) go red. The live test does not, because no live shape empties the Exif IFD.
+   - Policy applied before the value read: see item 1.
+   - GPS IFD kept under `Gps`: unit (c), AC2/3/4/5, fuzz and live tests go red.
+6. **AC3 edge cases.** Covered by `exif_block_policy_gps_leaves_the_gps_ifd_out` and `..._empties_interop_and_keeps_its_pointer`, all green:
+   - GPS-only under `Gps` gives `len 0` with both positions `None`.
+   - An empty source GPS IFD is not written under `Gps`.
+   - `interop-all-categorised` under `AllPii` gives a zero-entry Interop IFD, and 0xA005 is kept.
+
+   ExifTool 13.55 was run with the judge's selectors on placed files in both byte orders (same and other) for `policy/interop-all-categorised` (le, be) under AllPii and an emptied Exif IFD (le, be). It printed only `ExifIFD:ExposureTime` (or nothing at all), and no Interop line and no warning for the zero-entry IFDs.
+7. **The fuzz change.**
+   - The GPS rule is exactly `pg.is_none() == (sg.is_none() || gps_gone)`.
+   - The no-policy comparison builds use `options(asked, None)`, which is the default budget (no `with_max_len`).
+   - Seeds go from 1,257 to 1,302 = +45 files, all `policy-*`. Every older seed is the old file with byte 0 inserted at index 2, except `short-empty` and `short-one-byte` (0 and 1 bytes), which are unchanged as expected.
+   - `cargo run --example fuzz_seeds` left a clean porcelain (only `fuzz/Cargo.lock`, which was restored).
+   - `just fuzz-smoke exif_block`: 89,676 runs in 61 s, clean.
+8. **No change without a policy.** `cargo run --example oracle_record` re-recorded all 610 exif-block records (and the others) with no diff. SPEC-026's replay and live tests (`exif_block_oracle`, `exif_block_live`) pass. AC1 is green over every shape, with no policy and with the empty set.
+9. **Docs.**
+   - `with_policy`'s doc covers all four AC9 points (block only and IFD0 is the caller's; no-category entries kept under `All`/`Everything`; no may-hold, so use `audit::preview`; the Interop lookup), and also GPS-whole and the refusal rule.
+   - `is_empty` says "nothing is left to write".
+   - CHANGELOG (Unreleased → Added) and README match the behaviour.
+10. **Red commit `09da901`.** All 17 tests in the spec's Failing Tests list (by name, the AC8 plant test included) exist at `09da901`, with non-acting API stubs so they compile. The AC1 and refusal tests pass at red because they assert "nothing changes", which is inherent to their content. The behaviour tests fail at run time. Implementation followed in `17823c8`. This meets `test-before-implementation`.
+11. **Gates.**
+    - On 1.90.0, all pass: `just lint`, `just lint-no-allow`, `just forbid-unsafe`, `just deny`, `just mutation-oracle`, `just validate`, `just cost-audit`, `cargo fmt --check`.
+    - `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` passes: 1,711 passed, 0 failed, no SKIP. The 25 ignored are all the `env_limit_child` timeout helper, ignored by design.
+    - Clippy `-D warnings` on stable 1.100.1 passes for the crate and the fuzz graph.
+    - No dependency change; `#![forbid(unsafe_code)]` untouched.
+    - PR #75 CI at `ac849cf`: every job passed except `test (with pinned ExifTool, oracle REQUIRED)`, which was still pending when checked. The orchestrator should confirm it before merge.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. This is a verify subagent, and the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** ~60
+- **Source of the number:** harness report (to be recorded by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none
+- **Deviations from spec:** none beyond those the builder reported. `policy_shapes()` is separate from `grid()`, the live test judges 8 shapes, and `POLICY_GUARDS` lives in `tests/fuzz_layout.rs`. All three are reasonable.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Optional: a live shape whose Exif IFD a policy empties, so ExifTool, and not only the library tests and fuzz, would catch "emptied Exif IFD not written".
+  - Optional: a 2-byte seed (base word, no policy byte).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The brief's fault "Interop looked up with `IfdKind::Exif`" is an equivalent mutant: `categorize` gives the same result for Exif and IFD0. The fault that matters is `IfdKind::Interop`, which I tested instead.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would start the scripted fault matrix first, in a scratch copy with its own target dir, as I did here, and read code while it runs. It was the biggest time cost.
