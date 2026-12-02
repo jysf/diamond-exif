@@ -16,7 +16,9 @@ use core::fmt;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
+use crate::audit::Category;
 use crate::error::Error;
+use crate::policy::StripPolicy;
 use crate::reader::ByteOrder;
 use crate::tiff::types::{type_size, TYPE_ASCII, TYPE_IFD, TYPE_LONG, TYPE_UNDEFINED};
 use crate::tiff::{Container, Entry, Ifd, IfdKind, Link};
@@ -35,6 +37,7 @@ pub const DEFAULT_MAX_BLOCK_LEN: u32 = 1 << 24;
 pub struct BlockOptions {
     max_len: u32,
     byte_order: Option<ByteOrder>,
+    policy: Option<StripPolicy>,
 }
 
 impl Default for BlockOptions {
@@ -42,6 +45,7 @@ impl Default for BlockOptions {
         BlockOptions {
             max_len: DEFAULT_MAX_BLOCK_LEN,
             byte_order: None,
+            policy: None,
         }
     }
 }
@@ -80,6 +84,19 @@ impl BlockOptions {
     pub fn byte_order(&self) -> Option<ByteOrder> {
         self.byte_order
     }
+
+    /// Leave out, as [`OmitReason::Policy`], every entry the policy removes
+    /// (DEC-014 amendment of 2026-12-02; SPEC-027).
+    #[must_use]
+    pub fn with_policy(mut self, policy: StripPolicy) -> Self {
+        self.policy = Some(policy);
+        self
+    }
+
+    /// The policy asked for, or `None` (the default).
+    pub fn policy(&self) -> Option<StripPolicy> {
+        self.policy
+    }
 }
 
 /// Which IFD of the block an entry belongs to.
@@ -108,6 +125,11 @@ pub enum OmitReason {
     /// conversion keeps it (DEC-014 amendment of 2026-11-28, item 3). Only
     /// when the block's order differs from the source's.
     ByteOrder,
+    /// The strip policy removes the entry's category.
+    Policy {
+        /// The category, by the policy's lookup for the entry's IFD.
+        category: Category,
+    },
 }
 
 /// One entry the block leaves out.
@@ -190,6 +212,8 @@ pub enum BlockCheck {
     Omissions,
     /// The block's length, or a value's place, is not the plan's.
     Length,
+    /// The block does not match the strip policy.
+    Policy,
 }
 
 /// Why no block was returned.
@@ -243,12 +267,21 @@ impl fmt::Display for BlockIfd {
 
 impl fmt::Display for OmitReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            OmitReason::MakerNote => "a MakerNote, which is never moved",
-            OmitReason::OffsetCarrying => "it carries an offset the block does not rewrite",
-            OmitReason::UnknownType => "its field type cannot be sized",
-            OmitReason::ByteOrder => "its contents depend on the byte order",
-        })
+        match self {
+            OmitReason::MakerNote => f.write_str("a MakerNote, which is never moved"),
+            OmitReason::OffsetCarrying => {
+                f.write_str("it carries an offset the block does not rewrite")
+            }
+            OmitReason::UnknownType => f.write_str("its field type cannot be sized"),
+            OmitReason::ByteOrder => f.write_str("its contents depend on the byte order"),
+            OmitReason::Policy { category } => {
+                write!(
+                    f,
+                    "the strip policy removes its category ({})",
+                    category.name()
+                )
+            }
+        }
     }
 }
 
@@ -290,6 +323,7 @@ impl fmt::Display for BlockCheck {
             BlockCheck::Entries => "entries",
             BlockCheck::Omissions => "omissions",
             BlockCheck::Length => "length",
+            BlockCheck::Policy => "policy",
         })
     }
 }
@@ -709,6 +743,8 @@ pub struct ExifBlock<'a> {
     gps_position: Option<u32>,
     interop_position: Option<u32>,
     max_len: u32,
+    /// The policy the plan was made under; the self-check reads it.
+    policy: Option<StripPolicy>,
 }
 
 fn unbuildable(reason: UnbuildableReason) -> BlockError {
@@ -874,6 +910,7 @@ pub fn exif_block<'a>(data: &'a [u8], options: &BlockOptions) -> Result<ExifBloc
         gps_position,
         interop_position,
         max_len: options.max_len(),
+        policy: options.policy(),
         tables,
     })
 }

@@ -1423,3 +1423,74 @@ fn tag_be(be: bool) -> &'static str {
         "le"
     }
 }
+
+/// SPEC-027: the shapes a strip policy is tested on, in both byte orders. They
+/// are NOT part of [`grid`] or [`order_shapes`] (SPEC-026's records are one per
+/// shape of those two, and must not change); the policy tests add them.
+///
+/// - `policy/every-category`: one entry of each DEC-008 category the block can
+///   hold, in the Exif, Interop and GPS IFDs (SPEC-027 AC4). The types are
+///   chosen so that none of the four earlier omission reasons takes an entry
+///   but 0x927C, in either order: a multi-byte type on 0x8298, 0x83BB or 0x9286
+///   would be a `ByteOrder` omission across orders.
+/// - `policy/interop-all-categorised`: an Interop IFD whose every entry a
+///   policy takes (AC3).
+pub fn policy_shapes() -> Vec<Shape> {
+    let mut out = Vec::new();
+    for be in [false, true] {
+        let c = Enc { be };
+        out.push(shape(
+            "policy/every-category",
+            be,
+            &[
+                ifd(vec![
+                    c.ascii(0x010F, "CANARY-MAKE"),
+                    ptr(0x8769, 1),
+                    ptr(0x8825, 3),
+                ]),
+                ifd(vec![
+                    c.ent(0x02BC, BYTE, 4, vec![1, 2, 3, 4]),
+                    c.ascii(0x8298, "COPYRIGHT-CANARY"),
+                    c.rat(0x829A, &[(1, 250)]),
+                    c.ent(0x83BB, UNDEFINED, 4, vec![5, 6, 7, 8]),
+                    c.ent(0x8773, UNDEFINED, 4, vec![9, 10, 11, 12]),
+                    c.ascii(0x9003, "2031:02:03 04:05:06"),
+                    c.undef(0x927C, b"Nikon\0"),
+                    c.undef(0x9286, b"ASCII\0\0\0COMMENT-CANARY"),
+                    ptr(0xA005, 2),
+                    c.ascii(0xA430, "OWNER-CANARY"),
+                    c.ascii(0xA431, "SERIAL-CANARY"),
+                    c.ascii(0xA433, "LENS-MAKE-CANARY"),
+                    c.ascii(0xA439, "FIRMWARE-CANARY"),
+                    c.ent(0xC634, BYTE, 4, vec![13, 14, 15, 16]),
+                ]),
+                ifd(vec![
+                    c.ascii(0x0001, "R98"),
+                    c.ascii(0x9003, "2031:02:03 04:05:07"),
+                    c.undef(0x9286, b"ASCII\0\0\0INTEROP-COMMENT"),
+                    c.ascii(0xA431, "INTEROP-SERIAL"),
+                ]),
+                ifd(vec![
+                    c.ent(0x0000, BYTE, 4, vec![2, 3, 0, 0]),
+                    c.ascii(0x0001, "N"),
+                    c.rat(0x0002, &[(50, 1), (4, 1), (0, 1)]),
+                ]),
+            ],
+            Expect::Block,
+        ));
+        out.push(shape(
+            "policy/interop-all-categorised",
+            be,
+            &[
+                ifd(vec![ptr(0x8769, 1)]),
+                ifd(vec![c.rat(0x829A, &[(1, 250)]), ptr(0xA005, 2)]),
+                ifd(vec![
+                    c.ascii(0x9003, "2031:02:03 04:05:06"),
+                    c.ascii(0xA431, "INTEROP-SERIAL"),
+                ]),
+            ],
+            Expect::Block,
+        ));
+    }
+    out
+}
