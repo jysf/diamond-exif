@@ -1928,3 +1928,31 @@ questions:
       design's payload). Until answered, `cross_order_sweep_matches_byte_order_table` is red, so
       AC9(b), AC12's `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` and the PR are blocked. AC9(a) is green
       (892 shapes, 1,784 placed files, no pin needed). AC11 and the docs are not started.
+
+  - id: exif-block-records-over-size-limit
+    question: "SPEC-026's recorded set comes to 21.8 MB, not under 1.5 MB, because of one shape in both orders (shared-2k-x1000). Exclude it from the recorded set (keeps its live coverage), or record it with its repeated value shortened?"
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-01
+    assigned_to: null
+    notes: |
+      SPEC-026 build Part A, HANDOFF-096. The spec says the recorder stops and reports when the record
+      directory is over 1.5 MB, instead of trimming on its own, so Part A stopped here. Nothing in the
+      records is committed; the recorder, the judge, the replay and the red-proof tests are.
+      Measured with ExifTool 13.55 and the recorded set exactly as the spec defines it (610 shapes):
+      21,782,193 bytes. Two records are 10,491,694 bytes each: `shared-2k-x1000/le` and
+      `shared-2k-x1000/be` (1,000 UNDEFINED entries sharing one 2 KiB value of 0x5A; ExifTool prints
+      each value in full, 5,010 lines of about 2 KiB, in the source and in all four placed readings).
+      The other 608 records total 798,805 bytes, largest 24,824 (`every-type`). Everything else in the
+      design reproduces: with all 610 records on disk, replay passes (2,440 placed sections, 1,852
+      with an entry; per pair 610 sections each, 464, 462, 462 and 464 with an entry), the six
+      comparator red-proofs pass, and a full `just oracle-record` changed no committed record of any
+      other directory.
+      Options: (1) leave `shared-2k-x1000/` out of the recorded set (a prefix test in
+      `recorded_family`/`recorded_shapes`; the shape stays in the live test, where its 2 KiB values are
+      compared in full); 608 records, 0.8 MB, and AC9 and AC4 as written. (2) Keep it and have the
+      record hold a digest and length of each long value instead of the value, which changes the line
+      format and the judge's input; not recommended. (3) Raise the limit to about 22 MB; not recommended
+      (CI re-records and diffs the directory, and the diff in review is the point of the records).
+      The recommendation is (1).

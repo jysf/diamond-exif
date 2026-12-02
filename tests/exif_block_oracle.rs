@@ -129,7 +129,11 @@ fn exif_block_records_replay() {
             .collect();
         let n = in_pair.iter().filter(|(_, s)| s.entries > 0).count();
         pair_with_entry[usize::from(sb) * 2 + usize::from(bb)] = n;
-        println!("  {}: {} sections, {n} with an entry", pair(sb, bb), in_pair.len());
+        println!(
+            "  {}: {} sections, {n} with an entry",
+            pair(sb, bb),
+            in_pair.len()
+        );
     }
 
     // AC9: coverage, computed from the records and the plans.
@@ -197,10 +201,6 @@ fn exif_block_records_replay() {
 /// The record of `sample/le` (a source with Exif, GPS and Interop entries).
 const SAMPLE: &str = "sample/le";
 const SECTION: &str = "placed same 8";
-
-fn sample_record() -> Record {
-    parse_record(&committed(SAMPLE)).expect("parse the committed record")
-}
 
 /// A control run (the record as committed passes), then the edited record,
 /// which must fail with a message naming the shape and the section, and

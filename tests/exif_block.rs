@@ -1592,7 +1592,10 @@ fn exif_block_judge_is_the_only_copy() {
         assert!(judge.contains(needle), "the judge lost {needle}");
     }
     let others = [
-        ("tests/exif_block_live.rs", include_str!("exif_block_live.rs")),
+        (
+            "tests/exif_block_live.rs",
+            include_str!("exif_block_live.rs"),
+        ),
         (
             "tests/exif_block_oracle.rs",
             include_str!("exif_block_oracle.rs"),
