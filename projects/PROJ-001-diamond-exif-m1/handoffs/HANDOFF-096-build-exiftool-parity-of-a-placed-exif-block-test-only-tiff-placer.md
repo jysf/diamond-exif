@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null
+  tokens_total: 396244
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 27
   branch: feat/spec-026-exif-block-parity
-  pr: null                         # filled in the PR description and the final report
+  pr: https://github.com/jysf/diamond-exif/pull/74
   completed_at: 2026-12-01
-  notes: "tokens_total is null on purpose: the delegated run cannot see its own spend, and the orchestrator records the harness figure. Part B only; Part A reported separately."
-  synced_at: null                  # stamped by `just handback-sync` - do not edit
+  notes: "Parts A and B, one subagent each (claude-sonnet-5-5). tokens_total and duration are the sums of the harness subagent results, filled by the orchestrator: A 194,717 tokens / 47 tool calls / 592 s; B 201,527 tokens / 64 tool calls / 1,019 s. The orchestrator's own change (d5e3be7, shared-2k-x1000 left out of the records after jysf answered exif-block-records-over-size-limit) is main-loop work, counted in STAGE-007's orchestration cost."
+  synced_at: 2026-12-01
 ---
 
 # HANDOFF-096: ExifTool parity of a placed Exif block: test-only TIFF placer

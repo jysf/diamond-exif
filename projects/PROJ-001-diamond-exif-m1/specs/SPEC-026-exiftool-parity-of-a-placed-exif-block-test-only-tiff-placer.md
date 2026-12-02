@@ -78,10 +78,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-11-28
       notes: "Main-loop design in the orchestrator session (d1fb0ea8): survey of what SPEC-025 and SPEC-041 already check live, the shared-fault measurement (a staged copy with DOUBLE sized 4) and the judge-gap runs, the spec, HANDOFF-096. Not metered per cycle; it is counted in STAGE-007's orchestration_cost at stage close."
+    - cycle: build
+      handoff: HANDOFF-096
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 396244
+      estimated_usd: null
+      duration_minutes: 27
+      recorded_at: 2026-12-01
+      notes: "Parts A and B, one subagent each (claude-sonnet-5-5). tokens_total and duration are the sums of the harness subagent results, filled by the orchestrator: A 194,717 tokens / 47 tool calls / 592 s; B 201,527 tokens / 64 tool calls / 1,019 s. The orchestrator's own change (d5e3be7, shared-2k-x1000 left out of the records after jysf answered exif-block-records-over-size-limit) is main-loop work, counted in STAGE-007's orchestration cost."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 1
+    tokens_total: 396244
+    estimated_usd: 0.00
+    session_count: 2
 ---
 
 # SPEC-026: ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed
