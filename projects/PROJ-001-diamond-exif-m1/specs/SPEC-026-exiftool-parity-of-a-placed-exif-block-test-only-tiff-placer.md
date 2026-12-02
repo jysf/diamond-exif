@@ -107,10 +107,20 @@ cost:
       duration_minutes: 23
       recorded_at: 2026-12-02
       notes: "Verify round 1 fix round, one subagent: lossless decode of ExifTool's output and -ec (red 0971d13, green b29a65e; pins re-typed from the unmasked text, precedence split by source order), AC6(f) also edits a placed line, the only-copy check scans the records module and the recorder and catches a renamed pin table, oecf-sfr-dsd recorded (red 06983f0, green a983520). 610 records, 807,727 bytes. Pushed 0971d13..0c5fd65. The orchestrator transcribed the harness subagent result: 153,094 tokens, 48 tool calls, 1,365 s."
+    - cycle: verify
+      handoff: HANDOFF-097
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 272140
+      estimated_usd: null
+      duration_minutes: 15
+      recorded_at: 2026-12-02
+      notes: "Verify round 2, against d2645b0, the round-1 verifier resumed (its earlier context reloaded, which is most of the count): all four items fixed (corruptions now red, AC6(f) red without the continue, only-copy injections red, oecf-sfr-dsd recorded), pin re-typing hides nothing (checked against raw ExifTool and -b), decoder one to one (21 constructed and 200,000 random strings round-trip), no regression, all gates. Verdict approved (bb5723a). The orchestrator transcribed the harness subagent result: 272,140 tokens, 37 tool calls, 909 s."
   totals:
-    tokens_total: 777981
+    tokens_total: 1050121
     estimated_usd: 0.00
-    session_count: 4
+    session_count: 5
 ---
 
 # SPEC-026: ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed
