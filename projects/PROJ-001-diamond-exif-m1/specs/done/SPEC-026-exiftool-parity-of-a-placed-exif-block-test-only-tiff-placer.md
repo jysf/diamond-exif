@@ -6,19 +6,19 @@
 task:
   id: SPEC-026
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -121,6 +121,7 @@ cost:
     tokens_total: 1050121
     estimated_usd: 0.00
     session_count: 5
+shipped_at: 2026-12-02
 ---
 
 # SPEC-026: ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed
@@ -343,22 +344,20 @@ Written to fail before the build, which adds them.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Check the judge's decoding of ExifTool's output as a fault surface at design, not only its selectors. The design closed the two filters that hid the shared fault (`-u`, the same-order `order_shapes()`), but the build decoded ExifTool's bytes with `from_utf8_lossy`, so an invalid byte and its corruption both became U+FFFD and compared equal; verify round 1 found it by corrupting placed bytes, which the spec's red-proofs had not tried on non-UTF-8 values. A red-proof list should include "corrupt a byte the oracle prints raw". Also: measure record size at design. The 21.8 MB first recording stopped Part A on the 1.5 MB limit and cost a question to jysf.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision change. Signal `oracle-probe-filters-hide-differences` gets a fourth data point: the lossy decode at verify round 1 is the same outcome (the judge called two different readings equal) through decoding rather than selection; recorded, and it stays for the STAGE-007 close decision with the bar already met. Signal `hand-typed-mirrors-of-a-decision-table-drift`: no recurrence; `exif_block_judge_is_the_only_copy` now guards the judge's pin table, though a two-column table under a new name still evades it (noted, not fixed).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Two items for the STAGE-007 backlog. Already there: judging undecoded blobs by content, now 16 blind `(Binary data N bytes)` lines (4 on `precedence`, 12 on `oecf-sfr-dsd`). New [XS]: the SPEC-025 and SPEC-041 sweep tests (`exif_block_sweep_live.rs`, `exif_block_order_sweep_live.rs`) still decode ExifTool's output with `from_utf8_lossy`; move them onto the shared `decode_lossless`. SPEC-027 (presets) is next and unblocked; the exif-core pre-release now waits only on STAGE-007 shipping.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
+   *(Verify round 1 (M): the judge's lossy decode let a corrupted non-UTF-8 byte, and a control byte, pass as equal; the three L items were a vacuous bad-digest red-proof, gaps in the only-copy check, and `oecf-sfr-dsd` unrecorded. All fixed in one round; round 2 approved with nothing new.)*
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -370,4 +369,4 @@ Written to fail before the build, which adds them.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — Before, ExifTool's reading of a placed block was compared only live, unrecorded and never shown red, and a fault shared by the walk and the self-check (DOUBLE sized 4) passed it; now 610 committed records (807,727 bytes, re-recorded byte for byte in CI) replay 2,440 sections in every `cargo test` without ExifTool, over all four byte-order pairs, DNG and TIFF sources, Interop and no-GPS/no-Exif cases, and the judge is shown red on edited records, corrupted bytes and that fault (SRATIONAL sized 4: 20 failures).
