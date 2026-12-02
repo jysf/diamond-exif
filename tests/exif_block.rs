@@ -1998,7 +1998,8 @@ fn exif_block_policy_gps_leaves_the_gps_ifd_out() {
         // A GPS-only source gives an empty result, which is not read back.
         let s = shape(&format!("gps-only/{tag}"));
         let p = exif_block(&s.bytes, &BlockOptions::new().with_policy(StripPolicy::Gps)).unwrap();
-        assert!(p.is_empty() && p.len() == 0);
+        assert!(p.is_empty());
+        assert_eq!(p.len(), 0);
         assert!(p.exif_position().is_none() && p.gps_position().is_none());
         assert_eq!(p.omissions().len(), 2, "{tag}: both GPS entries reported");
         assert!(p.omissions().iter().all(|o| o.reason() == gps));
@@ -2074,7 +2075,8 @@ fn exif_block_policy_empties_interop_and_keeps_its_pointer() {
 /// AC4's table, typed by hand from DEC-009 (not from `spec()` or `categorize`):
 /// per preset, the `Policy` omissions it adds over the preset before it, as
 /// `(IFD rank, tag, category)` with rank 0 Exif, 1 Interop, 2 GPS.
-const ADDED: [(&str, &[(u8, u16, Category)]); 5] = [
+type Cell = (u8, u16, Category);
+const ADDED: [(&str, &[Cell]); 5] = [
     (
         "gps",
         &[

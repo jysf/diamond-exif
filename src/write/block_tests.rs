@@ -1768,3 +1768,69 @@ fn policy_check_fails_on_a_gps_table_under_gps() {
     assert!(p.gps_position().is_some());
     assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Policy));
 }
+
+/// A GPS IFD the policy does not write still has to be accounted for: every
+/// source entry reported exactly once, whatever the block holds.
+#[test]
+fn policy_check_accounts_for_a_gps_table_that_is_not_written() {
+    let data = sample(false);
+    let built = plan_under(&data, StripPolicy::Gps);
+    let bytes = built.write(8).unwrap();
+    assert_eq!(check_block(&built, 8, &bytes), Ok(()), "control");
+    assert_eq!(built.dropped.len(), 1);
+
+    // An entry of the dropped table that is not reported.
+    let mut p = built.clone();
+    let at = p
+        .omissions
+        .iter()
+        .position(|o| o.ifd == BlockIfd::Gps)
+        .unwrap();
+    p.omissions.remove(at);
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Omissions));
+
+    // An entry reported twice.
+    let mut p = built.clone();
+    let again = *p.omissions.iter().find(|o| o.ifd == BlockIfd::Gps).unwrap();
+    p.omissions.push(again);
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Omissions));
+
+    // An entry the source never held.
+    let mut p = built.clone();
+    p.omissions.push(Omission {
+        ifd: BlockIfd::Gps,
+        tag: 0x00FF,
+        field_type: ASCII,
+        reason: OmitReason::Policy {
+            category: Category::Gps,
+        },
+    });
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Omissions));
+}
+
+/// A policy never changes a refusal: an unreadable value of an entry the policy
+/// would remove still refuses, because its value is read first.
+#[test]
+fn policy_reads_the_value_before_leaving_an_entry_out() {
+    // 0x0002 GPSLatitude, RATIONAL x 3, with an offset past the end of the file.
+    let data = build(
+        false,
+        &[
+            vec![ptr(0x8825, 1)],
+            vec![raw(0x0002, RATIONAL, 3, w32(false, 0x00FF_FFF0))],
+        ],
+    );
+    let want = Err(BlockError::Unbuildable {
+        reason: UnbuildableReason::UnreadableValue {
+            ifd: BlockIfd::Gps,
+            tag: 0x0002,
+        },
+    });
+    for policy in [None, Some(StripPolicy::Gps), Some(StripPolicy::Everything)] {
+        let mut options = BlockOptions::new();
+        if let Some(p) = policy {
+            options = options.with_policy(p);
+        }
+        assert_eq!(exif_block(&data, &options).map(|_| ()), want, "{policy:?}");
+    }
+}
