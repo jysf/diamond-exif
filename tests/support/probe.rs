@@ -219,7 +219,8 @@ fn repo_root() -> PathBuf {
 /// `-` marker is backslash-escaped; [`unescape`] undoes it. A parse error is
 /// reported on stderr with exit status 3 (a faulty library may well fail to
 /// parse a file the honest one reads).
-const PROBE_MAIN: &str = r#"mod inventory;
+const PROBE_MAIN: &str = r#"mod exif_block_place;
+mod inventory;
 mod oracle;
 
 use exif_core::tiff::Container;
@@ -279,6 +280,33 @@ fn main() {
             }
             Err(e) => println!("ERR {e:?}"),
         }
+        return;
+    }
+    // SPEC-026 AC8: `probe --block <file> <base>` builds the (possibly faulted)
+    // COPY's Exif block of the TIFF in its own byte order, writes it at `base`,
+    // places it with the test placer (a copy of `exif_block_place.rs`) and
+    // prints `OK <hex of the placed file>`, or `ERR <Debug of the refusal>`.
+    if args.first().is_some_and(|a| a == "--block") {
+        let data = std::fs::read(&args[1]).expect("read the input");
+        let base: u32 = args[2].parse().expect("a base");
+        let plan = match exif_core::write::exif_block(&data, &exif_core::write::BlockOptions::new()) {
+            Ok(p) => p,
+            Err(e) => {
+                println!("ERR exif_block: {e:?}");
+                return;
+            }
+        };
+        let block = match plan.write(base) {
+            Ok(b) => b,
+            Err(e) => {
+                println!("ERR write: {e:?}");
+                return;
+            }
+        };
+        let be = plan.byte_order() == exif_core::reader::ByteOrder::Big;
+        let placed = exif_block_place::place(be, base, &block, plan.exif_position(), plan.gps_position());
+        let hex: String = placed.iter().map(|b| format!("{b:02x}")).collect();
+        println!("OK {hex}");
         return;
     }
     // SPEC-013: `probe --inventory <file>` prints the audit's inventory (the
@@ -416,6 +444,13 @@ pub fn stage_probe_crate(dest: &Path, inject: Option<&dyn Fn(&Path)>) {
         probe_dir.join("inventory.rs"),
     )
     .expect("copy inventory.rs");
+    // SPEC-026: the test placer, copied unmodified (it imports nothing from
+    // `exif_core`), for the probe's block mode.
+    std::fs::copy(
+        root.join("tests/support/exif_block_place.rs"),
+        probe_dir.join("exif_block_place.rs"),
+    )
+    .expect("copy exif_block_place.rs");
     std::fs::write(probe_dir.join("main.rs"), PROBE_MAIN).expect("write probe main.rs");
 
     if let Some(inject) = inject {
@@ -568,10 +603,39 @@ pub fn run_probe_strip(bin: &Path, file: &Path, policy: &str) -> Result<StripRun
 
 /// Run a built probe in `--block` mode: the placed file the (possibly faulted)
 /// staged library makes from the TIFF `file`, in the source's own byte order at
-/// `base` (SPEC-026 AC8). Not implemented yet.
+/// `base` (SPEC-026 AC8). The probe prints `OK <hex>` or `ERR <Debug>`; a
+/// refusal (the build or the write failing) is `Err` here, with its text, so a
+/// test that needs the write to succeed fails on it. Bounded by
+/// [`RUN_LIMIT_VAR`].
 pub fn run_probe_block(bin: &Path, file: &Path, base: u32) -> Result<Vec<u8>, String> {
-    let _ = (bin, file, base);
-    Err("run_probe_block: not implemented".to_string())
+    let mut cmd = Command::new(bin);
+    cmd.arg("--block").arg(file).arg(base.to_string());
+    let run = run_with_limit(cmd, &format!("probe {}", bin.display()), run_limit())?;
+    if !run.status.success() {
+        return Err(format!(
+            "probe --block failed ({}) on {}:\n{}",
+            run.status,
+            file.display(),
+            String::from_utf8_lossy(&run.stderr)
+        ));
+    }
+    let stdout = String::from_utf8(run.stdout).map_err(|e| format!("probe stdout: {e}"))?;
+    let line = stdout.trim_end_matches('\n');
+    if let Some(debug) = line.strip_prefix("ERR ") {
+        return Err(format!("the staged library refused: {debug}"));
+    }
+    let hex = line
+        .strip_prefix("OK ")
+        .ok_or_else(|| format!("probe --block printed {line:?}"))?;
+    if hex.len() % 2 != 0 {
+        return Err("probe --block printed an odd number of hex digits".to_string());
+    }
+    let mut bytes = Vec::with_capacity(hex.len() / 2);
+    for pair in hex.as_bytes().chunks(2) {
+        let digits = std::str::from_utf8(pair).map_err(|e| e.to_string())?;
+        bytes.push(u8::from_str_radix(digits, 16).map_err(|e| format!("hex {digits:?}: {e}"))?);
+    }
+    Ok(bytes)
 }
 
 /// Build the staged crate in `dir` and run its probe on `file`.
