@@ -1,0 +1,28 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: unicode-interop-0x9286-t2-unicode-code-only/be
+## source
+# input: 94 856a2d85d1b456a8
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0x9286 UserComment                     : 
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
+## placed same 8
+# output: 94 579cdebc62f2690a
+[InteropIFD]    0x9286 UserComment                     : 
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
+## placed same 1000
+# output: 1086 e38066b617b3c306
+[InteropIFD]    0x9286 UserComment                     : 
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
+## placed other 8
+# output: 94 f37ba3837539b18e
+[InteropIFD]    0x9286 UserComment                     : 
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
+## placed other 1000
+# output: 1086 ad13a0c62d3a3fb2
+[InteropIFD]    0x9286 UserComment                     : 
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772

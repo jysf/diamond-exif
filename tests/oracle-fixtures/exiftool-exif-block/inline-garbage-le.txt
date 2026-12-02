@@ -1,0 +1,28 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: inline-garbage/le
+## source
+# input: 68 2aee5279942fd057
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
+[ExifIFD]       0x9102 CompressedBitsPerPixel          : 7
+## placed same 8
+# output: 68 b1d7df17105e2401
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
+[ExifIFD]       0x9102 CompressedBitsPerPixel          : 7
+## placed same 1000
+# output: 1060 311feb436d0e3c74
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
+[ExifIFD]       0x9102 CompressedBitsPerPixel          : 7
+## placed other 8
+# output: 68 4005bc0ba2209319
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
+[ExifIFD]       0x9102 CompressedBitsPerPixel          : 7
+## placed other 1000
+# output: 1060 66ceedb56ad7079e
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
+[ExifIFD]       0x9102 CompressedBitsPerPixel          : 7

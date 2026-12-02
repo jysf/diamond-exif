@@ -1,0 +1,28 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: unicode-gps-0x001b-t7-unicode-bom/be
+## source
+# input: 82 43cf1c47a36ac0d0
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0x001b GPSProcessingMethod             : 中文
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed same 8
+# output: 82 6b09be8239601a14
+[GPS]           0x001b GPSProcessingMethod             : 中文
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed same 1000
+# output: 1074 12b11b1c83421c37
+[GPS]           0x001b GPSProcessingMethod             : 中文
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed other 8
+# output: 82 b984fd682b3816d4
+[GPS]           0x001b GPSProcessingMethod             : 中文
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772
+## placed other 1000
+# output: 1074 abdec6bf1515b65d
+[GPS]           0x001b GPSProcessingMethod             : 中文
+[GPS]           0xf000 GPS_0xf000                      : 258
+[GPS]           0xf0f0 GPS_0xf0f0                      : 772

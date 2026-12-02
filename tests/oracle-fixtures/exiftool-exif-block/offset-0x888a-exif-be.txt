@@ -1,0 +1,13 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: offset-0x888a-exif/be
+## source
+# input: 62 6614ef8bf42e27a5
+## placed same 8
+# output: 32 1440ee14efa2c4eb
+## placed same 1000
+# output: 1024 6da3c560b13315c7
+## placed other 8
+# output: 32 9aa6a207a063589f
+## placed other 1000
+# output: 1024 16eeb661201be42f

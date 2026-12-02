@@ -1,0 +1,23 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: ascii-unterminated/le
+## source
+# input: 75 c09e621d181790d8
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9290 SubSecTime                      : 123
+## placed same 8
+# output: 76 18007d8a3a79d996
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9290 SubSecTime                      : 123
+## placed same 1000
+# output: 1068 5911201919e39d0b
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9290 SubSecTime                      : 123
+## placed other 8
+# output: 76 a2cab21f594e2f54
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9290 SubSecTime                      : 123
+## placed other 1000
+# output: 1068 5893541c3d09d81f
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9290 SubSecTime                      : 123

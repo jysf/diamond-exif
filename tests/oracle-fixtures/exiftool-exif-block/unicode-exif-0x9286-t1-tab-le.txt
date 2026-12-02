@@ -1,0 +1,33 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: unicode-exif-0x9286-t1-tab/le
+## source
+# input: 80 49cfc7b7c8710cba
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed same 8
+# output: 80 933280bca97e3b30
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed same 1000
+# output: 1072 65972e71c301d6e9
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed other 8
+# output: 80 5a9a669cd3b723ec
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed other 1000
+# output: 1072 0a83583cb488d46f
+[ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
+[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772

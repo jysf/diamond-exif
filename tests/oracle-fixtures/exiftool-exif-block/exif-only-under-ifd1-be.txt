@@ -1,0 +1,14 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: exif-only-under-ifd1/be
+## source
+# input: 62 b3fb7da70bb81c32
+[ExifIFD]       0x8827 ISO                             : 1
+## placed same 8
+# output: 14 2a39e9dc873522d5
+## placed same 1000
+# output: 14 2a39e9dc873522d5
+## placed other 8
+# output: 14 2d6f6b4371adecb5
+## placed other 1000
+# output: 14 2d6f6b4371adecb5

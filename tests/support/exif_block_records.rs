@@ -106,14 +106,22 @@ fn recorded_family(name: &str) -> bool {
         || name.starts_with("unicode-")
 }
 
-/// Every shape of `all_shapes()` that builds, plus the recorded families of
-/// `order_shapes()`, in both source orders.
+/// Shapes of `all_shapes()` that are never recorded (question
+/// `exif-block-records-over-size-limit`, answered 2026-12-01). `shared-2k-x1000`
+/// holds 1,000 entries sharing one 2 KiB value, and ExifTool prints each in
+/// full, so its record is 10.5 MB per source order. It stays in the live test,
+/// which compares its values in full.
+pub const NOT_RECORDED: [&str; 1] = ["shared-2k-x1000/"];
+
+/// Every shape of `all_shapes()` that builds, less [`NOT_RECORDED`], plus the
+/// recorded families of `order_shapes()`, in both source orders.
 pub fn recorded_shapes() -> &'static [Shape] {
     static SET: OnceLock<Vec<Shape>> = OnceLock::new();
     SET.get_or_init(|| {
         let mut v: Vec<Shape> = all_shapes()
             .into_iter()
             .filter(|s| s.expect == Expect::Block)
+            .filter(|s| !NOT_RECORDED.iter().any(|p| s.name.starts_with(p)))
             .collect();
         v.extend(
             order_shapes()

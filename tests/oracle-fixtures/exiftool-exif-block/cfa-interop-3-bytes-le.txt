@@ -1,0 +1,28 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: cfa-interop-3-bytes/le
+## source
+# input: 86 e0d7bc89a33a7852
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0xa302 CFAPattern                      : .4V
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
+## placed same 8
+# output: 86 02a58bd57467b402
+[InteropIFD]    0xa302 CFAPattern                      : .4V
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
+## placed same 1000
+# output: 1078 870f710f612afeb2
+[InteropIFD]    0xa302 CFAPattern                      : .4V
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
+## placed other 8
+# output: 86 5e36b5aaf157e818
+[InteropIFD]    0xa302 CFAPattern                      : .4V
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
+## placed other 1000
+# output: 1078 b6780714ee3159d4
+[InteropIFD]    0xa302 CFAPattern                      : .4V
+[InteropIFD]    0xf000 Exif_0xf000                     : 258
+[InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772

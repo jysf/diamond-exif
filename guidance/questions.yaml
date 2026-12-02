@@ -1932,10 +1932,10 @@ questions:
   - id: exif-block-records-over-size-limit
     question: "SPEC-026's recorded set comes to 21.8 MB, not under 1.5 MB, because of one shape in both orders (shared-2k-x1000). Exclude it from the recorded set (keeps its live coverage), or record it with its repeated value shortened?"
     priority: medium
-    status: open
+    status: answered
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-01
-    assigned_to: null
+    assigned_to: jysf
     notes: |
       SPEC-026 build Part A, HANDOFF-096. The spec says the recorder stops and reports when the record
       directory is over 1.5 MB, instead of trimming on its own, so Part A stopped here. Nothing in the
@@ -1956,3 +1956,8 @@ questions:
       format and the judge's input; not recommended. (3) Raise the limit to about 22 MB; not recommended
       (CI re-records and diffs the directory, and the diff in review is the point of the records).
       The recommendation is (1).
+    answer: |
+      jysf, 2026-12-01: option 1. `shared-2k-x1000/` is left out of the recorded set
+      (`NOT_RECORDED` in tests/support/exif_block_records.rs) and stays in the live test. The
+      orchestrator made the change and re-recorded: 608 records, 798,805 bytes; two recorder runs
+      gave identical bytes and replay passes.

@@ -1,0 +1,28 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: count-zero/le
+## source
+# input: 68 fd9cdc94ff191a6e
+[ExifIFD]       0x010e ImageDescription                : 
+[ExifIFD]       0x8827 ISO                             : 
+[ExifIFD]       0x829a ExposureTime                    : 
+## placed same 8
+# output: 68 d6b258351d4f1272
+[ExifIFD]       0x010e ImageDescription                : 
+[ExifIFD]       0x829a ExposureTime                    : 
+[ExifIFD]       0x8827 ISO                             : 
+## placed same 1000
+# output: 1060 f364b5c396ba5213
+[ExifIFD]       0x010e ImageDescription                : 
+[ExifIFD]       0x829a ExposureTime                    : 
+[ExifIFD]       0x8827 ISO                             : 
+## placed other 8
+# output: 68 a95dcba507b5bfcc
+[ExifIFD]       0x010e ImageDescription                : 
+[ExifIFD]       0x829a ExposureTime                    : 
+[ExifIFD]       0x8827 ISO                             : 
+## placed other 1000
+# output: 1060 0896c704c144134b
+[ExifIFD]       0x010e ImageDescription                : 
+[ExifIFD]       0x829a ExposureTime                    : 
+[ExifIFD]       0x8827 ISO                             : 

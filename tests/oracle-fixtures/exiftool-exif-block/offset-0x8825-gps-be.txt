@@ -1,0 +1,14 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: offset-0x8825-gps/be
+## source
+# input: 62 32a29cf062237c33
+[GPS]           0x8825 GPS_0x8825                      : 56
+## placed same 8
+# output: 32 d57283bd5cd3a0c0
+## placed same 1000
+# output: 1024 6d6c37f16164925c
+## placed other 8
+# output: 32 9e23ed237e772e52
+## placed other 1000
+# output: 1024 271592cf5217feca

@@ -1,0 +1,41 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: unknown-type-not-first/be
+## source
+# input: 164 df279a203280a03f
+[ExifTool]           - Warning                         : Bad format (14) for ExifIFD entry 1
+[ExifTool]           - Warning                         : Bad format (14) for InteropIFD entry 1
+[ExifTool]           - Warning                         : Bad format (255) for GPS entry 2
+[ExifIFD]       0x8827 ISO                             : 1
+[ExifIFD]       0xa001 ColorSpace                      : 1
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[InteropIFD]    0x0001 InteropIndex                    : R98
+## placed same 8
+# output: 128 95067065d671eb2f
+[ExifIFD]       0x8827 ISO                             : 1
+[ExifIFD]       0xa001 ColorSpace                      : 1
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[InteropIFD]    0x0001 InteropIndex                    : R98
+## placed same 1000
+# output: 1120 3c153cb31cf837f0
+[ExifIFD]       0x8827 ISO                             : 1
+[ExifIFD]       0xa001 ColorSpace                      : 1
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[InteropIFD]    0x0001 InteropIndex                    : R98
+## placed other 8
+# output: 128 39d5b540becbc677
+[ExifIFD]       0x8827 ISO                             : 1
+[ExifIFD]       0xa001 ColorSpace                      : 1
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[InteropIFD]    0x0001 InteropIndex                    : R98
+## placed other 1000
+# output: 1120 338d91c5d947517e
+[ExifIFD]       0x8827 ISO                             : 1
+[ExifIFD]       0xa001 ColorSpace                      : 1
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0003 GPSLongitudeRef                 : E
+[InteropIFD]    0x0001 InteropIndex                    : R98

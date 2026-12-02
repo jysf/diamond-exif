@@ -1,0 +1,18 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: empty-exif-and-gps/be
+## source
+# input: 62 0bb98ccef801b614
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed same 8
+# output: 62 c29f98bf41ef1880
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed same 1000
+# output: 1054 633273f204657d7c
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed other 8
+# output: 62 721448f879ba54e6
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed other 1000
+# output: 1054 4677d6978b87d166
+[GPS]           0x0001 GPSLatitudeRef                  : N

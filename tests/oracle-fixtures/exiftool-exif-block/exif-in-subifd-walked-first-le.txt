@@ -1,0 +1,25 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: exif-in-subifd-walked-first/le
+## source
+# input: 172 9e13217093d4fd31
+[ExifIFD]       0x9003 DateTimeOriginal                : SUB-EXIF
+[ExifIFD]       0x9004 CreateDate                      : TOP-EXIF
+[GPS]           0x0001 GPSLatitudeRef                  : S
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed same 8
+# output: 84 82ccc9a820b4734a
+[ExifIFD]       0x9004 CreateDate                      : TOP-EXIF
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed same 1000
+# output: 1076 8d17ad8a5f6a6c66
+[ExifIFD]       0x9004 CreateDate                      : TOP-EXIF
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed other 8
+# output: 84 2420d540315663f4
+[ExifIFD]       0x9004 CreateDate                      : TOP-EXIF
+[GPS]           0x0001 GPSLatitudeRef                  : N
+## placed other 1000
+# output: 1076 d05f194d964f44d4
+[ExifIFD]       0x9004 CreateDate                      : TOP-EXIF
+[GPS]           0x0001 GPSLatitudeRef                  : N

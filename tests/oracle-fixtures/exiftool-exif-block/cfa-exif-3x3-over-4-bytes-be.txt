@@ -1,0 +1,33 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: cfa-exif-3x3-over-4-bytes/be
+## source
+# input: 76 9ced074ff9ebb71a
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xa302 CFAPattern                      : 3 3 1 2 0 1
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed same 8
+# output: 76 0abc42a4072cd87c
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0xa302 CFAPattern                      : 3 3 1 2 0 1
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed same 1000
+# output: 1068 c0b293473858ff67
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0xa302 CFAPattern                      : 3 3 1 2 0 1
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed other 8
+# output: 76 6f9fda9b7b1d5412
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0xa302 CFAPattern                      : 3 3 1 2 0 1
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
+## placed other 1000
+# output: 1068 2473add094349f37
+[ExifTool]           - Warning                         : [minor] Invalid CFAPattern
+[ExifIFD]       0xa302 CFAPattern                      : 3 3 1 2 0 1
+[ExifIFD]       0xf000 Exif_0xf000                     : 258
+[ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772

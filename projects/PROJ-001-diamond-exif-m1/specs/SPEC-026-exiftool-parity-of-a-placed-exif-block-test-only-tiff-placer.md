@@ -204,6 +204,8 @@ They leave out `order_shapes()`'s per-row table shapes (`row-kept-*`, `row-maske
 
 The builder prints the record count and the directory's size. If it is over 1.5 MB, the builder stops and reports, rather than trimming on its own.
 
+*Revised at build (2026-12-01, question `exif-block-records-over-size-limit`, answered by jysf):* the set as written came to 21.8 MB, because `shared-2k-x1000/` (1,000 entries sharing one 2 KiB value, printed in full by ExifTool) was 10.5 MB per source order. It is left out of the records (`NOT_RECORDED`) and stays in the live test. The recorded set is 608 records, 798,805 bytes.
+
 ## Acceptance Criteria
 
 "Four pairs" means a little-endian source to a little-endian block and to a big-endian block, and a big-endian source to each. Every shape is built in both source orders, and each record holds the same-order and the other-order block, so every record pair covers all four. "Placed" means placed by `tests/support/exif_block_place.rs` at the named base.

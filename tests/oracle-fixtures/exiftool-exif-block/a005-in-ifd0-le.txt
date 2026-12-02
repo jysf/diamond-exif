@@ -1,0 +1,19 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: a005-in-ifd0/le
+## source
+# input: 74 6dd0f5dee3499262
+[ExifIFD]       0x8827 ISO                             : 1
+[InteropIFD]    0x0001 InteropIndex                    : R98
+## placed same 8
+# output: 44 16f1e95deab458de
+[ExifIFD]       0x8827 ISO                             : 1
+## placed same 1000
+# output: 1036 d976cf8d6976463e
+[ExifIFD]       0x8827 ISO                             : 1
+## placed other 8
+# output: 44 8f9230a33bebc698
+[ExifIFD]       0x8827 ISO                             : 1
+## placed other 1000
+# output: 1036 58424c86b7ca4f14
+[ExifIFD]       0x8827 ISO                             : 1

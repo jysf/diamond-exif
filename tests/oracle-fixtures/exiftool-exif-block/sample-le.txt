@@ -1,0 +1,63 @@
+# exiftool 13.55
+# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# shape: sample/le
+## source
+# input: 309 8f4818a2943cb3aa
+[ExifIFD]       0x829a ExposureTime                    : 0.004
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9204 ExposureCompensation            : -0.3333333333
+[ExifIFD]       0x9286 UserComment                     : CANARY-COMMENT
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x001b GPSProcessingMethod             : GPS-FIX
+[InteropIFD]    0x0001 InteropIndex                    : R98
+[InteropIFD]    0x0002 InteropVersion                  : 0100
+## placed same 8
+# output: 286 45bc5785ad7673b5
+[ExifIFD]       0x829a ExposureTime                    : 0.004
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9204 ExposureCompensation            : -0.3333333333
+[ExifIFD]       0x9286 UserComment                     : CANARY-COMMENT
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x001b GPSProcessingMethod             : GPS-FIX
+[InteropIFD]    0x0001 InteropIndex                    : R98
+[InteropIFD]    0x0002 InteropVersion                  : 0100
+## placed same 1000
+# output: 1278 b01fba776e6e6fb3
+[ExifIFD]       0x829a ExposureTime                    : 0.004
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9204 ExposureCompensation            : -0.3333333333
+[ExifIFD]       0x9286 UserComment                     : CANARY-COMMENT
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x001b GPSProcessingMethod             : GPS-FIX
+[InteropIFD]    0x0001 InteropIndex                    : R98
+[InteropIFD]    0x0002 InteropVersion                  : 0100
+## placed other 8
+# output: 286 86dd5179b3574f65
+[ExifIFD]       0x829a ExposureTime                    : 0.004
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9204 ExposureCompensation            : -0.3333333333
+[ExifIFD]       0x9286 UserComment                     : CANARY-COMMENT
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x001b GPSProcessingMethod             : GPS-FIX
+[InteropIFD]    0x0001 InteropIndex                    : R98
+[InteropIFD]    0x0002 InteropVersion                  : 0100
+## placed other 1000
+# output: 1278 4dd17f836d19e87b
+[ExifIFD]       0x829a ExposureTime                    : 0.004
+[ExifIFD]       0x8827 ISO                             : 200
+[ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
+[ExifIFD]       0x9204 ExposureCompensation            : -0.3333333333
+[ExifIFD]       0x9286 UserComment                     : CANARY-COMMENT
+[GPS]           0x0001 GPSLatitudeRef                  : N
+[GPS]           0x0002 GPSLatitude                     : 50.0666666666667
+[GPS]           0x001b GPSProcessingMethod             : GPS-FIX
+[InteropIFD]    0x0001 InteropIndex                    : R98
+[InteropIFD]    0x0002 InteropVersion                  : 0100
