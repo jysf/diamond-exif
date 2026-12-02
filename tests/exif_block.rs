@@ -1572,3 +1572,49 @@ fn cross_order_over_budget_and_bad_base_are_the_same_errors() {
         })
     );
 }
+
+/// SPEC-026 AC1: the judge has one copy. The live test and the replay and
+/// red-proof test use `tests/support/exif_block_judge.rs`; neither holds a
+/// selector list, a pin table or a listing parser of its own. (The records
+/// module and the recorder import the judge's items and are checked by
+/// `tests/exif_block_oracle.rs` running them.)
+#[test]
+fn exif_block_judge_is_the_only_copy() {
+    let judge = include_str!("support/exif_block_judge.rs");
+    for needle in [
+        "\"-InteropIFD:All\"",
+        "const SOURCE_NOT_RUN",
+        "const DIFFS",
+        "const DNG_SUBIFD_GPS",
+        "pub fn judge(",
+        "pub fn listing(",
+    ] {
+        assert!(judge.contains(needle), "the judge lost {needle}");
+    }
+    let others = [
+        ("tests/exif_block_live.rs", include_str!("exif_block_live.rs")),
+        (
+            "tests/exif_block_oracle.rs",
+            include_str!("exif_block_oracle.rs"),
+        ),
+    ];
+    for (file, text) in others {
+        for needle in [
+            "\"-ExifIFD:All\"",
+            "\"-InteropIFD:All\"",
+            "\"-GPS:All\"",
+            "const SOURCE_NOT_RUN",
+            "const DIFFS",
+            "const DNG_SUBIFD_GPS",
+            "fn listing(",
+            "fn judge(",
+            "fn apply_diffs(",
+        ] {
+            assert!(!text.contains(needle), "{file} holds its own {needle}");
+        }
+        assert!(
+            text.contains("mod exif_block_judge;"),
+            "{file} does not include the shared judge"
+        );
+    }
+}
