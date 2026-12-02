@@ -99,12 +99,13 @@ The original framing (2026-11-20) gave these reasons. The first two still hold; 
 - [x] SPEC-025 (shipped on 2026-11-27) — [M, was L; split 2026-11-27] Exif block builder in the source's byte order: DEC-014 and DEC-015 contract, size query and write at a base, MakerNote and unsafe entries left out and reported, budget, readback self-check, `exif_block` fuzz target
 - [x] SPEC-041 (shipped on 2026-11-28) — [M, actual L; split out of SPEC-025 on 2026-11-27] Byte-order conversion: a big-endian source to the little-endian block the consumer needs, value by value; the UNDEFINED rule (question `exif-block-byte-order-sensitive-undefined`); self-check and fuzz cover the cross-order path
 - [x] SPEC-026 (shipped on 2026-12-02) — [M, actual L] ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed
-- [ ] SPEC-027 (build, 2026-12-02: HANDOFF-098; DEC-014 amendment accepted) — [L, was S] Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy
+- [x] SPEC-027 (shipped on 2026-12-02) — [L, was S; actual L] Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy; DEC-014 amendment accepted 2026-12-02
 - [ ] (not yet specced) — [S] Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
 - [ ] (not yet specced) — [S] Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (16 lines in the SPEC-026 records: 4 on the `precedence` pin, 12 in `oecf-sfr-dsd`); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1
 - [ ] (not yet specced) — [XS] Lossless decode in the older sweep tests: `exif_block_sweep_live.rs` (SPEC-025) and `exif_block_order_sweep_live.rs` (SPEC-041) still read ExifTool's output with `from_utf8_lossy`, the fault SPEC-026 verify round 1 found in the block judge; move them onto `tests/support/exif_block_judge.rs`'s `decode_lossless`. Noted at SPEC-026 ship
+- [ ] (not yet specced) — [XS] Live check of a policy-emptied Exif IFD: no live shape has an Exif IFD the policy empties, so only the unit tests, AC1 and the fuzz presence check see that case, not ExifTool; add one to `tests/exif_block_policy_live.rs`, plus a 2-byte `exif_block` fuzz seed (base word, no policy byte). Noted at SPEC-027 verify
 
-**Count:** 3 shipped / 1 active / 3 pending
+**Count:** 4 shipped / 0 active / 4 pending (unspecced backlog items)
 
 ## Design Notes
 

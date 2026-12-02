@@ -6,19 +6,19 @@
 task:
   id: SPEC-027
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -111,6 +111,7 @@ cost:
     tokens_total: 733539
     estimated_usd: 0.00
     session_count: 4
+shipped_at: 2026-12-02
 ---
 
 # SPEC-027: Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy
@@ -246,22 +247,20 @@ Written at design; the build makes them pass.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Write the value-read ordering into the design from the start. The first design let a `Policy` entry skip `Container::payload`, so a policy would have turned an `UnreadableValue` refusal into a successful block; the design review caught it and jysf ruled that a policy never changes whether a source builds. A new omission reason should be placed in the existing classification order at design, with its refusal behaviour stated. Also: a builder that leaves background work running keeps waking and adding cost after its report; tell builders to finish or stop their background runs before reporting.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision change beyond DEC-014's accepted amendment, and no signal gets a new data point. The plan and the self-check share one lookup helper (`policy_category`), so a wrong Interop lookup passes the self-check, but the hand-typed AC4 table, the tests' and the fuzz harness's own lookups, and ExifTool's reading all catch it (verify's fault matrix): the design working, not a recurrence of `hand-typed-mirrors-of-a-decision-table-drift`. Worth adding to the toolchain brief at stage close: the fuzz graph's `-D warnings` dead-code lint rejects harness items that only `tests/` use (the builder's reflection).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — One new XS item for the STAGE-007 backlog, from verify: a live shape whose Exif IFD the policy empties, so ExifTool also judges that case (today the unit tests, AC1 and the fuzz presence check see it), plus a 2-byte `exif_block` fuzz seed. STAGE-007's four framed specs are now all shipped; the stage close is next.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — design
+   *(Design review: a `Policy` entry skipped the value read, so a policy would have turned an `UnreadableValue` refusal into a block; fixed before the build. Verify approved in one round with no punch list; every planted fault went red.)*
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -273,4 +272,4 @@ Written at design; the build makes them pass.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — A caller building the Exif block for another TIFF writer can now pass a strip policy (`BlockOptions::with_policy`) and get a block with the preset's categories removed and each removal reported, checked by the readback self-check and by ExifTool (80 placed files across the five presets, no failure); before, the block kept every category and the caller had no way to apply DEC-009's presets to it.
