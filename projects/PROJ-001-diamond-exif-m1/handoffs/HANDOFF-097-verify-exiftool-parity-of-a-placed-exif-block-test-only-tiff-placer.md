@@ -49,15 +49,15 @@ handback:
   status: completed                # completed | blocked | rejected
   agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 228643             # REAL combined count — what cost-audit reads
+  tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 13
   branch: claude/spec-026-verify
   pr: 74
-  completed_at: 2026-12-01         # YYYY-MM-DD
-  notes: "Verdict against 59d1714 (PR #74). tokens_total is null here: the orchestrator recorded the harness figure: 228,643 tokens, 74 tool calls, 800 s. PUNCH LIST, 4 items: 1 (M) the judge cannot see a value byte ExifTool masks (Binary data N bytes; control bytes printed as .) or that the harness decodes lossily (from_utf8_lossy: 820 lines in 154 of 608 records hold U+FFFD; ExifTool raw output differs, judge and records do not); 2 (L) AC6(f) stops-before-the-judge assertion is vacuous (green with the continue removed); 3 (L) exif_block_judge_is_the_only_copy misses a renamed pin table and does not scan exif_block_records.rs or examples/oracle_record.rs; 4 (L) oecf-sfr-dsd is neither recorded nor named as left out. AC1-AC10 hold; gates green (1,678 passed, no SKIP; mutation-oracle 152 passed); SRATIONAL-sized-4 shared fault caught by the judge; SSHORT-sized-4 passes the judge because ExifTool reads the same values."
+  completed_at: 2026-12-02         # YYYY-MM-DD
+  notes: "Round 2 (2026-12-02): APPROVED at d2645b0; tokens_total is null for this round, the orchestrator records the harness figure. All four round-1 items fixed (0x95->0x94 and control-byte corruptions now red; AC6(f) red without the continue; the three only-copy injections red; oecf-sfr-dsd recorded, 610 records); pins re-typed only as the unmasked bytes (UserComment 07 00 / 00 07, GPSAreaInformation 09 09 09); decoder one to one (21 constructed cases, 200,000 random round-trips); records reproduce twice; 1,680 passed, no SKIP; mutation-oracle 152 passed; CI 26 pass, test job still running at last read. Round 1: Verdict against 59d1714 (PR #74). tokens_total is null here: the orchestrator recorded the harness figure: 228,643 tokens, 74 tool calls, 800 s. PUNCH LIST, 4 items: 1 (M) the judge cannot see a value byte ExifTool masks (Binary data N bytes; control bytes printed as .) or that the harness decodes lossily (from_utf8_lossy: 820 lines in 154 of 608 records hold U+FFFD; ExifTool raw output differs, judge and records do not); 2 (L) AC6(f) stops-before-the-judge assertion is vacuous (green with the continue removed); 3 (L) exif_block_judge_is_the_only_copy misses a renamed pin table and does not scan exif_block_records.rs or examples/oracle_record.rs; 4 (L) oecf-sfr-dsd is neither recorded nor named as left out. AC1-AC10 hold; gates green (1,678 passed, no SKIP; mutation-oracle 152 passed); SRATIONAL-sized-4 shared fault caught by the judge; SSHORT-sized-4 passes the judge because ExifTool reads the same values."
   synced_at: 2026-12-01
 ---
 
@@ -229,6 +229,56 @@ Round 1 (below, in the Handback) was a punch list of 1 M and 3 L at `59d1714`. j
 7. **Red commits.** `c33fe87` is a true assertion red (4 `precedence` failures, matching the design). `3cd9238` is red by compile error only, because `exif_block_records.rs` did not exist; that meets the letter of `test-before-implementation` for a test-only spec but shows no assertion failing, and it also added `exif_block_judge_is_the_only_copy`, which was green from the start. `ded9c33` is red for AC8 only. AC5 and AC7 were never red in the history; both are red-proofs by construction, and I showed each red: AC5 on a record edited in a scratch copy (ISO `200` to `201`: `608 records re-recorded with ExifTool 13.55, 1 differ`, `sample-le.txt: differs from the committed record at line 19`), AC7 by its three corruptions with green controls. `exif_block_judge_is_the_only_copy` shown red by item 1's injections. Acceptable, given these runs.
 8. **Docs.** The AGENTS.md paragraph and the CHANGELOG line match what the tests do (608 records, 798,805 bytes, `-u`, six in-memory edits, three corruptions, `--block` probe, the whole-directory CI check). Numbers by my runs: live same order `976 shapes, 1952 placed files compared with ExifTool, 1660 with at least one entry`; replay `608 records, 2432 placed sections, 1844 with at least one entry`, per pair 462, 460, 460, 462.
 9. **Gates** (worktree, `RUSTUP_TOOLCHAIN=1.90.0`): `just lint`, `just lint-no-allow`, `just forbid-unsafe`, `just deny` (`licenses ok`), `cargo fmt --check`, `just validate`, `just cost-audit`: all exit 0. `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, 46 test binaries, 1,678 passed, 0 failed, 24 ignored (the usual `env_limit_child` and `largest_output_at_the_caps_is_measured`), no `SKIP` line. `just mutation-oracle`: exit 0, 3 binaries, 152 passed, 0 failed. Clippy on latest stable (rustc 1.100.1), `--all-targets -D warnings`, in a clean copy: clean. `git status` clean afterwards; `fuzz/Cargo.lock` untouched.
+
+
+### Verify round 2 (2026-12-02)
+
+*Independent verifier, `claude-opus-5-5`. `claude/spec-026-verify` reset to `origin/feat/spec-026-exif-block-parity` at `d2645b0`. Probes ran in scratch copies under `/private/tmp/claude-501/spec026-verify/` (`copyR2`, `copyC2`, `copyS`), each with its own `CARGO_TARGET_DIR`.*
+
+**Verdict: ✅ APPROVED at `d2645b0`.** All four round 1 items are fixed as the punch list asked. Nothing new is pinned, the decoder is one to one, and there is no regression.
+
+1. **Each item is fixed.**
+   - **Item 1.** My round 1 probes, re-run unchanged at `d2645b0`:
+     - 0xF207 byte `0x95`→`0x94`: now `Err(... entries differ)`. The two readings are `\\x01&Kp\x95\xba\xdf` and `\\x01&Kp\x94\xba\xdf`.
+     - 0xF202 byte `0x01`→`0x02`: now red (`\\x01…` against `\\x02…`).
+     - The `(Binary data 4 bytes)` blob flip is still green. The judge's header now names this as still blind, with a STAGE-007 backlog item.
+     - The new tests `exif_block_judge_is_red_on_{non_utf8_byte, control_byte}` pass, with controls.
+     - Records: 0 lines hold U+FFFD (820 before); 820 lines hold a `\xNN` escape. All 610 records carry `-ec` in `# args`. `decode_lossless` is used everywhere ExifTool's output reaches the judge: the live test, `record_shape` and `read_live`.
+     - Still-blind lines: 16 `Binary data` lines, the 4 `precedence` ones plus 12 from the new `oecf-sfr-dsd` records (OECF 16 bytes, DeviceSettingDescription 10). These are the documented backlog case.
+   - **Item 2.** With the `continue;` after the digest failure removed from `check_record` in a scratch copy, `exif_block_comparator_is_red_when_digest_changed` now fails ("the digest failure must stop the section before the judge"). In round 1 it passed.
+   - **Item 3.** `exif_block_judge_is_the_only_copy` is now red on each of the round 1 injections:
+     - `const PRECEDENCE_PIN: [(&str, &str, &str, &str); 1]` in the live test → `holds its own (&str, &str, &str, &str)`;
+     - a selector array in `exif_block_records.rs` → `holds its own "-ExifIFD:All"`;
+     - `const DIFFS` in `exif_block_records.rs` → `holds its own const DIFFS`;
+     - a selector array in `examples/oracle_record.rs` → `holds its own "-GPS:All"`.
+
+     A two-column table (`&[(&str, &str)]`) still passes. A text search cannot catch every shape, so I do not count that as an item.
+   - **Item 4.** `oecf-sfr-dsd-{le,be}.txt` are committed, giving 610 records and 807,727 bytes (counted with `wc -c`). `recorded_family` names the family.
+2. **The pin re-typing hides nothing.**
+   - `git diff 59d1714 d2645b0 -- tests/support/exif_block_judge.rs` changes exactly three pin values:
+     - `precedence` is split into `/le` and `/be`, with UserComment `.` → `\\x07\\x00` and `\\x00\\x07`. DeviceSettingDescription is unchanged.
+     - The DNG's GPSAreaInformation `...` → `\\t\\t\\t`.
+   - No other entry in `DIFFS`, `SOURCE_NOT_RUN` or `DNG_SUBIFD_GPS` changed. There are 9 `DIFFS` instead of 8 only because of the split.
+   - Checked against ExifTool's raw output:
+     - The placed `precedence/le` and `/be` files at bases 8 and 1000 print `.` without `-ec` and `\x07\x00` / `\x00\x07` with it. `-b` gives `0700` and `0007`.
+     - The sources hold UserComment as SHORT, count 1, value 7: le entry `8692 0300 01000000 0700…`, be entry `9286 0003 00000001 0007…`. So the split per order is the source's own two bytes, copied in the same order, and it is the same difference as before.
+     - The DNG source's GPSAreaInformation bytes (`-b`) end `09 09 09`. ExifTool prints `...` plain and `\t\t\t` with `-ec`.
+   - Removing both `precedence` pins still turns the same-order run red on exactly the 4 `precedence/{le,be} placed same {8,1000}` files, and the cross-order run stays green.
+3. **The decoder is one to one.**
+   - Valid UTF-8 passes through, every literal `\` becomes `\\`, and each invalid byte becomes `\xNN`. Read left to right, `\\` is always a backslash and a single `\` is always followed by `xNN`, so the output can be decoded back.
+   - Tested in a scratch test with an inverse:
+     - 21 constructed byte strings decode to distinct text and round-trip. They include `\x07` literal against byte 0x07, `\\` against `\`, `\x95` literal against byte 0x95, `\` followed by 0x95, valid U+FFFD against `ef bf`, `c3 a9` against `e9`, a truncated 4-byte sequence against a complete one, and `\x07\x00` against `\x00\x07`.
+     - 200,000 random strings over `\`, `x`, hex digits, control bytes and high bytes all round-trip.
+4. **No regression.**
+   - **Records:** `oracle_record` twice, each run printed `wrote 610 exif-block records, 807727 bytes`, and `git status --porcelain -- tests/oracle-fixtures` was empty after both.
+   - **Live counts:** same order `976 shapes, 1952 placed files ..., 1660 with at least one entry`, cross order `... 1656 with at least one entry`.
+   - **Replay:** `610 records, 2440 placed sections, 1852 with at least one entry`; per pair 464, 462, 462, 464; `610 records re-recorded with ExifTool 13.55, 0 differ`.
+   - **Red-proofs:** the SRATIONAL-sized-4 shared fault (scratch copy `copyC2`) is still red in the same-order run (20 failures; 976 shapes, 1,952 files, 1,656 with an entry). AC6, AC7 and AC8 pass in the suite, and the pin and only-copy red-proofs are above.
+   - **Gates (1.90.0):** `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` exit 0: 46 binaries, 1,680 passed, 0 failed, 24 ignored, no `SKIP`. `just lint`, `just lint-no-allow`, `just forbid-unsafe` and `cargo fmt --check` exit 0. `just mutation-oracle` exit 0 (152 passed). `just validate`, `just cost-audit` and `just deny` (`licenses ok`) pass. Clippy on stable (rustc 1.100.1, `--all-targets -D warnings`) is clean in a fresh copy.
+   - **No change under `src/`:** `git diff origin/main d2645b0 -- src Cargo.toml Cargo.lock` is empty.
+   - **CI:** `gh pr checks 74` at head `d2645b0`: 26 pass, including `oracle records are reproducible` (3m26s) and MSRV. `rust / test (with pinned ExifTool, oracle REQUIRED)` was still running when I last read it (in progress since 05:46Z), so it is not yet confirmed green. The same job passed at `59d1714`, and my local run of the same configuration passed. The orchestrator should confirm it before merge.
+
+- **Tokens:** null. The orchestrator records the harness figure for this round.
 
 ### Cost self-report
 
