@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 60
+  branch: claude/spec-026-verify
+  pr: 74
+  completed_at: 2026-12-01         # YYYY-MM-DD
+  notes: "Verdict against 59d1714 (PR #74). tokens_total is null here: the orchestrator records the harness figure for this subagent. PUNCH LIST, 4 items: 1 (M) the judge cannot see a value byte ExifTool masks (Binary data N bytes; control bytes printed as .) or that the harness decodes lossily (from_utf8_lossy: 820 lines in 154 of 608 records hold U+FFFD; ExifTool raw output differs, judge and records do not); 2 (L) AC6(f) stops-before-the-judge assertion is vacuous (green with the continue removed); 3 (L) exif_block_judge_is_the_only_copy misses a renamed pin table and does not scan exif_block_records.rs or examples/oracle_record.rs; 4 (L) oecf-sfr-dsd is neither recorded nor named as left out. AC1-AC10 hold; gates green (1,678 passed, no SKIP; mutation-oracle 152 passed); SRATIONAL-sized-4 shared fault caught by the judge; SSHORT-sized-4 passes the judge because ExifTool reads the same values."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -171,43 +171,64 @@ About 150 tool calls or 350k context. If you get near either, report what you es
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+*Filled in by the receiving agent (independent verifier, `claude-opus-5-5`), 2026-12-01. Every claim below was run in this session; scratch copies and scripts are in `/private/tmp/claude-501/spec026-verify/`. No file under `src/` was changed in the repository; library faults were injected only into scratch copies, each with its own `CARGO_TARGET_DIR`.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `claude/spec-026-verify` (this handback only), verifying PR #74, `feat/spec-026-exif-block-parity` at `59d1714`.
+- **Completed at:** 2026-12-01
+- **All acceptance criteria met?** Yes, as written: AC1 to AC10 hold on `59d1714`. The punch list is about what the judge still cannot see (item 4 of the brief) and two red-proofs that are weaker than they read.
+- **For `verify`:** ⚠ PUNCH LIST against `59d1714`, 4 items (1 M, 3 L).
+
+#### Punch list
+
+1. **(M) The judge cannot see a changed value byte that ExifTool masks or that the harness decodes lossily.** Three corruptions of a placed file (same order, base 8), each with a control run, left the judge green (`Ok(())` for both good and bad files):
+   - `precedence/le`, 0xA40B DeviceSettingDescription (UNDEFINED, 4 bytes `00 01 00 02`), first byte flipped: ExifTool prints `(Binary data 4 bytes, use -b option to extract)` for both.
+   - `every-type/le`, 0xF202 (ASCII, 7 bytes `01 26 4b 70 95 ba df`), byte 0 `0x01` to `0x02`: ExifTool prints `.` for both control bytes.
+   - `every-type/le`, 0xF207 (UNDEFINED, same bytes), byte 4 `0x95` to `0x94`: ExifTool's raw output DIFFERS (cmp), but `listing`, `split_files` and `read_live` decode with `String::from_utf8_lossy`, so both bytes become U+FFFD. This one is the harness's own loss, and the records carry it too.
+
+   Size of the gap in the recorded set: 4 `Binary data` lines, all the `precedence` pin's placed-only line; 820 lines in 154 of 608 records hold U+FFFD; 528 entry values hold a `.` that may be a masked control byte. Both lines the `precedence` pin names (`UserComment : .` and the binary line) are themselves masked. What closes it, measured on the three file pairs: `-ec` makes the control-byte case differ (not the binary-data case); `-b` makes all three differ but, in list mode, replaces the `-H` listing with the raw values run together, so it cannot simply be added to `SELECTORS` without a different record format (for example `-j -b`, base64 for binary). Replay's digests still catch any change in the bytes the library makes, so this is a limit on what the judge establishes, not a regression hole. **Fix:** decode ExifTool's stdout losslessly (escape a non-UTF-8 byte as `\xNN` instead of U+FFFD) in `listing`, `split_files` and `read_live`, and add `-ec`; re-record (the records change, determinism is unaffected). Leave the `(Binary data N bytes)` case to a backlog item (it needs `-b` in a structured format), and say so in the judge's header. If the architect prefers, the whole item can go to the STAGE-007 backlog instead, but the lossy decode should at least be named in the judge's header now.
+
+2. **(L) AC6(f)'s "refused before judging" assertion is vacuous.** `exif_block_comparator_is_red_when_digest_changed` asserts that no `entries differ` message appears for the section, but the section's lines are unedited and would pass the judge anyway. In a scratch copy with the `continue;` after the digest failure in `check_record` removed (so the judge does run), the test still passes (`1 passed`). **Fix:** in the same edit, also change a placed line of that section (so the judge would fail if reached) and keep the assertion.
+
+3. **(L) `exif_block_judge_is_the_only_copy` misses a renamed pin table and two of the judge's users.** Measured in a scratch copy: adding `const DIFFS: [u8; 0] = [];` or a selector array with `"-ExifIFD:All"` to `exif_block_live.rs` turns it red (good), but `const PRECEDENCE_PIN: [(&str, &str, &str, &str); 1] = [...]` passes, and a selector array plus `const DIFFS` added to `tests/support/exif_block_records.rs` passes, because that file and `examples/oracle_record.rs` are not scanned. **Fix:** scan those two files too (with needles they do not legitimately hold), and add a needle for a pin-shaped table (`&[Pin]`, `Diff {`, or `(&str, &str, &str, &str)`).
+
+4. **(L) `oecf-sfr-dsd/{le,be}` is neither recorded nor named as left out.** Counted: `order_shapes()` has 772 shapes, 364 `row-*`, and the recorded families take 406; the other 2 are `oecf-sfr-dsd/le` and `oecf-sfr-dsd/be`. The spec's recorded set lists the families and says only the row shapes are left out. **Fix:** record it (two records; it carries OECF/SFR/DeviceSettingDescription, the `ByteOrder` omissions) or name its exclusion in the spec, `recorded_family`'s comment and AGENTS.md.
+
+#### Evidence for the nine items
+
+1. **The judge moved without changing.** Read `tests/exif_block_live.rs` at `801ef3b` against `tests/support/exif_block_judge.rs` and the new `live`: `SOURCE_NOT_RUN`, `DIFFS`, `DNG_SUBIFD_GPS`, `apply_diffs`, `listing` (its parsing now in `parse_line`) and the comparison (kept = source less warnings less omitted, sorted, then new-warning check) are the same logic; the changes are `-u` in `SELECTORS`, the `same_order_only` field with its filter in `apply_diffs`, and the `precedence/` pin. The pin is narrow: prefix `precedence/` (does not match `precedence-9286-type13/`), applied only when `same_order`, `placed_only` exactly UserComment and DeviceSettingDescription, and `apply_diffs` fails if the source's kept list is non-empty. Pin removed in a scratch copy (`shape: "precedence-PIN-REMOVED/"`): the same-order run is red with exactly 4 failures, `precedence/{le,be} placed same {8,1000}: entries differ`, placed list exactly those two lines; the cross-order run stays green. `exif_block_judge_is_the_only_copy`: red on a second `const DIFFS` and on a second selector array in the live test; see punch item 3 for what it misses.
+2. **The records are honest.** `cargo run --example oracle_record` twice in the worktree: each printed `wrote 608 exif-block records, 798805 bytes`, and `git status --porcelain -- tests/oracle-fixtures` was empty after each. Sample records read (`sample-le`, `every-type-le`, `neither-le`) match the format; no record holds an omission, and `check_record` recomputes them with `plan_shape`. Replay checks `# input` and `# output` before judging; edited in a scratch copy, a section changed to `# refused: invented` gave `sample/le placed other 8: the library now builds this block, the record has it refused`, and a deleted section gave `neither/le placed other 1000: the library now makes this section, the record has none`. No committed record holds a `# refused` section, so the "library now refuses" branch is never exercised by the data (it is correct by reading). Recorded set counted by a scratch test: `all_shapes()` 236, 204 build, 2 of those `shared-2k-x1000`; plus `every-type` 2, `precedence/` 2, `precedence-9286-type13/` 2, `cfa-` 40, `unicode-` 360: 202 + 406 = 608, equal to `recorded_shapes()` and to the files on disk (see punch item 4 for `oecf-sfr-dsd`).
+3. **Every red-proof fails for the reason it claims.** AC6: each case runs a control of the unedited record first (`check_record` must be `Ok`), and the edit lands in the section named (`placed same 8` of `sample/le`; (c) finds its shape from the plans); (a) to (e) reach the judge (digests untouched) and assert `entries differ` / `new warning` with shape and section; (f) stops before the judge, but its assertion of that is vacuous (punch item 2). AC7, run with output: (a) ExposureTime `0.004` reads `0` (the low numerator byte of the first out-of-line RATIONAL); (b) the Exif and Interop entries vanish, GPS stays; (c) the last GPS entry, GPSProcessingMethod, vanishes; each control green. AC8: `build_probe` sets `CARGO_TARGET_DIR` to `<staged dir>/target`, two `TempDir`s, `assert_ne!` on the binaries; control bytes asserted equal to the repo library's, mutant's `run_probe_block` must return `Ok`; 0xF20C compared source vs mutant per group, so it fails if they match. Re-run: `every-type/le` and `/be: control green, mutant red`. With the injection neutralised in a scratch copy (replacement equal to the original line plus the marker), the test goes red at `the mutant made the same file`, so the mutant build is the one used.
+4. **What the judge still cannot see.** Blobs and masked bytes: punch item 1. Second shared faults, each in its own scratch copy and target dir, with the live tests, replay and lib tests: SRATIONAL sized 4: `exif_block` and `write` succeed, the same-order judge is red with 20 failures (16 `entries differ` on `sample`, `every-type` and `row-kept-{exif,interop}-0x9204`, both source orders, both bases, plus 4 `new warning`) and the cross run with 20; replay red. SSHORT sized 4: same order builds and writes and the judge PASSES all 976 shapes, because the block over-copies (count x 4 bytes) and ExifTool still reads the first count x 2 bytes, so the printed values are the source's; cross order is refused by the self-check (`every-type/le at 8: the block failed its own readback (entries)`); replay red on the digests; 3 lib tests red. Not a judge gap (the values ExifTool reads are right), but a shared fault only the digests and unit tests see. SHORT count read one low: the self-check refuses it (`failed its own readback (entries)`), so not shared. Omission faults: an omission reported for a kept entry (0x8827) and an entry dropped unreported are both refused by the self-check (`failed its own readback (omissions)`), so neither reaches the judge; at judge level the two cases are AC6(c) and AC6(b), both red.
+5. **Coverage asserts are computed.** In a scratch copy, each shape added to `NOT_RECORDED` and its two records moved out: `gps-only` gives `no block with no Exif IFD in the le-source records`; `dng` gives `no DNG source in the le-source records`; `neither` gives `no empty block in the le-source records`.
+6. **CI.** The `oracle-records` check is now `git status --porcelain -- tests/oracle-fixtures/`, covering all seven record directories the recorder writes (`exiftool`, `-exif-block`, `-inventory`, `-strip`, `-strip-png`, `-strip-tiff`, `-strip-webp`) and untracked files. The test job sets `DIAMOND_EXIF_REQUIRE_ORACLE: "1"` and runs `cargo test --all-features` with pinned ExifTool 13.55. `gh pr checks 74` (head `59d1714`): 26 checks pass, including `oracle records are reproducible` (3m39s); `rust / test (with pinned ExifTool, oracle REQUIRED)` was still pending when read. No failure.
+7. **Red commits.** `c33fe87` is a true assertion red (4 `precedence` failures, matching the design). `3cd9238` is red by compile error only, because `exif_block_records.rs` did not exist; that meets the letter of `test-before-implementation` for a test-only spec but shows no assertion failing, and it also added `exif_block_judge_is_the_only_copy`, which was green from the start. `ded9c33` is red for AC8 only. AC5 and AC7 were never red in the history; both are red-proofs by construction, and I showed each red: AC5 on a record edited in a scratch copy (ISO `200` to `201`: `608 records re-recorded with ExifTool 13.55, 1 differ`, `sample-le.txt: differs from the committed record at line 19`), AC7 by its three corruptions with green controls. `exif_block_judge_is_the_only_copy` shown red by item 1's injections. Acceptable, given these runs.
+8. **Docs.** The AGENTS.md paragraph and the CHANGELOG line match what the tests do (608 records, 798,805 bytes, `-u`, six in-memory edits, three corruptions, `--block` probe, the whole-directory CI check). Numbers by my runs: live same order `976 shapes, 1952 placed files compared with ExifTool, 1660 with at least one entry`; replay `608 records, 2432 placed sections, 1844 with at least one entry`, per pair 462, 460, 460, 462.
+9. **Gates** (worktree, `RUSTUP_TOOLCHAIN=1.90.0`): `just lint`, `just lint-no-allow`, `just forbid-unsafe`, `just deny` (`licenses ok`), `cargo fmt --check`, `just validate`, `just cost-audit`: all exit 0. `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, 46 test binaries, 1,678 passed, 0 failed, 24 ignored (the usual `env_limit_child` and `largest_output_at_the_caps_is_measured`), no `SKIP` line. `just mutation-oracle`: exit 0, 3 binaries, 152 passed, 0 failed. Clippy on latest stable (rustc 1.100.1), `--all-targets -D warnings`, in a clean copy: clean. `git status` clean afterwards; `fuzz/Cargo.lock` untouched.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records the harness figure for this subagent.
+- **Estimated USD:** null
+- **Duration (minutes):** about 60
+- **Source of the number:** harness report (filled by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none found in the code. `oecf-sfr-dsd` (punch item 4) is a gap between the spec's two descriptions of the recorded set.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - If punch item 1 is deferred: a STAGE-007 backlog item for comparing undecoded values byte for byte (`-b` in a structured format, or a hex dump of the placed value), and for lossless decoding of ExifTool's output across all record harnesses that use `from_utf8_lossy`.
+  - SSHORT-sized-4 is a shared fault only the digests and unit tests see; worth a line in the self-check gap backlog item.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Little. The brief's "flip a byte inside a `(Binary data ...)` value" pointed at a case that occurs only on the pinned line; the larger gap was the lossy decode, which the brief did not mention.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. A rule that oracle output is captured losslessly would have caught punch item 1's third case at design.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the scratch mutant copies in the background at the outset; they were the slowest part and independent of the reading.
