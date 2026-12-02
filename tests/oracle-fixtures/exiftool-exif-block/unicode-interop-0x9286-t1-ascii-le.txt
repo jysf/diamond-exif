@@ -1,28 +1,28 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: unicode-interop-0x9286-t1-ascii/le
 ## source
 # input: 98 1e62093fee17127e
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
-[InteropIFD]    0x9286 UserComment                     : N-e�
+[InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 8
 # output: 98 4bc13cf297826c84
-[InteropIFD]    0x9286 UserComment                     : N-e�
+[InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 1000
 # output: 1090 486e7918051b7808
-[InteropIFD]    0x9286 UserComment                     : N-e�
+[InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 8
 # output: 98 e3e37e3cf3c8c16a
-[InteropIFD]    0x9286 UserComment                     : N-e�
+[InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 1000
 # output: 1090 3b15f372d26db65a
-[InteropIFD]    0x9286 UserComment                     : N-e�
+[InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772

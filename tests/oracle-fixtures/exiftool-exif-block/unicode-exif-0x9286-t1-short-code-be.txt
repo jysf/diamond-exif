@@ -1,33 +1,33 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: unicode-exif-0x9286-t1-short-code/be
 ## source
 # input: 80 f9fc1b0353745f74
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
-[ExifIFD]       0x9286 UserComment                     : UNICODN-e�
+[ExifIFD]       0x9286 UserComment                     : UNICOD\\x00\\x00N-e\x87
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 8
 # output: 80 9c2d60e0c7db2fa2
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[ExifIFD]       0x9286 UserComment                     : UNICODN-e�
+[ExifIFD]       0x9286 UserComment                     : UNICOD\\x00\\x00N-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 1000
 # output: 1072 694e2454a277c421
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[ExifIFD]       0x9286 UserComment                     : UNICODN-e�
+[ExifIFD]       0x9286 UserComment                     : UNICOD\\x00\\x00N-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 8
 # output: 80 9b80b4d1d94de7f6
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[ExifIFD]       0x9286 UserComment                     : UNICODN-e�
+[ExifIFD]       0x9286 UserComment                     : UNICOD\\x00\\x00N-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 1000
 # output: 1072 8bf474b021def0f3
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[ExifIFD]       0x9286 UserComment                     : UNICODN-e�
+[ExifIFD]       0x9286 UserComment                     : UNICOD\\x00\\x00N-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772

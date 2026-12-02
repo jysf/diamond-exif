@@ -1,5 +1,5 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: cfa-exif-1x256/le
 ## source
 # input: 328 da19eb720363a510

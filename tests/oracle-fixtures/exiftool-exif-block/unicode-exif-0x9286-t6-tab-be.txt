@@ -1,33 +1,33 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: unicode-exif-0x9286-t6-tab/be
 ## source
 # input: 80 5ea3140324616acf
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
-[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 8
 # output: 80 5eab4b0435a1a541
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 1000
 # output: 1072 8c1fe117f5093592
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 8
 # output: 80 b0cc58528f2adae3
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 1000
 # output: 1072 8acccb992ee08236
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[ExifIFD]       0x9286 UserComment                     : UNICODE.N-e�
+[ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772

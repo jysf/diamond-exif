@@ -1,15 +1,15 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: precedence/be
 ## source
 # input: 118 c93913243c6e93c8
 ## placed same 8
 # output: 56 2f707640966a5b67
-[ExifIFD]       0x9286 UserComment                     : .
+[ExifIFD]       0x9286 UserComment                     : \\x00\\x07
 [ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 4 bytes, use -b option to extract)
 ## placed same 1000
 # output: 1048 c1c3fc997e4776a8
-[ExifIFD]       0x9286 UserComment                     : .
+[ExifIFD]       0x9286 UserComment                     : \\x00\\x07
 [ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 4 bytes, use -b option to extract)
 ## placed other 8
 # output: 32 9aa6a207a063589f

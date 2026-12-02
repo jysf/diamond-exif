@@ -1,5 +1,5 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: unicode-interop-0x9286-t1-unicode-odd/be
 ## source
 # input: 97 39710920a82fe9a8

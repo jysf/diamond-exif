@@ -1,33 +1,33 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: unicode-interop-0x9286-t7-lower-case/be
 ## source
 # input: 98 fbb633538eeb7406
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
-[InteropIFD]    0x9286 UserComment                     : UnicodeN-e�
+[InteropIFD]    0x9286 UserComment                     : Unicode\\x00N-e\x87
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 8
 # output: 98 483474a43c8ec6cc
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[InteropIFD]    0x9286 UserComment                     : UnicodeN-e�
+[InteropIFD]    0x9286 UserComment                     : Unicode\\x00N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 1000
 # output: 1090 05f8c69bb0d100ec
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[InteropIFD]    0x9286 UserComment                     : UnicodeN-e�
+[InteropIFD]    0x9286 UserComment                     : Unicode\\x00N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 8
 # output: 98 9820ae9ed6d822d2
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[InteropIFD]    0x9286 UserComment                     : UnicodeN-e�
+[InteropIFD]    0x9286 UserComment                     : Unicode\\x00N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 1000
 # output: 1090 11708628daaeec02
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
-[InteropIFD]    0x9286 UserComment                     : UnicodeN-e�
+[InteropIFD]    0x9286 UserComment                     : Unicode\\x00N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772

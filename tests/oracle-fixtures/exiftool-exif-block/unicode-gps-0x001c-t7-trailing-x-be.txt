@@ -1,33 +1,33 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: unicode-gps-0x001c-t7-trailing-x/be
 ## source
 # input: 80 f4ee103d09f094bc
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
 [GPS]           0xf000 GPS_0xf000                      : 258
-[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e�
+[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e\x87
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 8
 # output: 80 25f674da8baba81e
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
-[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e�
+[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 1000
 # output: 1072 980466eddef200a5
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
-[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e�
+[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 8
 # output: 80 63f4a8b52c2206c4
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
-[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e�
+[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 1000
 # output: 1072 ea1392f63339a545
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
-[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e�
+[GPS]           0x001c GPSAreaInformation              : UNICODEXN-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772

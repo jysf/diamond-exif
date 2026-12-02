@@ -13,6 +13,22 @@
 //! 0xF1xx and 0xF2xx entries never reached the comparison. ExifTool is run,
 //! never read or linked.
 //!
+//! What ExifTool's output is decoded from, and what the judge still cannot see
+//! (SPEC-026 verify round 1):
+//!
+//! - ExifTool's stdout is decoded by [`decode_lossless`], never by
+//!   `String::from_utf8_lossy`: two values differing in a byte that is not valid
+//!   UTF-8 both became U+FFFD and compared equal. Each such byte is now `\xNN`.
+//! - `-ec` is in the selectors: without it ExifTool prints every C0 control
+//!   byte of a value as `.`, so `0x01` and `0x02` read alike.
+//! - STILL BLIND: a value ExifTool does not decode and prints as
+//!   `(Binary data N bytes, use -b option to extract)` shows only its length, so
+//!   a changed byte inside it is not seen by this judge. Closing it takes `-b`
+//!   in a structured format (`-j -b`, base64), not `-H` list mode: STAGE-007
+//!   backlog, "Judge undecoded blobs by content". The records' digests still
+//!   catch any change in the bytes the library makes; this is a limit on what
+//!   the comparison with ExifTool establishes.
+//!
 //! `#[path]`-included. It uses `exif_core` only for [`group_of`].
 
 #![allow(dead_code)]
@@ -31,18 +47,57 @@ pub type Pin = (&'static str, &'static str, &'static str, &'static str);
 /// The ExifTool selectors every read of a source or a placed file uses: list
 /// mode with the hex id (`-H`), unnamed tags too (`-u`), the three block IFDs
 /// and the warnings. `-m` is never given (DEC-023).
-pub const SELECTORS: [&str; 10] = [
+pub const SELECTORS: [&str; 11] = [
     "-a",
     "-G1",
     "-s",
     "-n",
     "-H",
     "-u",
+    "-ec",
     "-Warning",
     "-ExifIFD:All",
     "-GPS:All",
     "-InteropIFD:All",
 ];
+
+/// ExifTool's output as text, without loss. Valid UTF-8 passes through; each
+/// byte of an invalid sequence becomes `\xNN` (two lower-case hex digits); and
+/// a literal backslash becomes `\\`, so a `\xNN` in the result is always one of
+/// ours and the mapping from bytes to text is one to one. (`-ec` makes ExifTool
+/// itself print control characters as `\x01` and a backslash as `\\`; those come
+/// out here as `\\x01` and `\\\\`, still distinct from an escaped byte.)
+pub fn decode_lossless(bytes: &[u8]) -> String {
+    fn push(out: &mut String, text: &str) {
+        for c in text.chars() {
+            if c == '\\' {
+                out.push_str("\\\\");
+            } else {
+                out.push(c);
+            }
+        }
+    }
+    let mut out = String::with_capacity(bytes.len());
+    let mut rest = bytes;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(text) => {
+                push(&mut out, text);
+                return out;
+            }
+            Err(e) => {
+                let (good, bad) = rest.split_at(e.valid_up_to());
+                push(&mut out, &String::from_utf8_lossy(good));
+                // `None`: the input ends inside a sequence; every byte left is bad.
+                let n = e.error_len().unwrap_or(bad.len());
+                for b in &bad[..n] {
+                    out.push_str(&format!("\\x{b:02x}"));
+                }
+                rest = &bad[n..];
+            }
+        }
+    }
+}
 
 /// [`SELECTORS`] as owned strings, for `run_tool_with_limit`.
 pub fn selector_args() -> Vec<String> {
@@ -93,7 +148,7 @@ pub struct Diff {
     pub same_order_only: bool,
 }
 
-pub const DIFFS: [Diff; 8] = [
+pub const DIFFS: [Diff; 9] = [
     Diff {
         shape: "exif-only-in-sub/",
         source_only: &[("ExifIFD", "0x8827", "ISO", "1")],
@@ -151,12 +206,29 @@ pub const DIFFS: [Diff; 8] = [
     // DEC-014's amendment of 2026-11-27, item 2 (type 0 in entry 0). In the
     // other byte order those two are `ByteOrder` omissions, hence
     // `same_order_only`. Measured: ExifTool 13.55, 4 placed files (le and be,
-    // bases 8 and 1000) in the SPEC-026 design.
+    // bases 8 and 1000) in the SPEC-026 design. With `-ec` (verify round 1)
+    // UserComment prints as its own two bytes, `\x07\x00` in a little-endian
+    // source and `\x00\x07` in a big-endian one (the text holds two backslashes:
+    // ExifTool's escape, then the decoder's), so the pin is one per order.
     Diff {
-        shape: "precedence/",
+        shape: "precedence/le",
         source_only: &[],
         placed_only: &[
-            ("ExifIFD", "0x9286", "UserComment", "."),
+            ("ExifIFD", "0x9286", "UserComment", "\\\\x07\\\\x00"),
+            (
+                "ExifIFD",
+                "0xa40b",
+                "DeviceSettingDescription",
+                "(Binary data 4 bytes, use -b option to extract)",
+            ),
+        ],
+        same_order_only: true,
+    },
+    Diff {
+        shape: "precedence/be",
+        source_only: &[],
+        placed_only: &[
+            ("ExifIFD", "0x9286", "UserComment", "\\\\x00\\\\x07"),
             (
                 "ExifIFD",
                 "0xa40b",
@@ -177,7 +249,7 @@ pub const DNG_SUBIFD_GPS: [Pin; 3] = [
         "GPS",
         "0x001c",
         "GPSAreaInformation",
-        "CANARY-SUBIFD-GPS-AREA...",
+        "CANARY-SUBIFD-GPS-AREA\\\\t\\\\t\\\\t",
     ),
 ];
 

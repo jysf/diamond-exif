@@ -41,7 +41,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
-use exif_block_judge::{judge, listing, parse_lines, selector_args, Line};
+use exif_block_judge::{decode_lossless, judge, listing, parse_lines, selector_args, Line};
 use exif_block_records::{
     check_record, file_name, load_records, parse_record, plan_shape, record_all, recorded_shapes,
     Checked, Record,
@@ -427,7 +427,7 @@ fn read_live(label: &str, files: &[(&str, &[u8])]) -> BTreeMap<String, Vec<Line>
     args.extend(rest.iter().map(|p| p.display().to_string()));
     let out = tools::run_tool_with_limit("exiftool", &args, last, Duration::from_secs(60))
         .unwrap_or_else(|e| panic!("{label}: exiftool: {e:?}"));
-    let map = listing(&String::from_utf8_lossy(&out.stdout));
+    let map = listing(&decode_lossless(&out.stdout));
     for (name, _) in files {
         assert!(map.contains_key(*name), "{label}: no listing for {name}");
     }

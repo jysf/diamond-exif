@@ -1,33 +1,33 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: unicode-gps-0x001b-t7-lower-case/be
 ## source
 # input: 80 86b5a1b9a64d0415
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
 [GPS]           0xf000 GPS_0xf000                      : 258
-[GPS]           0x001b GPSProcessingMethod             : UnicodeN-e�
+[GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 8
 # output: 80 da2468186516296b
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
-[GPS]           0x001b GPSProcessingMethod             : UnicodeN-e�
+[GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 1000
 # output: 1072 bcd52ec3a13e63a8
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
-[GPS]           0x001b GPSProcessingMethod             : UnicodeN-e�
+[GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 8
 # output: 80 3b99606220a8c4bb
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
-[GPS]           0x001b GPSProcessingMethod             : UnicodeN-e�
+[GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 1000
 # output: 1072 4d09bff7800b81be
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
-[GPS]           0x001b GPSProcessingMethod             : UnicodeN-e�
+[GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772

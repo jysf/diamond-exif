@@ -41,7 +41,9 @@ mod tools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use exif_block_judge::{judge, listing, omitted_of, selector_args, source_not_run, Line};
+use exif_block_judge::{
+    decode_lossless, judge, listing, omitted_of, selector_args, source_not_run, Line,
+};
 use exif_block_place::place;
 use exif_block_shapes::{grid, order_shapes, Expect, Shape};
 use exif_core::reader::ByteOrder;
@@ -179,7 +181,7 @@ fn live(test: &str, cross: bool) {
                                 last,
                                 Duration::from_secs(60),
                             )
-                            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                            .map(|o| decode_lossless(&o.stdout))
                             .map_err(|e| format!("{e:?}"));
                             (*n, r)
                         })

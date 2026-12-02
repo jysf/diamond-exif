@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! # exiftool 13.55
-//! # args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+//! # args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 //! # shape: every-type/le
 //! ## source
 //! # input: <len> <fnv1a64, 16 hex digits>     (or `# not run: <reason>`)
@@ -40,7 +40,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::exif_block_judge::{
-    judge, omitted_of, parse_lines, selector_args, source_not_run, Line, NOT_RUN_REASON, SELECTORS,
+    decode_lossless, judge, omitted_of, parse_lines, selector_args, source_not_run, Line,
+    NOT_RUN_REASON, SELECTORS,
 };
 use crate::exif_block_place::place;
 use crate::exif_block_shapes::{grid, order_shapes, Expect, Shape};
@@ -618,9 +619,7 @@ pub fn record_shape(
     for (name, _) in &files {
         let _ = std::fs::remove_file(dir.join(name));
     }
-    let stdout =
-        String::from_utf8_lossy(&run.map_err(|e| format!("{}: {e:?}", shape.name))?.stdout)
-            .into_owned();
+    let stdout = decode_lossless(&run.map_err(|e| format!("{}: {e:?}", shape.name))?.stdout);
     let mut by_file = split_files(&stdout);
     let mut take = |name: &str| -> Result<Vec<String>, String> {
         by_file

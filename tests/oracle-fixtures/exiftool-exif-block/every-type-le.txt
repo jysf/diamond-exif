@@ -1,12 +1,12 @@
 # exiftool 13.55
-# args: -a -G1 -s -n -H -u -Warning -ExifIFD:All -GPS:All -InteropIFD:All
+# args: -a -G1 -s -n -H -u -ec -Warning -ExifIFD:All -GPS:All -InteropIFD:All
 # shape: every-type/le
 ## source
 # input: 1280 6b1b5f3cc8a7f985
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
 [ExifIFD]       0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[ExifIFD]       0xf102 Exif_0xf102                     : .
-[ExifIFD]       0xf202 Exif_0xf202                     : .&Kp���
+[ExifIFD]       0xf102 Exif_0xf102                     : \\x01
+[ExifIFD]       0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf103 Exif_0xf103                     : 294
 [ExifIFD]       0xf203 Exif_0xf203                     : 294 19312 38330
 [ExifIFD]       0xf104 Exif_0xf104                     : 19286896
@@ -15,7 +15,7 @@
 [ExifIFD]       0xf106 Exif_0xf106                     : 1
 [ExifIFD]       0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
 [ExifIFD]       0xf107 Exif_0xf107                     : 1
-[ExifIFD]       0xf207 Exif_0xf207                     : .&Kp���
+[ExifIFD]       0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf108 Exif_0xf108                     : 294
 [ExifIFD]       0xf208 Exif_0xf208                     : 294 19312 -27206
 [ExifIFD]       0xf109 Exif_0xf109                     : 19286896
@@ -26,8 +26,8 @@
 [ExifIFD]       0xf20c Exif_0xf20c                     : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [GPS]           0xf101 GPS_0xf101                      : 1
 [GPS]           0xf201 GPS_0xf201                      : 1 38 75 112 149 186 223
-[GPS]           0xf102 GPS_0xf102                      : .
-[GPS]           0xf202 GPS_0xf202                      : .&Kp���
+[GPS]           0xf102 GPS_0xf102                      : \\x01
+[GPS]           0xf202 GPS_0xf202                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf103 GPS_0xf103                      : 294
 [GPS]           0xf203 GPS_0xf203                      : 294 19312 38330
 [GPS]           0xf104 GPS_0xf104                      : 19286896
@@ -36,7 +36,7 @@
 [GPS]           0xf106 GPS_0xf106                      : 1
 [GPS]           0xf206 GPS_0xf206                      : 1 38 75 112 -107 -70 -33
 [GPS]           0xf107 GPS_0xf107                      : 1
-[GPS]           0xf207 GPS_0xf207                      : .&Kp���
+[GPS]           0xf207 GPS_0xf207                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf108 GPS_0xf108                      : 294
 [GPS]           0xf208 GPS_0xf208                      : 294 19312 -27206
 [GPS]           0xf109 GPS_0xf109                      : 19286896
@@ -47,8 +47,8 @@
 [GPS]           0xf20c GPS_0xf20c                      : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [InteropIFD]    0xf101 Exif_0xf101                     : 1
 [InteropIFD]    0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[InteropIFD]    0xf102 Exif_0xf102                     : .
-[InteropIFD]    0xf202 Exif_0xf202                     : .&Kp���
+[InteropIFD]    0xf102 Exif_0xf102                     : \\x01
+[InteropIFD]    0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf103 Exif_0xf103                     : 294
 [InteropIFD]    0xf203 Exif_0xf203                     : 294 19312 38330
 [InteropIFD]    0xf104 Exif_0xf104                     : 19286896
@@ -57,7 +57,7 @@
 [InteropIFD]    0xf106 Exif_0xf106                     : 1
 [InteropIFD]    0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
 [InteropIFD]    0xf107 Exif_0xf107                     : 1
-[InteropIFD]    0xf207 Exif_0xf207                     : .&Kp���
+[InteropIFD]    0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf108 Exif_0xf108                     : 294
 [InteropIFD]    0xf208 Exif_0xf208                     : 294 19312 -27206
 [InteropIFD]    0xf109 Exif_0xf109                     : 19286896
@@ -69,7 +69,7 @@
 ## placed same 8
 # output: 1280 c42a625861b3bd71
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
-[ExifIFD]       0xf102 Exif_0xf102                     : .
+[ExifIFD]       0xf102 Exif_0xf102                     : \\x01
 [ExifIFD]       0xf103 Exif_0xf103                     : 294
 [ExifIFD]       0xf104 Exif_0xf104                     : 19286896
 [ExifIFD]       0xf106 Exif_0xf106                     : 1
@@ -78,19 +78,19 @@
 [ExifIFD]       0xf109 Exif_0xf109                     : 19286896
 [ExifIFD]       0xf10b Exif_0xf10b                     : 3.05435084763392e-38
 [ExifIFD]       0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[ExifIFD]       0xf202 Exif_0xf202                     : .&Kp���
+[ExifIFD]       0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf203 Exif_0xf203                     : 294 19312 38330
 [ExifIFD]       0xf204 Exif_0xf204                     : 19286896 2512051972 693007256
 [ExifIFD]       0xf205 Exif_0xf205                     : 0.00767774561 0.2175364214 0.355673204
 [ExifIFD]       0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
-[ExifIFD]       0xf207 Exif_0xf207                     : .&Kp���
+[ExifIFD]       0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf208 Exif_0xf208                     : 294 19312 -27206
 [ExifIFD]       0xf209 Exif_0xf209                     : 19286896 -1782915324 693007256
 [ExifIFD]       0xf20a Exif_0xf20a                     : -0.01081761749 -0.6247470779 -3.021612144
 [ExifIFD]       0xf20b Exif_0xf20b                     : 3.05435084763392e-38 -7.54766583416393e-26 4.5841450210457e-14
 [ExifIFD]       0xf20c Exif_0xf20c                     : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [GPS]           0xf101 GPS_0xf101                      : 1
-[GPS]           0xf102 GPS_0xf102                      : .
+[GPS]           0xf102 GPS_0xf102                      : \\x01
 [GPS]           0xf103 GPS_0xf103                      : 294
 [GPS]           0xf104 GPS_0xf104                      : 19286896
 [GPS]           0xf106 GPS_0xf106                      : 1
@@ -99,19 +99,19 @@
 [GPS]           0xf109 GPS_0xf109                      : 19286896
 [GPS]           0xf10b GPS_0xf10b                      : 3.05435084763392e-38
 [GPS]           0xf201 GPS_0xf201                      : 1 38 75 112 149 186 223
-[GPS]           0xf202 GPS_0xf202                      : .&Kp���
+[GPS]           0xf202 GPS_0xf202                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf203 GPS_0xf203                      : 294 19312 38330
 [GPS]           0xf204 GPS_0xf204                      : 19286896 2512051972 693007256
 [GPS]           0xf205 GPS_0xf205                      : 0.00767774561 0.2175364214 0.355673204
 [GPS]           0xf206 GPS_0xf206                      : 1 38 75 112 -107 -70 -33
-[GPS]           0xf207 GPS_0xf207                      : .&Kp���
+[GPS]           0xf207 GPS_0xf207                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf208 GPS_0xf208                      : 294 19312 -27206
 [GPS]           0xf209 GPS_0xf209                      : 19286896 -1782915324 693007256
 [GPS]           0xf20a GPS_0xf20a                      : -0.01081761749 -0.6247470779 -3.021612144
 [GPS]           0xf20b GPS_0xf20b                      : 3.05435084763392e-38 -7.54766583416393e-26 4.5841450210457e-14
 [GPS]           0xf20c GPS_0xf20c                      : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [InteropIFD]    0xf101 Exif_0xf101                     : 1
-[InteropIFD]    0xf102 Exif_0xf102                     : .
+[InteropIFD]    0xf102 Exif_0xf102                     : \\x01
 [InteropIFD]    0xf103 Exif_0xf103                     : 294
 [InteropIFD]    0xf104 Exif_0xf104                     : 19286896
 [InteropIFD]    0xf106 Exif_0xf106                     : 1
@@ -120,12 +120,12 @@
 [InteropIFD]    0xf109 Exif_0xf109                     : 19286896
 [InteropIFD]    0xf10b Exif_0xf10b                     : 3.05435084763392e-38
 [InteropIFD]    0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[InteropIFD]    0xf202 Exif_0xf202                     : .&Kp���
+[InteropIFD]    0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf203 Exif_0xf203                     : 294 19312 38330
 [InteropIFD]    0xf204 Exif_0xf204                     : 19286896 2512051972 693007256
 [InteropIFD]    0xf205 Exif_0xf205                     : 0.00767774561 0.2175364214 0.355673204
 [InteropIFD]    0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
-[InteropIFD]    0xf207 Exif_0xf207                     : .&Kp���
+[InteropIFD]    0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf208 Exif_0xf208                     : 294 19312 -27206
 [InteropIFD]    0xf209 Exif_0xf209                     : 19286896 -1782915324 693007256
 [InteropIFD]    0xf20a Exif_0xf20a                     : -0.01081761749 -0.6247470779 -3.021612144
@@ -134,7 +134,7 @@
 ## placed same 1000
 # output: 2272 618ea77cfe69d181
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
-[ExifIFD]       0xf102 Exif_0xf102                     : .
+[ExifIFD]       0xf102 Exif_0xf102                     : \\x01
 [ExifIFD]       0xf103 Exif_0xf103                     : 294
 [ExifIFD]       0xf104 Exif_0xf104                     : 19286896
 [ExifIFD]       0xf106 Exif_0xf106                     : 1
@@ -143,19 +143,19 @@
 [ExifIFD]       0xf109 Exif_0xf109                     : 19286896
 [ExifIFD]       0xf10b Exif_0xf10b                     : 3.05435084763392e-38
 [ExifIFD]       0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[ExifIFD]       0xf202 Exif_0xf202                     : .&Kp���
+[ExifIFD]       0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf203 Exif_0xf203                     : 294 19312 38330
 [ExifIFD]       0xf204 Exif_0xf204                     : 19286896 2512051972 693007256
 [ExifIFD]       0xf205 Exif_0xf205                     : 0.00767774561 0.2175364214 0.355673204
 [ExifIFD]       0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
-[ExifIFD]       0xf207 Exif_0xf207                     : .&Kp���
+[ExifIFD]       0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf208 Exif_0xf208                     : 294 19312 -27206
 [ExifIFD]       0xf209 Exif_0xf209                     : 19286896 -1782915324 693007256
 [ExifIFD]       0xf20a Exif_0xf20a                     : -0.01081761749 -0.6247470779 -3.021612144
 [ExifIFD]       0xf20b Exif_0xf20b                     : 3.05435084763392e-38 -7.54766583416393e-26 4.5841450210457e-14
 [ExifIFD]       0xf20c Exif_0xf20c                     : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [GPS]           0xf101 GPS_0xf101                      : 1
-[GPS]           0xf102 GPS_0xf102                      : .
+[GPS]           0xf102 GPS_0xf102                      : \\x01
 [GPS]           0xf103 GPS_0xf103                      : 294
 [GPS]           0xf104 GPS_0xf104                      : 19286896
 [GPS]           0xf106 GPS_0xf106                      : 1
@@ -164,19 +164,19 @@
 [GPS]           0xf109 GPS_0xf109                      : 19286896
 [GPS]           0xf10b GPS_0xf10b                      : 3.05435084763392e-38
 [GPS]           0xf201 GPS_0xf201                      : 1 38 75 112 149 186 223
-[GPS]           0xf202 GPS_0xf202                      : .&Kp���
+[GPS]           0xf202 GPS_0xf202                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf203 GPS_0xf203                      : 294 19312 38330
 [GPS]           0xf204 GPS_0xf204                      : 19286896 2512051972 693007256
 [GPS]           0xf205 GPS_0xf205                      : 0.00767774561 0.2175364214 0.355673204
 [GPS]           0xf206 GPS_0xf206                      : 1 38 75 112 -107 -70 -33
-[GPS]           0xf207 GPS_0xf207                      : .&Kp���
+[GPS]           0xf207 GPS_0xf207                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf208 GPS_0xf208                      : 294 19312 -27206
 [GPS]           0xf209 GPS_0xf209                      : 19286896 -1782915324 693007256
 [GPS]           0xf20a GPS_0xf20a                      : -0.01081761749 -0.6247470779 -3.021612144
 [GPS]           0xf20b GPS_0xf20b                      : 3.05435084763392e-38 -7.54766583416393e-26 4.5841450210457e-14
 [GPS]           0xf20c GPS_0xf20c                      : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [InteropIFD]    0xf101 Exif_0xf101                     : 1
-[InteropIFD]    0xf102 Exif_0xf102                     : .
+[InteropIFD]    0xf102 Exif_0xf102                     : \\x01
 [InteropIFD]    0xf103 Exif_0xf103                     : 294
 [InteropIFD]    0xf104 Exif_0xf104                     : 19286896
 [InteropIFD]    0xf106 Exif_0xf106                     : 1
@@ -185,12 +185,12 @@
 [InteropIFD]    0xf109 Exif_0xf109                     : 19286896
 [InteropIFD]    0xf10b Exif_0xf10b                     : 3.05435084763392e-38
 [InteropIFD]    0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[InteropIFD]    0xf202 Exif_0xf202                     : .&Kp���
+[InteropIFD]    0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf203 Exif_0xf203                     : 294 19312 38330
 [InteropIFD]    0xf204 Exif_0xf204                     : 19286896 2512051972 693007256
 [InteropIFD]    0xf205 Exif_0xf205                     : 0.00767774561 0.2175364214 0.355673204
 [InteropIFD]    0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
-[InteropIFD]    0xf207 Exif_0xf207                     : .&Kp���
+[InteropIFD]    0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf208 Exif_0xf208                     : 294 19312 -27206
 [InteropIFD]    0xf209 Exif_0xf209                     : 19286896 -1782915324 693007256
 [InteropIFD]    0xf20a Exif_0xf20a                     : -0.01081761749 -0.6247470779 -3.021612144
@@ -199,7 +199,7 @@
 ## placed other 8
 # output: 1280 a869354fd99d7061
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
-[ExifIFD]       0xf102 Exif_0xf102                     : .
+[ExifIFD]       0xf102 Exif_0xf102                     : \\x01
 [ExifIFD]       0xf103 Exif_0xf103                     : 294
 [ExifIFD]       0xf104 Exif_0xf104                     : 19286896
 [ExifIFD]       0xf106 Exif_0xf106                     : 1
@@ -208,19 +208,19 @@
 [ExifIFD]       0xf109 Exif_0xf109                     : 19286896
 [ExifIFD]       0xf10b Exif_0xf10b                     : 3.05435084763392e-38
 [ExifIFD]       0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[ExifIFD]       0xf202 Exif_0xf202                     : .&Kp���
+[ExifIFD]       0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf203 Exif_0xf203                     : 294 19312 38330
 [ExifIFD]       0xf204 Exif_0xf204                     : 19286896 2512051972 693007256
 [ExifIFD]       0xf205 Exif_0xf205                     : 0.00767774561 0.2175364214 0.355673204
 [ExifIFD]       0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
-[ExifIFD]       0xf207 Exif_0xf207                     : .&Kp���
+[ExifIFD]       0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf208 Exif_0xf208                     : 294 19312 -27206
 [ExifIFD]       0xf209 Exif_0xf209                     : 19286896 -1782915324 693007256
 [ExifIFD]       0xf20a Exif_0xf20a                     : -0.01081761749 -0.6247470779 -3.021612144
 [ExifIFD]       0xf20b Exif_0xf20b                     : 3.05435084763392e-38 -7.54766583416393e-26 4.5841450210457e-14
 [ExifIFD]       0xf20c Exif_0xf20c                     : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [GPS]           0xf101 GPS_0xf101                      : 1
-[GPS]           0xf102 GPS_0xf102                      : .
+[GPS]           0xf102 GPS_0xf102                      : \\x01
 [GPS]           0xf103 GPS_0xf103                      : 294
 [GPS]           0xf104 GPS_0xf104                      : 19286896
 [GPS]           0xf106 GPS_0xf106                      : 1
@@ -229,19 +229,19 @@
 [GPS]           0xf109 GPS_0xf109                      : 19286896
 [GPS]           0xf10b GPS_0xf10b                      : 3.05435084763392e-38
 [GPS]           0xf201 GPS_0xf201                      : 1 38 75 112 149 186 223
-[GPS]           0xf202 GPS_0xf202                      : .&Kp���
+[GPS]           0xf202 GPS_0xf202                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf203 GPS_0xf203                      : 294 19312 38330
 [GPS]           0xf204 GPS_0xf204                      : 19286896 2512051972 693007256
 [GPS]           0xf205 GPS_0xf205                      : 0.00767774561 0.2175364214 0.355673204
 [GPS]           0xf206 GPS_0xf206                      : 1 38 75 112 -107 -70 -33
-[GPS]           0xf207 GPS_0xf207                      : .&Kp���
+[GPS]           0xf207 GPS_0xf207                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf208 GPS_0xf208                      : 294 19312 -27206
 [GPS]           0xf209 GPS_0xf209                      : 19286896 -1782915324 693007256
 [GPS]           0xf20a GPS_0xf20a                      : -0.01081761749 -0.6247470779 -3.021612144
 [GPS]           0xf20b GPS_0xf20b                      : 3.05435084763392e-38 -7.54766583416393e-26 4.5841450210457e-14
 [GPS]           0xf20c GPS_0xf20c                      : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [InteropIFD]    0xf101 Exif_0xf101                     : 1
-[InteropIFD]    0xf102 Exif_0xf102                     : .
+[InteropIFD]    0xf102 Exif_0xf102                     : \\x01
 [InteropIFD]    0xf103 Exif_0xf103                     : 294
 [InteropIFD]    0xf104 Exif_0xf104                     : 19286896
 [InteropIFD]    0xf106 Exif_0xf106                     : 1
@@ -250,12 +250,12 @@
 [InteropIFD]    0xf109 Exif_0xf109                     : 19286896
 [InteropIFD]    0xf10b Exif_0xf10b                     : 3.05435084763392e-38
 [InteropIFD]    0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[InteropIFD]    0xf202 Exif_0xf202                     : .&Kp���
+[InteropIFD]    0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf203 Exif_0xf203                     : 294 19312 38330
 [InteropIFD]    0xf204 Exif_0xf204                     : 19286896 2512051972 693007256
 [InteropIFD]    0xf205 Exif_0xf205                     : 0.00767774561 0.2175364214 0.355673204
 [InteropIFD]    0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
-[InteropIFD]    0xf207 Exif_0xf207                     : .&Kp���
+[InteropIFD]    0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf208 Exif_0xf208                     : 294 19312 -27206
 [InteropIFD]    0xf209 Exif_0xf209                     : 19286896 -1782915324 693007256
 [InteropIFD]    0xf20a Exif_0xf20a                     : -0.01081761749 -0.6247470779 -3.021612144
@@ -264,7 +264,7 @@
 ## placed other 1000
 # output: 2272 cdaa059ef0b143f9
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
-[ExifIFD]       0xf102 Exif_0xf102                     : .
+[ExifIFD]       0xf102 Exif_0xf102                     : \\x01
 [ExifIFD]       0xf103 Exif_0xf103                     : 294
 [ExifIFD]       0xf104 Exif_0xf104                     : 19286896
 [ExifIFD]       0xf106 Exif_0xf106                     : 1
@@ -273,19 +273,19 @@
 [ExifIFD]       0xf109 Exif_0xf109                     : 19286896
 [ExifIFD]       0xf10b Exif_0xf10b                     : 3.05435084763392e-38
 [ExifIFD]       0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[ExifIFD]       0xf202 Exif_0xf202                     : .&Kp���
+[ExifIFD]       0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf203 Exif_0xf203                     : 294 19312 38330
 [ExifIFD]       0xf204 Exif_0xf204                     : 19286896 2512051972 693007256
 [ExifIFD]       0xf205 Exif_0xf205                     : 0.00767774561 0.2175364214 0.355673204
 [ExifIFD]       0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
-[ExifIFD]       0xf207 Exif_0xf207                     : .&Kp���
+[ExifIFD]       0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [ExifIFD]       0xf208 Exif_0xf208                     : 294 19312 -27206
 [ExifIFD]       0xf209 Exif_0xf209                     : 19286896 -1782915324 693007256
 [ExifIFD]       0xf20a Exif_0xf20a                     : -0.01081761749 -0.6247470779 -3.021612144
 [ExifIFD]       0xf20b Exif_0xf20b                     : 3.05435084763392e-38 -7.54766583416393e-26 4.5841450210457e-14
 [ExifIFD]       0xf20c Exif_0xf20c                     : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [GPS]           0xf101 GPS_0xf101                      : 1
-[GPS]           0xf102 GPS_0xf102                      : .
+[GPS]           0xf102 GPS_0xf102                      : \\x01
 [GPS]           0xf103 GPS_0xf103                      : 294
 [GPS]           0xf104 GPS_0xf104                      : 19286896
 [GPS]           0xf106 GPS_0xf106                      : 1
@@ -294,19 +294,19 @@
 [GPS]           0xf109 GPS_0xf109                      : 19286896
 [GPS]           0xf10b GPS_0xf10b                      : 3.05435084763392e-38
 [GPS]           0xf201 GPS_0xf201                      : 1 38 75 112 149 186 223
-[GPS]           0xf202 GPS_0xf202                      : .&Kp���
+[GPS]           0xf202 GPS_0xf202                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf203 GPS_0xf203                      : 294 19312 38330
 [GPS]           0xf204 GPS_0xf204                      : 19286896 2512051972 693007256
 [GPS]           0xf205 GPS_0xf205                      : 0.00767774561 0.2175364214 0.355673204
 [GPS]           0xf206 GPS_0xf206                      : 1 38 75 112 -107 -70 -33
-[GPS]           0xf207 GPS_0xf207                      : .&Kp���
+[GPS]           0xf207 GPS_0xf207                      : \\x01&Kp\x95\xba\xdf
 [GPS]           0xf208 GPS_0xf208                      : 294 19312 -27206
 [GPS]           0xf209 GPS_0xf209                      : 19286896 -1782915324 693007256
 [GPS]           0xf20a GPS_0xf20a                      : -0.01081761749 -0.6247470779 -3.021612144
 [GPS]           0xf20b GPS_0xf20b                      : 3.05435084763392e-38 -7.54766583416393e-26 4.5841450210457e-14
 [GPS]           0xf20c GPS_0xf20c                      : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 [InteropIFD]    0xf101 Exif_0xf101                     : 1
-[InteropIFD]    0xf102 Exif_0xf102                     : .
+[InteropIFD]    0xf102 Exif_0xf102                     : \\x01
 [InteropIFD]    0xf103 Exif_0xf103                     : 294
 [InteropIFD]    0xf104 Exif_0xf104                     : 19286896
 [InteropIFD]    0xf106 Exif_0xf106                     : 1
@@ -315,12 +315,12 @@
 [InteropIFD]    0xf109 Exif_0xf109                     : 19286896
 [InteropIFD]    0xf10b Exif_0xf10b                     : 3.05435084763392e-38
 [InteropIFD]    0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
-[InteropIFD]    0xf202 Exif_0xf202                     : .&Kp���
+[InteropIFD]    0xf202 Exif_0xf202                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf203 Exif_0xf203                     : 294 19312 38330
 [InteropIFD]    0xf204 Exif_0xf204                     : 19286896 2512051972 693007256
 [InteropIFD]    0xf205 Exif_0xf205                     : 0.00767774561 0.2175364214 0.355673204
 [InteropIFD]    0xf206 Exif_0xf206                     : 1 38 75 112 -107 -70 -33
-[InteropIFD]    0xf207 Exif_0xf207                     : .&Kp���
+[InteropIFD]    0xf207 Exif_0xf207                     : \\x01&Kp\x95\xba\xdf
 [InteropIFD]    0xf208 Exif_0xf208                     : 294 19312 -27206
 [InteropIFD]    0xf209 Exif_0xf209                     : 19286896 -1782915324 693007256
 [InteropIFD]    0xf20a Exif_0xf20a                     : -0.01081761749 -0.6247470779 -3.021612144
