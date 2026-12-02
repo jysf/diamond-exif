@@ -21,7 +21,9 @@
 //
 // Input layout: bytes 0 and 1 are the base (`u16`, little-endian; bit 0 chooses
 // the OTHER byte order than the source's, SPEC-041, and the base is then made
-// even); the rest is the source. Each input is planned under a small budget
+// even); byte 2 chooses the strip policy (SPEC-027: `b % 8`, 0 none, 1 to 5 the
+// presets in `StripPolicy::PRESETS` order, 6 `Custom` of everything but `Gps`, 7
+// `Custom` of the empty set); the rest is the source. Each input is planned under a small budget
 // (`SMALL_BUDGET`), and again under the default budget when the small one
 // refuses, or when the small one cannot write at that base (the self-check's
 // scratch image counts against the budget).
@@ -33,9 +35,11 @@
 mod exif_block_invariants {
     use std::collections::BTreeSet;
 
+    use exif_core::audit::{categorize, Category};
     use exif_core::reader::ByteOrder;
     use exif_core::tiff::{Container, IfdKind};
     use exif_core::write::{exif_block, BlockError, BlockIfd, BlockOptions, ExifBlock, OmitReason};
+    use exif_core::{StripPolicy, StripSpec};
 
     /// The small budget of the first run. Small enough that a few hundred
     /// entries refuse it.
@@ -78,6 +82,25 @@ mod exif_block_invariants {
         pub again: Vec<u8>,
         pub again_omissions: Vec<Omit>,
         pub again_len: u32,
+        /// SPEC-027: the policy the input chose.
+        pub policy: Option<StripPolicy>,
+        /// The omissions whose reason is `Policy`, with their category.
+        pub policy_omits: Vec<(u8, u16, u16, Category)>,
+        /// The same input built with no policy, under the default budget, in
+        /// the same order; `None` when that build refused.
+        pub plain: Option<Plain>,
+    }
+
+    /// What the no-policy build of the same input says.
+    #[derive(Clone, Debug)]
+    pub struct Plain {
+        pub omissions: Vec<Omit>,
+        /// `(IFD code, tag, type)` of every entry its block holds, read back
+        /// from the harness's own placed file at base 8.
+        pub kept: Vec<(u8, u16, u16)>,
+        /// Its block at the input's base, when that writes.
+        pub block: Option<Vec<u8>>,
+        pub len: u32,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,9 +123,23 @@ mod exif_block_invariants {
         ReasonOnlyCross,
         /// The placed file rebuilds to itself, and there and back is stable.
         RoundTrip,
+        /// (SPEC-027) No entry of the placed Exif, Interop or GPS IFD has a
+        /// category in the policy's set (the AC2 lookup).
+        PolicyEntries,
+        /// (SPEC-027) The placed file has no GPS IFD under a set holding `Gps`.
+        PolicyGps,
+        /// (SPEC-027) With a policy the plan was made exactly when the no-policy
+        /// plan was; its non-`Policy` omissions are the no-policy ones, and its
+        /// `Policy` omissions are the no-policy block's entries in the set.
+        PolicyPlain,
+        /// (SPEC-027) The empty set gives the no-policy block and omissions.
+        PolicyEmptySet,
+        /// (SPEC-027) Every `Policy` omission's category is in the set and is
+        /// the lookup's for its tag.
+        PolicyCategory,
     }
 
-    pub const GUARDS: [Guard; 9] = [
+    pub const GUARDS: [Guard; 14] = [
         Guard::Length,
         Guard::Positions,
         Guard::Deterministic,
@@ -112,14 +149,36 @@ mod exif_block_invariants {
         Guard::Order,
         Guard::ReasonOnlyCross,
         Guard::RoundTrip,
+        Guard::PolicyEntries,
+        Guard::PolicyGps,
+        Guard::PolicyPlain,
+        Guard::PolicyEmptySet,
+        Guard::PolicyCategory,
     ];
 
-    /// `(base, cross, source)` of an input, or `None` when it is under two
-    /// bytes.
-    pub fn decode(data: &[u8]) -> Option<(u32, bool, &[u8])> {
-        let (head, rest) = data.split_first_chunk::<2>()?;
-        let word = u16::from_le_bytes(*head);
-        Some((u32::from(word & !1), word & 1 == 1, rest))
+    /// The policy byte's meaning (`b % 8`).
+    pub fn policy_of(b: u8) -> Option<StripPolicy> {
+        match b % 8 {
+            0 => None,
+            n @ 1..=5 => StripPolicy::PRESETS
+                .get(usize::from(n.saturating_sub(1)))
+                .copied(),
+            6 => Some(StripPolicy::Custom(StripSpec::all().exclude(Category::Gps))),
+            _ => Some(StripPolicy::Custom(StripSpec::none())),
+        }
+    }
+
+    /// `(base, cross, policy, source)` of an input, or `None` when it is under
+    /// three bytes.
+    pub fn decode(data: &[u8]) -> Option<(u32, bool, Option<StripPolicy>, &[u8])> {
+        let (head, rest) = data.split_first_chunk::<3>()?;
+        let word = u16::from_le_bytes([head[0], head[1]]);
+        Some((
+            u32::from(word & !1),
+            word & 1 == 1,
+            policy_of(head[2]),
+            rest,
+        ))
     }
 
     /// The source's byte order from its header, by the harness's own reading.
@@ -164,15 +223,28 @@ mod exif_block_invariants {
         }
     }
 
+    /// The options of an input: the order asked for (when the header can be
+    /// read) and the policy (SPEC-027).
+    fn options(order: Option<bool>, policy: Option<StripPolicy>) -> BlockOptions {
+        let mut o = BlockOptions::new();
+        if let Some(be) = order {
+            o = o.with_byte_order(order_of(be));
+        }
+        if let Some(p) = policy {
+            o = o.with_policy(p);
+        }
+        o
+    }
+
     /// Plan under the small budget, then the default when the small refuses.
-    fn plan_for(source: &[u8], order: Option<bool>) -> Result<ExifBlock<'_>, BlockError> {
-        let opts = |o: BlockOptions| match order {
-            Some(be) => o.with_byte_order(order_of(be)),
-            None => o,
-        };
-        let small = opts(BlockOptions::new().with_max_len(SMALL_BUDGET));
+    fn plan_for(
+        source: &[u8],
+        order: Option<bool>,
+        policy: Option<StripPolicy>,
+    ) -> Result<ExifBlock<'_>, BlockError> {
+        let small = options(order, policy).with_max_len(SMALL_BUDGET);
         match exif_block(source, &small) {
-            Err(BlockError::OverBudget { .. }) => exif_block(source, &opts(BlockOptions::new())),
+            Err(BlockError::OverBudget { .. }) => exif_block(source, &options(order, policy)),
             other => other,
         }
     }
@@ -182,18 +254,11 @@ mod exif_block_invariants {
     type Built = (Vec<u8>, bool, Option<u32>, Option<u32>, usize);
 
     fn build_at(source: &[u8], base: u32, order: Option<bool>) -> Option<Built> {
-        let plan = plan_for(source, order).ok()?;
+        let plan = plan_for(source, order, None).ok()?;
         let block = match plan.write(base) {
             Ok(b) => b,
             Err(_) => {
-                let big = exif_block(
-                    source,
-                    &match order {
-                        Some(be) => BlockOptions::new().with_byte_order(order_of(be)),
-                        None => BlockOptions::new(),
-                    },
-                )
-                .ok()?;
+                let big = exif_block(source, &options(order, None)).ok()?;
                 return Some((
                     big.write(base).ok()?,
                     big.byte_order() == ByteOrder::Big,
@@ -216,15 +281,23 @@ mod exif_block_invariants {
     /// or the input is too short. Panics on an untyped refusal, a refusal
     /// where the library has no right to one, or a failed self-check.
     pub fn facts(data: &[u8]) -> Option<Facts> {
-        let (base, cross, source) = decode(data)?;
+        let (base, cross, policy, source) = decode(data)?;
         let header_be = header_order(source);
         // The order asked for: the other one, when bit 0 is set and the header
         // can be read (an unreadable one is refused by the library anyway).
         let asked = header_be.map(|be| be != cross);
-        let plan = match plan_for(source, asked) {
+        let plan = match plan_for(source, asked, policy) {
             Ok(p) => p,
             Err(e) => {
                 assert_typed_refusal(&e);
+                // A policy never changes whether a source builds (SPEC-027).
+                if policy.is_some() {
+                    let plain_refused = exif_block(source, &options(asked, None)).is_err();
+                    assert!(
+                        refusal_matches(true, plain_refused),
+                        "the policy build refused ({e:?}) where the no-policy build did not"
+                    );
+                }
                 return None;
             }
         };
@@ -233,14 +306,8 @@ mod exif_block_invariants {
         let (plan, block) = match plan.write(base) {
             Ok(b) => (plan, b),
             Err(BlockError::OverBudget { .. }) => {
-                let big = exif_block(
-                    source,
-                    &match asked {
-                        Some(be) => BlockOptions::new().with_byte_order(order_of(be)),
-                        None => BlockOptions::new(),
-                    },
-                )
-                .expect("a plan the small budget made is a plan under the default");
+                let big = exif_block(source, &options(asked, policy))
+                    .expect("a plan the small budget made is a plan under the default");
                 match big.write(base) {
                     Ok(b) => (big, b),
                     // The scratch image alone is over 16 MiB: not at 64 KiB.
@@ -252,19 +319,13 @@ mod exif_block_invariants {
             Err(BlockError::BadBase { base: b }) if b < 8 && !plan.is_empty() => return None,
             Err(e) => panic!("write({base}) failed on a plan that was made: {e:?}"),
         };
-        let again_plan = plan_for(source, asked).expect("the same input plans twice");
+        let again_plan = plan_for(source, asked, policy).expect("the same input plans twice");
         let again = again_plan
             .write(base)
             .or_else(|_| {
-                exif_block(
-                    source,
-                    &match asked {
-                        Some(be) => BlockOptions::new().with_byte_order(order_of(be)),
-                        None => BlockOptions::new(),
-                    },
-                )
-                .expect("plans under the default")
-                .write(base)
+                exif_block(source, &options(asked, policy))
+                    .expect("plans under the default")
+                    .write(base)
             })
             .expect("the same input writes twice");
         let be = plan.byte_order() == ByteOrder::Big;
@@ -291,6 +352,19 @@ mod exif_block_invariants {
             }
             _ => None,
         };
+        let plain = exif_block(source, &options(asked, None))
+            .ok()
+            .map(|pp| plain_of(&pp, base));
+        let policy_omits = plan
+            .omissions()
+            .iter()
+            .filter_map(|o| match o.reason() {
+                OmitReason::Policy { category } => {
+                    Some((ifd_code(o.ifd()), o.tag(), o.field_type(), category))
+                }
+                _ => None,
+            })
+            .collect();
         Some(Facts {
             base,
             source: source.to_vec(),
@@ -311,7 +385,42 @@ mod exif_block_invariants {
             again,
             again_omissions: omit_list(&again_plan),
             again_len: again_plan.len(),
+            policy,
+            policy_omits,
+            plain,
         })
+    }
+
+    /// Whether a policy build and the no-policy build of the same input both
+    /// refused or both built.
+    pub fn refusal_matches(policy_refused: bool, plain_refused: bool) -> bool {
+        policy_refused == plain_refused
+    }
+
+    /// The no-policy build's facts, for the policy guards.
+    fn plain_of(pp: &ExifBlock<'_>, base: u32) -> Plain {
+        let be = pp.byte_order() == ByteOrder::Big;
+        let at8 = pp
+            .write(8)
+            .expect("a no-policy plan that was made writes at base 8");
+        let placed = place_parts(be, 8, &at8, pp.exif_position(), pp.gps_position());
+        let mut kept = Vec::new();
+        if let Ok(c) = Container::parse(&placed) {
+            let (e, i, g) = selected(&c);
+            for (code, idx) in [(0u8, e), (1, i), (2, g)] {
+                kept.extend(
+                    rows(&c, idx.unwrap_or(usize::MAX), code, be)
+                        .into_iter()
+                        .map(|r| (code, r.0, r.1)),
+                );
+            }
+        }
+        Plain {
+            omissions: omit_list(pp),
+            kept,
+            block: pp.write(base).ok(),
+            len: pp.len(),
+        }
     }
 
     // ── the harness's own placer ────────────────────────────────────────────
@@ -514,10 +623,14 @@ mod exif_block_invariants {
         }
         let (se, si, sg) = selected(&s);
         let (pe, pi, pg) = selected(&c);
-        // An IFD is in the block when the source has it, whatever its entries.
+        // An IFD is in the block when the source has it, whatever its entries;
+        // except the GPS IFD under a set holding `Gps` (SPEC-027): the placed
+        // file has no GPS IFD exactly when the source has none or the set holds
+        // `Gps`.
+        let gps_gone = f.policy.is_some_and(|p| p.spec().contains(Category::Gps));
         let present = se.is_some() == pe.is_some()
             && si.is_some() == pi.is_some()
-            && sg.is_some() == pg.is_some();
+            && pg.is_none() == (sg.is_none() || gps_gone);
         let want =
             1 + usize::from(pe.is_some()) + usize::from(pi.is_some()) + usize::from(pg.is_some());
         present && c.ifds().len() == want
@@ -605,6 +718,94 @@ mod exif_block_invariants {
         same && back
     }
 
+    /// The category the policy's lookup gives an entry of the IFD with code
+    /// `code` (0 Exif, 1 Interop, 2 GPS): by tag id in the Exif IFD, always
+    /// `Gps` in the GPS IFD, and IFD0's lookup in the Interop IFD (the strip's).
+    fn lookup(code: u8, tag: u16) -> Option<Category> {
+        match code {
+            0 => categorize(IfdKind::Exif, tag),
+            1 => categorize(IfdKind::Ifd0, tag),
+            _ => categorize(IfdKind::Gps, tag),
+        }
+    }
+
+    fn policy_entries_holds(f: &Facts) -> bool {
+        let Some(policy) = f.policy else {
+            return true;
+        };
+        let set = policy.spec();
+        let placed = place(f);
+        let Ok(c) = Container::parse(&placed) else {
+            return false;
+        };
+        let (e, i, g) = selected(&c);
+        [(0u8, e), (1, i), (2, g)].into_iter().all(|(code, idx)| {
+            rows(&c, idx.unwrap_or(usize::MAX), code, f.be)
+                .iter()
+                .all(|r| !lookup(code, r.0).is_some_and(|cat| set.contains(cat)))
+        })
+    }
+
+    fn policy_gps_holds(f: &Facts) -> bool {
+        let Some(policy) = f.policy else {
+            return true;
+        };
+        if !policy.spec().contains(Category::Gps) {
+            return true;
+        }
+        let placed = place(f);
+        Container::parse(&placed)
+            .map(|c| selected(&c).2.is_none())
+            .unwrap_or(false)
+    }
+
+    fn policy_plain_holds(f: &Facts) -> bool {
+        let Some(policy) = f.policy else {
+            return true;
+        };
+        let Some(plain) = &f.plain else {
+            return false;
+        };
+        let set = policy.spec();
+        let is_policy = |o: &Omit| f.policy_omits.iter().any(|p| (p.0, p.1, p.2) == *o);
+        let rest: Vec<Omit> = f
+            .omissions
+            .iter()
+            .filter(|o| !is_policy(o))
+            .copied()
+            .collect();
+        let mut taken: Vec<(u8, u16, u16)> =
+            f.policy_omits.iter().map(|p| (p.0, p.1, p.2)).collect();
+        taken.sort_unstable();
+        let mut want: Vec<(u8, u16, u16)> = plain
+            .kept
+            .iter()
+            .filter(|k| lookup(k.0, k.1).is_some_and(|c| set.contains(c)))
+            .copied()
+            .collect();
+        want.sort_unstable();
+        rest == plain.omissions && taken == want
+    }
+
+    fn policy_empty_set_holds(f: &Facts) -> bool {
+        let Some(policy) = f.policy else {
+            return true;
+        };
+        if !policy.spec().is_empty() {
+            return true;
+        }
+        f.plain.as_ref().is_some_and(|p| {
+            p.block.as_ref() == Some(&f.block) && p.omissions == f.omissions && p.len == f.len
+        })
+    }
+
+    fn policy_category_holds(f: &Facts) -> bool {
+        let set = f.policy.map(StripPolicy::spec);
+        f.policy_omits.iter().all(|(code, tag, _, cat)| {
+            set.is_some_and(|s| s.contains(*cat)) && lookup(*code, *tag) == Some(*cat)
+        })
+    }
+
     pub fn holds(g: Guard, f: &Facts) -> bool {
         match g {
             Guard::Length => length_holds(f),
@@ -616,6 +817,11 @@ mod exif_block_invariants {
             Guard::Order => order_holds(f),
             Guard::ReasonOnlyCross => reason_only_cross_holds(f),
             Guard::RoundTrip => round_trip_holds(f),
+            Guard::PolicyEntries => policy_entries_holds(f),
+            Guard::PolicyGps => policy_gps_holds(f),
+            Guard::PolicyPlain => policy_plain_holds(f),
+            Guard::PolicyEmptySet => policy_empty_set_holds(f),
+            Guard::PolicyCategory => policy_category_holds(f),
         }
     }
 

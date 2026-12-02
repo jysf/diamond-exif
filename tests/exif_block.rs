@@ -1601,6 +1601,11 @@ fn exif_block_judge_is_the_only_copy() {
             "mod exif_block_judge;",
         ),
         (
+            "tests/exif_block_policy_live.rs",
+            include_str!("exif_block_policy_live.rs"),
+            "mod exif_block_judge;",
+        ),
+        (
             "tests/exif_block_oracle.rs",
             include_str!("exif_block_oracle.rs"),
             "mod exif_block_judge;",
@@ -1648,4 +1653,612 @@ fn exif_block_judge_is_the_only_copy() {
             "{file} does not use the shared judge ({reaches})"
         );
     }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SPEC-027: a strip policy while building (DEC-014 amendment of 2026-12-02).
+// The AC4 table is typed by hand from DEC-009 and is the one copy of the
+// presets' columns here; every other test derives the set from `spec()`.
+// ═════════════════════════════════════════════════════════════════════════════
+
+use exif_block_shapes::policy_shapes;
+use exif_core::audit::{categorize, Category};
+use exif_core::{StripPolicy, StripSpec};
+
+fn policy_shape(name: &str) -> Shape {
+    policy_shapes()
+        .into_iter()
+        .find(|s| s.name == name)
+        .unwrap_or_else(|| panic!("no policy shape {name}"))
+}
+
+/// The five presets, then the two custom sets of AC2.
+fn seven_policies() -> Vec<StripPolicy> {
+    let mut v = StripPolicy::PRESETS.to_vec();
+    v.push(StripPolicy::Custom(StripSpec::all().exclude(Category::Gps)));
+    v.push(StripPolicy::Custom(StripSpec::none()));
+    v
+}
+
+/// Every shape the policy tests run over: the AC1 shapes and the policy ones.
+fn policy_test_shapes() -> Vec<Shape> {
+    let mut v = all_shapes();
+    v.extend(order_shapes());
+    v.extend(policy_shapes());
+    v
+}
+
+fn build_with<'a>(
+    bytes: &'a [u8],
+    policy: Option<StripPolicy>,
+    order: Option<ByteOrder>,
+) -> Result<ExifBlock<'a>, BlockError> {
+    let mut o = BlockOptions::new();
+    if let Some(p) = policy {
+        o = o.with_policy(p);
+    }
+    if let Some(order) = order {
+        o = o.with_byte_order(order);
+    }
+    exif_block(bytes, &o)
+}
+
+/// Everything a block says about itself, with the bytes at base 8.
+type Fingerprint = (
+    u32,
+    Option<u32>,
+    Option<u32>,
+    Vec<exif_core::write::Omission>,
+    Vec<u8>,
+);
+
+fn fingerprint(r: Result<ExifBlock<'_>, BlockError>) -> Result<Fingerprint, BlockError> {
+    let p = r?;
+    let bytes = p.write(8)?;
+    Ok((
+        p.len(),
+        p.exif_position(),
+        p.gps_position(),
+        p.omissions().to_vec(),
+        bytes,
+    ))
+}
+
+fn rank(i: BlockIfd) -> u8 {
+    match i {
+        BlockIfd::Exif => 0,
+        BlockIfd::Interop => 1,
+        _ => 2,
+    }
+}
+
+/// The policy's lookup (DEC-014 amendment 2026-12-02, item 2).
+fn lookup(i: BlockIfd, tag: u16) -> Option<Category> {
+    match i {
+        BlockIfd::Exif => categorize(IfdKind::Exif, tag),
+        BlockIfd::Gps => categorize(IfdKind::Gps, tag),
+        // The strip's lookup for an Interop entry is IFD0's.
+        _ => categorize(IfdKind::Ifd0, tag),
+    }
+}
+
+/// `(ifd rank, tag, type)` of every entry the block holds, read back from the
+/// placed file at base 8 with the crate's walk.
+fn placed_entries(p: &ExifBlock<'_>) -> Vec<(u8, u16, u16)> {
+    let be = p.byte_order() == ByteOrder::Big;
+    let block = p.write(8).expect("write");
+    let placed = place(be, 8, &block, p.exif_position(), p.gps_position());
+    let c = Container::parse(&placed).expect("placed file parses");
+    let exif = by_parent(&c, IfdKind::Exif, 0);
+    let interop = exif.and_then(|e| by_parent(&c, IfdKind::Interop, e));
+    let gps = by_parent(&c, IfdKind::Gps, 0);
+    let mut out = Vec::new();
+    for (which, idx) in [(0u8, exif), (1, interop), (2, gps)] {
+        if let Some(i) = idx {
+            for e in c.ifds()[i].entries() {
+                out.push((which, e.tag(), e.field_type()));
+            }
+        }
+    }
+    out
+}
+
+fn is_policy(o: &exif_core::write::Omission) -> bool {
+    matches!(o.reason(), OmitReason::Policy { .. })
+}
+
+fn policy_omission_rows(p: &ExifBlock<'_>) -> Vec<(u8, u16, u16, Category)> {
+    let mut v: Vec<_> = p
+        .omissions()
+        .iter()
+        .filter_map(|o| match o.reason() {
+            OmitReason::Policy { category } => {
+                Some((rank(o.ifd()), o.tag(), o.field_type(), category))
+            }
+            _ => None,
+        })
+        .collect();
+    v.sort_by_key(|r| (r.0, r.1));
+    v
+}
+
+fn other_order(be: bool) -> ByteOrder {
+    order_of(!be)
+}
+
+/// AC1: with no policy, and with an empty custom set, the builder is what it
+/// was: the same bytes at base 8, positions and omissions, or the same refusal.
+#[test]
+fn exif_block_policy_none_is_unchanged_over_every_shape() {
+    assert_eq!(BlockOptions::default().policy(), None);
+    assert_eq!(
+        BlockOptions::new()
+            .with_policy(StripPolicy::AllPii)
+            .policy(),
+        Some(StripPolicy::AllPii)
+    );
+    let empty = StripPolicy::Custom(StripSpec::none());
+    let (mut built, mut refused) = (0usize, 0usize);
+    for s in policy_test_shapes() {
+        for order in [None, Some(other_order(src_be(&s)))] {
+            let none = fingerprint(build_with(&s.bytes, None, order));
+            let with_empty = fingerprint(build_with(&s.bytes, Some(empty), order));
+            assert_eq!(none, with_empty, "{} {order:?}", s.name);
+            match none {
+                Ok(f) => {
+                    built += 1;
+                    assert!(
+                        !f.3.iter().any(is_policy),
+                        "{}: a Policy omission with no policy",
+                        s.name
+                    );
+                }
+                Err(_) => refused += 1,
+            }
+        }
+    }
+    println!(
+        "AC1: {built} builds and {refused} refusals, each equal with no policy and an empty set"
+    );
+    assert!(
+        built > 1900 && refused > 20,
+        "{built} built, {refused} refused"
+    );
+}
+
+/// AC2: over every shape, the seven policies and both orders, a refusal stays
+/// the same refusal; otherwise the non-`Policy` omissions are unchanged and the
+/// `Policy` ones are exactly the entries the no-policy block kept whose
+/// category is in the set, and the block holds the rest.
+#[test]
+fn exif_block_policy_adds_only_policy_omissions() {
+    let (mut checked, mut refusals, mut policy_total, mut with_policy) =
+        (0usize, 0usize, 0usize, 0usize);
+    let shapes = policy_test_shapes();
+    for s in &shapes {
+        for order in [None, Some(other_order(src_be(s)))] {
+            let base = build_with(&s.bytes, None, order);
+            let base_kept = base.as_ref().ok().map(placed_entries);
+            for policy in seven_policies() {
+                let got = build_with(&s.bytes, Some(policy), order);
+                checked += 1;
+                let (base, base_kept) = match (&base, &base_kept) {
+                    (Err(e), _) => {
+                        refusals += 1;
+                        assert_eq!(got.as_ref().err(), Some(e), "{} {policy:?}", s.name);
+                        continue;
+                    }
+                    (Ok(b), Some(k)) => (b, k),
+                    _ => unreachable!(),
+                };
+                let got = got.unwrap_or_else(|e| panic!("{} {policy:?}: {e}", s.name));
+                let spec = policy.spec();
+                // The non-Policy omissions are exactly the no-policy ones.
+                let rest: Vec<_> = got.omissions().iter().filter(|o| !is_policy(o)).collect();
+                let base_omissions: Vec<_> = base.omissions().iter().collect();
+                assert_eq!(rest, base_omissions, "{} {policy:?} {order:?}", s.name);
+                // The Policy ones are the kept entries in the set.
+                let mut want: Vec<(u8, u16, u16, Category)> = Vec::new();
+                for (r, tag, ty) in base_kept {
+                    let which = match r {
+                        0 => BlockIfd::Exif,
+                        1 => BlockIfd::Interop,
+                        _ => BlockIfd::Gps,
+                    };
+                    if let Some(c) = lookup(which, *tag).filter(|c| spec.contains(*c)) {
+                        want.push((*r, *tag, *ty, c));
+                    }
+                }
+                want.sort_by_key(|r| (r.0, r.1));
+                assert_eq!(
+                    policy_omission_rows(&got),
+                    want,
+                    "{} {policy:?} {order:?}",
+                    s.name
+                );
+                policy_total += want.len();
+                with_policy += usize::from(!want.is_empty());
+                // The block holds the no-policy block's entries less those, and
+                // nothing in the set. Under Gps the GPS IFD is not written.
+                let mut kept: Vec<(u8, u16, u16)> = base_kept
+                    .iter()
+                    .filter(|e| !want.iter().any(|w| (w.0, w.1) == (e.0, e.1)))
+                    .copied()
+                    .collect();
+                kept.sort();
+                let mut held = placed_entries(&got);
+                held.sort();
+                assert_eq!(held, kept, "{} {policy:?} {order:?} entries", s.name);
+                assert_eq!(
+                    got.gps_position().is_none(),
+                    base.gps_position().is_none() || spec.contains(Category::Gps),
+                    "{} {policy:?}: GPS position",
+                    s.name
+                );
+                // And it writes at another base.
+                got.write(1000)
+                    .unwrap_or_else(|e| panic!("{} {policy:?} at 1000: {e}", s.name));
+            }
+        }
+    }
+    println!(
+        "AC2: {} shapes x 7 policies x 2 orders = {checked} checks ({refusals} refusals unchanged), {policy_total} Policy omissions in {with_policy} builds",
+        shapes.len()
+    );
+    assert!(checked > 13000, "{checked}");
+    assert!(policy_total > 1000, "{policy_total}");
+}
+
+/// AC2, the refusal half: a policy never changes whether a source builds, and
+/// `refuse-unreadable-gps-value` still refuses under `Gps`.
+#[test]
+fn exif_block_policy_never_changes_a_refusal() {
+    let mut n = 0usize;
+    for s in all_shapes() {
+        let Expect::Refuse(want) = &s.expect else {
+            continue;
+        };
+        for policy in seven_policies() {
+            let err = exif_block(&s.bytes, &BlockOptions::new().with_policy(policy))
+                .err()
+                .unwrap_or_else(|| panic!("{} {policy:?}: built, expected {want}", s.name));
+            assert_eq!(&key(&err), want, "{} {policy:?}", s.name);
+            n += 1;
+        }
+    }
+    println!("{n} refusals under a policy equal the key of the shape");
+    assert!(n >= 7 * 20, "{n} refusals checked");
+    for tag in ["le", "be"] {
+        let s = shape(&format!("refuse-unreadable-gps-value/{tag}"));
+        assert_eq!(s.expect, Expect::Refuse("unreadable:gps:0x0002".into()));
+        for policy in [StripPolicy::Gps, StripPolicy::Everything] {
+            let got = exif_block(&s.bytes, &BlockOptions::new().with_policy(policy));
+            assert_eq!(
+                got.err(),
+                Some(BlockError::Unbuildable {
+                    reason: UnbuildableReason::UnreadableValue {
+                        ifd: BlockIfd::Gps,
+                        tag: 0x0002
+                    }
+                }),
+                "{tag} {policy:?}"
+            );
+        }
+    }
+}
+
+/// An Exif IFD of `tags` (each an ASCII "x"), a GPS IFD of `gps` entries when
+/// given, in the byte order `be`.
+fn tiny(be: bool, exif: &[u16], gps: Option<&[u16]>) -> Vec<u8> {
+    use exif_block_shapes::{build, ifd, ptr, Enc};
+    let c = Enc { be };
+    let entries = |tags: &[u16]| tags.iter().map(|t| c.ascii(*t, "x")).collect::<Vec<_>>();
+    let mut ifd0 = vec![ptr(0x8769, 1)];
+    let mut ifds = vec![ifd(vec![]), ifd(entries(exif))];
+    if let Some(gps) = gps {
+        ifd0.push(ptr(0x8825, 2));
+        ifds.push(ifd(entries(gps)));
+    }
+    ifds[0] = ifd(ifd0);
+    build(be, &ifds)
+}
+
+/// AC3: under `Gps` the GPS IFD is not written, whatever it holds.
+#[test]
+fn exif_block_policy_gps_leaves_the_gps_ifd_out() {
+    let gps = OmitReason::Policy {
+        category: Category::Gps,
+    };
+    for tag in ["le", "be"] {
+        // The design sample: Exif kept, GPS gone, every GPS entry reported once.
+        let s = shape(&format!("sample/{tag}"));
+        let none = plan(&s);
+        let p = exif_block(&s.bytes, &BlockOptions::new().with_policy(StripPolicy::Gps)).unwrap();
+        assert!(p.exif_position().is_some() && p.gps_position().is_none());
+        let gps_tags = none
+            .omissions()
+            .iter()
+            .filter(|o| o.ifd() == BlockIfd::Gps)
+            .count();
+        let reported: Vec<u16> = p
+            .omissions()
+            .iter()
+            .filter(|o| o.ifd() == BlockIfd::Gps)
+            .map(|o| o.tag())
+            .collect();
+        assert_eq!(reported, [0x0001, 0x0002, 0x001B], "{tag}");
+        assert_eq!(gps_tags, 0);
+        assert!(p
+            .omissions()
+            .iter()
+            .filter(|o| o.ifd() == BlockIfd::Gps)
+            .all(|o| o.reason() == gps));
+        assert!(placed_entries(&p).iter().all(|e| e.0 != 2));
+
+        // A GPS-only source gives an empty result, which is not read back.
+        let s = shape(&format!("gps-only/{tag}"));
+        let p = exif_block(&s.bytes, &BlockOptions::new().with_policy(StripPolicy::Gps)).unwrap();
+        assert!(p.is_empty());
+        assert_eq!(p.len(), 0);
+        assert!(p.exif_position().is_none() && p.gps_position().is_none());
+        assert_eq!(p.omissions().len(), 2, "{tag}: both GPS entries reported");
+        assert!(p.omissions().iter().all(|o| o.reason() == gps));
+        assert_eq!(p.write(8), Ok(Vec::new()));
+
+        // An Exif IFD the policy empties is still written, and so is its
+        // position; the policy block of `empty-exif-and-gps` is that IFD alone.
+        let s = shape(&format!("empty-exif-and-gps/{tag}"));
+        let p = exif_block(&s.bytes, &BlockOptions::new().with_policy(StripPolicy::Gps)).unwrap();
+        assert_eq!(
+            (p.exif_position(), p.gps_position(), p.len()),
+            (Some(0), None, 6)
+        );
+        assert_eq!(p.omissions().len(), 1);
+    }
+    for be in [false, true] {
+        // An empty GPS IFD in the source is not written either.
+        let data = tiny(be, &[0x8827], Some(&[]));
+        let none = exif_block(&data, &BlockOptions::new()).unwrap();
+        assert!(none.gps_position().is_some());
+        let p = exif_block(&data, &BlockOptions::new().with_policy(StripPolicy::Gps)).unwrap();
+        assert!(p.gps_position().is_none() && p.omissions().is_empty());
+        assert!(p.len() < none.len());
+        // An Exif IFD the policy empties is written with no entries.
+        let data = tiny(be, &[0x9003], None);
+        let p = exif_block(&data, &BlockOptions::new().with_policy(StripPolicy::AllPii)).unwrap();
+        assert_eq!(p.exif_position(), Some(0));
+        assert_eq!(p.len(), 6);
+        assert_eq!(
+            policy_omission_rows(&p),
+            [(0, 0x9003, 2, Category::Timestamps)]
+        );
+        assert!(placed_entries(&p).is_empty());
+    }
+}
+
+/// AC3: an Interop IFD the policy empties is written with no entries, and the
+/// Exif IFD keeps 0xA005.
+#[test]
+fn exif_block_policy_empties_interop_and_keeps_its_pointer() {
+    for tag in ["le", "be"] {
+        let s = policy_shape(&format!("policy/interop-all-categorised/{tag}"));
+        let p = exif_block(
+            &s.bytes,
+            &BlockOptions::new().with_policy(StripPolicy::AllPii),
+        )
+        .unwrap();
+        assert_eq!(
+            policy_omission_rows(&p),
+            [
+                (1, 0x9003, 2, Category::Timestamps),
+                (1, 0xA431, 2, Category::DeviceId)
+            ]
+        );
+        assert_eq!(p.omissions().len(), 2);
+        let held = placed_entries(&p);
+        assert_eq!(
+            held.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>(),
+            [(0, 0x829A), (0, 0xA005)],
+            "{tag}: the Exif IFD keeps 0x829A and the pointer; the Interop IFD is empty"
+        );
+        // The Interop IFD exists, with no entries.
+        let be = p.byte_order() == ByteOrder::Big;
+        let block = p.write(8).unwrap();
+        let placed = place(be, 8, &block, p.exif_position(), p.gps_position());
+        let c = Container::parse(&placed).unwrap();
+        let exif = by_parent(&c, IfdKind::Exif, 0).expect("Exif IFD");
+        let interop = by_parent(&c, IfdKind::Interop, exif).expect("Interop IFD");
+        assert!(c.ifds()[interop].entries().is_empty());
+    }
+}
+
+/// AC4's table, typed by hand from DEC-009 (not from `spec()` or `categorize`):
+/// per preset, the `Policy` omissions it adds over the preset before it, as
+/// `(IFD rank, tag, category)` with rank 0 Exif, 1 Interop, 2 GPS.
+type Cell = (u8, u16, Category);
+const ADDED: [(&str, &[Cell]); 5] = [
+    (
+        "gps",
+        &[
+            (2, 0x0000, Category::Gps),
+            (2, 0x0001, Category::Gps),
+            (2, 0x0002, Category::Gps),
+        ],
+    ),
+    (
+        "gps_and_device",
+        &[
+            (0, 0xA431, Category::DeviceId),
+            (1, 0xA431, Category::DeviceId),
+        ],
+    ),
+    (
+        "all_pii",
+        &[
+            (0, 0x9003, Category::Timestamps),
+            (0, 0xA430, Category::Authorship),
+            (0, 0x9286, Category::FreeText),
+            (0, 0xA433, Category::CameraModel),
+            (0, 0xC634, Category::MakerNote),
+            (1, 0x9003, Category::Timestamps),
+            (1, 0x9286, Category::FreeText),
+        ],
+    ),
+    (
+        "all",
+        &[
+            (0, 0x8298, Category::Rights),
+            (0, 0xA439, Category::Software),
+            (0, 0x02BC, Category::Xmp),
+            (0, 0x83BB, Category::Iptc),
+        ],
+    ),
+    ("everything", &[(0, 0x8773, Category::Icc)]),
+];
+
+/// The tags each IFD of `policy/every-category` holds, typed by hand.
+const EVERY_EXIF: [u16; 14] = [
+    0x02BC, 0x8298, 0x829A, 0x83BB, 0x8773, 0x9003, 0x927C, 0x9286, 0xA005, 0xA430, 0xA431, 0xA433,
+    0xA439, 0xC634,
+];
+const EVERY_INTEROP: [u16; 4] = [0x0001, 0x9003, 0x9286, 0xA431];
+const EVERY_GPS: [u16; 3] = [0x0000, 0x0001, 0x0002];
+
+/// AC4: the cell table, in both source orders and both target orders.
+#[test]
+fn exif_block_policy_cells_on_every_category_shape() {
+    let mut cells = 0usize;
+    for tag in ["le", "be"] {
+        let s = policy_shape(&format!("policy/every-category/{tag}"));
+        for order in [None, Some(other_order(src_be(&s)))] {
+            let mut removed: Vec<(u8, u16, Category)> = Vec::new();
+            for (i, preset) in StripPolicy::PRESETS.iter().enumerate() {
+                assert_eq!(preset.name(), ADDED[i].0);
+                removed.extend_from_slice(ADDED[i].1);
+                let p = build_with(&s.bytes, Some(*preset), order)
+                    .unwrap_or_else(|e| panic!("{tag} {preset:?}: {e}"));
+                let got: Vec<(u8, u16, Category)> = policy_omission_rows(&p)
+                    .into_iter()
+                    .map(|(r, t, _, c)| (r, t, c))
+                    .collect();
+                let mut want = removed.clone();
+                want.sort_by_key(|r| (r.0, r.1));
+                assert_eq!(got, want, "{tag} {order:?} {preset:?}");
+                assert_eq!(
+                    policy_omission_rows(&p).len(),
+                    removed.len(),
+                    "{tag} {preset:?}: each reported once"
+                );
+                // Under every preset 0x927C is a MakerNote omission, never Policy.
+                let rest: Vec<_> = p.omissions().iter().filter(|o| !is_policy(o)).collect();
+                assert_eq!(rest.len(), 1, "{tag} {preset:?}");
+                assert_eq!(
+                    (rest[0].ifd(), rest[0].tag(), rest[0].reason()),
+                    (BlockIfd::Exif, 0x927C, OmitReason::MakerNote)
+                );
+                // The block holds every other entry.
+                let mut held: Vec<(u8, u16)> =
+                    placed_entries(&p).iter().map(|e| (e.0, e.1)).collect();
+                held.sort();
+                let mut want_held: Vec<(u8, u16)> = Vec::new();
+                for (rank, tags) in [
+                    (0u8, &EVERY_EXIF[..]),
+                    (1, &EVERY_INTEROP[..]),
+                    (2, &EVERY_GPS[..]),
+                ] {
+                    for t in tags {
+                        let gone = removed.iter().any(|r| (r.0, r.1) == (rank, *t))
+                            || (rank, *t) == (0, 0x927C);
+                        if !gone {
+                            want_held.push((rank, *t));
+                        }
+                    }
+                }
+                want_held.sort();
+                assert_eq!(held, want_held, "{tag} {order:?} {preset:?} entries");
+                if i == 4 {
+                    assert_eq!(
+                        held,
+                        [(0, 0x829A), (0, 0xA005), (1, 0x0001)],
+                        "{tag} {order:?}: under Everything"
+                    );
+                }
+                cells += 1;
+            }
+        }
+    }
+    println!("AC4: {cells} preset cells (2 source orders x 2 block orders x 5 presets)");
+    assert_eq!(cells, 20);
+}
+
+/// AC5: custom sets.
+#[test]
+fn exif_block_policy_custom_sets() {
+    for tag in ["le", "be"] {
+        let s = policy_shape(&format!("policy/every-category/{tag}"));
+        // Everything but GPS: the GPS IFD stays whole, all else goes.
+        let p = exif_block(
+            &s.bytes,
+            &BlockOptions::new()
+                .with_policy(StripPolicy::Custom(StripSpec::all().exclude(Category::Gps))),
+        )
+        .unwrap();
+        assert!(p.gps_position().is_some());
+        let held: Vec<(u8, u16)> = placed_entries(&p).iter().map(|e| (e.0, e.1)).collect();
+        assert_eq!(
+            held,
+            [
+                (0, 0x829A),
+                (0, 0xA005),
+                (1, 0x0001),
+                (2, 0x0000),
+                (2, 0x0001),
+                (2, 0x0002)
+            ],
+            "{tag}"
+        );
+        let every_removal: usize = ADDED.iter().map(|a| a.1.len()).sum::<usize>() - EVERY_GPS.len();
+        assert_eq!(policy_omission_rows(&p).len(), every_removal);
+        // Rights alone: only 0x8298.
+        let p = exif_block(
+            &s.bytes,
+            &BlockOptions::new().with_policy(StripPolicy::Custom(
+                StripSpec::none().include(Category::Rights),
+            )),
+        )
+        .unwrap();
+        assert_eq!(policy_omission_rows(&p), [(0, 0x8298, 2, Category::Rights)]);
+        // {Gps} is the Gps preset.
+        let custom = exif_block(
+            &s.bytes,
+            &BlockOptions::new().with_policy(StripPolicy::Custom(
+                StripSpec::none().include(Category::Gps),
+            )),
+        )
+        .unwrap();
+        let preset =
+            exif_block(&s.bytes, &BlockOptions::new().with_policy(StripPolicy::Gps)).unwrap();
+        assert_eq!(custom.omissions(), preset.omissions());
+        assert_eq!(custom.write(8), preset.write(8));
+        assert_eq!(custom.gps_position(), None);
+    }
+}
+
+#[test]
+fn omit_reason_policy_and_block_check_policy_display() {
+    let reason = OmitReason::Policy {
+        category: Category::DeviceId,
+    };
+    assert_eq!(
+        reason.to_string(),
+        "the strip policy removes its category (device_id)"
+    );
+    assert_eq!(exif_core::write::BlockCheck::Policy.to_string(), "policy");
+    let s = shape("sample/le");
+    let p = exif_block(&s.bytes, &BlockOptions::new().with_policy(StripPolicy::Gps)).unwrap();
+    let line = p.omissions().iter().last().unwrap().to_string();
+    assert!(
+        line.ends_with("left out: the strip policy removes its category (gps)"),
+        "{line}"
+    );
 }

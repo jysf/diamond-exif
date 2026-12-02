@@ -1539,3 +1539,298 @@ fn value_comparison_fails_write_when_the_converter_is_wrong() {
         );
     }
 }
+
+// ── SPEC-027: the strip policy ──────────────────────────────────────────────
+
+use crate::audit::Category;
+use crate::policy::StripSpec;
+
+fn plan_under(data: &[u8], policy: StripPolicy) -> ExifBlock<'_> {
+    exif_block(data, &BlockOptions::new().with_policy(policy)).unwrap()
+}
+
+/// IFD0 with the Exif pointer; an Exif IFD holding an uncategorised RATIONAL
+/// and SHORT and 0xA431 BodySerialNumber (DeviceId, out of line).
+fn serial_source(be: bool) -> Vec<u8> {
+    let (n, serial) = ascii("SERIAL");
+    build(
+        be,
+        &[
+            vec![ptr(0x8769, 1)],
+            vec![
+                e(0x829A, RATIONAL, 1, rationals(be, &[(1, 250)])),
+                e(0x8827, SHORT, 1, w16(be, 200).to_vec()),
+                e(0xA431, ASCII, n, serial),
+            ],
+        ],
+    )
+}
+
+/// A source with an Exif IFD of one SHORT and nothing else.
+fn short_only_source(be: bool) -> Vec<u8> {
+    build(
+        be,
+        &[
+            vec![ptr(0x8769, 1)],
+            vec![e(0x8827, SHORT, 1, w16(be, 200).to_vec())],
+        ],
+    )
+}
+
+#[test]
+fn policy_none_and_empty_custom_build_what_spec_041_builds() {
+    assert_eq!(BlockOptions::default().policy(), None);
+    assert_eq!(
+        BlockOptions::new().with_policy(StripPolicy::Gps).policy(),
+        Some(StripPolicy::Gps)
+    );
+    for be in [false, true] {
+        for data in [sample(be), serial_source(be), short_only_source(be)] {
+            for cross in [None, Some(other(be))] {
+                let with = |options: BlockOptions| {
+                    let options = match cross {
+                        Some(order) => options.with_byte_order(order),
+                        None => options,
+                    };
+                    let p = exif_block(&data, &options).unwrap();
+                    (
+                        p.len(),
+                        p.exif_position(),
+                        p.gps_position(),
+                        p.omissions().to_vec(),
+                        p.write(8).unwrap(),
+                    )
+                };
+                let none = with(BlockOptions::new());
+                let empty =
+                    with(BlockOptions::new().with_policy(StripPolicy::Custom(StripSpec::none())));
+                assert_eq!(none, empty, "big-endian {be}, cross {cross:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn policy_gps_ifd_is_not_written_and_every_entry_is_reported() {
+    let data = sample(false);
+    let p = plan_under(&data, StripPolicy::Gps);
+    assert_eq!(p.gps_position(), None);
+    assert!(p.exif_position().is_some());
+    let gps: Vec<_> = p
+        .omissions()
+        .iter()
+        .filter(|o| o.ifd() == BlockIfd::Gps)
+        .map(|o| (o.tag(), o.reason()))
+        .collect();
+    let policy = OmitReason::Policy {
+        category: Category::Gps,
+    };
+    assert_eq!(gps, [(0x0001, policy), (0x0002, policy)]);
+    let bytes = p.write(8).unwrap();
+    // The block is the no-policy block less the GPS table and its value.
+    assert!(bytes.len() < plan(&data).write(8).unwrap().len());
+}
+
+/// What a policy-free plan of `data` writes at base 8, and the plan with the
+/// policy set afterwards: the policy check then sees a block that was never
+/// built under it.
+fn plan_then_set_policy(data: &[u8], policy: StripPolicy) -> (ExifBlock<'_>, Vec<u8>) {
+    let mut p = plan(data);
+    let bytes = p.write(8).unwrap();
+    p.policy = Some(policy);
+    (p, bytes)
+}
+
+#[test]
+fn policy_check_passes_the_undoctored_plan() {
+    for be in [false, true] {
+        let data = serial_source(be);
+        for policy in [
+            StripPolicy::GpsAndDevice,
+            StripPolicy::AllPii,
+            StripPolicy::Everything,
+        ] {
+            let p = plan_under(&data, policy);
+            let bytes = p.write(8).unwrap();
+            assert_eq!(check_block(&p, 8, &bytes), Ok(()), "{policy:?}");
+        }
+        // A plan with no policy and a policy that takes nothing of the source.
+        let data = short_only_source(be);
+        let p = plan_under(&data, StripPolicy::Gps);
+        let bytes = p.write(8).unwrap();
+        assert_eq!(check_block(&p, 8, &bytes), Ok(()));
+    }
+}
+
+/// AC6(a): the policy holds DeviceId, the block keeps 0xA431, and the plan
+/// reports no omission for it: the omissions check passes, only the policy
+/// check can fire.
+#[test]
+fn policy_check_fails_on_a_kept_entry_of_a_removed_category() {
+    let data = serial_source(false);
+    // Control: the same plan, built under the policy, is fine.
+    let built = plan_under(&data, StripPolicy::GpsAndDevice);
+    let bytes = built.write(8).unwrap();
+    assert_eq!(check_block(&built, 8, &bytes), Ok(()));
+    // The plan and block of a build with no policy, judged under the policy.
+    let (p, bytes) = plan_then_set_policy(&data, StripPolicy::GpsAndDevice);
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Policy));
+}
+
+/// AC6(b), (b'), (b''): a `Policy` omission whose category is not its tag's
+/// (b, b') or not in the set (b'').
+#[test]
+fn policy_check_fails_on_a_policy_omission_outside_the_set() {
+    // (b): 0x829A has no category; plan a source without it, then report it.
+    let data = short_only_source(false);
+    let mut p = plan_under(&data, StripPolicy::AllPii);
+    let bytes = p.write(8).unwrap();
+    assert_eq!(check_block(&p, 8, &bytes), Ok(()), "control (b)");
+    p.tables[0].source.push((0x829A, RATIONAL));
+    p.omissions.push(Omission {
+        ifd: BlockIfd::Exif,
+        tag: 0x829A,
+        field_type: RATIONAL,
+        reason: OmitReason::Policy {
+            category: Category::Timestamps,
+        },
+    });
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Policy), "(b)");
+
+    // (b'): 0x9003 is Timestamps; report it as DeviceId (in AllPii's set).
+    let (n, dt) = ascii("2031:02:03 04:05:06");
+    let data = build(
+        false,
+        &[
+            vec![ptr(0x8769, 1)],
+            vec![
+                e(0x8827, SHORT, 1, w16(false, 200).to_vec()),
+                e(0x9003, ASCII, n, dt),
+            ],
+        ],
+    );
+    let mut p = plan_under(&data, StripPolicy::AllPii);
+    let bytes = p.write(8).unwrap();
+    assert_eq!(check_block(&p, 8, &bytes), Ok(()), "control (b')");
+    let omission = p
+        .omissions
+        .iter_mut()
+        .find(|o| o.tag == 0x9003)
+        .expect("0x9003 is omitted under AllPii");
+    assert_eq!(
+        omission.reason,
+        OmitReason::Policy {
+            category: Category::Timestamps
+        }
+    );
+    omission.reason = OmitReason::Policy {
+        category: Category::DeviceId,
+    };
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Policy), "(b')");
+
+    // (b''): under Gps, report 0xA431 as DeviceId: its own category, but not in
+    // the set.
+    let data = short_only_source(false);
+    let mut p = plan_under(&data, StripPolicy::Gps);
+    let bytes = p.write(8).unwrap();
+    assert_eq!(check_block(&p, 8, &bytes), Ok(()), "control (b'')");
+    p.tables[0].source.push((0xA431, ASCII));
+    p.omissions.push(Omission {
+        ifd: BlockIfd::Exif,
+        tag: 0xA431,
+        field_type: ASCII,
+        reason: OmitReason::Policy {
+            category: Category::DeviceId,
+        },
+    });
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Policy), "(b'')");
+}
+
+/// AC6(c): the policy holds Gps and a GPS IFD was written. The GPS table is
+/// empty, so no entry is there for guard (a) to see.
+#[test]
+fn policy_check_fails_on_a_gps_table_under_gps() {
+    let data = build(
+        false,
+        &[
+            vec![ptr(0x8769, 1), ptr(0x8825, 2)],
+            vec![e(0x8827, SHORT, 1, w16(false, 200).to_vec())],
+            vec![],
+        ],
+    );
+    // Control: built under the policy, the GPS table is not written.
+    let built = plan_under(&data, StripPolicy::Gps);
+    assert_eq!(built.gps_position(), None);
+    let bytes = built.write(8).unwrap();
+    assert_eq!(check_block(&built, 8, &bytes), Ok(()));
+    // A plan with no policy keeps the empty GPS table; judged under Gps.
+    let (p, bytes) = plan_then_set_policy(&data, StripPolicy::Gps);
+    assert!(p.gps_position().is_some());
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Policy));
+}
+
+/// A GPS IFD the policy does not write still has to be accounted for: every
+/// source entry reported exactly once, whatever the block holds.
+#[test]
+fn policy_check_accounts_for_a_gps_table_that_is_not_written() {
+    let data = sample(false);
+    let built = plan_under(&data, StripPolicy::Gps);
+    let bytes = built.write(8).unwrap();
+    assert_eq!(check_block(&built, 8, &bytes), Ok(()), "control");
+    assert_eq!(built.dropped.len(), 1);
+
+    // An entry of the dropped table that is not reported.
+    let mut p = built.clone();
+    let at = p
+        .omissions
+        .iter()
+        .position(|o| o.ifd == BlockIfd::Gps)
+        .unwrap();
+    p.omissions.remove(at);
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Omissions));
+
+    // An entry reported twice.
+    let mut p = built.clone();
+    let again = *p.omissions.iter().find(|o| o.ifd == BlockIfd::Gps).unwrap();
+    p.omissions.push(again);
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Omissions));
+
+    // An entry the source never held.
+    let mut p = built.clone();
+    p.omissions.push(Omission {
+        ifd: BlockIfd::Gps,
+        tag: 0x00FF,
+        field_type: ASCII,
+        reason: OmitReason::Policy {
+            category: Category::Gps,
+        },
+    });
+    assert_eq!(check_block(&p, 8, &bytes), Err(BlockCheck::Omissions));
+}
+
+/// A policy never changes a refusal: an unreadable value of an entry the policy
+/// would remove still refuses, because its value is read first.
+#[test]
+fn policy_reads_the_value_before_leaving_an_entry_out() {
+    // 0x0002 GPSLatitude, RATIONAL x 3, with an offset past the end of the file.
+    let data = build(
+        false,
+        &[
+            vec![ptr(0x8825, 1)],
+            vec![raw(0x0002, RATIONAL, 3, w32(false, 0x00FF_FFF0))],
+        ],
+    );
+    let want = Err(BlockError::Unbuildable {
+        reason: UnbuildableReason::UnreadableValue {
+            ifd: BlockIfd::Gps,
+            tag: 0x0002,
+        },
+    });
+    for policy in [None, Some(StripPolicy::Gps), Some(StripPolicy::Everything)] {
+        let mut options = BlockOptions::new();
+        if let Some(p) = policy {
+            options = options.with_policy(p);
+        }
+        assert_eq!(exif_block(&data, &options).map(|_| ()), want, "{policy:?}");
+    }
+}

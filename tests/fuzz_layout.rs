@@ -9202,8 +9202,17 @@ include!("../fuzz/shared/exif_block_invariants.rs");
 /// The committed `exif_block` seed count, pinned: 236 shapes (the AC10 grid, a
 /// DNG and a JPEG's Exif TIFF blob, in both byte orders, the refusal shapes
 /// included) at bases 8 and 1000, the design sample at three edge bases (0, 7,
-/// 65534), an empty input and a one-byte one.
-const EXIF_BLOCK_SEEDS: usize = 477 + EXIF_BLOCK_ORDER_SEEDS;
+/// 65534), an empty input and a one-byte one. Since SPEC-027 every input has a
+/// policy byte after the base (0 in these 477); the policy seeds are counted
+/// apart.
+const EXIF_BLOCK_SEEDS: usize = 477 + EXIF_BLOCK_ORDER_SEEDS + EXIF_BLOCK_POLICY_SEEDS;
+
+/// SPEC-027: the four policy shapes (`policy/every-category` and
+/// `policy/interop-all-categorised`, both orders) under the policy bytes 1 to 7
+/// (28); five grid shapes under bytes 1, 3 and 5 (15); the two every-category
+/// shapes under `AllPii` in the other order (2). The existing seeds are
+/// unchanged in count: each gained the policy byte 0.
+const EXIF_BLOCK_POLICY_SEEDS: usize = 4 * 7 + 5 * 3 + 2;
 
 /// SPEC-041: `order_shapes()` (every cross-order shape of AC10 items 1 to 5, both
 /// source orders) at base word 9 (base 8, other order), plus the design sample,
@@ -9264,32 +9273,48 @@ fn exif_block_seeds_are_pinned_and_parse() {
 #[test]
 fn exif_block_harness_holds_at_every_base_and_every_cut() {
     let sample = exif_block_seed("sample-le-b8");
-    let src = sample.get(2..).unwrap().to_vec();
+    assert_eq!(sample.get(2), Some(&0), "the policy byte of a plain seed");
+    let src = sample.get(3..).unwrap().to_vec();
+    // `base`, a policy byte and a source, as the target's input.
+    let input = |base: u16, policy: u8, src: &[u8]| {
+        let mut v = base.to_le_bytes().to_vec();
+        v.push(policy);
+        v.extend_from_slice(src);
+        v
+    };
     // Every even base through the header and a few pages, the largest base, and
-    // an odd one (made even by the decoder).
+    // an odd one (made even by the decoder), under every policy byte.
     for base in (0u32..=2048).chain([4094, 4096, 32768, 65534, 65535]) {
-        let mut v = (base as u16).to_le_bytes().to_vec();
-        v.extend_from_slice(&src);
-        exif_block_invariants::check(&v);
+        let policy = (base % 8) as u8;
+        exif_block_invariants::check(&input(base as u16, policy, &src));
     }
-    // Every prefix of the sample, at two bases.
-    for cut in 0..=src.len() {
-        for base in [8u16, 1000] {
-            let mut v = base.to_le_bytes().to_vec();
-            v.extend_from_slice(&src[..cut]);
-            exif_block_invariants::check(&v);
+    for policy in 0u8..8 {
+        for base in [0u16, 8, 9, 1000, 65534] {
+            exif_block_invariants::check(&input(base, policy, &src));
         }
     }
-    // Every single-byte flip of the sample.
+    // Every prefix of the sample, at two bases: with no policy, and with one of
+    // `Gps`, `AllPii`, `Everything` and the empty set in turn.
+    for cut in 0..=src.len() {
+        for (i, base) in [8u16, 1000].into_iter().enumerate() {
+            exif_block_invariants::check(&input(base, 0, &src[..cut]));
+            let policy = [1u8, 3, 5, 7][(cut + i) % 4];
+            exif_block_invariants::check(&input(base, policy, &src[..cut]));
+        }
+    }
+    // Every single-byte flip of the sample, under none, `Gps` and `Everything`.
     for at in 0..src.len() {
         let mut s = src.clone();
         s[at] ^= 0xFF;
-        let mut v = 8u16.to_le_bytes().to_vec();
-        v.extend_from_slice(&s);
-        exif_block_invariants::check(&v);
+        for policy in [0u8, 1, 5] {
+            exif_block_invariants::check(&input(8, policy, &s));
+        }
     }
     exif_block_invariants::check(&[]);
     exif_block_invariants::check(&[8]);
+    // Two bytes are a base and no policy byte: not an input.
+    exif_block_invariants::check(&[8, 0]);
+    assert!(exif_block_invariants::decode(&[8, 0]).is_none());
 }
 
 /// A planted bug in the flattened answer turns its guard red, and only a guard
@@ -9324,6 +9349,10 @@ fn each_exif_block_guard_goes_red_when_planted() {
     ];
     let covered: Vec<Guard> = plants.iter().map(|p| p.0).collect();
     for g in exif_block_invariants::GUARDS {
+        // The SPEC-027 guards are planted by their own test below.
+        if POLICY_GUARDS.contains(&g) {
+            continue;
+        }
         assert!(covered.contains(&g), "{g:?} has no plant");
     }
     for (guard, plant) in plants {
@@ -9334,6 +9363,143 @@ fn each_exif_block_guard_goes_red_when_planted() {
             "{guard:?} stayed green on its planted bug"
         );
     }
+}
+
+/// The guards SPEC-027 added: they do nothing with no policy.
+const POLICY_GUARDS: [exif_block_invariants::Guard; 5] = [
+    exif_block_invariants::Guard::PolicyEntries,
+    exif_block_invariants::Guard::PolicyGps,
+    exif_block_invariants::Guard::PolicyPlain,
+    exif_block_invariants::Guard::PolicyEmptySet,
+    exif_block_invariants::Guard::PolicyCategory,
+];
+
+/// SPEC-027 AC8: each policy guard goes red when its bug is planted, and its
+/// control (the unplanted answer, on a seed with a policy) is green. The seeds
+/// are the policy shapes of the committed set: `p3` is `AllPii`, `p1` `Gps`, `p7`
+/// the empty custom set.
+#[test]
+fn each_exif_block_policy_guard_goes_red_when_planted() {
+    use exif_block_invariants::Guard;
+    use exif_core::audit::Category;
+    use exif_core::StripPolicy;
+    type Plant = fn(&mut exif_block_invariants::Facts);
+    // (guard, seed, planted bug)
+    let cases: [(Guard, &str, Plant); 7] = [
+        // The policy the facts are judged by is stronger than the one the block
+        // was built under: an entry of a removed category is in the placed file.
+        (
+            Guard::PolicyEntries,
+            "policy-policy-every-category-le-p3-b8",
+            |f| {
+                f.policy = Some(StripPolicy::Everything);
+            },
+        ),
+        // A GPS IFD in the placed file under `Gps`.
+        (
+            Guard::PolicyGps,
+            "policy-policy-every-category-le-p7-b8",
+            |f| {
+                f.policy = Some(StripPolicy::Gps);
+            },
+        ),
+        // A non-Policy omission the no-policy build does not have.
+        (
+            Guard::PolicyPlain,
+            "policy-policy-every-category-le-p3-b8",
+            |f| {
+                f.omissions.push((0, 0x829A, 5));
+            },
+        ),
+        // The no-policy build refused where the policy build did not.
+        (
+            Guard::PolicyPlain,
+            "policy-policy-every-category-le-p3-b8",
+            |f| {
+                f.plain = None;
+            },
+        ),
+        // A Policy omission the no-policy block did not hold as an entry.
+        (
+            Guard::PolicyPlain,
+            "policy-policy-every-category-le-p3-b8",
+            |f| {
+                f.policy_omits.push((0, 0x829A, 5, Category::Timestamps));
+                f.omissions.push((0, 0x829A, 5));
+            },
+        ),
+        // The empty set, with a block that differs from the no-policy one.
+        (
+            Guard::PolicyEmptySet,
+            "policy-policy-every-category-le-p7-b8",
+            |f| {
+                f.block.push(0);
+            },
+        ),
+        // A Policy omission whose category is not its tag's.
+        (
+            Guard::PolicyCategory,
+            "policy-policy-every-category-le-p3-b8",
+            |f| {
+                f.policy_omits[0].3 = Category::Icc;
+            },
+        ),
+    ];
+    for (guard, seed, plant) in cases {
+        let good = exif_block_invariants::facts(&exif_block_seed(seed))
+            .unwrap_or_else(|| panic!("{seed} builds a block"));
+        assert!(good.policy.is_some(), "{seed}: a policy seed");
+        assert!(
+            exif_block_invariants::failures(&good).is_empty(),
+            "control {seed}: {:?}",
+            exif_block_invariants::failures(&good)
+        );
+        let mut bad = good.clone();
+        plant(&mut bad);
+        assert!(
+            exif_block_invariants::failures(&bad).contains(&guard),
+            "{guard:?} stayed green on its planted bug ({seed})"
+        );
+    }
+    // Every policy guard has a plant.
+    for g in POLICY_GUARDS {
+        assert!(cases.iter().any(|c| c.0 == g), "{g:?} has no plant");
+    }
+    // The guards do nothing with no policy.
+    let plain = exif_block_invariants::facts(&exif_block_seed("sample-le-b8")).unwrap();
+    assert!(plain.policy.is_none() && plain.policy_omits.is_empty());
+    // The refusal half of the parity guard: a policy that refuses where the
+    // no-policy build does not is wrong, and so is the reverse.
+    assert!(exif_block_invariants::refusal_matches(true, true));
+    assert!(exif_block_invariants::refusal_matches(false, false));
+    assert!(!exif_block_invariants::refusal_matches(true, false));
+    assert!(!exif_block_invariants::refusal_matches(false, true));
+}
+
+/// SPEC-027: the policy byte means what the target's doc comment says.
+#[test]
+fn exif_block_policy_byte_decodes() {
+    use exif_core::audit::Category;
+    use exif_core::{StripPolicy, StripSpec};
+    assert_eq!(exif_block_invariants::policy_of(0), None);
+    for (i, preset) in StripPolicy::PRESETS.iter().enumerate() {
+        assert_eq!(exif_block_invariants::policy_of(i as u8 + 1), Some(*preset));
+    }
+    assert_eq!(
+        exif_block_invariants::policy_of(6),
+        Some(StripPolicy::Custom(StripSpec::all().exclude(Category::Gps)))
+    );
+    assert_eq!(
+        exif_block_invariants::policy_of(7),
+        Some(StripPolicy::Custom(StripSpec::none()))
+    );
+    assert_eq!(
+        exif_block_invariants::policy_of(8 + 3),
+        exif_block_invariants::policy_of(3)
+    );
+    let (base, cross, policy, src) = exif_block_invariants::decode(&[9, 0, 2, 0x49]).unwrap();
+    assert_eq!((base, cross, src), (8, true, &[0x49][..]));
+    assert_eq!(policy, Some(StripPolicy::GpsAndDevice));
 }
 
 /// SPEC-041: the same guards, planted into a cross-order answer (base word bit

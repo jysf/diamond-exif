@@ -16,7 +16,9 @@ use core::fmt;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
+use crate::audit::{categorize, Category};
 use crate::error::Error;
+use crate::policy::{StripPolicy, StripSpec};
 use crate::reader::ByteOrder;
 use crate::tiff::types::{type_size, TYPE_ASCII, TYPE_IFD, TYPE_LONG, TYPE_UNDEFINED};
 use crate::tiff::{Container, Entry, Ifd, IfdKind, Link};
@@ -35,6 +37,7 @@ pub const DEFAULT_MAX_BLOCK_LEN: u32 = 1 << 24;
 pub struct BlockOptions {
     max_len: u32,
     byte_order: Option<ByteOrder>,
+    policy: Option<StripPolicy>,
 }
 
 impl Default for BlockOptions {
@@ -42,6 +45,7 @@ impl Default for BlockOptions {
         BlockOptions {
             max_len: DEFAULT_MAX_BLOCK_LEN,
             byte_order: None,
+            policy: None,
         }
     }
 }
@@ -80,6 +84,51 @@ impl BlockOptions {
     pub fn byte_order(&self) -> Option<ByteOrder> {
         self.byte_order
     }
+
+    /// Apply a strip policy (DEC-009) while building (DEC-014 amendment of
+    /// 2026-12-02, SPEC-027): every entry the block would keep whose DEC-008
+    /// category the policy holds is left out and reported as
+    /// [`OmitReason::Policy`]. Unset (the default), or `Custom` of the empty
+    /// set, the block is exactly what it is without this call.
+    ///
+    /// - **The lookup.** The category is [`categorize`](crate::audit::categorize)
+    ///   for the entry's IFD: by tag id in the Exif IFD, always `Gps` in the GPS
+    ///   IFD, and **IFD0's lookup in the Interop IFD** (the one the TIFF strip
+    ///   uses): ExifTool reads a serial number, a date or a UserComment in the
+    ///   Interop IFD by its Exif name, so keeping one would export what the policy
+    ///   was chosen to remove.
+    /// - **GPS goes whole.** Under a set holding `Gps` the GPS IFD is not
+    ///   written, whatever it holds, and [`ExifBlock::gps_position`] is `None`.
+    ///   Every source GPS entry is still reported. A GPS-only source then gives an
+    ///   empty block ([`ExifBlock::is_empty`]), which the caller passes on as no
+    ///   block. An Exif or Interop IFD the policy empties is still written, with
+    ///   no entries (and 0xA005 kept), as the strip leaves an emptied IFD.
+    /// - **A policy reaches only the block.** IFD0 is never in it: Make, Model,
+    ///   Artist, Copyright, DateTime, Software and the DNG identity tags are the
+    ///   caller's to filter (question `exif-block-ifd0-identity-tags`).
+    /// - **Entries with no category are kept** under every preset, `All` and
+    ///   `Everything` included (ExposureTime, say): DEC-009 leaves inventory-only
+    ///   entries to the writer, and a caller who wants no Exif passes no block.
+    ///   This differs from the JPEG strip, which removes the whole Exif segment
+    ///   when a policy holds all ten Exif categories.
+    /// - **May-hold is not reported.** A block-category entry the policy keeps (XMP
+    ///   in the Exif IFD under `Gps`, say) is not reported as possibly holding
+    ///   GPS; run [`audit::preview`](crate::audit::preview) on the source for
+    ///   that.
+    /// - **A policy never changes a refusal.** A would-be-`Policy` entry's value
+    ///   is read first, so an unreadable value still refuses
+    ///   ([`UnbuildableReason::UnreadableValue`]), and every other refusal is
+    ///   the same with or without a policy.
+    #[must_use]
+    pub fn with_policy(mut self, policy: StripPolicy) -> Self {
+        self.policy = Some(policy);
+        self
+    }
+
+    /// The policy asked for, or `None` (the default).
+    pub fn policy(&self) -> Option<StripPolicy> {
+        self.policy
+    }
 }
 
 /// Which IFD of the block an entry belongs to.
@@ -108,6 +157,14 @@ pub enum OmitReason {
     /// conversion keeps it (DEC-014 amendment of 2026-11-28, item 3). Only
     /// when the block's order differs from the source's.
     ByteOrder,
+    /// The strip policy ([`BlockOptions::with_policy`]) removes the entry's
+    /// category. Always the last reason: an entry another reason takes keeps
+    /// that reason, so the other omissions are the same with or without a
+    /// policy.
+    Policy {
+        /// The category, by the policy's lookup for the entry's IFD.
+        category: Category,
+    },
 }
 
 /// One entry the block leaves out.
@@ -190,6 +247,8 @@ pub enum BlockCheck {
     Omissions,
     /// The block's length, or a value's place, is not the plan's.
     Length,
+    /// The block does not match the strip policy.
+    Policy,
 }
 
 /// Why no block was returned.
@@ -243,12 +302,21 @@ impl fmt::Display for BlockIfd {
 
 impl fmt::Display for OmitReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            OmitReason::MakerNote => "a MakerNote, which is never moved",
-            OmitReason::OffsetCarrying => "it carries an offset the block does not rewrite",
-            OmitReason::UnknownType => "its field type cannot be sized",
-            OmitReason::ByteOrder => "its contents depend on the byte order",
-        })
+        match self {
+            OmitReason::MakerNote => f.write_str("a MakerNote, which is never moved"),
+            OmitReason::OffsetCarrying => {
+                f.write_str("it carries an offset the block does not rewrite")
+            }
+            OmitReason::UnknownType => f.write_str("its field type cannot be sized"),
+            OmitReason::ByteOrder => f.write_str("its contents depend on the byte order"),
+            OmitReason::Policy { category } => {
+                write!(
+                    f,
+                    "the strip policy removes its category ({})",
+                    category.name()
+                )
+            }
+        }
     }
 }
 
@@ -290,6 +358,7 @@ impl fmt::Display for BlockCheck {
             BlockCheck::Entries => "entries",
             BlockCheck::Omissions => "omissions",
             BlockCheck::Length => "length",
+            BlockCheck::Policy => "policy",
         })
     }
 }
@@ -487,6 +556,22 @@ fn classify(
         return Some(OmitReason::ByteOrder);
     }
     None
+}
+
+/// The category a strip policy sees in an entry of `ifd` (DEC-014 amendment of
+/// 2026-12-02, item 2): by tag id in the Exif IFD, always `Gps` in the GPS IFD,
+/// and in the Interop IFD the tag id's IFD0 category, the lookup the TIFF strip
+/// uses to find such entries. The one definition: the plan and the self-check
+/// both call it, and `categorize` is the one table (DEC-008, DEC-009).
+fn policy_category(ifd: BlockIfd, tag: u16) -> Option<Category> {
+    categorize(
+        match ifd {
+            BlockIfd::Exif => IfdKind::Exif,
+            BlockIfd::Gps => IfdKind::Gps,
+            _ => IfdKind::Ifd0,
+        },
+        tag,
+    )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -703,12 +788,17 @@ pub struct ExifBlock<'a> {
     /// The source's order.
     source_order: ByteOrder,
     tables: Vec<Table<'a>>,
+    /// Tables the policy left out whole (the GPS IFD under a set holding
+    /// `Gps`): never written, kept for the self-check's accounting.
+    dropped: Vec<Table<'a>>,
     omissions: Vec<Omission>,
     len: u32,
     exif_position: Option<u32>,
     gps_position: Option<u32>,
     interop_position: Option<u32>,
     max_len: u32,
+    /// The policy the plan was made under; the self-check reads it.
+    policy: Option<StripPolicy>,
 }
 
 fn unbuildable(reason: UnbuildableReason) -> BlockError {
@@ -782,7 +872,9 @@ pub fn exif_block<'a>(data: &'a [u8], options: &BlockOptions) -> Result<ExifBloc
         }
     }
 
+    let policy = options.policy().map(StripPolicy::spec);
     let mut tables = Vec::new();
+    let mut dropped = Vec::new();
     let mut omissions = Vec::new();
     for (which, idx) in [
         (BlockIfd::Exif, exif_idx),
@@ -792,14 +884,21 @@ pub fn exif_block<'a>(data: &'a [u8], options: &BlockOptions) -> Result<ExifBloc
         let Some(ifd) = idx.and_then(|i| ifds.get(i)) else {
             continue;
         };
-        tables.push(plan_table(
+        let table = plan_table(
             &container,
             which,
             ifd,
             interop_idx.is_some(),
             cross,
+            policy,
             &mut omissions,
-        )?);
+        )?;
+        // The GPS IFD goes whole under a set holding `Gps` (amendment item 3).
+        if which == BlockIfd::Gps && policy.is_some_and(|set| set.contains(Category::Gps)) {
+            dropped.push(table);
+        } else {
+            tables.push(table);
+        }
     }
 
     // Layout (amendment item 7), in u64, before anything block-sized exists.
@@ -869,11 +968,13 @@ pub fn exif_block<'a>(data: &'a [u8], options: &BlockOptions) -> Result<ExifBloc
         order,
         source_order,
         omissions,
+        dropped,
         len,
         exif_position,
         gps_position,
         interop_position,
         max_len: options.max_len(),
+        policy: options.policy(),
         tables,
     })
 }
@@ -886,6 +987,7 @@ fn plan_table<'a>(
     ifd: &Ifd,
     interop_present: bool,
     cross: bool,
+    policy: Option<StripSpec>,
     omissions: &mut Vec<Omission>,
 ) -> Result<Table<'a>, BlockError> {
     let mut tags: Vec<u16> = ifd.entries().iter().map(Entry::tag).collect();
@@ -928,12 +1030,26 @@ fn plan_table<'a>(
             });
             continue;
         }
+        // Read first, whatever the policy: a policy never changes whether a
+        // source builds (amendment of 2026-12-02, item 4).
         let payload = container.payload(entry).map_err(|_| {
             unbuildable(UnbuildableReason::UnreadableValue {
                 ifd: which,
                 tag: entry.tag(),
             })
         })?;
+        // `Policy` is the last reason: only an entry the four others keep.
+        if let Some(category) = policy_category(which, entry.tag())
+            .filter(|category| policy.is_some_and(|set| set.contains(*category)))
+        {
+            omissions.push(Omission {
+                ifd: which,
+                tag: entry.tag(),
+                field_type: entry.field_type(),
+                reason: OmitReason::Policy { category },
+            });
+            continue;
+        }
         kept.push(Kept {
             tag: entry.tag(),
             field_type: entry.field_type(),
@@ -978,13 +1094,14 @@ fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> Option<()> {
 }
 
 impl<'a> ExifBlock<'a> {
-    /// The block's length in bytes: even, independent of the base, 0 when the
-    /// source has neither IFD.
+    /// The block's length in bytes: even, independent of the base, 0 when
+    /// nothing is left to write (the source has neither IFD, or a policy left
+    /// out the only one it had).
     pub fn len(&self) -> u32 {
         self.len
     }
 
-    /// Whether the block is empty (the source has neither IFD).
+    /// Whether the block is empty: nothing is left to write.
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -996,7 +1113,7 @@ impl<'a> ExifBlock<'a> {
     }
 
     /// Block-relative position of the GPS IFD, even; `None` when the source
-    /// has none.
+    /// has none, or the policy holds `Gps` (the IFD is then not written).
     pub fn gps_position(&self) -> Option<u32> {
         self.gps_position
     }
@@ -1319,6 +1436,27 @@ fn check_block(plan: &ExifBlock<'_>, base: u32, block: &[u8]) -> Result<(), Bloc
             return Err(BlockCheck::Omissions);
         }
     }
+    // A table the policy left out whole has no IFD in the block: every entry
+    // its source held is reported, once, and none is in the block.
+    for table in &plan.dropped {
+        let omitted: Vec<&Omission> = plan
+            .omissions
+            .iter()
+            .filter(|o| o.ifd == table.ifd)
+            .collect();
+        accounted = accounted.saturating_add(omitted.len());
+        let reported: BTreeSet<u16> = omitted.iter().map(|o| o.tag).collect();
+        let source: BTreeSet<u16> = table.source.iter().map(|(tag, _)| *tag).collect();
+        if !table.kept.is_empty()
+            || reported.len() != omitted.len()
+            || reported != source
+            || omitted
+                .iter()
+                .any(|o| !table.source.contains(&(o.tag, o.field_type)))
+        {
+            return Err(BlockCheck::Omissions);
+        }
+    }
     if accounted != plan.omissions.len() {
         return Err(BlockCheck::Omissions);
     }
@@ -1333,6 +1471,47 @@ fn check_block(plan: &ExifBlock<'_>, base: u32, block: &[u8]) -> Result<(), Bloc
                 }
             }
         }
+    }
+
+    check_policy(plan, &parsed, &found)
+}
+
+/// The policy half of the self-check (DEC-014 amendment of 2026-12-02, item 5),
+/// read off the block's own bytes, not the plan's tables: no entry left in an
+/// IFD of the readback has a category in the set; every `Policy` omission's
+/// category is in the set and is the lookup's for its tag; and no GPS IFD was
+/// written under a set holding `Gps`. Nothing to check with no policy.
+fn check_policy(
+    plan: &ExifBlock<'_>,
+    parsed: &Container<'_>,
+    found: &[&Ifd],
+) -> Result<(), BlockCheck> {
+    let Some(policy) = plan.policy else {
+        return Ok(());
+    };
+    let set = policy.spec();
+    // (a) a kept entry of a removed category.
+    for (table, ifd) in plan.tables.iter().zip(found) {
+        for entry in ifd.entries() {
+            if policy_category(table.ifd, entry.tag()).is_some_and(|c| set.contains(c)) {
+                return Err(BlockCheck::Policy);
+            }
+        }
+    }
+    // (b) a `Policy` omission outside the set, or not its tag's category.
+    for omission in &plan.omissions {
+        if let OmitReason::Policy { category } = omission.reason {
+            if !set.contains(category) {
+                return Err(BlockCheck::Policy);
+            }
+            if policy_category(omission.ifd, omission.tag) != Some(category) {
+                return Err(BlockCheck::Policy);
+            }
+        }
+    }
+    // (c) a GPS IFD under `Gps`.
+    if set.contains(Category::Gps) && child_of(parsed, IfdKind::Gps, 0).is_some() {
+        return Err(BlockCheck::Policy);
     }
     Ok(())
 }

@@ -3055,7 +3055,8 @@ fn rewrite_webp_seeds() -> Vec<(String, Vec<u8>)> {
 }
 
 /// SPEC-025: the seeds of `exif_block`. Bytes 0 and 1 are the base (`u16`,
-/// little-endian), the rest is the source (see
+/// little-endian), byte 2 the strip policy (SPEC-027: 0 none, 1 to 5 the
+/// presets, 6 everything but `Gps`, 7 the empty set), the rest is the source (see
 /// `fuzz/shared/exif_block_invariants.rs`). Every shape of the AC10 grid, the
 /// DNG and a JPEG's Exif TIFF blob (both byte orders, the refusals too) at bases
 /// 8 and 1000; the design sample at a base inside the header (0), an odd base
@@ -3076,11 +3077,14 @@ fn exif_block_seeds() -> Vec<(String, Vec<u8>)> {
             expect: exif_block_shapes::Expect::Block,
         });
     }
-    let with_base = |base: u16, src: &[u8]| {
+    // The policy byte is 0 (no policy) for every seed older than SPEC-027.
+    let with_policy = |base: u16, policy: u8, src: &[u8]| {
         let mut v = base.to_le_bytes().to_vec();
+        v.push(policy);
         v.extend_from_slice(src);
         v
     };
+    let with_base = |base: u16, src: &[u8]| with_policy(base, 0, src);
     let order_shapes_again = exif_block_shapes::order_shapes();
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     for s in &shapes {
@@ -3136,6 +3140,49 @@ fn exif_block_seeds() -> Vec<(String, Vec<u8>)> {
             .find(|s| s.name == format!("sample/{tag}"))
             .expect("the design sample");
         out.push((format!("sample-{tag}-b9-cross"), with_base(9, &shape.bytes)));
+    }
+
+    // SPEC-027: a strip policy. The policy shapes (every category in the three
+    // IFDs; an Interop IFD a policy empties) under each of the seven policy
+    // bytes 1 to 7 at base 8; a few grid shapes (the design sample, a GPS-only
+    // source, an Exif IFD with an empty GPS IFD, the unreadable GPS value that
+    // must still refuse) under `Gps`, `AllPii` and `Everything`; and the
+    // every-category shape in the other byte order under `AllPii`.
+    let policy_shapes = exif_block_shapes::policy_shapes();
+    for s in &policy_shapes {
+        for policy in 1u8..=7 {
+            out.push((
+                format!("policy-{}-p{policy}-b8", s.name.replace('/', "-")),
+                with_policy(8, policy, &s.bytes),
+            ));
+        }
+    }
+    for name in [
+        "sample/le",
+        "sample/be",
+        "gps-only/le",
+        "empty-exif-and-gps/le",
+        "refuse-unreadable-gps-value/le",
+    ] {
+        let shape = shapes
+            .iter()
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("no shape {name}"));
+        for policy in [1u8, 3, 5] {
+            out.push((
+                format!("policy-{}-p{policy}-b8", name.replace('/', "-")),
+                with_policy(8, policy, &shape.bytes),
+            ));
+        }
+    }
+    for s in policy_shapes
+        .iter()
+        .filter(|s| s.name.starts_with("policy/every-category"))
+    {
+        out.push((
+            format!("policy-{}-p3-b9-cross", s.name.replace('/', "-")),
+            with_policy(9, 3, &s.bytes),
+        ));
     }
     out
 }
