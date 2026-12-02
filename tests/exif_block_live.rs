@@ -279,10 +279,10 @@ fn live(test: &str, cross: bool) {
     });
     // One directory, one ExifTool run: `<n>_src`, `<n>_b8`, `<n>_b1000`.
     let mut cases: Vec<Case> = Vec::new();
+    // SPEC-026 AC1: both runs compare `order_shapes()` too, and read with
+    // `-u` so ExifTool prints the tags it has no name for.
     let mut shapes = all_shapes();
-    if cross {
-        shapes.extend(order_shapes());
-    }
+    shapes.extend(order_shapes());
     let mut converted = 0usize;
     for s in shapes {
         if s.expect != Expect::Block {
@@ -344,6 +344,7 @@ fn live(test: &str, cross: bool) {
         "-s",
         "-n",
         "-H",
+        "-u",
         "-Warning",
         "-ExifIFD:All",
         "-GPS:All",
