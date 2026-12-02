@@ -87,10 +87,20 @@ cost:
       duration_minutes: 5
       recorded_at: 2026-12-02
       notes: "Independent design review (read-only subagent) of 821fc9d. The orchestrator recorded the harness figure: 188,004 tokens, 40 tool calls, 300 s. 1 blocking (a Policy entry skipped the value read, so a policy turned an UnreadableValue refusal into a block; jysf: refuse as today), 8 should-fix (fuzz GPS guard rule, AC6(c) and AC6(b) red-proofs not aimed at one guard, the JPEG All/Everything difference (jysf: accept), AC4 types, emptied Interop AC, handoff template fragment, estimate low), nits. The AC4 cell table and the design measurements were confirmed."
+    - cycle: build
+      handoff: HANDOFF-098
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 338236
+      estimated_usd: null
+      duration_minutes: 25
+      recorded_at: 2026-12-02
+      notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 338,236 tokens, 97 tool calls, 1,510 s. PR #75 at c48a25e."
   totals:
-    tokens_total: 188004
-    estimated_usd: 0
-    session_count: 2
+    tokens_total: 526240
+    estimated_usd: 0.00
+    session_count: 3
 ---
 
 # SPEC-027: Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy

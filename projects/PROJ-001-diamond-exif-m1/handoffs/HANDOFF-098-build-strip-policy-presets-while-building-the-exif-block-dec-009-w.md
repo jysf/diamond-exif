@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null               # the delegated run cannot see its own spend; the orchestrator records the harness figure
+  tokens_total: 338236
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 25
   branch: feat/spec-027-exif-block-presets
-  pr: null
+  pr: 75
   completed_at: 2026-12-02
-  notes: "tokens_total left null on purpose: the delegated run cannot see its own spend, the orchestrator records the harness figure."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 338,236 tokens, 97 tool calls, 1,510 s. PR #75 at c48a25e."
+  synced_at: 2026-12-02
 ---
 
 # HANDOFF-098: Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy
