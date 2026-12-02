@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-11-28
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-026
@@ -46,22 +46,21 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  branch: feat/spec-026-exif-block-parity
+  pr: null                         # filled in the PR description and the final report
+  completed_at: 2026-12-01
+  notes: "tokens_total is null on purpose: the delegated run cannot see its own spend, and the orchestrator records the harness figure. Part B only; Part A reported separately."
+  synced_at: null                  # stamped by `just handback-sync` - do not edit
 ---
 
-# HANDOFF-096: <Task Title — same as the spec's title>
+# HANDOFF-096: ExifTool parity of a placed Exif block: test-only TIFF placer
 
 ## Delegation Summary
 
@@ -176,38 +175,39 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-026-exif-block-parity`; PR against `main` (URL in the final report and the PR itself).
+- **Completed at:** 2026-12-01
+- **All acceptance criteria met?** yes for Part B (AC5, AC7, AC8, AC10); Part A's are reported by Part A.
+- **Red then green (Part B):** red `ded9c33` (AC8 fails on a `run_probe_block` stub; AC5 and AC7 are verifications of existing machinery and pass at once), green `8ec210e`, docs and handback after it.
+- **AC5:** `exif_block_records_reproduce_live` re-recorded 608 records with ExifTool 13.55: 0 differ (records 798,805 bytes, 2,496 KB on disk).
+- **AC7** (`sample/le`, base 8, control first, each red): flipped low byte of the first out-of-line RATIONAL (ExposureTime 0.004 read as 0); IFD0's 0x8769 moved by +2 (Exif and Interop entries vanish, only GPS read); GPS entry count lowered by one (GPSProcessingMethod missing).
+- **AC8:** `every-type/le` and `/be` at base 8: control file equals the repo library's, judge passes; mutant (DOUBLE sized 4) `write` succeeds, judge fails, and 0xF20C differs in the ExifIFD, GPS and InteropIFD groups.
+- **Live runs:** `exif_block_live` same order 976 shapes, 1,952 files, 1,660 with an entry; cross order 1,656. Full `cargo test` with `DIAMOND_EXIF_REQUIRE_ORACLE=1`: 1,678 passed, 0 failed, no SKIP.
+- **Gates (1.90.0):** `just test`, `just lint`, `just mutation-oracle` (67+42+43), `just validate` green; `cargo +stable clippy --all-targets -- -D warnings` (rustc 1.100.1) clean. No change under `src/`, no dependency.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The delegated run cannot see its own spend; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** not measured
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The red commit stubs `run_probe_block` (returns an error) so AC8 fails at run time instead of at compile time.
+  - AC8's "naming 0xF20C" is checked by comparing the two ExifTool readings per group, because the judge's message prints both whole lists and would contain 0xF20C either way.
+  - The `probe.rs` unit tests now also run inside the `exif_block_oracle` binary (it includes `probe.rs`).
+- **Follow-up work identified:** none new.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing in the design. Long gates are slow to wait on from a delegated run; the harness moves a foreground command to the background after 180 s.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The judge's failure message prints the whole source and placed lists, so "fails naming X" cannot be checked by searching the message; the spec could say to compare the readings.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the AC8 test and the probe mode together and commit the red with a compiling stub from the start, as done here, and run the full REQUIRE_ORACLE suite once in the foreground rather than polling.
