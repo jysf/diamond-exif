@@ -498,13 +498,23 @@ fn out_of_line_rational(b: &[u8]) -> usize {
 /// AC7: `sample/le` placed at base 8 in its own order. A control run of the
 /// uncorrupted file passes the judge; the corrupted one must fail it.
 fn judge_is_red_on(test: &str, corrupt: impl FnOnce(&mut Vec<u8>)) -> Vec<String> {
+    judge_is_red_on_shape(test, SAMPLE, corrupt)
+}
+
+/// [`judge_is_red_on`] for any recorded shape, placed at base 8 in its own
+/// order.
+fn judge_is_red_on_shape(
+    test: &str,
+    shape_name: &str,
+    corrupt: impl FnOnce(&mut Vec<u8>),
+) -> Vec<String> {
     if !live_gate(test) {
         return Vec::new();
     }
     let shape = recorded_shapes()
         .iter()
-        .find(|s| s.name == SAMPLE)
-        .expect("the sample shape");
+        .find(|s| s.name == shape_name)
+        .unwrap_or_else(|| panic!("no shape {shape_name}"));
     let planned = plan_shape(shape).expect("plan the sample");
     let section = planned
         .sections
@@ -525,7 +535,7 @@ fn judge_is_red_on(test: &str, corrupt: impl FnOnce(&mut Vec<u8>)) -> Vec<String
     );
     let run = |file: &str| {
         judge(
-            SAMPLE,
+            shape_name,
             SECTION,
             true,
             &section.omitted,
@@ -565,6 +575,47 @@ fn exif_block_judge_is_red_on_short_gps_count() {
         let count = rd16(b, gps, false);
         assert!(count > 1, "the sample's GPS IFD has entries");
         b[gps..gps + 2].copy_from_slice(&(count - 1).to_le_bytes());
+    });
+}
+
+/// The offset of the value of `tag` (more than 4 bytes, so out of line) in the
+/// Exif IFD of a little-endian placed file.
+fn exif_value_offset(b: &[u8], tag: u16) -> usize {
+    let exif = ifd0_pointer(b, 0x8769, false).1;
+    ifd_entries(b, exif, false)
+        .into_iter()
+        .find(|e| e.1 == tag && e.3 > 4)
+        .map(|e| e.4 as usize)
+        .unwrap_or_else(|| panic!("no out-of-line 0x{tag:04x} in the Exif IFD"))
+}
+
+/// `every-type/le`'s 0xF202 (ASCII) and 0xF207 (UNDEFINED) both hold the seven
+/// bytes `01 26 4b 70 95 ba df`. ExifTool prints a control byte as `.` in a
+/// plain value and a byte that is not UTF-8 as its own (invalid) byte; the
+/// harness used to turn that byte into U+FFFD, so changing `0x95` to `0x94`
+/// went unseen. SPEC-026 verify round 1, item 1.
+const EVERY_TYPE: &str = "every-type/le";
+const SEVEN_BYTES: [u8; 7] = [0x01, 0x26, 0x4b, 0x70, 0x95, 0xba, 0xdf];
+
+#[test]
+fn exif_block_judge_is_red_on_non_utf8_byte() {
+    judge_is_red_on_shape(
+        "exif_block_judge_is_red_on_non_utf8_byte",
+        EVERY_TYPE,
+        |b| {
+            let at = exif_value_offset(b, 0xF207);
+            assert_eq!(b[at..at + 7], SEVEN_BYTES, "0xF207 holds other bytes");
+            b[at + 4] = 0x94;
+        },
+    );
+}
+
+#[test]
+fn exif_block_judge_is_red_on_control_byte() {
+    judge_is_red_on_shape("exif_block_judge_is_red_on_control_byte", EVERY_TYPE, |b| {
+        let at = exif_value_offset(b, 0xF202);
+        assert_eq!(b[at..at + 7], SEVEN_BYTES, "0xF202 holds other bytes");
+        b[at] = 0x02;
     });
 }
 
