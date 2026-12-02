@@ -7,4 +7,8 @@ Cycle prompts live in `prompts/SPEC-027-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] frame — outline in STAGE-007's frame (2026-11-20); re-framed 2026-11-27 (depends on SPEC-025 only, deferrable)
+- [x] design — ExifTool 13.55 on hand-built shapes: category tags in the Interop IFD print by their Exif names (so the block removes them, unlike the strip, which refuses); the eight tag categories print under ExifIFD, the four block categories do not; DEC-014 amendment (2026-12-02) proposed; sized M (was S); spec, HANDOFF-098 (2026-12-02, claude-opus-5-5)
+- [ ] build — HANDOFF-098 (claude-sonnet-5-5), one part; waits on jysf accepting the DEC-014 amendment
+- [ ] verify
+- [ ] ship
