@@ -519,7 +519,7 @@ fn changelog_problems(log: &str) -> Vec<String> {
     let heading = format!("## [{VERSION}] - ");
     // Headings are found by line, so the intro prose that mentions `## [Unreleased]`
     // is not mistaken for the heading.
-    let line_at = |is: &dyn Fn(&str) -> bool| log.lines().position(|l| is(l));
+    let line_at = |is: &dyn Fn(&str) -> bool| log.lines().position(is);
     let release_at = line_at(&|l| l.starts_with(&heading));
     if release_at.is_none() {
         p.push(format!("CHANGELOG.md has no [{VERSION}] heading"));
@@ -787,7 +787,7 @@ fn red_proof_unreleased_heading_is_matched_by_line_not_prose() {
     let heading = format!("## [{VERSION}] - ");
     let moved = log.replacen(line, "", 1).replacen(
         "\n## [0.1.0-alpha.1]",
-        &format!("\n## [Unreleased]\n\n## [0.1.0-alpha.1]"),
+        "\n## [Unreleased]\n\n## [0.1.0-alpha.1]",
         1,
     );
     assert!(moved.contains(&heading), "release heading missing");
