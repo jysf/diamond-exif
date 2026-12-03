@@ -7,4 +7,8 @@ Cycle prompts live in `prompts/SPEC-044-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] frame — 2026-12-03 (claude-opus-5-5): STAGE-016 from the external review (baseline 46659be), findings #3 and #5; triage at 2536e9d
+- [x] design — 2026-12-03 (claude-opus-5-5): measured at 82245e0 (release, 64k): TIFF out-of-line entries 2,168 ms (×15.4 for 4N), WebP LIST 781 ms (×15.6), WebP XMP 1,578 ms (×15.7), PNG 15.8 ms (×4.4); debug 28 s / 10 s / 21 s; output_offset returns Some for the three patch-error plans. Design: one checked pass and a crate-private OffsetMap in finish, full validation in output_offset, one target-range set in the WebP planner, a blessed no-change digest over the four rewrite corpora; AC1 to AC7; HANDOFF-111
+- [ ] build
+- [ ] verify
+- [ ] ship
