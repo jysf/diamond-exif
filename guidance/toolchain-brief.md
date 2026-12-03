@@ -8,6 +8,9 @@
 
 Single Cargo crate (`exif-core`; `exif-audit` bin later); workspace promotion at M2. No `rust-toolchain.toml` (the clippy-shadowing trap below makes a pin misleading); `rust-version = "1.90"` in `Cargo.toml` is the floor. `Cargo.lock` is committed. A new top-level dependency needs a DEC (`no-new-top-level-deps-without-decision`); license policy via `cargo-deny` (permissive-only).
 
+- **`fuzz/Cargo.lock` is committed and read with `--locked` (SPEC-043).** `just lint-fuzz` and CI's fuzz clippy fail when it is stale, and `tests/release_layout.rs` checks its `exif-core` entry against `Cargo.toml`. A version bump updates it in the same PR (`cargo update -p exif-core --manifest-path fuzz/Cargo.toml`). Do not restore it after `lint-fuzz`: a clean run leaves `git status` clean.
+
+
 ## Test framework + assertion library
 
 Built-in `cargo test` with plain `assert!`/`assert_eq!`. Single test: `cargo test <name>`. Parity tests shell out to ExifTool (`exiftool -T -n -s3`); if it is absent they must print a loud SKIPPED notice and CI must fail. Every parity test must be shown red before it is trusted.

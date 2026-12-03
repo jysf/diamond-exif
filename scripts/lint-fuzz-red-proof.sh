@@ -131,9 +131,9 @@ info "clippy is present: ${CLIPPY_ID}"
 # library's dev-dependencies (toml, ssimulacra2) are NOT part of the fuzz graph
 # (dev-deps of a path dependency are never resolved), so they need not come
 # along — measured: the fuzz clippy compiles only libfuzzer-sys's deps + the
-# library's lib target. No lockfile is copied: the fuzz graph's lock is
-# fuzz/Cargo.lock (gitignored, DEC-011), so cargo resolves it fresh here exactly
-# as the honest gate does.
+# library's lib target. No lockfile is copied, on purpose: fuzz/Cargo.lock is
+# committed (SPEC-043; `just lint-fuzz` reads it with --locked), but this copy has
+# no such file, so cargo resolves fresh here and the proof does not depend on it.
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/exif-core-fuzz-red-proof.XXXXXX")"
 cleanup() {
     rm -rf "$WORK_DIR"

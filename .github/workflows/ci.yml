@@ -94,7 +94,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - run: cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
+      - run: cargo clippy --manifest-path fuzz/Cargo.toml --locked --all-targets -- -D warnings
 
   test:
     name: rust / test (with pinned ExifTool, oracle REQUIRED)
@@ -303,4 +303,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.90.0
-      - run: RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --lib
+      - run: RUSTDOCFLAGS='-D warnings' cargo doc --no-deps

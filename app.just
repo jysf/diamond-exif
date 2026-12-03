@@ -28,7 +28,7 @@ lint:
 # Rustdoc with warnings denied (SPEC-042, DEC-024 item 5): a crate published to
 # crates.io gets a docs.rs page, so broken intra-doc links must not ship.
 doc:
-    RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --lib
+    RUSTDOCFLAGS='-D warnings' cargo doc --no-deps
 
 # License policy (permissive-only dependencies)
 deny:
@@ -87,7 +87,7 @@ lint-fuzz:
     @printf 'lint-fuzz: using %s (pinned: ~/.cargo/bin/cargo +stable)\n' \
         "$(PATH="$HOME/.cargo/bin:$PATH" ~/.cargo/bin/cargo +stable clippy --version 2>&1)"
     PATH="$HOME/.cargo/bin:$PATH" ~/.cargo/bin/cargo +stable clippy \
-        --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
+        --manifest-path fuzz/Cargo.toml --locked --all-targets -- -D warnings
 
 # 60 s smoke run of a fuzz target from its committed seeds: `just fuzz-smoke
 # [TARGET]` (`tiff_ifd`, `jpeg_segments`, `rewrite_jpeg`, `rewrite_tiff`, `rewrite_png`, `rewrite_webp`, `exif_block`, `audit`, `audit_render`, `cli_args`, `png_chunks` or `webp_riff`); with no TARGET every target runs in

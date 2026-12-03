@@ -155,6 +155,24 @@ fn cargo_problems(toml: &str, lock: &str) -> Vec<String> {
     p
 }
 
+/// Every problem found in `fuzz/Cargo.lock` (SPEC-043): the `exif-core` entry must
+/// exist and name the version `Cargo.toml` names. The fuzz graph path-depends on the
+/// library, so a version bump rewrites that line; `--locked` in CI and `just
+/// lint-fuzz` fails on a stale one, and this check names the cause.
+fn fuzz_lock_problems(lock: &str) -> Vec<String> {
+    let want = format!("version = \"{VERSION}\"");
+    match lock
+        .split("[[package]]")
+        .find(|s| s.contains("name = \"exif-core\"\n"))
+    {
+        Some(pkg) if pkg.contains(&want) => Vec::new(),
+        Some(_) => vec![format!(
+            "fuzz/Cargo.lock exif-core is not {VERSION}: run `cargo update -p exif-core --manifest-path fuzz/Cargo.toml` and commit it"
+        )],
+        None => vec!["exif-core is not in fuzz/Cargo.lock".into()],
+    }
+}
+
 /// Every problem found in a release workflow; empty means as designed.
 fn workflow_problems(raw: &str) -> Vec<String> {
     let text = without_comments(raw);
@@ -953,4 +971,67 @@ fn red_proof_continue_on_error_and_job_level_if_are_rejected() {
         "    needs: check\n    if: always()\n    runs-on: ${{ matrix.os }}",
     );
     assert!(p.iter().any(|m| m.contains("job-level")), "{p:?}");
+}
+
+// ---- SPEC-043: the fuzz graph's lock is committed and current. ----
+
+#[test]
+fn fuzz_lock_names_the_released_version() {
+    let p = fuzz_lock_problems(&read("fuzz/Cargo.lock"));
+    assert!(p.is_empty(), "{p:?}");
+}
+
+#[test]
+fn red_proof_fuzz_lock_version_mismatch_is_rejected() {
+    let lock = read("fuzz/Cargo.lock");
+    // Rewrite the exif-core version line whatever it is now, so the proof holds
+    // on a current lock and on a stale one.
+    let entry = "name = \"exif-core\"\nversion = \"";
+    let at = lock
+        .find(entry)
+        .expect("fuzz/Cargo.lock has no exif-core entry")
+        + entry.len();
+    let end = at + lock[at..].find('"').expect("unterminated version");
+    let wrong = format!("{}9.9.9{}", &lock[..at], &lock[end..]);
+    assert_ne!(lock, wrong);
+    let p = fuzz_lock_problems(&wrong);
+    assert!(p.iter().any(|m| m.contains("is not")), "{p:?}");
+
+    // A different version also fails when it is the old placeholder.
+    let zero = format!("{}0.0.0{}", &lock[..at], &lock[end..]);
+    assert!(!fuzz_lock_problems(&zero).is_empty());
+
+    // No exif-core entry at all.
+    let missing = lock.replacen("name = \"exif-core\"\n", "name = \"exif-corex\"\n", 1);
+    assert_ne!(lock, missing);
+    let p = fuzz_lock_problems(&missing);
+    assert!(
+        p.iter().any(|m| m.contains("not in fuzz/Cargo.lock")),
+        "{p:?}"
+    );
+}
+
+#[test]
+fn fuzz_clippy_and_lint_fuzz_read_the_lock_locked() {
+    let ci = without_comments(&read(".github/workflows/ci.yml"));
+    let line = ci
+        .lines()
+        .find(|l| l.contains("clippy --manifest-path fuzz/Cargo.toml"))
+        .expect("ci.yml has no fuzz clippy step");
+    assert!(
+        line.contains("--locked"),
+        "CI fuzz clippy is not --locked: {line}"
+    );
+    let just = read("app.just");
+    let recipe: String = just
+        .lines()
+        .skip_while(|l| !l.starts_with("lint-fuzz:"))
+        .skip(1)
+        .take_while(|l| l.starts_with(' ') || l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        recipe.contains("--locked"),
+        "just lint-fuzz is not --locked: {recipe}"
+    );
 }
