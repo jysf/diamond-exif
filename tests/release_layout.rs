@@ -1107,6 +1107,23 @@ fn red_proof_fuzz_clippy_locked_check_rejects_mutants() {
                 "--manifest-path fuzz/Cargo.toml --all-targets -- -D warnings",
             ),
         ),
+        (
+            "CI: flag removed, YAML trailing comment left",
+            ci.replace(
+                ci_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets # --locked",
+            ),
+        ),
+        (
+            "CI: second, unlocked fuzz clippy after the real one",
+            ci.replace(
+                ci_tail,
+                &format!(
+                    "{ci_tail}\n      - run: cargo clippy --manifest-path fuzz/Cargo.toml \
+                     --all-targets -- -D warnings"
+                ),
+            ),
+        ),
     ];
     let mut accepted: Vec<&str> = Vec::new();
     for (name, mutant) in &ci_mutants {
@@ -1150,6 +1167,23 @@ fn red_proof_fuzz_clippy_locked_check_rejects_mutants() {
             just.replace(
                 just_tail,
                 "--manifest-path fuzz/Cargo.toml --all-targets -- -D warnings",
+            ),
+        ),
+        (
+            "recipe: flag removed, tab-led trailing comment left",
+            just.replace(
+                just_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets\t# --locked",
+            ),
+        ),
+        (
+            "recipe: second, unlocked invocation after the real one",
+            just.replace(
+                just_tail,
+                &format!(
+                    "{just_tail}\n    PATH=\"$HOME/.cargo/bin:$PATH\" ~/.cargo/bin/cargo +stable clippy \\\n        \
+                     --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings"
+                ),
             ),
         ),
     ];
