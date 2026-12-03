@@ -6,19 +6,19 @@
 task:
   id: SPEC-043
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: XS                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 3
       recorded_at: 2026-12-03
       notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 126,376 tokens, 22 tool calls, 158 s. PR #82 at 109ba30."
+    - cycle: verify
+      handoff: HANDOFF-106
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 132164
+      estimated_usd: null
+      duration_minutes: 25
+      recorded_at: 2026-12-03
+      notes: "Verifier subagent; it cannot read its own token count, so the orchestrator recorded the harness figure (132,164). Verdict APPROVED at 5b6c363 with three non-blocking observations (L) in the Handback."
   totals:
-    tokens_total: 126376
+    tokens_total: 258540
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-043: Fuzz lock and crate docs (#6, #7): commit `fuzz/Cargo.lock` at `exif-core 0.2.0-alpha.1`, and stop restoring the stale one; the crate introduction says the audit reads PNG and WebP; `cargo doc -D warnings` with and without `--lib`
