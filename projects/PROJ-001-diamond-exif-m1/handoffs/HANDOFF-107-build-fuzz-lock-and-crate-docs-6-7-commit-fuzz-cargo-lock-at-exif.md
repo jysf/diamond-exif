@@ -173,6 +173,28 @@ this — it transcribes it. The reflection questions are part of completion.*
 - **All acceptance criteria met?** yes. Red `dc681d4`, green `afaf06a`. L1: new `fuzz_clippy_locked_problems(ci, just)` (green test and red-proof share it). L2: `fuzz_lock_problems` requires exactly one `exif-core` entry. L3: `src/lib.rs` crate intro reworded (doc comments only).
 - **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
 
+### Evidence (transcribed by the orchestrator from the builder's final report, after HANDOFF-108 punch item 3)
+
+- **Red `dc681d4`:** two tests fail, `red_proof_fuzz_lock_version_mismatch_is_rejected` and `red_proof_fuzz_clippy_locked_check_rejects_mutants`. Mutants accepted at red, each rejected at green:
+  - CI: `--locked` after ` -- `;
+  - recipe: `--locked` after ` -- `;
+  - recipe: `--locked` only on the `clippy --version` probe;
+  - recipe: flag removed, trailing `# --locked` left behind;
+  - recipe: flag removed, whole-line `# --locked` comment left behind.
+
+  Already rejected at red (the old check caught them): the flag dropped outright from CI, and from the recipe. L2 at red: a second `exif-core` entry (`0.0.0`) appended after the real one was accepted (`[]`).
+- **Green `afaf06a`:** `release_layout` has 37 tests, all passing (36 before, plus `red_proof_fuzz_clippy_locked_check_rejects_mutants`; the duplicate-entry case went into the existing lock red-proof).
+- **`src/` diff:** doc comments in `src/lib.rs` only. "XMP, ICC, IPTC and the other regions are located and borrowed from the input, never decoded" became "The other regions are located and borrowed from the input, never decoded, and only where the container carries them: the JPEG, PNG and WebP readers locate XMP and ICC; IPTC is located in JPEG and, as a raw-profile text chunk, in PNG, but not in WebP; in TIFF such blocks are ordinary IFD entries."
+- **L3 checked against:** `src/jpeg/metadata.rs` (`Region::Xmp`, `Icc`, `Iptc`), `src/png/metadata.rs` (`Xmp`, `Icc`, `RawProfile` with an `iptc` profile name), `src/webp/metadata.rs` (`Xmp`, `Icc`, no IPTC), and `src/audit/category.rs` (TIFF tags 0x02BC, 0x83BB, 0x8649).
+- **Gates on 1.90.0, all exit 0:**
+  - `just lint`, `lint-fuzz`, `lint-no-allow`, `forbid-unsafe`;
+  - `just deny`, `deny-fuzz`;
+  - `just doc`, `validate`, `cost-audit`, `cargo fmt --check`;
+  - `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 1,723 passed, 0 failed, no oracle skips;
+  - `cargo +stable clippy --all-targets -- -D warnings` clean.
+
+  `app.just`, `ci.yml` and `fuzz/Cargo.lock` unchanged; `git status` clean.
+
 ### Cost self-report
 
 Mirror what you put in the `handback:` front-matter, and say where the number
