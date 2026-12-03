@@ -110,7 +110,7 @@ jysf chose one stage with a spec per finding group (2026-12-03). STAGE-014 (bloc
 
 Ordered list of specs composing this stage. Format: `- [status] SPEC-ID (cycle) — one-line summary`
 
-- [ ] SPEC-043 (build, 2026-12-03: HANDOFF-105) — [XS] Fuzz lock and crate docs (#6, #7): commit `fuzz/Cargo.lock` at `exif-core 0.2.0-alpha.1`, and stop restoring the stale one; the crate introduction says the audit reads PNG and WebP; `cargo doc -D warnings` with and without `--lib`
+- [ ] SPEC-043 (verify, 2026-12-03: built, PR #82; HANDOFF-106) — [XS] Fuzz lock and crate docs (#6, #7): commit `fuzz/Cargo.lock` at `exif-core 0.2.0-alpha.1`, and stop restoring the stale one; the crate introduction says the audit reads PNG and WebP; `cargo doc -D warnings` with and without `--lib`
 - [ ] SPEC-044 (frame) — [S] Strip offset map and the output_offset contract (#3, #5): validate once and map every patch and scrub offset with one sorted removal map; `output_offset` returns `None` for any invalid plan; the WebP planner's target lookups use a set as PNG does; before-and-after scaling measured
 - [ ] SPEC-045 (frame) — [S] Borrowed chunk comparison in PNG and WebP verify (#4): no owned copies of fixed chunks; the VP8X flag mask is applied only to a VP8X whose data has the flags byte; peak memory measured
 - [ ] SPEC-046 (frame) — [S] Preview parity for PNG and WebP carriers (#1): one shared carrier rule for the preview, both planners and verify; DEC-020 amendment; a preview-vs-strip test over every region kind and preset

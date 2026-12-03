@@ -49,15 +49,15 @@ handback:
   status: completed
   agent: claude-sonnet-5-5
   verdict: null
-  basis: harness-report
-  tokens_total: null
+  basis: agent-result
+  tokens_total: 126376
   estimated_usd: null
-  duration_minutes: 25
+  duration_minutes: 3
   branch: feat/spec-043-fuzz-lock-docs
   pr: https://github.com/jysf/diamond-exif/pull/82
   completed_at: 2026-12-03
-  notes: "tokens_total is null because this subagent cannot read its own token count; the orchestrator records the harness figure."
-  synced_at: null
+  notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 126,376 tokens, 22 tool calls, 158 s. PR #82 at 109ba30."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-105: Fuzz lock and crate docs (STAGE-016 review findings #6 and #7)

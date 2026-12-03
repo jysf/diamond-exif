@@ -6,7 +6,7 @@
 task:
   id: SPEC-043
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: XS                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 250000            # XS: one-line lock regen, a layout check, a CI flag, a doc paragraph; build plus one verify
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-105
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 126376
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-03
+      notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 126,376 tokens, 22 tool calls, 158 s. PR #82 at 109ba30."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 126376
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-043: Fuzz lock and crate docs (#6, #7): commit `fuzz/Cargo.lock` at `exif-core 0.2.0-alpha.1`, and stop restoring the stale one; the crate introduction says the audit reads PNG and WebP; `cargo doc -D warnings` with and without `--lib`
