@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 143507             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 40
   branch: claude/spec-043-verify3
   pr: 83
   completed_at: 2026-12-03         # YYYY-MM-DD
-  notes: "Verifier subagent; it cannot read its own token count, so tokens_total is null and the orchestrator records the harness figure. Verdict APPROVED at 91a8836, with five L residual findings in the text check (R1-R5), none opened by this round, judged not worth another round."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verifier subagent; it cannot read its own token count, so the orchestrator recorded the harness figure (143,507). Verdict APPROVED at 91a8836, with five L residual findings in the text check (R1-R5), none opened by this round, judged not worth another round."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-110: SPEC-043 punch-list fix, re-verify
