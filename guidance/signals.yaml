@@ -312,3 +312,14 @@ signals:
     last_touched: 2026-12-03
     raised_by: claude
     notes: "Candidate fixes for STAGE-015 close: the ship step of a feature spec writes its `[Unreleased]` entry (as the patch lane already does) and `just validate` or the ship recipe checks it; and the release spec's design compares the section with the specs shipped since the last tag. Codified at STAGE-015 close (2026-12-03, jysf): AGENTS.md During ship now requires a feature spec to add its [Unreleased] entry before the ship commit, and the release paragraph requires the release design to compare [Unreleased] with the specs shipped since the last tag and check each release-notes claim against the code."
+  - id: text-guards-over-config-invite-open-ended-mutant-rounds
+    type: lesson
+    summary: "A layout test that guards a config file by reading its text (a CI line, a just recipe) has an unbounded mutant space; without a named mutant set in the design, each verify finds a wider class and each fix round buys less."
+    evidence: "SPEC-043 (2026-12-03): the `--locked` text check. Verify 1 approved with three L notes (L1: three mutants passed). Fix round 1 closed them; verify 2 found two new classes (a tab- or YAML-led comment, a second invocation after the first). Fix round 2 closed those; verify 3 approved with five more L residuals (R1-R5: shell operators, quoted values, other spellings) that need a shell parser. The real protection, cargo's own --locked failure on a stale lock, was in place from round 1. Cost: 770,807 tokens against a 250,000 estimate; the two extra rounds were 512,267. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "Candidate rule: a design that adds a text guard over a config file names the mutant classes it must reject and the ones it deliberately accepts (with the runtime check that catches them), and verify judges against that list."

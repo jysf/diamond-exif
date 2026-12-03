@@ -155,21 +155,26 @@ fn cargo_problems(toml: &str, lock: &str) -> Vec<String> {
     p
 }
 
-/// Every problem found in `fuzz/Cargo.lock` (SPEC-043): the `exif-core` entry must
-/// exist and name the version `Cargo.toml` names. The fuzz graph path-depends on the
+/// Every problem found in `fuzz/Cargo.lock` (SPEC-043): exactly one `exif-core`
+/// entry must exist and name the version `Cargo.toml` names. The fuzz graph path-depends on the
 /// library, so a version bump rewrites that line; `--locked` in CI and `just
 /// lint-fuzz` fails on a stale one, and this check names the cause.
 fn fuzz_lock_problems(lock: &str) -> Vec<String> {
     let want = format!("version = \"{VERSION}\"");
-    match lock
+    let entries: Vec<&str> = lock
         .split("[[package]]")
-        .find(|s| s.contains("name = \"exif-core\"\n"))
-    {
-        Some(pkg) if pkg.contains(&want) => Vec::new(),
-        Some(_) => vec![format!(
+        .filter(|s| s.contains("name = \"exif-core\"\n"))
+        .collect();
+    match entries.as_slice() {
+        [pkg] if pkg.contains(&want) => Vec::new(),
+        [_] => vec![format!(
             "fuzz/Cargo.lock exif-core is not {VERSION}: run `cargo update -p exif-core --manifest-path fuzz/Cargo.toml` and commit it"
         )],
-        None => vec!["exif-core is not in fuzz/Cargo.lock".into()],
+        [] => vec!["exif-core is not in fuzz/Cargo.lock".into()],
+        more => vec![format!(
+            "fuzz/Cargo.lock names exif-core more than one time ({}); want exactly one",
+            more.len()
+        )],
     }
 }
 
@@ -1001,6 +1006,11 @@ fn red_proof_fuzz_lock_version_mismatch_is_rejected() {
     let zero = format!("{}0.0.0{}", &lock[..at], &lock[end..]);
     assert!(!fuzz_lock_problems(&zero).is_empty());
 
+    // A second exif-core entry after the real one must not hide behind it.
+    let duplicate = format!("{lock}\n[[package]]\nname = \"exif-core\"\nversion = \"0.0.0\"\n");
+    let p = fuzz_lock_problems(&duplicate);
+    assert!(p.iter().any(|m| m.contains("more than one")), "{p:?}");
+
     // No exif-core entry at all.
     let missing = lock.replacen("name = \"exif-core\"\n", "name = \"exif-corex\"\n", 1);
     assert_ne!(lock, missing);
@@ -1011,27 +1021,209 @@ fn red_proof_fuzz_lock_version_mismatch_is_rejected() {
     );
 }
 
-#[test]
-fn fuzz_clippy_and_lint_fuzz_read_the_lock_locked() {
-    let ci = without_comments(&read(".github/workflows/ci.yml"));
-    let line = ci
+/// Every problem with how the fuzz graph's clippy gates read the lock (SPEC-043):
+/// each fuzz clippy invocation must carry a `--locked` (or `--frozen`, which implies
+/// it) TOKEN among cargo's own arguments: before the first `--` token (after it, it
+/// would be passed to clippy-driver) and outside any comment. This is checked on
+/// EVERY `clippy --manifest-path fuzz/Cargo.toml` line of ci.yml and on EVERY
+/// `cargo +stable clippy` invocation of the `lint-fuzz` recipe (not on its
+/// `clippy --version` probe), and at least one of each must exist.
+fn fuzz_clippy_locked_problems(ci: &str, just: &str) -> Vec<String> {
+    let mut p = Vec::new();
+    let mut ci_seen = false;
+    for line in without_comments(ci)
         .lines()
-        .find(|l| l.contains("clippy --manifest-path fuzz/Cargo.toml"))
-        .expect("ci.yml has no fuzz clippy step");
-    assert!(
-        line.contains("--locked"),
-        "CI fuzz clippy is not --locked: {line}"
-    );
-    let just = read("app.just");
-    let recipe: String = just
+        .filter(|l| l.contains("clippy --manifest-path fuzz/Cargo.toml"))
+    {
+        ci_seen = true;
+        if !cargo_args_are_locked(&code_tokens(line)) {
+            p.push(format!("CI fuzz clippy is not --locked: {line}"));
+        }
+    }
+    if !ci_seen {
+        p.push("ci.yml has no fuzz clippy step".into());
+    }
+
+    // Each recipe invocation starts at a line that begins with the
+    // `PATH=... cargo +stable clippy` command (the `printf` probe's own
+    // `clippy --version` line begins with a quote) and runs while lines end in `\`.
+    let mut invocations: Vec<Vec<&str>> = Vec::new();
+    let mut continues = false;
+    for raw in just
         .lines()
         .skip_while(|l| !l.starts_with("lint-fuzz:"))
         .skip(1)
         .take_while(|l| l.starts_with(' ') || l.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        recipe.contains("--locked"),
-        "just lint-fuzz is not --locked: {recipe}"
-    );
+    {
+        let mut tokens = code_tokens(raw);
+        let starts = tokens.first().is_some_and(|t| t.starts_with("PATH="))
+            && tokens.join(" ").contains("cargo +stable clippy");
+        if tokens.is_empty() || !(starts || continues) {
+            continues = false;
+            continue;
+        }
+        continues = tokens.last() == Some(&"\\");
+        if continues {
+            tokens.pop();
+        }
+        if starts {
+            invocations.push(Vec::new());
+        }
+        if let Some(current) = invocations.last_mut() {
+            current.extend(tokens);
+        }
+    }
+    if invocations.is_empty() {
+        p.push("just lint-fuzz has no `cargo +stable clippy` invocation".into());
+    }
+    for tokens in &invocations {
+        if !cargo_args_are_locked(tokens) {
+            p.push(format!(
+                "just lint-fuzz is not --locked: {}",
+                tokens.join(" ")
+            ));
+        }
+    }
+    p
+}
+
+/// The whitespace-separated tokens of a line up to the first token that starts with
+/// `#`. Whitespace includes tabs, so `\t# note` is a comment, as the shell and YAML
+/// both treat it.
+fn code_tokens(line: &str) -> Vec<&str> {
+    line.split_whitespace()
+        .take_while(|t| !t.starts_with('#'))
+        .collect()
+}
+
+/// Whether cargo's half of a clippy command (the tokens before the first `--`,
+/// after which arguments belong to clippy-driver) has a `--locked` or `--frozen`
+/// token. `--frozen` implies `--locked`, so it is accepted.
+fn cargo_args_are_locked(tokens: &[&str]) -> bool {
+    tokens
+        .iter()
+        .take_while(|t| **t != "--")
+        .any(|t| *t == "--locked" || *t == "--frozen")
+}
+
+#[test]
+fn fuzz_clippy_and_lint_fuzz_read_the_lock_locked() {
+    let p = fuzz_clippy_locked_problems(&read(".github/workflows/ci.yml"), &read("app.just"));
+    assert!(p.is_empty(), "{p:?}");
+}
+
+#[test]
+fn red_proof_fuzz_clippy_locked_check_rejects_mutants() {
+    let ci = read(".github/workflows/ci.yml");
+    let just = read("app.just");
+    assert!(fuzz_clippy_locked_problems(&ci, &just).is_empty());
+
+    let ci_tail = "--manifest-path fuzz/Cargo.toml --locked --all-targets -- -D warnings";
+    let just_tail = "--manifest-path fuzz/Cargo.toml --locked --all-targets -- -D warnings";
+    let probe = "+stable clippy --version";
+    assert!(ci.contains(ci_tail) && just.contains(just_tail) && just.contains(probe));
+
+    // Each mutant is built from the real file and must change it.
+    let ci_mutants = [
+        (
+            "CI: --locked after ` -- `",
+            ci.replace(
+                ci_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets -- --locked -D warnings",
+            ),
+        ),
+        (
+            "CI: flag dropped",
+            ci.replace(
+                ci_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets -- -D warnings",
+            ),
+        ),
+        (
+            "CI: flag removed, YAML trailing comment left",
+            ci.replace(
+                ci_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets # --locked",
+            ),
+        ),
+        (
+            "CI: second, unlocked fuzz clippy after the real one",
+            ci.replace(
+                ci_tail,
+                &format!(
+                    "{ci_tail}\n      - run: cargo clippy --manifest-path fuzz/Cargo.toml \
+                     --all-targets -- -D warnings"
+                ),
+            ),
+        ),
+    ];
+    let mut accepted: Vec<&str> = Vec::new();
+    for (name, mutant) in &ci_mutants {
+        assert_ne!(&ci, mutant, "{name}: mutation did not apply");
+        if fuzz_clippy_locked_problems(mutant, &just).is_empty() {
+            accepted.push(name);
+        }
+    }
+    let just_mutants = [
+        (
+            "recipe: --locked after ` -- `",
+            just.replace(
+                just_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets -- --locked -D warnings",
+            ),
+        ),
+        (
+            "recipe: --locked only on the version probe",
+            just.replace(
+                just_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets -- -D warnings",
+            )
+            .replace(probe, "+stable clippy --version --locked"),
+        ),
+        (
+            "recipe: flag removed, trailing comment left",
+            just.replace(
+                just_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets -- -D warnings # --locked",
+            ),
+        ),
+        (
+            "recipe: flag removed, comment line left",
+            just.replace(
+                just_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets -- -D warnings\n    # --locked",
+            ),
+        ),
+        (
+            "recipe: flag dropped",
+            just.replace(
+                just_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets -- -D warnings",
+            ),
+        ),
+        (
+            "recipe: flag removed, tab-led trailing comment left",
+            just.replace(
+                just_tail,
+                "--manifest-path fuzz/Cargo.toml --all-targets\t# --locked",
+            ),
+        ),
+        (
+            "recipe: second, unlocked invocation after the real one",
+            just.replace(
+                just_tail,
+                &format!(
+                    "{just_tail}\n    PATH=\"$HOME/.cargo/bin:$PATH\" ~/.cargo/bin/cargo +stable clippy \\\n        \
+                     --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings"
+                ),
+            ),
+        ),
+    ];
+    for (name, mutant) in &just_mutants {
+        assert_ne!(&just, mutant, "{name}: mutation did not apply");
+        if fuzz_clippy_locked_problems(&ci, mutant).is_empty() {
+            accepted.push(name);
+        }
+    }
+    assert!(accepted.is_empty(), "mutants accepted: {accepted:?}");
 }

@@ -11,14 +11,14 @@ task:
   priority: medium                 # critical | high | medium | low
   complexity: XS                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
+  verify_rounds: [approved, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-016's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "Closes review findings #6 and #7: the committed fuzz lock names the released exif-core and every fuzz clippy gate reads it --locked, so a stale lock fails CI; the crate introduction docs.rs shows says what each container reads, audits and strips."
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -89,18 +89,54 @@ cost:
       duration_minutes: 25
       recorded_at: 2026-12-03
       notes: "Verifier subagent; it cannot read its own token count, so the orchestrator recorded the harness figure (132,164). Verdict APPROVED at 5b6c363 with three non-blocking observations (L) in the Handback."
+    - cycle: build
+      handoff: HANDOFF-107
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 105225
+      estimated_usd: null
+      duration_minutes: 15
+      recorded_at: 2026-12-03
+      notes: "Builder subagent; it cannot see its own token count, so the orchestrator recorded the harness figure (105,225)."
+    - cycle: verify
+      handoff: HANDOFF-108
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 152850
+      estimated_usd: null
+      duration_minutes: 35
+      recorded_at: 2026-12-03
+      notes: "Verifier subagent; it cannot read its own token count, so the orchestrator recorded the harness figure (152,850). Verdict PUNCH LIST at ab92a0a: three items, all L (two wrong forms the --locked text check still accepts, one of them silently; the HANDOFF-107 handback omits evidence its brief asked for). L2, L3, scope, the red commit and every gate are clean."
+    - cycle: build
+      handoff: HANDOFF-109
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 110685
+      estimated_usd: null
+      duration_minutes: 25
+      recorded_at: 2026-12-03
+      notes: "The subagent has no token counter, so the orchestrator recorded the harness figure (110,685). Red bf31079, green a7cbf5c."
+    - cycle: verify
+      handoff: HANDOFF-110
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 143507
+      estimated_usd: null
+      duration_minutes: 40
+      recorded_at: 2026-12-03
+      notes: "Verifier subagent; it cannot read its own token count, so the orchestrator recorded the harness figure (143,507). Verdict APPROVED at 91a8836, with five L residual findings in the text check (R1-R5), none opened by this round, judged not worth another round."
   totals:
-    tokens_total: 258540
+    tokens_total: 770807
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 6
+shipped_at: 2026-12-03
 ---
 
 # SPEC-043: Fuzz lock and crate docs (#6, #7): commit `fuzz/Cargo.lock` at `exif-core 0.2.0-alpha.1`, and stop restoring the stale one; the crate introduction says the audit reads PNG and WebP; `cargo doc -D warnings` with and without `--lib`
-
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-043]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
 
 ## Context
 
@@ -197,34 +233,30 @@ Write these first. They must be red at the red commit, before the lock is regene
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
-
 1. **What would I do differently next time?**
-   — <answer>
+   — Name the mutant classes a text guard must reject, and the ones it deliberately accepts, in the design. The
+   `--locked` check reads CI and recipe text, so its mutant space is open-ended. Verify 1 approved with three L notes;
+   fix round 1 closed them, verify 2 found two wider classes, fix round 2 closed those, and verify 3 approved with five
+   more (R1-R5) that need a shell parser. cargo's own `--locked` failure on a stale lock was the real protection from
+   the first build. The spec cost 770,807 tokens against a 250,000 estimate; the two extra rounds were 512,267.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — New lesson signal `text-guards-over-config-invite-open-ended-mutant-rounds` (watch, N=1), with a candidate rule
+   for the design step. AGENTS.md is not changed now. The toolchain brief already says the fuzz lock is committed and
+   read `--locked`.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No. R1-R5 (HANDOFF-110) are accepted, not pursued: R1-R3 need a shell parser, and R4/R5 (other spellings of a
+   second invocation) could be closed by checking any line naming both clippy and fuzz, if ever wanted. STAGE-016
+   continues with SPEC-044.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+   *(All findings were L, in the test-only `--locked` guard and one doc sentence that overstated WebP; nothing in
+   the library or the gates themselves.)*
+
+5. **What can a user do now that they couldn't before?**
+   — Before, `fuzz/Cargo.lock` named `exif-core 0.0.0`, nothing read it locked, and the crate introduction said the
+   audit did not read PNG or WebP; now the lock names `0.2.0-alpha.1`, a stale lock fails `just lint-fuzz` and CI
+   (exit 101, "--locked was passed"), and the introduction says, per container, what is read, audited and stripped.
