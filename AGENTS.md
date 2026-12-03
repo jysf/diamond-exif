@@ -722,6 +722,13 @@ Then:
   `XS|S|M|L|XL|XXL` scale as the expected `task.complexity`. Ship is the only
   moment that number is knowable.
 - Run `just archive-spec SPEC-NNN` (moves to `done/`, updates stage).
+- If the spec changed anything a user of the crate or of `exif-audit` can see
+  (API, CLI output, behaviour, a fixed defect), add its entry under
+  `CHANGELOG.md` `## [Unreleased]` (Added / Changed / Fixed), naming the spec
+  and its decisions, before the ship commit. Patches already do this; feature
+  specs must too, or the next release inherits the gap (STAGE-015: nine PNG and
+  WebP specs had none, and SPEC-042 backfilled them over two extra rounds).
+  Test-only or process-only specs may say so in one line or skip it.
 - If Q2 surfaces a template/constraint/decision change you're NOT making now,
   record it in `/guidance/signals.yaml` (`type: lesson` with its N-count for a
   recurring coding pattern; `type: process-debt` for tooling friction) so a
@@ -739,7 +746,9 @@ Then:
 `just new-release-spec "<version>" STAGE-NNN` (or `just new-spec … --release`).
 It carries a generic runtime **pre-flight checklist** (tag integrity, artifact
 trust on a clean host, channel trust, data isolation, runtime smoke, rollback —
-DEC-006); fill in the tool-specific command for each before you publish. Every
+DEC-006); fill in the tool-specific command for each before you publish. At design, compare the `[Unreleased]` section with every
+spec shipped since the last tag (`specs/done/`), and check each release-notes
+claim against the code: the notes are cut from that section. Every
 defect that escaped design→build→verify across the dogfood projects was
 operational/runtime, so don't skip it. For the version to cut, run
 `just next-version` — it follows this app's `spec.version.scheme` (default
