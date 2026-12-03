@@ -79,10 +79,20 @@ cost:
       duration_minutes: 45
       recorded_at: 2026-12-03
       notes: "One part, one subagent (claude-sonnet-5-5); it has no token counter, so the orchestrator recorded the harness figure: 163,754 tokens, 44 tool calls, 1,142 s. PR #84, red c01fd22, green 264dfc1."
+    - cycle: verify
+      handoff: HANDOFF-112
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 177016
+      estimated_usd: null
+      duration_minutes: 60
+      recorded_at: 2026-12-03
+      notes: "Verifier subagent; it cannot read its own token count, so the orchestrator recorded the harness figure (177,016). Verdict PUNCH LIST at 5e3abe8: three L items, all documentation or AC wording (the WebP LIST release 4N/N is 5.25 on the verifier host against a bound of 5; the CHANGELOG ratios and the output_offset slowdown wording). No code defect, no output change, no panic found."
   totals:
-    tokens_total: 163754
+    tokens_total: 340770
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-044: Strip offset map and the output_offset contract (#3, #5): validate once and map every patch and scrub offset with one sorted removal map; `output_offset` returns `None` for any invalid plan; the WebP planner's target lookups use a set as PNG does; before-and-after scaling measured

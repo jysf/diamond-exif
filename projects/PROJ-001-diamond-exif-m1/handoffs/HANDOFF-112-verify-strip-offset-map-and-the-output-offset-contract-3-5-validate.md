@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 177016             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 60
   branch: claude/spec-044-verify
   pr: 84
   completed_at: 2026-12-03         # YYYY-MM-DD
-  notes: "Verifier subagent; it cannot read its own token count, so tokens_total is left null for the orchestrator to record the harness figure. Verdict PUNCH LIST at 5e3abe8: three L items, all documentation or AC wording (the WebP LIST release 4N/N is 5.25 on the verifier host against a bound of 5; the CHANGELOG ratios and the output_offset slowdown wording). No code defect, no output change, no panic found."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verifier subagent; it cannot read its own token count, so the orchestrator recorded the harness figure (177,016). Verdict PUNCH LIST at 5e3abe8: three L items, all documentation or AC wording (the WebP LIST release 4N/N is 5.25 on the verifier host against a bound of 5; the CHANGELOG ratios and the output_offset slowdown wording). No code defect, no output change, no panic found."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-112: Strip offset map and the output_offset contract (#3, #5), verify
