@@ -323,3 +323,14 @@ signals:
     last_touched: 2026-12-03
     raised_by: claude
     notes: "Candidate rule: a design that adds a text guard over a config file names the mutant classes it must reject and the ones it deliberately accepts (with the runtime check that catches them), and verify judges against that list."
+  - id: fuzz-locked-text-guard-residuals
+    type: process-debt
+    summary: "The SPEC-043 `--locked` layout check (`fuzz_clippy_locked_problems` in tests/release_layout.rs) still accepts five wrong forms, R1-R5, recorded at HANDOFF-110 and accepted at ship as not worth a fourth round."
+    evidence: "SPEC-043 verify 3 (HANDOFF-110, 2026-12-03, approved at 91a8836): R1 a comment glued to a shell operator (`--all-targets;# --locked`); R2 `--locked` inside another command (`; echo --locked`); R3 `--locked` inside a quoted value (`--features ' --locked '`); R4 a second CI fuzz clippy spelled differently (reordered arguments, `--manifest-path=`, `cd fuzz && cargo clippy`); R5 a second recipe invocation not starting with `PATH=` (`@PATH=`, no prefix, no `+stable`). All were also accepted before SPEC-043's fix rounds. cargo's own --locked failure on a stale lock remains the real protection."
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: jysf
+    notes: "jysf (2026-12-03): carry as a cleanup note or a future spec. Cheap part: R4/R5 close by checking every line that names both clippy and fuzz (an XS patch). R1-R3 need a shell tokenizer; candidate disposition is to accept them in writing. Related: lesson text-guards-over-config-invite-open-ended-mutant-rounds. Decide at STAGE-016 close: an XS patch for R4/R5, or drop."
