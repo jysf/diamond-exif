@@ -54,7 +54,7 @@ handback:
   estimated_usd: null
   duration_minutes: 90
   branch: feat/spec-042-exif-core-prerelease
-  pr: 77
+  pr: 78
   completed_at: 2026-12-03
   notes: "tokens_total is null on purpose: the delegated run cannot see its own spend; the orchestrator records the harness figure. Duration is an estimate."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -150,7 +150,7 @@ Read in this order:
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-042-exif-core-prerelease`; PR #77 (the frame PR, already open from this branch, retitled and re-described rather than a new PR).
+- **Branch / PR:** `feat/spec-042-exif-core-prerelease`; https://github.com/jysf/diamond-exif/pull/78 (the frame PR #77 had already merged, so a new PR was opened from the same branch; it also carries the design and DEC-024 acceptance commits).
 - **Completed at:** 2026-12-03
 - **All acceptance criteria met?** yes, AC1 to AC8. Nothing was published, tagged, logged in or tokened. `[dependencies]` is still empty; `release.yml` is byte-identical to `origin/main`.
 - **Commits:** red `124437f` (tests and `just doc` red), green `c6b5cf4`, then this handback commit.
