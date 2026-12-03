@@ -49,11 +49,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 700000           # SPEC-024 (binary release, M) took 721,152 against 450,000; a library publish needs no build matrix but a new DEC and a publish path
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-100
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 156786
+      estimated_usd: null
+      duration_minutes: 17
+      recorded_at: 2026-12-03
+      notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 156,786 tokens, 58 tool calls, 1,002 s. PR #78 at 2946bff."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 156786
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-042: exif-core crates.io pre-release

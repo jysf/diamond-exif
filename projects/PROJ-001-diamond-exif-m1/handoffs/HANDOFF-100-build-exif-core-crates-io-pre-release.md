@@ -49,15 +49,15 @@ handback:
   status: completed
   agent: claude-sonnet-5-5
   verdict: null
-  basis: estimate
-  tokens_total: null
+  basis: agent-result
+  tokens_total: 156786
   estimated_usd: null
-  duration_minutes: 90
+  duration_minutes: 17
   branch: feat/spec-042-exif-core-prerelease
   pr: 78
   completed_at: 2026-12-03
-  notes: "tokens_total is null on purpose: the delegated run cannot see its own spend; the orchestrator records the harness figure. Duration is an estimate."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 156,786 tokens, 58 tool calls, 1,002 s. PR #78 at 2946bff."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-100: exif-core crates.io pre-release (Phase 1)
