@@ -23,7 +23,7 @@ task:
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: punch-list
-  verify_rounds: [punch-list]
+  verify_rounds: [punch-list, punch-list]
 
 project:
   id: PROJ-001
@@ -82,10 +82,20 @@ cost:
       duration_minutes: 3
       recorded_at: 2026-12-03
       notes: "Punch-list round (verify round 1, HANDOFF-101). The orchestrator recorded the harness figure: 144,814 tokens, 22 tool calls, 183 s. Tip 6f5edfa."
+    - cycle: verify
+      handoff: HANDOFF-103
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 159781
+      estimated_usd: null
+      duration_minutes: 15
+      recorded_at: 2026-12-03
+      notes: "Verify round 2 subagent; the orchestrator recorded the harness figure: 159,781 tokens, 54 tool calls, 892 s. Punch list at a11345c: 4 L, wording in the new PNG/WebP CHANGELOG entries."
   totals:
-    tokens_total: 477666
+    tokens_total: 637447
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-042: exif-core crates.io pre-release

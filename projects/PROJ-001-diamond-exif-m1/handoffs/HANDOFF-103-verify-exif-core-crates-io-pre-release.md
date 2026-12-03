@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 159781               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 35
+  duration_minutes: 15
   branch: claude/spec-042-verify2
   pr: 78
   completed_at: 2026-12-03         # YYYY-MM-DD
-  notes: "Verify round 2 subagent; tokens_total is null because the verifier cannot read its own harness count, and the orchestrator records the harness figure. Punch list at a11345c: 4 L, all CHANGELOG wording in the new PNG/WebP entries (oracle model credited to the reader; 'third' corpus; keyword list; 'every' Exif block past the 16-block cap). Items 2-5 confirmed."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify round 2 subagent; the orchestrator recorded the harness figure: 159,781 tokens, 54 tool calls, 892 s. Punch list at a11345c: 4 L, wording in the new PNG/WebP CHANGELOG entries."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-103: exif-core crates.io pre-release (Phase 1), verify round 2
