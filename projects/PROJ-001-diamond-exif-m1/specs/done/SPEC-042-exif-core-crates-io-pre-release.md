@@ -15,12 +15,12 @@
 task:
   id: SPEC-042
   type: release                    # epic | story | task | bug | chore | release
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: approved
   verify_rounds: [punch-list, punch-list, approved]
@@ -106,6 +106,7 @@ cost:
     tokens_total: 728220
     estimated_usd: 0.00
     session_count: 5
+shipped_at: 2026-12-03
 ---
 
 # SPEC-042: exif-core crates.io pre-release
@@ -181,25 +182,27 @@ gated by a human/coordinator. Structure it so the reversible work lands first:
 
 ## Release Pre-Flight
 
+*At ship (2026-12-03): `[~]` = the `[now]` part verified in build and by two verify rounds (manifest and lock at `0.2.0-alpha.1`; a fresh clone packs 54 files, 275.6 KiB compressed, and `cargo publish --locked --dry-run` passes; a scratch consumer against the unpacked package builds a block from `audit-full-house-tiff`, 48 bytes default and 6 under `AllPii`); the `[cut]` part is jysf's. Item 6's commands were checked against `gh` 2.105.0 and cargo 1.90.0 `--help`, not run.*
+
 Timing: `[now]` verified in Phase 1 (build or verify) with evidence; `[cut]` only after the tag or the publish, verified by jysf at the cut.
 
-- [ ] **1. Version / tag integrity & build provenance** `[now]` for the manifest, `[cut]` for the tag. `Cargo.toml`, `Cargo.lock`, `tests/release_layout.rs` and the changelog heading all say `0.2.0-alpha.1`. At the cut: exactly one tag, annotated, `v0.2.0-alpha.1`, points at the release commit (`git ls-remote --tags origin`); `release.yml`'s check job passes; the published binary prints `exif-audit 0.2.0-alpha.1 (<sha>)`; the crates.io page shows `0.2.0-alpha.1` with the repository link.
+- [~] **1. Version / tag integrity & build provenance** `[now]` for the manifest, `[cut]` for the tag. `Cargo.toml`, `Cargo.lock`, `tests/release_layout.rs` and the changelog heading all say `0.2.0-alpha.1`. At the cut: exactly one tag, annotated, `v0.2.0-alpha.1`, points at the release commit (`git ls-remote --tags origin`); `release.yml`'s check job passes; the published binary prints `exif-audit 0.2.0-alpha.1 (<sha>)`; the crates.io page shows `0.2.0-alpha.1` with the repository link.
 - [ ] **2. Artifact trust on a clean host** `[cut]`, binary channel only: as SPEC-024 (curl or `gh release download`, then `shasum -a 256 -c`). The crate: `N/A`, its source is compiled by the consumer.
-- [ ] **3. Distribution-channel trust** `[now]` and `[cut]`. `[now]`: from a clean clone of the Phase 1 branch, `cargo package --list` shows only the AC4 files and `cargo publish --locked --dry-run` passes (packages, verifies, uploads nothing). `[cut]`: in an empty directory with no clone, a fresh crate adds `exif-core = "=0.2.0-alpha.1"` and `cargo build` resolves it from crates.io; docs.rs builds the version.
-- [ ] **4. Data isolation** `N/A`: the library does no I/O and holds no data; the CLI reads only the paths named (DEC-011).
-- [ ] **5. Runtime smoke on a clean host** `[now]` and `[cut]`. A scratch consumer crate outside the repo (`/private/tmp/claude-501/spec042-consumer/`) reads a committed TIFF or DNG fixture through `include_bytes!`, builds a block with `exif_block(&src, &BlockOptions::new())`, writes it at base 8 and asserts a non-empty block with an Exif position, then builds one with `BlockOptions::new().with_policy(StripPolicy::AllPii)`. `[now]`: against the **packaged** crate (a `path` dependency on the directory `cargo package` unpacks under `target/package/`), so the smoke tests what crates.io will hold. `[cut]`: the same crate with `exif-core = "=0.2.0-alpha.1"` from crates.io. The binary: the smoke checks `release.yml` runs.
+- [~] **3. Distribution-channel trust** `[now]` and `[cut]`. `[now]`: from a clean clone of the Phase 1 branch, `cargo package --list` shows only the AC4 files and `cargo publish --locked --dry-run` passes (packages, verifies, uploads nothing). `[cut]`: in an empty directory with no clone, a fresh crate adds `exif-core = "=0.2.0-alpha.1"` and `cargo build` resolves it from crates.io; docs.rs builds the version.
+- [x] **4. Data isolation** `N/A`: the library does no I/O and holds no data; the CLI reads only the paths named (DEC-011).
+- [~] **5. Runtime smoke on a clean host** `[now]` and `[cut]`. A scratch consumer crate outside the repo (`/private/tmp/claude-501/spec042-consumer/`) reads a committed TIFF or DNG fixture through `include_bytes!`, builds a block with `exif_block(&src, &BlockOptions::new())`, writes it at base 8 and asserts a non-empty block with an Exif position, then builds one with `BlockOptions::new().with_policy(StripPolicy::AllPii)`. `[now]`: against the **packaged** crate (a `path` dependency on the directory `cargo package` unpacks under `target/package/`), so the smoke tests what crates.io will hold. `[cut]`: the same crate with `exif-core = "=0.2.0-alpha.1"` from crates.io. The binary: the smoke checks `release.yml` runs.
 - [ ] **6. Rollback / uninstall** `[cut]`. Binary: `gh release delete v0.2.0-alpha.1 --cleanup-tag --yes` (syntax checked against the installed `gh`). Crate: `cargo yank --version 0.2.0-alpha.1 exif-core` withdraws it from new resolution; it cannot be deleted, and a yank cannot be rehearsed without a real version. DEC-024 item 3's order keeps every step before `cargo publish` reversible. Recorded, not exercised.
 
 ## Acceptance Criteria
 
-- [ ] **AC1. Manifest.** `Cargo.toml` says `version = "0.2.0-alpha.1"`, `publish = ["crates-io"]` (no `publish = false` anywhere), the DEC-024 `keywords` and `categories`, and a description ending in "(pre-release)."; `Cargo.lock` agrees; `include` is unchanged; `[dependencies]` is still empty.
-- [ ] **AC2. The guard moves, it does not vanish.** `tests/release_layout.rs` (`VERSION = "0.2.0-alpha.1"`) fails when the manifest says `publish = false`, has no `publish` line, names any registry other than exactly `crates-io`, or disagrees with the lock on the version, and when the `[0.2.0-alpha.1]` changelog section is missing or empty. Each is shown red on a mutated copy, like the existing red-proofs.
-- [ ] **AC3. Docs build clean.** `just doc` (`RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --lib`) passes on 1.90.0 and latest stable. The three warnings are fixed by doc-comment edits only (the `src/` diff touches doc comments and nothing else). A CI job `rust / doc -D warnings` runs it. Shown red: on the current tree `just doc` fails, and reintroducing one broken link fails it again.
-- [ ] **AC4. Packaging.** From a clean clone of the branch, `cargo package --list` lists only files under `src/`, `Cargo.toml`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, and the files cargo generates (`Cargo.toml.orig`, `.cargo_vcs_info.json`, `Cargo.lock` if cargo adds one). `cargo publish --locked --dry-run` passes. Record the file count and compressed size.
-- [ ] **AC5. Consumer smoke against the packaged crate** (pre-flight item 5 `[now]`): the scratch crate builds on 1.90.0 and its assertions pass.
-- [ ] **AC6. Changelog and README.** `CHANGELOG.md` has a non-empty `## [0.2.0-alpha.1] - YYYY-MM-DD` section (the current `[Unreleased]` entries plus a first line naming the crates.io release) and an empty `## [Unreleased]` above it; `release.yml`'s notes extraction, run locally on the new changelog, produces that section. README says exif-core is on crates.io as a pre-release, gives `exif-core = "=0.2.0-alpha.1"`, no longer says the library is not published, and keeps the binary Install section accurate for `v0.2.0-alpha.1`.
-- [ ] **AC7. Decisions.** DEC-024 accepted by jysf before build; DEC-016's header says item 2 is amended by DEC-024; `decisions/INDEX.md` not committed.
-- [ ] **AC8. Gates.** `just lint`, `just lint-fuzz`, `just lint-no-allow`, `just forbid-unsafe`, `just deny`, `just deny-fuzz`, `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` (no skips), `just doc`, `just validate`, `just cost-audit`, `cargo fmt --check`; clippy on latest stable; `release.yml` unchanged (`git diff --quiet origin/main -- .github/workflows/release.yml`).
+- [x] **AC1. Manifest.** `Cargo.toml` says `version = "0.2.0-alpha.1"`, `publish = ["crates-io"]` (no `publish = false` anywhere), the DEC-024 `keywords` and `categories`, and a description ending in "(pre-release)."; `Cargo.lock` agrees; `include` is unchanged; `[dependencies]` is still empty.
+- [x] **AC2. The guard moves, it does not vanish.** `tests/release_layout.rs` (`VERSION = "0.2.0-alpha.1"`) fails when the manifest says `publish = false`, has no `publish` line, names any registry other than exactly `crates-io`, or disagrees with the lock on the version, and when the `[0.2.0-alpha.1]` changelog section is missing or empty. Each is shown red on a mutated copy, like the existing red-proofs.
+- [x] **AC3. Docs build clean.** `just doc` (`RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --lib`) passes on 1.90.0 and latest stable. The three warnings are fixed by doc-comment edits only (the `src/` diff touches doc comments and nothing else). A CI job `rust / doc -D warnings` runs it. Shown red: on the current tree `just doc` fails, and reintroducing one broken link fails it again.
+- [x] **AC4. Packaging.** From a clean clone of the branch, `cargo package --list` lists only files under `src/`, `Cargo.toml`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, and the files cargo generates (`Cargo.toml.orig`, `.cargo_vcs_info.json`, `Cargo.lock` if cargo adds one). `cargo publish --locked --dry-run` passes. Record the file count and compressed size.
+- [x] **AC5. Consumer smoke against the packaged crate** (pre-flight item 5 `[now]`): the scratch crate builds on 1.90.0 and its assertions pass.
+- [x] **AC6. Changelog and README.** `CHANGELOG.md` has a non-empty `## [0.2.0-alpha.1] - YYYY-MM-DD` section (the current `[Unreleased]` entries plus a first line naming the crates.io release) and an empty `## [Unreleased]` above it; `release.yml`'s notes extraction, run locally on the new changelog, produces that section. README says exif-core is on crates.io as a pre-release, gives `exif-core = "=0.2.0-alpha.1"`, no longer says the library is not published, and keeps the binary Install section accurate for `v0.2.0-alpha.1`.
+- [x] **AC7. Decisions.** DEC-024 accepted by jysf before build; DEC-016's header says item 2 is amended by DEC-024; `decisions/INDEX.md` not committed.
+- [x] **AC8. Gates.** `just lint`, `just lint-fuzz`, `just lint-no-allow`, `just forbid-unsafe`, `just deny`, `just deny-fuzz`, `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` (no skips), `just doc`, `just validate`, `just cost-audit`, `cargo fmt --check`; clippy on latest stable; `release.yml` unchanged (`git diff --quiet origin/main -- .github/workflows/release.yml`).
 
 ## Failing Tests
 
@@ -238,20 +241,17 @@ change, say so — a real, greppable outcome, not a blank.
 *Appended during **ship**. Four questions, short answers.*
 
 1. **What would I do differently next release?**
-   — <answer>
+   — Read the whole changelog section against what shipped since the last release, at design. The `[Unreleased]` entries were taken as the release's contents, and nine specs (PNG and WebP read, audit and strip) had never written one; verify round 1 found it, and the builder's first draft of the missing entries then carried four wording errors that verify round 2 found. Release notes written from specs need the same claim-by-claim check as code, and that check belongs in the build brief.
 
 2. **Does any template, constraint, or decision need updating?** (e.g. a new
    pre-flight category to add to this template)
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`. See `docs/signals.md`.>
+   — DEC-024 added (amends DEC-016 item 2). Yes, process: feature specs ship without a CHANGELOG entry (nine did between the two releases), so the release spec inherits the gap. Recorded as the signal `specs-ship-without-changelog-entries` in `guidance/signals.yaml`. The release pre-flight could also gain "changelog section matches the shipped specs since the last tag".
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. At the cut: DEC-024 item 3's order, then pre-flight items 1, 2, 3, 5 `[cut]`, a line in `## Cut Record`, and monorail-000 told the version. If the PR merges after 2026-12-03, the changelog date changes first. STAGE-014 (block hardening) is already queued.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
-   *(A release-phase `escaped` defect means a pre-flight category above was
-   missing or skipped — grow the checklist.)*
+   — verify
