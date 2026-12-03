@@ -55,7 +55,7 @@ handback:
   estimated_usd: null
   duration_minutes: 45
   branch: feat/spec-044-strip-offset-map
-  pr: PR_URL_PLACEHOLDER
+  pr: https://github.com/jysf/diamond-exif/pull/84
   completed_at: 2026-12-03
   notes: "tokens_total is null because the executing agent has no token counter; the orchestrator records the harness-reported figure for this run."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -166,7 +166,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-044-strip-offset-map`, PR_URL_PLACEHOLDER
+- **Branch / PR:** `feat/spec-044-strip-offset-map`, https://github.com/jysf/diamond-exif/pull/84
 - **Completed at:** 2026-12-03
 - **All acceptance criteria met?** yes (AC1 to AC7)
 - **SHAs:** red `c01fd22c15511eef92486757f8d02323d87cd6fe`; green `264dfc192dbad1af7341628191ced20c718cb864`.
