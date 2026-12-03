@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-042
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: feat/spec-042-exif-core-prerelease
+  pr: 78
+  completed_at: 2026-12-03          # YYYY-MM-DD
+  notes: "tokens_total left null: the implementer has no token counter; the orchestrator records the harness figure."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -139,10 +139,21 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-042-exif-core-prerelease`, PR #78
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** yes. Commits: `a2651e0` (tightened checks and red-proofs), `f5d7265` (CHANGELOG entries), `62c1b07` (clippy fixes in the new test code, CHANGELOG wording), then the handback commit.
+- **Red-proofs (run against the OLD `cargo_problems` and `changelog_problems`, new tests in place):**
+  - `red_proof_unreleased_heading_is_matched_by_line_not_prose` failed at `tests/release_layout.rs:761`: `assertion failed: p.iter().any(|m| m.contains("no `## [Unreleased]`"))` with `p = []` (the old `find` matched the intro prose). With the real heading deleted the new check says `CHANGELOG.md has no `## [Unreleased]` heading line`; with the heading moved below the release section it says `[Unreleased] must sit above the [0.2.0-alpha.1] heading`.
+  - `red_proof_publish_line_outside_package_is_rejected` failed at `tests/release_layout.rs:789`: the assertion that a problem names `not in the [package] table`, with `p = []` (the old check took the line in any table). The new check says `Cargo.toml publish line is not in the [package] table (found [] there)`, and no `publish lines` problem, so exactly one line of the right text.
+  - The 31 existing tests stayed green on the old checks; all 33 are green on the new ones.
+- **New CHANGELOG entries (under `[0.2.0-alpha.1]` / Added, after the SPEC-027 entry):**
+  1. PNG and WebP reading: SPEC-028, SPEC-029, SPEC-030 (DEC-017, 018, 019).
+  2. Checked against ExifTool and audited: SPEC-031, SPEC-034, SPEC-036 (parity and inventory) and SPEC-032 (`exif-audit` audits PNG and WebP; DEC-020).
+  3. PNG and WebP strip (library): SPEC-037, SPEC-038 (DEC-021, 022).
+  The section's opening paragraph gained one sentence (PNG and WebP read, audit and library strip since `v0.1.0-alpha.1`). The SPEC-039 `### Changed` bullet is unchanged and consistent (entry 2 says the preview became strippable with SPEC-039; entry 3 says the CLI previews and never writes).
+- **awk extraction** (the exact line from `release.yml`, `VERSION=0.2.0-alpha.1`): 26 lines, 15 non-blank. First non-blank line: `This is the first release of exif-core on crates.io, as a pre-release: pin it exactly ...` (the line before it is blank). Last: `- Strip writer hardening (PATCH-001; found by an external code review). (1) A TIFF or Exif block ...`.
+- **Gates:** `cargo test --test release_layout` 33 passed; `just lint`, `just lint-no-allow`, `just doc`, `just validate`, `just cost-audit`, `cargo fmt --check` green on 1.90.0; clippy `--all-targets -D warnings` green on latest stable. The full oracle test run was not run: no `src/` change.
+- **Fresh clone dry run** (`/private/tmp/claude-501/spec042-build2/clone` at `62c1b07`, own target dir): `cargo publish --locked --dry-run` passes, `Packaged 54 files, 1.1MiB (275.6KiB compressed)`, `aborting upload due to dry run`.
 
 ### Cost self-report
 
@@ -150,27 +161,29 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the implementer has no token counter; the orchestrator records the harness figure
+- **Estimated USD:** null
+- **Duration (minutes):** about 45
+- **Source of the number:** none available (harness report to follow)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - The new CHANGELOG entries are drawn from each spec's Goal, Outputs, Acceptance Criteria and Reflection plus the README: the per-spec timelines in `specs/done/` are empty stubs, so there were no ship lines to read. Test counts for the PNG and WebP strip records beyond those in the specs were not asserted.
+  - A first commit went in with two clippy errors in the new test code (`redundant_closure`, `useless_format`); fixed in `62c1b07`.
+  - The red-proofs were shown red by running the new tests against the old check functions in the working tree (restored afterwards), not by separate commits.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The per-spec timelines in specs/done are empty stubs, so the ship facts had to come from each spec's Outputs, Acceptance and Reflection; a one-line release summary per shipped spec would have been quicker.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No; the handoff covered it.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the CHANGELOG entries at each spec's ship, so the release does not need an archaeology pass; and run clippy on the test file before the first commit.
