@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-043
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: harness-report
+  tokens_total: null
+  estimated_usd: null
+  duration_minutes: 25
+  branch: feat/spec-043-fuzz-lock-docs
+  pr: PR_URL
+  completed_at: 2026-12-03
+  notes: "tokens_total is null because this subagent cannot read its own token count; the orchestrator records the harness figure."
+  synced_at: null
 ---
 
 # HANDOFF-105: Fuzz lock and crate docs (STAGE-016 review findings #6 and #7)
@@ -130,38 +129,57 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** feat/spec-043-fuzz-lock-docs, PR_URL
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** yes
+- **SHAs:** red 42c7bd3, green b591355.
+
+**Red evidence (at 42c7bd3 on the stale lock `exif-core 0.0.0`):**
+- `fuzz_lock_names_the_released_version` FAILED: `["fuzz/Cargo.lock exif-core is not 0.2.0-alpha.1: run `cargo update -p exif-core --manifest-path fuzz/Cargo.toml` and commit it"]`.
+- `fuzz_clippy_and_lint_fuzz_read_the_lock_locked` FAILED (before the flag was added): `CI fuzz clippy is not --locked: - run: cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings`.
+- `just lint-fuzz` with `--locked` on the stale lock (stable cargo wording): `error: cannot update the lock file .../fuzz/Cargo.lock because --locked was passed to prevent this`, recipe exit 101. (1.90.0 `cargo check --locked` words it "needs to be updated", as the spec measured.)
+- `red_proof_fuzz_lock_version_mismatch_is_rejected` is built to pass on any lock: it rewrites the exif-core version line to 9.9.9 and 0.0.0, and renames the entry, and requires the matching message each time (so it is green at the red commit by design; the first test is the one red on the real lock).
+
+**Green evidence (b591355):**
+- `fuzz/Cargo.lock` diff: one line, `version = "0.0.0"` to `version = "0.2.0-alpha.1"` for `exif-core` (`cargo update -p exif-core --manifest-path fuzz/Cargo.toml`, "Locking 1 package"). `cargo check --locked --manifest-path fuzz/Cargo.toml --all-targets` passes on 1.90.0.
+- `just lint`, `lint-fuzz` (stable clippy, `--locked`, no lock rewrite), `lint-no-allow`, `forbid-unsafe`, `deny`, `deny-fuzz`, `doc`, `validate`, `cost-audit` pass; `cargo fmt --check` on both graphs; `cargo test --test release_layout` 36 passed.
+- `just doc` (now without `--lib`) on 1.90.0 and `RUSTDOCFLAGS='-D warnings' cargo doc --no-deps` on latest stable pass; clippy on latest stable passes for both graphs (fuzz with `--locked`).
+- `git status` after `just lint-fuzz`: only the intended edits, no restore needed; the lock stayed at the one-line diff.
+- The `src/` diff is `//!` lines only (`src/lib.rs`).
+
+**New crate introduction and what each claim rests on:**
+- "panic-free, pure-Rust, zero-copy ... reader, privacy auditor and stripper. Pre-release: the API may change between `0.2.0-alpha.N` versions, so pin one exactly." Rests on CHANGELOG `[0.2.0-alpha.1]` opening paragraph (DEC-024).
+- Reading: TIFF, JPEG, PNG, WebP read tolerantly, one issue at a time (DEC-001); `jpeg::read`, `png::read` (DEC-017, DEC-018), `webp::read` (DEC-019); Exif through the same TIFF engine; XMP, ICC, IPTC and other regions located and borrowed, never decoded. Rests on CHANGELOG "PNG and WebP reading (SPEC-028..030)" and the JPEG `read` entry (SPEC-010), and on `src/{jpeg,png,webp}/metadata.rs`.
+- Auditing: `audit::audit` sniffs the container and builds a read-only audit of any of the four (inventory, findings by category, health): `src/audit/mod.rs` module docs (line 1-14) and CHANGELOG SPEC-032. `audit::preview` shows what each `StripPolicy` would remove: `src/audit/preview.rs:139`, CHANGELOG SPEC-039. `report` renders text, JSON and CSV: `src/report/mod.rs` docs. `exif-audit` never writes a file: CHANGELOG 0.1.0-alpha.1 and SPEC-039 ("The CLI still never writes a file").
+- Stripping: `strip` and `sanitize` for JPEG, TIFF, PNG, WebP under a `StripPolicy` (five presets in `policy`, or a custom set): `src/write/mod.rs:404,516`, `src/policy.rs` (`StripPolicy`, `PRESETS`, `Custom`), CHANGELOG SPEC-037 and SPEC-038. They fail closed, typed refusal with no bytes, output checked before return: CHANGELOG SPEC-037/038 and the `verify` step in `src/write/mod.rs`. `write::exif_block`: unchanged wording (DEC-014, DEC-015), CHANGELOG SPEC-025.
+- Removed: "The audit does not read PNG yet" and "the audit does not read WebP yet".
+
+**Why no `[Unreleased]` entry:** the spec is test, CI and docs only, with no user-visible behaviour (AGENTS.md "During ship"; spec Outputs and Non-Goals). The `src/` change is doc comments.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A subagent cannot read its own token count; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 25
+- **Source of the number:** none available to the subagent (harness report, recorded by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The CI `doc` job (`ci.yml`) also dropped `--lib`, so it still mirrors `just doc` (the spec said it keeps running `just doc` or its exact command).
+  - `fuzz_clippy_and_lint_fuzz_read_the_lock_locked` is a third layout test, added so the `--locked` flags cannot be dropped silently; it reads CI's fuzz clippy line and the `lint-fuzz` recipe as text.
+  - The fuzz smoke step (`ci.yml` near line 193) goes through `cargo fuzz` and was left unchanged; only fuzz clippy is `--locked`, as the spec lists.
+  - The red-proof script comment now says the lock is committed and that the proof copies none by design.
+- **Follow-up work identified:** none. The release spec for the next version must update both `Cargo.lock` and `fuzz/Cargo.lock` (the new test names the cause).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing slowed the build. The "red on a mutated copy, and on the real pre-fix lock" wording needed a choice: the mutation proof rewrites the version line whatever it is, so it holds on a stale or a current lock.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The stable cargo error text differs from 1.90.0's ("cannot update the lock file" against "needs to be updated"), which the handback quotes both ways.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material. I would have added the `--locked` flags in the red commit before running the layout test, to capture the CI red output from the same run; here it was captured just before the flag was added.
