@@ -8,8 +8,11 @@
 //! the whole file (DEC-001): TIFF ([`tiff`]), JPEG ([`jpeg`]: segments and
 //! [`jpeg::read`]), PNG ([`png`], DEC-017: chunks and [`png::read`], DEC-018) and
 //! WebP ([`webp`], DEC-019: RIFF chunks and [`webp::read`]). Exif goes through the
-//! same TIFF engine in every container; XMP, ICC, IPTC and the other regions are
-//! located and borrowed from the input, never decoded.
+//! same TIFF engine in every container. The other regions are located and borrowed
+//! from the input, never decoded, and only where the container carries them: the
+//! JPEG, PNG and WebP readers locate XMP and ICC; IPTC is located in JPEG and, as
+//! a raw-profile text chunk, in PNG, but not in WebP; in TIFF such blocks are
+//! ordinary IFD entries.
 //!
 //! # Auditing
 //!

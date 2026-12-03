@@ -155,21 +155,26 @@ fn cargo_problems(toml: &str, lock: &str) -> Vec<String> {
     p
 }
 
-/// Every problem found in `fuzz/Cargo.lock` (SPEC-043): the `exif-core` entry must
-/// exist and name the version `Cargo.toml` names. The fuzz graph path-depends on the
+/// Every problem found in `fuzz/Cargo.lock` (SPEC-043): exactly one `exif-core`
+/// entry must exist and name the version `Cargo.toml` names. The fuzz graph path-depends on the
 /// library, so a version bump rewrites that line; `--locked` in CI and `just
 /// lint-fuzz` fails on a stale one, and this check names the cause.
 fn fuzz_lock_problems(lock: &str) -> Vec<String> {
     let want = format!("version = \"{VERSION}\"");
-    match lock
+    let entries: Vec<&str> = lock
         .split("[[package]]")
-        .find(|s| s.contains("name = \"exif-core\"\n"))
-    {
-        Some(pkg) if pkg.contains(&want) => Vec::new(),
-        Some(_) => vec![format!(
+        .filter(|s| s.contains("name = \"exif-core\"\n"))
+        .collect();
+    match entries.as_slice() {
+        [pkg] if pkg.contains(&want) => Vec::new(),
+        [_] => vec![format!(
             "fuzz/Cargo.lock exif-core is not {VERSION}: run `cargo update -p exif-core --manifest-path fuzz/Cargo.toml` and commit it"
         )],
-        None => vec!["exif-core is not in fuzz/Cargo.lock".into()],
+        [] => vec!["exif-core is not in fuzz/Cargo.lock".into()],
+        more => vec![format!(
+            "fuzz/Cargo.lock names exif-core more than one time ({}); want exactly one",
+            more.len()
+        )],
     }
 }
 
@@ -1028,21 +1033,45 @@ fn fuzz_clippy_locked_problems(ci: &str, just: &str) -> Vec<String> {
         .lines()
         .find(|l| l.contains("clippy --manifest-path fuzz/Cargo.toml"))
     {
-        Some(line) if line.contains("--locked") => {}
+        Some(line) if before_double_dash(line).contains("--locked") => {}
         Some(line) => p.push(format!("CI fuzz clippy is not --locked: {line}")),
         None => p.push("ci.yml has no fuzz clippy step".into()),
     }
-    let recipe: String = just
+
+    // The recipe's cargo invocation: it starts at the line that begins with the
+    // `PATH=... cargo +stable clippy` command (the `printf` probe's own
+    // `clippy --version` line begins with a quote) and runs while lines end in `\`.
+    let mut invocation = String::new();
+    let mut continues = false;
+    for raw in just
         .lines()
         .skip_while(|l| !l.starts_with("lint-fuzz:"))
         .skip(1)
         .take_while(|l| l.starts_with(' ') || l.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
-    if !recipe.contains("--locked") {
-        p.push(format!("just lint-fuzz is not --locked: {recipe}"));
+    {
+        // Drop a `#` comment, whole-line or trailing, before reading the line.
+        let line = raw.split(" #").next().unwrap_or("").trim();
+        let starts = line.starts_with("PATH=") && line.contains("cargo +stable clippy");
+        if !(starts || continues) || line.starts_with('#') {
+            continues = false;
+            continue;
+        }
+        invocation.push_str(line);
+        invocation.push(' ');
+        continues = line.ends_with('\\');
+    }
+    if invocation.is_empty() {
+        p.push("just lint-fuzz has no `cargo +stable clippy` invocation".into());
+    } else if !before_double_dash(&invocation).contains("--locked") {
+        p.push(format!("just lint-fuzz is not --locked: {invocation}"));
     }
     p
+}
+
+/// The cargo half of a clippy command line: everything before ` -- `, after which
+/// arguments belong to clippy-driver, not cargo.
+fn before_double_dash(line: &str) -> &str {
+    line.split(" -- ").next().unwrap_or(line)
 }
 
 #[test]
