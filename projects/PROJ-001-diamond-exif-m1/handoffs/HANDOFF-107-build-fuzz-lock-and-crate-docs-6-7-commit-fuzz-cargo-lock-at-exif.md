@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 15
   branch: feat/spec-043-l1-l3
-  pr: null
+  pr: https://github.com/jysf/diamond-exif/pull/83
   completed_at: 2026-12-03               # YYYY-MM-DD
   notes: "tokens_total left null: this agent cannot see its own harness token count; the orchestrator records the harness figure from the agent result."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -168,7 +168,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-043-l1-l3`, PR: PR_URL
+- **Branch / PR:** `feat/spec-043-l1-l3`, PR: https://github.com/jysf/diamond-exif/pull/83
 - **Completed at:** 2026-12-03
 - **All acceptance criteria met?** yes. Red `dc681d4`, green `afaf06a`. L1: new `fuzz_clippy_locked_problems(ci, just)` (green test and red-proof share it). L2: `fuzz_lock_problems` requires exactly one `exif-core` entry. L3: `src/lib.rs` crate intro reworded (doc comments only).
 - **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
