@@ -6,19 +6,19 @@
 task:
   id: SPEC-044
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-016's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "Closes review findings #3 and #5: strip is linear in its records (64,000 out-of-line TIFF entries 2,152 ms to 25 ms in release, WebP LIST and XMP chunks likewise) with output and records unchanged, and EditPlan::output_offset returns None for every plan validate rejects."
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -93,6 +93,7 @@ cost:
     tokens_total: 340770
     estimated_usd: 0.00
     session_count: 2
+shipped_at: 2026-12-03
 ---
 
 # SPEC-044: Strip offset map and the output_offset contract (#3, #5): validate once and map every patch and scrub offset with one sorted removal map; `output_offset` returns `None` for any invalid plan; the WebP planner's target lookups use a set as PNG does; before-and-after scaling measured
@@ -229,7 +230,9 @@ No DEC: this fixes the documented `output_offset` contract and changes no format
 
   Each must finish in under 4 s in the test (debug) build, as `bulk_entry_deletion_is_linear` does. Each also asserts the output length and the record counts (TIFF 64,001 patches and 64,000 scrubs; WebP 64,000 removals) and that the scrub offsets are strictly increasing. Shown red first: 28 s, 10 s and 21 s today.
 
-  In release, measured with the copied probe before and after, 4N/N is at most 5 for the three shapes. PNG and JPEG are no slower than before: within 1.2× of the "before" figure, or ±2 ms where the figure is under 10 ms. Record the table in the handback.
+  In release, measured with the copied probe before and after: for each of the three shapes, the median 4N/N over at least five paired runs is at most 1.2× the median 4N/N of the untouched TIFF inline shape in the same runs (the linear reference), and at most 6. PNG and JPEG are no slower than before: within 1.2× of the "before" figure, or ±2 ms where the figure is under 10 ms. Record the table in the handback.
+
+  *Amended at ship (2026-12-03, claude-opus-5-5, HANDOFF-112 punch item 1):* the design said "4N/N is at most 5", taken from one run. Over 7 paired runs on the verifier's host, the medians were TIFF out-of-line 4.63, WebP `LIST` 5.25 and WebP `XMP ` 4.48, against 5.07 for the untouched TIFF inline path. A fixed 5 fails a linear shape on run-to-run noise, so the bound is now relative to a linear reference measured in the same runs. All three shapes meet it (the largest is 5.25 / 5.07 = 1.04×), and before the change they were 15.2 to 15.7.
 - [ ] **AC4. No output change.**
   - `tests/strip_digests.rs` strips every seed of the four `rewrite_*` corpora, with the first (policy) byte dropped, under each of the five presets.
   - For each corpus × preset it folds `format!("{name}\0{result:?}\n")`, in sorted seed-name order, into a 64-bit FNV-1a digest. The fold covers `Ok` bytes and records, and every refusal.
@@ -286,34 +289,34 @@ Written first, red before the change (AC2's output-offset half, and AC4, are gua
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
-
 1. **What would I do differently next time?**
-   — <answer>
+   — State a scaling bound as a median over several runs and relative to a linear path measured in the same runs,
+   not as a fixed ratio from one run. AC3's "4N/N at most 5" came from the design's single measurements; the
+   verifier's 7-run medians put the linear WebP `LIST` shape at 5.25 beside an untouched linear path at 5.07, and the
+   CHANGELOG had copied single-run ratios. The same lesson applies to any number a CHANGELOG states: quote what was
+   measured repeatedly, or only the times.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No AGENTS.md change now. The design named its guard set (the blessed digest, the offset-map enumeration, three
+   wall-clock tests) and the verifier judged against a fixed list, as signal
+   `text-guards-over-config-invite-open-ended-mutant-rounds` suggests; verify found no code defect in one round. AC3 is
+   amended in place (see the note under AC3). The punch list (three L, documentation and AC wording) was fixed by the
+   orchestrator at jysf's direction, without a builder round or a re-verify: AC3's bound restated, the CHANGELOG ratios
+   replaced by the 7-run medians, and the `output_offset` slowdown stated plainly.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. A public batch offset API stays a non-goal; if a library caller needs to map many offsets, a
+   public `OffsetMap` would be the way (the CHANGELOG now says one-at-a-time calls are quadratic). STAGE-016 continues
+   with SPEC-045, which depends on this spec.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+   *(All findings were L and in wording: AC3's single-run bound and the CHANGELOG's ratios and O-notation. No wrong
+   output, record or panic; the digest over 2,334 seeds × 5 presets is unchanged from the pre-change writer.)*
+
+5. **What can a user do now that they couldn't before?**
+   — Before, stripping a TIFF with 64,000 out-of-line entries took 2,152 ms and a WebP with 64,000 LIST or XMP chunks
+   767 or 1,290 ms, each growing about 15× for 4× the records, and `output_offset` returned an offset for three kinds of
+   invalid plan; now they take 25, 9.8 and 7.6 ms (release), growing about 4.5–5.3× like an untouched linear path,
+   with output and records unchanged, and `output_offset` returns `None` for every plan `validate` rejects.
