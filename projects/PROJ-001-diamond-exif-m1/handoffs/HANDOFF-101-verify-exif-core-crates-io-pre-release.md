@@ -50,14 +50,14 @@ handback:
   agent: claude-opus-5-5
   verdict: punch-list
   basis: agent-result
-  tokens_total: null
+  tokens_total: 176066
   estimated_usd: null
-  duration_minutes: 45
+  duration_minutes: 12
   branch: claude/spec-042-verify
   pr: 78
   completed_at: 2026-12-03
-  notes: "Verified PR #78 at 2c1d2dc. tokens_total is null here: the verifier cannot read its own harness count; the orchestrator records the harness figure."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify subagent; the orchestrator recorded the harness figure: 176,066 tokens, 54 tool calls, 704 s. Punch list at 2c1d2dc: 1 M (changelog section omits the PNG/WebP walk, read, audit and strip specs), 2 L (the [Unreleased] check matches prose; the publish line is not tied to [package])."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-101: exif-core crates.io pre-release (Phase 1), verify

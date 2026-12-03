@@ -22,6 +22,8 @@ task:
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
+  verify_verdict: punch-list
+  verify_rounds: [punch-list]
 
 project:
   id: PROJ-001
@@ -60,10 +62,20 @@ cost:
       duration_minutes: 17
       recorded_at: 2026-12-03
       notes: "One part, one subagent (claude-sonnet-5-5). The orchestrator recorded the harness figure: 156,786 tokens, 58 tool calls, 1,002 s. PR #78 at 2946bff."
+    - cycle: verify
+      handoff: HANDOFF-101
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 176066
+      estimated_usd: null
+      duration_minutes: 12
+      recorded_at: 2026-12-03
+      notes: "Verify subagent; the orchestrator recorded the harness figure: 176,066 tokens, 54 tool calls, 704 s. Punch list at 2c1d2dc: 1 M (changelog section omits the PNG/WebP walk, read, audit and strip specs), 2 L (the [Unreleased] check matches prose; the publish line is not tied to [package])."
   totals:
-    tokens_total: 156786
+    tokens_total: 332852
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-042: exif-core crates.io pre-release
