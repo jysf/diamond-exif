@@ -182,16 +182,16 @@ gated by a human/coordinator. Structure it so the reversible work lands first:
 
 ## Release Pre-Flight
 
-*At ship (2026-12-03): `[~]` = the `[now]` part verified in build and by two verify rounds (manifest and lock at `0.2.0-alpha.1`; a fresh clone packs 54 files, 275.6 KiB compressed, and `cargo publish --locked --dry-run` passes; a scratch consumer against the unpacked package builds a block from `audit-full-house-tiff`, 48 bytes default and 6 under `AllPii`); the `[cut]` part is jysf's. Item 6's commands were checked against `gh` 2.105.0 and cargo 1.90.0 `--help`, not run.*
+*At ship (2026-12-03): `[~]` = the `[now]` part verified in build and by two verify rounds (manifest and lock at `0.2.0-alpha.1`; a fresh clone packs 54 files, 275.6 KiB compressed, and `cargo publish --locked --dry-run` passes; a scratch consumer against the unpacked package builds a block from `audit-full-house-tiff`, 48 bytes default and 6 under `AllPii`); the `[cut]` part is jysf's. Item 6's commands were checked against `gh` 2.105.0 and cargo 1.90.0 `--help`, not run.* *At the cut (2026-12-03): every `[cut]` part checked (see Cut Record) except docs.rs, which was still in its build queue when recorded.*
 
 Timing: `[now]` verified in Phase 1 (build or verify) with evidence; `[cut]` only after the tag or the publish, verified by jysf at the cut.
 
-- [~] **1. Version / tag integrity & build provenance** `[now]` for the manifest, `[cut]` for the tag. `Cargo.toml`, `Cargo.lock`, `tests/release_layout.rs` and the changelog heading all say `0.2.0-alpha.1`. At the cut: exactly one tag, annotated, `v0.2.0-alpha.1`, points at the release commit (`git ls-remote --tags origin`); `release.yml`'s check job passes; the published binary prints `exif-audit 0.2.0-alpha.1 (<sha>)`; the crates.io page shows `0.2.0-alpha.1` with the repository link.
-- [ ] **2. Artifact trust on a clean host** `[cut]`, binary channel only: as SPEC-024 (curl or `gh release download`, then `shasum -a 256 -c`). The crate: `N/A`, its source is compiled by the consumer.
-- [~] **3. Distribution-channel trust** `[now]` and `[cut]`. `[now]`: from a clean clone of the Phase 1 branch, `cargo package --list` shows only the AC4 files and `cargo publish --locked --dry-run` passes (packages, verifies, uploads nothing). `[cut]`: in an empty directory with no clone, a fresh crate adds `exif-core = "=0.2.0-alpha.1"` and `cargo build` resolves it from crates.io; docs.rs builds the version.
+- [x] **1. Version / tag integrity & build provenance** `[now]` for the manifest, `[cut]` for the tag. `Cargo.toml`, `Cargo.lock`, `tests/release_layout.rs` and the changelog heading all say `0.2.0-alpha.1`. At the cut: exactly one tag, annotated, `v0.2.0-alpha.1`, points at the release commit (`git ls-remote --tags origin`); `release.yml`'s check job passes; the published binary prints `exif-audit 0.2.0-alpha.1 (<sha>)`; the crates.io page shows `0.2.0-alpha.1` with the repository link.
+- [x] **2. Artifact trust on a clean host** `[cut]`, binary channel only: as SPEC-024 (curl or `gh release download`, then `shasum -a 256 -c`). The crate: `N/A`, its source is compiled by the consumer.
+- [x] **3. Distribution-channel trust** `[now]` and `[cut]`. `[now]`: from a clean clone of the Phase 1 branch, `cargo package --list` shows only the AC4 files and `cargo publish --locked --dry-run` passes (packages, verifies, uploads nothing). `[cut]`: in an empty directory with no clone, a fresh crate adds `exif-core = "=0.2.0-alpha.1"` and `cargo build` resolves it from crates.io; docs.rs builds the version.
 - [x] **4. Data isolation** `N/A`: the library does no I/O and holds no data; the CLI reads only the paths named (DEC-011).
-- [~] **5. Runtime smoke on a clean host** `[now]` and `[cut]`. A scratch consumer crate outside the repo (`/private/tmp/claude-501/spec042-consumer/`) reads a committed TIFF or DNG fixture through `include_bytes!`, builds a block with `exif_block(&src, &BlockOptions::new())`, writes it at base 8 and asserts a non-empty block with an Exif position, then builds one with `BlockOptions::new().with_policy(StripPolicy::AllPii)`. `[now]`: against the **packaged** crate (a `path` dependency on the directory `cargo package` unpacks under `target/package/`), so the smoke tests what crates.io will hold. `[cut]`: the same crate with `exif-core = "=0.2.0-alpha.1"` from crates.io. The binary: the smoke checks `release.yml` runs.
-- [ ] **6. Rollback / uninstall** `[cut]`. Binary: `gh release delete v0.2.0-alpha.1 --cleanup-tag --yes` (syntax checked against the installed `gh`). Crate: `cargo yank --version 0.2.0-alpha.1 exif-core` withdraws it from new resolution; it cannot be deleted, and a yank cannot be rehearsed without a real version. DEC-024 item 3's order keeps every step before `cargo publish` reversible. Recorded, not exercised.
+- [x] **5. Runtime smoke on a clean host** `[now]` and `[cut]`. A scratch consumer crate outside the repo (`/private/tmp/claude-501/spec042-consumer/`) reads a committed TIFF or DNG fixture through `include_bytes!`, builds a block with `exif_block(&src, &BlockOptions::new())`, writes it at base 8 and asserts a non-empty block with an Exif position, then builds one with `BlockOptions::new().with_policy(StripPolicy::AllPii)`. `[now]`: against the **packaged** crate (a `path` dependency on the directory `cargo package` unpacks under `target/package/`), so the smoke tests what crates.io will hold. `[cut]`: the same crate with `exif-core = "=0.2.0-alpha.1"` from crates.io. The binary: the smoke checks `release.yml` runs.
+- [x] **6. Rollback / uninstall** `[cut]`. Binary: `gh release delete v0.2.0-alpha.1 --cleanup-tag --yes` (syntax checked against the installed `gh`). Crate: `cargo yank --version 0.2.0-alpha.1 exif-core` withdraws it from new resolution; it cannot be deleted, and a yank cannot be rehearsed without a real version. DEC-024 item 3's order keeps every step before `cargo publish` reversible. Recorded, not exercised.
 
 ## Acceptance Criteria
 
@@ -223,17 +223,19 @@ The publish itself and the tag (jysf, Phase 2); any change to `release.yml`; Tru
 - The rustdoc fixes: a link to a private item becomes plain code formatting or a public path; `ContainerKind::strippable` gets its real path (find where it lives); the `write` ambiguity takes a disambiguator (`mod@write`). Doc comments only.
 - `release.yml` reads the release notes from the changelog section of the tag's version; run its extraction against the new section locally (AC6).
 - Never pass `-m` to ExifTool; never commit `decisions/INDEX.md`; restore `fuzz/Cargo.lock` if a run changes it; never `git stash` bare.
-- At the cut (jysf): the order in DEC-024 item 3, then pre-flight items 1, 2, 3, 5 `[cut]`, then one line in `## Cut Record`, then tell monorail-000 the version.
+- At the cut (jysf): the order in DEC-024 item 3, then pre-flight items 1, 2, 3, 5 `[cut]`, then one line in `## Cut Record
 
-## Cut Record
+*Filled after Phase 2.* **Cut 2026-12-03 by jysf, in DEC-024 item 3's order; checks recorded by claude-opus-5-5.**
+- **Tag:** the annotated tag `v0.2.0-alpha.1` (tag object `1097edb`) points at `8dce1ce`, the merge of PR #78 on `main`. It is the only `v0.2*` tag on origin.
+- **Binaries:** `release.yml` run 47143940260 succeeded: the tag check, three builds with smoke, and the checksums and release jobs.
+- **GitHub pre-release:** https://github.com/jysf/diamond-exif/releases/tag/v0.2.0-alpha.1 has three archives and `SHA256SUMS`.
+  - A `gh release download` passes `shasum -a 256 -c` for all three.
+  - `exif-audit --version` prints `exif-audit 0.2.0-alpha.1 (8dce1ce)`.
+- **crates.io:** `exif-core 0.2.0-alpha.1` was published at 2026-12-03T15:56Z, with checksum `c9da96c0…` and the repository link. It is not yanked.
+- **Consumer smoke:** a fresh crate (`cargo add exif-core@=0.2.0-alpha.1`, rustc 1.90.0, no path dependency) resolves the crate from the crates.io index. It builds a block from `audit-full-house-tiff` and prints `default len=48 AllPii len=6 OK`.
+- **docs.rs:** queued at record time.
 
-*One line, appended after Phase 2 by whoever runs the cut.* The user-facing
-outcome now live, plus the upgrade/clean-install check that confirms the
-publish landed — the one line a review or work-log would quote. E.g.
-*"v0.4.0→v0.5.0 `brew upgrade` clean; MCP-install now first-class; prod DB
-opened, 189 entries intact."* If the release is pure infra with no user-facing
-change, say so — a real, greppable outcome, not a blank.
-
+**User outcome:** before, a Rust project needed a git dependency to use the Exif block builder. Now monorail-000, and anyone else, can pin `exif-core = "=0.2.0-alpha.1"` from crates.io, and the `exif-audit` binaries for the same version are on the GitHub release.
 ---
 
 ## Reflection
