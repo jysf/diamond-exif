@@ -6,7 +6,7 @@
 task:
   id: SPEC-044
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 450000            # S: plan map, finish, WebP set, three test files; build plus one verify
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-111
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 163754
+      estimated_usd: null
+      duration_minutes: 45
+      recorded_at: 2026-12-03
+      notes: "One part, one subagent (claude-sonnet-5-5); it has no token counter, so the orchestrator recorded the harness figure: 163,754 tokens, 44 tool calls, 1,142 s. PR #84, red c01fd22, green 264dfc1."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 163754
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-044: Strip offset map and the output_offset contract (#3, #5): validate once and map every patch and scrub offset with one sorted removal map; `output_offset` returns `None` for any invalid plan; the WebP planner's target lookups use a set as PNG does; before-and-after scaling measured

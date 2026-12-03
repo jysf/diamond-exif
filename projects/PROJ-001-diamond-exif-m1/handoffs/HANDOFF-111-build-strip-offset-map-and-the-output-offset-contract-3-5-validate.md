@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result
-  tokens_total: null               # not exposed to the executing agent; the orchestrator records the harness figure
+  tokens_total: 163754             # harness figure, recorded by the orchestrator
   estimated_usd: null
   duration_minutes: 45
   branch: feat/spec-044-strip-offset-map
   pr: https://github.com/jysf/diamond-exif/pull/84
   completed_at: 2026-12-03
-  notes: "tokens_total is null because the executing agent has no token counter; the orchestrator records the harness-reported figure for this run."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "One part, one subagent (claude-sonnet-5-5); it has no token counter, so the orchestrator recorded the harness figure: 163,754 tokens, 44 tool calls, 1,142 s. PR #84, red c01fd22, green 264dfc1."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-111: Strip offset map and the output_offset contract (#3, #5), build
