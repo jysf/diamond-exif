@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 144814             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 3
   branch: feat/spec-042-exif-core-prerelease
   pr: 78
   completed_at: 2026-12-03          # YYYY-MM-DD
-  notes: "tokens_total left null: the implementer has no token counter; the orchestrator records the harness figure."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Punch-list round (verify round 1, HANDOFF-101). The orchestrator recorded the harness figure: 144,814 tokens, 22 tool calls, 183 s. Tip 6f5edfa."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-102: exif-core crates.io pre-release (Phase 1), punch-list round

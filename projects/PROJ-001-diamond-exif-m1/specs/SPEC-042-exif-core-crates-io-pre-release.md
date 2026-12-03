@@ -72,10 +72,20 @@ cost:
       duration_minutes: 12
       recorded_at: 2026-12-03
       notes: "Verify subagent; the orchestrator recorded the harness figure: 176,066 tokens, 54 tool calls, 704 s. Punch list at 2c1d2dc: 1 M (changelog section omits the PNG/WebP walk, read, audit and strip specs), 2 L (the [Unreleased] check matches prose; the publish line is not tied to [package])."
+    - cycle: build
+      handoff: HANDOFF-102
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 144814
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-03
+      notes: "Punch-list round (verify round 1, HANDOFF-101). The orchestrator recorded the harness figure: 144,814 tokens, 22 tool calls, 183 s. Tip 6f5edfa."
   totals:
-    tokens_total: 332852
+    tokens_total: 477666
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-042: exif-core crates.io pre-release
