@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null               # no counter in this subagent; the orchestrator records the harness figure
+  tokens_total: 111849             # harness figure, recorded by the orchestrator
   estimated_usd: null
   duration_minutes: 40
   branch: feat/spec-045-borrowed-verify
   pr: 85
   completed_at: 2026-12-03
-  notes: "Tests only, no library change. tokens_total is null because the subagent has no token counter; the orchestrator records the harness figure."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Tests only, no library change. The subagent has no token counter, so the orchestrator recorded the harness figure: 111,849 tokens, 24 tool calls, 542 s. Tests e86675d."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-115: SPEC-045 punch-list build, HANDOFF-114 items 1 and 2
