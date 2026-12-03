@@ -25,6 +25,11 @@ lint:
     rustfmt --check --edition 2021 fuzz/shared/*.rs
     cargo clippy --all-targets -- -D warnings
 
+# Rustdoc with warnings denied (SPEC-042, DEC-024 item 5): a crate published to
+# crates.io gets a docs.rs page, so broken intra-doc links must not ship.
+doc:
+    RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --lib
+
 # License policy (permissive-only dependencies)
 deny:
     cargo deny check licenses
