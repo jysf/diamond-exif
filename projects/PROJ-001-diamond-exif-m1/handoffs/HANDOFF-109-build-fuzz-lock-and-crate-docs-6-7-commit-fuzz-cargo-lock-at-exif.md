@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-043
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
+  verdict: null                    # verify handoffs only
+  basis: agent-result
+  tokens_total: null               # not exposed to this subagent; the orchestrator records the harness figure
+  estimated_usd: null
+  duration_minutes: 25
+  branch: feat/spec-043-l1-l3
+  pr: 83
+  completed_at: 2026-12-03
+  notes: "tokens_total is null on purpose: the subagent has no token counter, so the orchestrator records the harness figure. Red bf31079, green a7cbf5c."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -175,38 +174,69 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-043-l1-l3`, PR #83 (not merged)
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** yes
+- **Commits:** red `bf31079`, green `a7cbf5c`. Only `tests/release_layout.rs` changed (plus this file). `fuzz/Cargo.lock`, `src/`, `app.just` and `ci.yml` are untouched.
+
+**What changed (green).** `fuzz_clippy_locked_problems` now:
+- splits every line on whitespace and stops at the first token starting with `#` (`code_tokens`), so a tab-led or YAML trailing comment cannot supply a `--locked`;
+- requires a `--locked` token (exact) before the first `--` token (`cargo_args_are_locked`);
+- checks EVERY CI line containing `clippy --manifest-path fuzz/Cargo.toml` and EVERY `PATH=... cargo +stable clippy` invocation in the `lint-fuzz` recipe, each of which must be locked, and requires at least one of each.
+
+**`--frozen` choice.** Accepted: `--frozen` counts as `--locked` as a token before `--`, since it implies it. No other parser widening: multi-line `run: |` blocks and a split `PATH=` line are still rejected, as the handoff said.
+
+**Red-proof mutants** (`red_proof_fuzz_clippy_locked_check_rejects_mutants`; one function, `fuzz_clippy_locked_problems`, is called by both the green test and the red-proof):
+
+| Mutant | Accepted at red (`bf31079`) | Rejected at green (`a7cbf5c`) |
+|---|---|---|
+| CI: `--locked` after ` -- ` (existing) | no | yes |
+| CI: flag dropped (existing) | no | yes |
+| CI: flag removed, YAML trailing comment ` # --locked` (NEW) | YES | yes |
+| CI: second, unlocked fuzz clippy line after the real one (NEW) | YES | yes |
+| recipe: `--locked` after ` -- ` (existing) | no | yes |
+| recipe: `--locked` only on the version probe (existing) | no | yes |
+| recipe: flag removed, trailing comment left (existing) | no | yes |
+| recipe: flag removed, comment line left (existing) | no | yes |
+| recipe: flag dropped (existing) | no | yes |
+| recipe: flag removed, tab-led `\t# --locked` comment (NEW) | YES | yes |
+| recipe: second, unlocked invocation after the real one (NEW) | YES | yes |
+
+At red the failure message was exactly: `mutants accepted: [the four NEW names]`. At green the red-proof passes and the real files pass `fuzz_clippy_and_lint_fuzz_read_the_lock_locked`. Each mutant asserts `assert_ne!(original, mutant)`, so none is a no-op.
+
+**`release_layout` test count:** 37 passed, 0 failed (same count as before; the new mutants are inside the existing red-proof test).
+
+**Gate results (all at green `a7cbf5c`, toolchain 1.90.0 unless noted):**
+- `just lint` exit 0; `just lint-fuzz` exit 0 (uses `cargo +stable`); `just lint-no-allow` exit 0; `just forbid-unsafe` exit 0
+- `just deny` exit 0 (licenses ok); `just deny-fuzz` exit 0 (licenses ok)
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: every `test result` line is `ok`, 0 failed; the only "skip" matches are the loud-skip tests (`live_*_skip_is_loud_and_required_mode_fails`), which pass; ignored tests are the pre-existing `#[ignore]` ones
+- `just doc` exit 0; `just validate` exit 0 (48 artifacts, 205 parse); `just cost-audit` exit 0
+- `cargo fmt --check` exit 0
+- clippy on latest stable (`--all-targets --all-features -- -D warnings`): clean
+- `git status` clean apart from this handoff edit; `fuzz/Cargo.lock` unmodified
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A delegated subagent has no token counter. The orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 25
+- **Source of the number:** none available to the subagent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
+  - None in scope. One process note: my first gate run lost its output because a `$TMPDIR` redirect was unset, so I reran the whole gate list from a script; the results above are from that rerun. Two of my own wait-loop shells matched their own `pgrep` pattern and spun until I killed them by PID.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none; the verifier's rejected-but-correct forms (CI `run: |` split over lines, split `PATH=` line) stay out of scope as instructed
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing in the handoff. Writing the wait loops took the time: a `pgrep -f` on a script name matches the waiting shell itself.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Whether `--frozen` should count; the handoff left it open and I chose to accept it.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the gates from a script writing to the scratchpad from the start, and wait on the script's exit status instead of `pgrep`.
