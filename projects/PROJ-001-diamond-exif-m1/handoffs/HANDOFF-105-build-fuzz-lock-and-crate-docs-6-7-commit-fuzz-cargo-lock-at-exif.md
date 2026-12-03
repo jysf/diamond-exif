@@ -54,7 +54,7 @@ handback:
   estimated_usd: null
   duration_minutes: 25
   branch: feat/spec-043-fuzz-lock-docs
-  pr: PR_URL
+  pr: https://github.com/jysf/diamond-exif/pull/82
   completed_at: 2026-12-03
   notes: "tokens_total is null because this subagent cannot read its own token count; the orchestrator records the harness figure."
   synced_at: null
@@ -129,7 +129,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** feat/spec-043-fuzz-lock-docs, PR_URL
+- **Branch / PR:** feat/spec-043-fuzz-lock-docs, https://github.com/jysf/diamond-exif/pull/82
 - **Completed at:** 2026-12-03
 - **All acceptance criteria met?** yes
 - **SHAs:** red 42c7bd3, green b591355.
