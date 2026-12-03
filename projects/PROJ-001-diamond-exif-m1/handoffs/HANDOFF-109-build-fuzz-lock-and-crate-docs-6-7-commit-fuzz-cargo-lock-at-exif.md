@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs only
   basis: agent-result
-  tokens_total: null               # not exposed to this subagent; the orchestrator records the harness figure
+  tokens_total: 110685             # harness figure, recorded by the orchestrator
   estimated_usd: null
   duration_minutes: 25
   branch: feat/spec-043-l1-l3
   pr: 83
   completed_at: 2026-12-03
-  notes: "tokens_total is null on purpose: the subagent has no token counter, so the orchestrator records the harness figure. Red bf31079, green a7cbf5c."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "The subagent has no token counter, so the orchestrator recorded the harness figure (110,685). Red bf31079, green a7cbf5c."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-109: SPEC-043 punch-list build, HANDOFF-108 items 1 and 2

@@ -6,7 +6,7 @@
 task:
   id: SPEC-043
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: XS                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -109,10 +109,20 @@ cost:
       duration_minutes: 35
       recorded_at: 2026-12-03
       notes: "Verifier subagent; it cannot read its own token count, so the orchestrator recorded the harness figure (152,850). Verdict PUNCH LIST at ab92a0a: three items, all L (two wrong forms the --locked text check still accepts, one of them silently; the HANDOFF-107 handback omits evidence its brief asked for). L2, L3, scope, the red commit and every gate are clean."
+    - cycle: build
+      handoff: HANDOFF-109
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 110685
+      estimated_usd: null
+      duration_minutes: 25
+      recorded_at: 2026-12-03
+      notes: "tokens_total is null on purpose: the subagent has no token counter, so the orchestrator recorded the harness figure (110,685). Red bf31079, green a7cbf5c."
   totals:
-    tokens_total: 516615
+    tokens_total: 627300
     estimated_usd: 0.00
-    session_count: 4
+    session_count: 5
 ---
 
 # SPEC-043: Fuzz lock and crate docs (#6, #7): commit `fuzz/Cargo.lock` at `exif-core 0.2.0-alpha.1`, and stop restoring the stale one; the crate introduction says the audit reads PNG and WebP; `cargo doc -D warnings` with and without `--lib`
