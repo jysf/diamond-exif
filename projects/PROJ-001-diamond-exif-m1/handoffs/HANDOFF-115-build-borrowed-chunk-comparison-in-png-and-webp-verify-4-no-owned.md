@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-045
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null               # no counter in this subagent; the orchestrator records the harness figure
+  estimated_usd: null
+  duration_minutes: 40
+  branch: feat/spec-045-borrowed-verify
+  pr: 85
+  completed_at: 2026-12-03
+  notes: "Tests only, no library change. tokens_total is null because the subagent has no token counter; the orchestrator records the harness figure."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -171,38 +170,52 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-045-borrowed-verify`, PR #85 (not merged).
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** yes. Both punch items are closed by tests; no library file changed.
+- **Commits:** `e86675d` (`test(spec-045)`: the three tests, plus the HANDOFF-113 row correction left for the docs commit below); the docs commit with this handback follows it on the branch.
+
+**Per-case results** (`cargo test --lib write::verify`; both PNG constructions reach check (c) as HANDOFF-114 described, and the real verifier returns `Err(Check::Scan)` for each):
+
+| Test | Real verifier | Planted fault |
+|---|---|---|
+| `png_an_input_without_iend_and_an_output_with_it_fails_check_scan` (item 1a: input `png(&[idat])`, output `png(&[idat, iend])`, Authorship, no removals) | pass (`Err(Scan)` asserted) | Plant A (`.zip(..).all(..)` for `.eq(..)`): FAILED |
+| `png_a_chunk_after_iend_replaced_by_one_of_the_same_length_fails_check_scan` (item 1b: `Author` tEXt after `IEND` swapped for a `zzZZ` chunk of the same data length) | pass (`Err(Scan)` asserted) | Plant A: FAILED |
+| `webp_a_kept_flag_bit_is_the_same_on_both_sides` (item 2: `VP8X` with XMP and alpha bits, `XMP ` chunk kept under `Gps`, identity strip, `Ok(())` asserted) | pass | Plant B (`masked(a) == b.2.get(FLAGS_AT).copied()`, input side masked only): FAILED |
+
+Plant A: 35 passed, 2 failed (exactly the two PNG cases). Plant B: 36 passed, 1 failed (exactly the WebP case). Real code: 37 passed, 0 failed. The plants were applied to a scratch copy at `/private/tmp/claude-501/spec045-build2/wt`; the repo's `src/write/verify.rs` is byte-identical to HEAD~1 (`git diff --stat` on `src` shows only `verify_tests.rs`). Plants were rerun with a fresh `CARGO_TARGET_DIR` for the final numbers above.
+
+**`write::verify` test count:** 37 (34 before, plus these 3). The full `cargo test` run is 1743 passed, 0 failed.
+
+**Corrected HANDOFF-113 row** (one row edited, dated 2026-12-03):
+
+`| PNG comparison drops the length check (zip) | png_an_input_without_iend_and_an_output_with_it_fails_check_scan and png_a_chunk_after_iend_replaced_by_one_of_the_same_length_fails_check_scan (added in HANDOFF-115). Corrected 2026-12-03: this row first read "NOT caught: equivalent mutant"; HANDOFF-114 showed it is not equivalent (a missing IEND, or a chunk after IEND swapped for one of the same length, leaves one kept sequence a prefix of the other). |`
+
+**`git diff --stat` for the round (code commit):** `src/write/verify_tests.rs | 46 ++++++` (1 file, 46 insertions). The docs commit changes only the HANDOFF-113 row and this file.
+
+**Gates** (rustc 1.90.0 pinned; all green):
+- `just lint` exit 0; `just lint-no-allow` exit 0; `just forbid-unsafe` exit 0.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: exit 0, 1743 passed, 0 failed. The 26 "ignored" are one standing `#[ignore]` in each of 26 integration binaries, unchanged by this round; no test reported a skip.
+- `just doc` exit 0; `just validate` exit 0 (48 artifacts, 211 parsed); `just cost-audit` exit 0; `cargo fmt --check` exit 0.
+- `cargo clippy --all-targets -- -D warnings` on latest stable (1.98.0): clean.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. This subagent has no token counter; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 40
+- **Source of the number:** none available to the subagent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - First attempt at the gates ran with a shared `CARGO_TARGET_DIR` between the repo and the scratch copy and failed the WebP test once (`Err(Scan)`): cargo reused a stale artifact built with Plant B. A fresh target directory gave the correct pass, and every number above comes from fresh or separate target directories. Lesson: give the scratch copy its own `CARGO_TARGET_DIR`, not just its own directory.
+  - Item 1 is two named tests, not two cases inside the existing test.
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
-1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
-2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
-3. **If you did this task again, what would you do differently?**
-   — <answer>
+1. **What was unclear in the spec or handoff that slowed you down?** Nothing material. The verifier's exact constructions were enough. The "same 8 data bytes" for case (b) did not match the 9-byte `tEXt` data; I built the `zzZZ` chunk from the `tEXt` chunk's own data length, which keeps the frame length equal.
+2. **Was there a constraint or decision that should have been listed but wasn't?** The scratch copy needs its own `CARGO_TARGET_DIR` separate from the repo's; the handoff said "its own" and I reused one across both.
+3. **If you did this task again, what would you do differently?** Use a distinct target directory for the repo gates and for each plant from the start, and write the two PNG cases as separate tests before the first run.

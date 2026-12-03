@@ -187,7 +187,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 | WebP comparison drops the sequence-length check (zip) | `webp_an_extra_or_a_missing_kept_chunk_fails_check_scan` |
 | WebP masks every VP8X regardless of data length | `webp_a_vp8x_without_a_flag_byte_is_compared_whole` |
 | PNG comparison drops the IDAT chunk | `png_a_changed_image_chunk_fails_check_scan` |
-| PNG comparison drops the length check (zip) | NOT caught: equivalent mutant (IEND is always last in both lists, so a missing or extra kept chunk shifts a pair and differs anyway; a chunk after IEND is caught earlier by check (b) as `Kept`). `png_an_extra_or_a_missing_kept_chunk_fails_check_scan` guards the behaviour, not that mutant. |
+| PNG comparison drops the length check (zip) | `png_an_input_without_iend_and_an_output_with_it_fails_check_scan` and `png_a_chunk_after_iend_replaced_by_one_of_the_same_length_fails_check_scan` (added in HANDOFF-115). **Corrected 2026-12-03:** this row first read "NOT caught: equivalent mutant"; HANDOFF-114 showed it is not equivalent (a missing `IEND`, or a chunk after `IEND` swapped for one of the same length, leaves one kept sequence a prefix of the other). |
 | WebP header-word comparison removed | NOT caught: dead check. `Webp::parse` rejects any non-`RIFF`/`WEBP` header, so a changed word yields `Check::Walk` before check (c). AC2 (vi) therefore asserts `Walk`, not `Scan`. |
 
 **Release peak resident memory, median of 3** (probe copy, `/usr/bin/time -l`):
