@@ -1,6 +1,6 @@
 [package]
 name = "exif-core"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 edition = "2021"
 # Inherited from irradiance, where it was measured; re-measured here by building
 # and testing on 1.90.0 (SPEC-001). The true floor may be lower but is unmeasured.
@@ -8,10 +8,13 @@ rust-version = "1.90"
 license = "MIT OR Apache-2.0"
 description = "Panic-free, pure-Rust, zero-copy EXIF/XMP/IPTC/ICC metadata reader, writer and stripper (pre-release)."
 repository = "https://github.com/jysf/diamond-exif"
-# The library is deliberately not on crates.io yet (DEC-016): the writer API is
-# new and a publish cannot be undone. This makes an accidental `cargo publish`
-# fail. Removing it is a separate release spec, not a side effect of any other.
-publish = false
+# Published to crates.io only, as a pre-release (DEC-024, amending DEC-016 item 2).
+# `["crates-io"]` rather than absent: an absent line allows every registry, and
+# `tests/release_layout.rs` requires this exact line. The publish is run by hand
+# from a clean clone at the release tag; nothing in CI holds a token.
+publish = ["crates-io"]
+keywords = ["exif", "metadata", "privacy", "tiff", "strip"]
+categories = ["multimedia::images", "parser-implementations"]
 # Strict allow-list: ship only what the crate needs to build and be understood,
 # so process directories (decisions/, projects/, ...) can never leak into a release.
 include = [

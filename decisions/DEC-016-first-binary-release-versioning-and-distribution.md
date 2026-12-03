@@ -34,6 +34,8 @@ tags:
   - supply-chain
 ---
 
+> **Amended by DEC-024 (2026-12-03): decision 2 (`publish = false`).** The library is published to crates.io as a pre-release from `0.2.0-alpha.1`; every other item stands.
+
 # DEC-016: First binary release: SemVer pre-release tags, GitHub-only distribution, a locked and least-privilege workflow
 
 ## Decision

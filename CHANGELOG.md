@@ -8,6 +8,10 @@ the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
 
 ## [Unreleased]
 
+## [0.2.0-alpha.1] - 2026-12-03
+
+This is the first release of `exif-core` on crates.io, as a pre-release: pin it exactly (`exif-core = "=0.2.0-alpha.1"`); any `0.2.0-alpha.N` may change the API (DEC-024). The `exif-audit` binaries for the same version are on the GitHub release, as before. The `rights` category changes what `AllPii` keeps compared with `v0.1.0-alpha.1`.
+
 ### Added
 
 - The Exif block builder (SPEC-025, DEC-014 amendment and DEC-015 clarification of 2026-11-27): `exif_core::write::exif_block(source, &BlockOptions)` plans, for a TIFF-structured source, a relocatable block holding the Exif IFD, its Interop IFD and the GPS IFD in the source's byte order. The plan reports the block's length (independent of where it will sit), the Exif and GPS IFD positions and every entry it leaves out, with a typed reason (a MakerNote, an entry that carries an offset, an unsizable field type); `ExifBlock::write(base)` and `write_into` return exactly those bytes for an even base with final offsets, after reading them back through the crate's own walk. A source it cannot rebuild safely, or a budget it would exceed, is a typed refusal with no bytes. A non-empty block refuses a base below 8 (the TIFF header). Checked against ExifTool 13.55 live (the placed block reads as the source, less omissions; a sweep of every tag id ExifTool lists finds the offset-carrying set inside the omitted one) and by the twelfth fuzz target, `exif_block`. Library only; the CLI does not use it.
