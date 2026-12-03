@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 105225             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 15
   branch: feat/spec-043-l1-l3
   pr: https://github.com/jysf/diamond-exif/pull/83
   completed_at: 2026-12-03               # YYYY-MM-DD
-  notes: "tokens_total left null: this agent cannot see its own harness token count; the orchestrator records the harness figure from the agent result."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Builder subagent; it cannot see its own token count, so the orchestrator recorded the harness figure (105,225)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-107: SPEC-043 follow-up build, verify observations L1 to L3
