@@ -120,6 +120,21 @@ fn cargo_problems(toml: &str, lock: &str) -> Vec<String> {
             "Cargo.toml publish lines are {publish_lines:?}, want exactly [{PUBLISH_LINE:?}]"
         ));
     }
+    // The line must also govern the package: inside `[package]`, between its header
+    // and the next table header (a `publish` key in another table does nothing).
+    let in_package: Vec<&str> = toml
+        .lines()
+        .map(str::trim)
+        .skip_while(|l| *l != "[package]")
+        .skip(1)
+        .take_while(|l| !l.starts_with('['))
+        .filter(|l| l.starts_with("publish"))
+        .collect();
+    if in_package != [PUBLISH_LINE] {
+        p.push(format!(
+            "Cargo.toml publish line is not in the [package] table (found {in_package:?} there)"
+        ));
+    }
     for needle in [
         "keywords = [\"exif\", \"metadata\", \"privacy\", \"tiff\", \"strip\"]",
         "categories = [\"multimedia::images\", \"parser-implementations\"]",
@@ -502,17 +517,23 @@ fn the_three_release_targets_are_the_designed_three() {
 fn changelog_problems(log: &str) -> Vec<String> {
     let mut p = Vec::new();
     let heading = format!("## [{VERSION}] - ");
-    if !log.contains(&heading) {
+    // Headings are found by line, so the intro prose that mentions `## [Unreleased]`
+    // is not mistaken for the heading.
+    let line_at = |is: &dyn Fn(&str) -> bool| log.lines().position(|l| is(l));
+    let release_at = line_at(&|l| l.starts_with(&heading));
+    if release_at.is_none() {
         p.push(format!("CHANGELOG.md has no [{VERSION}] heading"));
         return p;
     }
     // The cut leaves `[Unreleased]` empty; later changes file their entries there
     // again, so it is only required to exist and to sit above the release heading.
-    let at = |h: &str| log.find(h);
-    if at("## [Unreleased]").is_none() || at("## [Unreleased]") > at(&heading) {
-        p.push(format!(
+    let unreleased_at = line_at(&|l| l.trim_end() == "## [Unreleased]");
+    match unreleased_at {
+        None => p.push("CHANGELOG.md has no `## [Unreleased]` heading line".into()),
+        Some(u) if Some(u) > release_at => p.push(format!(
             "[Unreleased] must sit above the [{VERSION}] heading"
-        ));
+        )),
+        Some(_) => {}
     }
     let section: Vec<&str> = log
         .lines()
@@ -740,6 +761,57 @@ fn red_proof_changelog_section_must_exist_and_be_non_empty() {
     assert!(changelog_problems(&emptied)
         .iter()
         .any(|m| m.contains("empty")));
+}
+
+#[test]
+fn red_proof_unreleased_heading_is_matched_by_line_not_prose() {
+    let log = read("CHANGELOG.md");
+    assert!(changelog_problems(&log).is_empty());
+    let line = "## [Unreleased]\n";
+    assert!(
+        log.contains(line),
+        "red-proof subject `{line}` is not in CHANGELOG.md"
+    );
+    // The real heading deleted: only the intro prose that names it is left.
+    let deleted = log.replacen(line, "", 1);
+    assert!(
+        deleted.contains("`## [Unreleased]`"),
+        "the intro prose no longer names the heading"
+    );
+    let p = changelog_problems(&deleted);
+    assert!(
+        p.iter().any(|m| m.contains("no `## [Unreleased]`")),
+        "{p:?}"
+    );
+    // The heading moved below the release section.
+    let heading = format!("## [{VERSION}] - ");
+    let moved = log.replacen(line, "", 1).replacen(
+        "\n## [0.1.0-alpha.1]",
+        &format!("\n## [Unreleased]\n\n## [0.1.0-alpha.1]"),
+        1,
+    );
+    assert!(moved.contains(&heading), "release heading missing");
+    let p = changelog_problems(&moved);
+    assert!(p.iter().any(|m| m.contains("must sit above")), "{p:?}");
+}
+
+#[test]
+fn red_proof_publish_line_outside_package_is_rejected() {
+    let toml = read("Cargo.toml");
+    assert!(
+        toml.contains(&format!("{PUBLISH_LINE}\n")),
+        "red-proof subject `{PUBLISH_LINE}` is not in Cargo.toml"
+    );
+    // Still exactly one `publish` line and still the right text, but in a
+    // `[package.metadata.x]` table, with none left in `[package]`.
+    let moved = toml.replacen(&format!("{PUBLISH_LINE}\n"), "", 1)
+        + &format!("\n[package.metadata.x]\n{PUBLISH_LINE}\n");
+    let p = cargo_problems(&moved, &read("Cargo.lock"));
+    assert!(
+        p.iter().any(|m| m.contains("not in the [package] table")),
+        "{p:?}"
+    );
+    assert!(!p.iter().any(|m| m.contains("publish lines")), "{p:?}");
 }
 
 #[test]
