@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-042
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: estimate
+  tokens_total: null
+  estimated_usd: null
+  duration_minutes: 90
+  branch: feat/spec-042-exif-core-prerelease
+  pr: 77
+  completed_at: 2026-12-03
+  notes: "tokens_total is null on purpose: the delegated run cannot see its own spend; the orchestrator records the harness figure. Duration is an estimate."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -147,43 +146,67 @@ Read in this order:
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+## Handback
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-042-exif-core-prerelease`; PR #77 (the frame PR, already open from this branch, retitled and re-described rather than a new PR).
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** yes, AC1 to AC8. Nothing was published, tagged, logged in or tokened. `[dependencies]` is still empty; `release.yml` is byte-identical to `origin/main`.
+- **Commits:** red `124437f` (tests and `just doc` red), green `c6b5cf4`, then this handback commit.
+
+**AC2 red-proofs.** On the red commit's tree (manifest still `0.1.0-alpha.1`, `publish = false`) nine tests failed: `cargo_version_and_registry_are_as_released`, `changelog_and_readme_carry_the_release`, `red_proof_publish_false_is_rejected`, `red_proof_missing_publish_line_is_rejected`, `red_proof_other_registry_is_rejected`, `red_proof_version_lock_mismatch_is_rejected`, `red_proof_missing_metadata_is_rejected`, `red_proof_changelog_section_must_exist_and_be_non_empty`, `red_proof_cargo_version_change_is_rejected`; the other 22 passed. After the green commit all 31 pass. The guard now demands exactly one `publish` line equal to `publish = ["crates-io"]` (so `publish = false`, no line, `["other"]`, `["crates-io", "other"]`, `["other", "crates-io"]` and `publish = true` each fail), plus the lock agreeing, the DEC-024 keywords and categories, and the description ending `(pre-release).`. The changelog check was split into `changelog_problems()` so a missing heading and an empty section are shown red on mutated copies.
+
+**AC3 docs.**
+- Red before: `RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --lib` on the unchanged tree failed with the three expected errors (`src/audit/preview.rs:116` unresolved `ContainerKind::strippable`; `src/report/mod.rs:20` link to private `csv::HEADER`; `src/lib.rs:6` `write` both a module and a macro). Reproduced as specified.
+- Green: `just doc` passes on 1.90.0 and on latest stable (rustc 1.100.1).
+- Red again: reintroducing the link `[`csv::HEADER`]` in `src/report/mod.rs` made `just doc` fail with the same error (file restored afterwards).
+- `src/` diff is three doc-comment lines only (`mod@write`; `ContainerKind::strippable` given its path `super::ContainerKind::strippable`; `csv::HEADER` as plain code). A grep of the `src/` diff for any changed line that is not a `//!` or `///` comment returned nothing.
+- CI job `rust / doc -D warnings` added to `ci.yml` (on `dtolnay/rust-toolchain@1.90.0`, the pinned toolchain), mirroring `just doc`.
+
+**AC4 packaging** (clean clone of the pushed branch at `c6b5cf4`, `/private/tmp/claude-501/spec042-build/clone`, own target dir).
+- `cargo package --list --locked`: 54 files: `.cargo_vcs_info.json`, `Cargo.lock`, `Cargo.toml`, `Cargo.toml.orig`, `LICENSE-APACHE`, `LICENSE-MIT`, `README.md`, and 47 `src/**/*.rs` files (the frame measured 53; the extra one is `.cargo_vcs_info.json`, which only a git checkout produces). No `tests/`, `fuzz/`, fixtures or process directories.
+- `cargo publish --locked --dry-run`: passed. `Packaged 54 files, 1.1MiB (275.6KiB compressed)`, verified (compiled the packaged crate), then `warning: aborting upload due to dry run`. No token was needed or used. The expected warnings say each integration test is not in the package.
+
+**AC5 consumer smoke** (`/private/tmp/claude-501/spec042-consumer/`, 1.90.0, `path` dependency on the unpacked `target/package/exif-core-0.2.0-alpha.1`). Fixture: `fuzz/seeds/audit/audit-full-house-tiff` (tracked in git, 200 bytes, sha256 `f11000e40166ead50f978f770148ac7971c429a8bda7023c3065cb47f855d3fe`), via `include_bytes!`. A first try with `audit-dng-identity-le` was dropped because that DNG has no Exif IFD (empty block). Assertions: `exif_block(SRC, &BlockOptions::new())` is Ok; `write(8)` is non-empty and its length equals `len()`; `exif_position()` is `Some`; then `BlockOptions::new().with_policy(StripPolicy::AllPii)` is Ok, writes non-empty at base 8 and is no longer than the plain block. Output: `default: len=48 exif_position=Some(0) omitted=1`, `AllPii:  len=6 exif_position=Some(0) omitted=4`, `OK`.
+
+**AC6 changelog and README.** Heading `## [0.2.0-alpha.1] - 2026-12-03` with an empty `## [Unreleased]` above; the section opens with a line naming this as exif-core's first crates.io release. `release.yml`'s awk (copied verbatim) on the new changelog gives a 22-line non-empty `notes.md`. First line: blank; first text: "This is the first release of `exif-core` on crates.io, as a pre-release: pin it exactly (`exif-core = "=0.2.0-alpha.1"`)...". Last line: the "Strip writer hardening (PATCH-001; ...)" entry, the last of `### Fixed`. It contains no `## ` heading. README: status table and "What to expect" say crates.io pre-release, `exif-core = "=0.2.0-alpha.1"`, `cargo install exif-core` works but is unsupported; Install names `0.2.0-alpha.1`/`v0.2.0-alpha.1`; "not published" is gone (the layout test asserts it).
+
+**AC7.** DEC-024 was `status: accepted` on entry. DEC-016 has an amendment note above its title; `decisions/INDEX.md` not committed.
+
+**AC8 gates** (1.90.0 unless noted): `just lint` 0; `just lint-fuzz` 0 (its recipe pins stable); `just lint-no-allow` 0; `just forbid-unsafe` 0; `just deny` and `just deny-fuzz` "licenses ok"; `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 47 test binaries, 1717 passed, 0 failed, 25 ignored (all pre-existing `#[ignore]`), no oracle skip lines (a first run was cut short when its wrapper was backgrounded and was rerun in full); `just doc` 0; `just validate` 0 (43 artifacts); `just cost-audit` 0; `cargo fmt --check` clean; `cargo clippy --all-targets --all-features -- -D warnings` clean on latest stable (1.100.1); `git diff --quiet origin/main -- .github/workflows/release.yml` clean. `fuzz/Cargo.lock` was changed by `lint-fuzz` and restored.
+
+**Pre-flight (`[now]` items).**
+- 1 (manifest): `Cargo.toml`, `Cargo.lock`, `tests/release_layout.rs` and the changelog heading all say `0.2.0-alpha.1` (layout test green). Tag, `release.yml` check, `--version` output and crates.io page stay `[cut]`.
+- 3 (`[now]`): clean-clone `cargo package --list` and `cargo publish --locked --dry-run` as in AC4. docs.rs and the fresh-crate resolve from crates.io stay `[cut]`.
+- 5 (`[now]`): AC5 above. The `[cut]` run against crates.io and the binary smoke from `release.yml` stay `[cut]`.
+- Stay `[cut]`: 2 (binary artifact trust), 6 (rollback; recorded, not exercised). 4 is N/A.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The delegated run cannot see its own spend; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 90 (estimate)
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Package list is 54 files, not the 53 measured at frame: the extra entry is `.cargo_vcs_info.json`, which cargo adds in a git checkout (allowed by AC4).
+  - The consumer fixture is `fuzz/seeds/audit/audit-full-house-tiff` (a TIFF) because the committed DNG seed has no Exif IFD.
+  - The `doc` CI job runs on `dtolnay/rust-toolchain@1.90.0` (the "pinned toolchain", as the msrv job does); latest stable was checked locally.
+  - The red commit also holds the `just doc` recipe and its CI job (so `just doc` is red on that tree), not only the layout tests.
+  - Changelog date is today (2026-12-03); if the PR merges on a later day, the heading date is stale by that much.
+- **Follow-up work identified:** Phase 2 (jysf): DEC-024 item 3 order, then the `[cut]` pre-flight items.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Which committed fixture to use for the smoke: "a committed TIFF or DNG fixture" does not name one, and the obvious DNG seed has no Exif IFD. Naming a seed would have saved a loop.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The note that `just test` runs for minutes and must be started with run_in_background (a plain backgrounded subshell is killed when the tool call returns) would help cold agents.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the full test run with `run_in_background` from the first go, and pick the smoke fixture by scanning the seeds once.
