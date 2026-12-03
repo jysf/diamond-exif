@@ -99,10 +99,20 @@ cost:
       duration_minutes: 15
       recorded_at: 2026-12-03
       notes: "Builder subagent; it cannot see its own token count, so the orchestrator recorded the harness figure (105,225)."
+    - cycle: verify
+      handoff: HANDOFF-108
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 152850
+      estimated_usd: null
+      duration_minutes: 35
+      recorded_at: 2026-12-03
+      notes: "Verifier subagent; it cannot read its own token count, so the orchestrator recorded the harness figure (152,850). Verdict PUNCH LIST at ab92a0a: three items, all L (two wrong forms the --locked text check still accepts, one of them silently; the HANDOFF-107 handback omits evidence its brief asked for). L2, L3, scope, the red commit and every gate are clean."
   totals:
-    tokens_total: 363765
+    tokens_total: 516615
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-043: Fuzz lock and crate docs (#6, #7): commit `fuzz/Cargo.lock` at `exif-core 0.2.0-alpha.1`, and stop restoring the stale one; the crate introduction says the audit reads PNG and WebP; `cargo doc -D warnings` with and without `--lib`
