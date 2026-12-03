@@ -1,4 +1,5 @@
-//! Static checks on the first binary release (SPEC-024, DEC-016). std only: the
+//! Static checks on the releases (SPEC-024 and DEC-016 for the binary; SPEC-042 and
+//! DEC-024 for the crates.io pre-release). std only: the
 //! workflow YAML is read as text, like `tests/fuzz_layout.rs` reads repo files.
 //! The checks are functions over the file text so the red-proofs at the bottom can
 //! mutate a copy and require the matching check to fail (constraint
@@ -7,7 +8,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-const VERSION: &str = "0.1.0-alpha.1";
+const VERSION: &str = "0.2.0-alpha.1";
+/// The one registry the crate may be published to (DEC-024 item 4).
+const PUBLISH_LINE: &str = "publish = [\"crates-io\"]";
 const TARGETS: [&str; 3] = [
     "x86_64-unknown-linux-musl",
     "aarch64-apple-darwin",
@@ -104,8 +107,42 @@ fn cargo_problems(toml: &str, lock: &str) -> Vec<String> {
     if !toml.contains(&want) {
         p.push(format!("Cargo.toml version is not {VERSION}"));
     }
-    if !toml.lines().any(|l| l.trim() == "publish = false") {
-        p.push("Cargo.toml must say publish = false".into());
+    // The registry guard moved, it did not vanish (DEC-024): exactly one `publish`
+    // line, and it names crates.io and nothing else. `publish = false`, no line
+    // (which would allow every registry) and any other registry all fail.
+    let publish_lines: Vec<&str> = toml
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("publish"))
+        .collect();
+    if publish_lines != [PUBLISH_LINE] {
+        p.push(format!(
+            "Cargo.toml publish lines are {publish_lines:?}, want exactly [{PUBLISH_LINE:?}]"
+        ));
+    }
+    // The line must also govern the package: inside `[package]`, between its header
+    // and the next table header (a `publish` key in another table does nothing).
+    let in_package: Vec<&str> = toml
+        .lines()
+        .map(str::trim)
+        .skip_while(|l| *l != "[package]")
+        .skip(1)
+        .take_while(|l| !l.starts_with('['))
+        .filter(|l| l.starts_with("publish"))
+        .collect();
+    if in_package != [PUBLISH_LINE] {
+        p.push(format!(
+            "Cargo.toml publish line is not in the [package] table (found {in_package:?} there)"
+        ));
+    }
+    for needle in [
+        "keywords = [\"exif\", \"metadata\", \"privacy\", \"tiff\", \"strip\"]",
+        "categories = [\"multimedia::images\", \"parser-implementations\"]",
+        "(pre-release).\"",
+    ] {
+        if !toml.contains(needle) {
+            p.push(format!("Cargo.toml lacks `{needle}`"));
+        }
     }
     match lock
         .split("[[package]]")
@@ -447,7 +484,7 @@ fn workflow_problems(raw: &str) -> Vec<String> {
 }
 
 #[test]
-fn cargo_version_is_the_alpha_and_publish_is_false() {
+fn cargo_version_and_registry_are_as_released() {
     let p = cargo_problems(&read("Cargo.toml"), &read("Cargo.lock"));
     assert!(p.is_empty(), "Cargo problems:\n{}", p.join("\n"));
 }
@@ -475,21 +512,29 @@ fn the_three_release_targets_are_the_designed_three() {
     );
 }
 
-#[test]
-fn changelog_and_readme_carry_the_release() {
-    let log = read("CHANGELOG.md");
-    assert!(
-        log.contains(&format!("## [{VERSION}] - ")),
-        "CHANGELOG.md has no [{VERSION}] heading"
-    );
-    // The cut left `[Unreleased]` empty (SPEC-024 release); later changes file
-    // their entries there again (SPEC-033), so it is only required to exist and
-    // to sit above the release heading.
-    let at = |h: &str| log.find(h);
-    assert!(
-        at("## [Unreleased]") < at(&format!("## [{VERSION}]")) && at("## [Unreleased]").is_some(),
-        "[Unreleased] must sit above the [{VERSION}] heading"
-    );
+/// Every problem found in the changelog for the release: the version's section
+/// exists, sits below `[Unreleased]`, and is non-empty (the notes come from it).
+fn changelog_problems(log: &str) -> Vec<String> {
+    let mut p = Vec::new();
+    let heading = format!("## [{VERSION}] - ");
+    // Headings are found by line, so the intro prose that mentions `## [Unreleased]`
+    // is not mistaken for the heading.
+    let line_at = |is: &dyn Fn(&str) -> bool| log.lines().position(is);
+    let release_at = line_at(&|l| l.starts_with(&heading));
+    if release_at.is_none() {
+        p.push(format!("CHANGELOG.md has no [{VERSION}] heading"));
+        return p;
+    }
+    // The cut leaves `[Unreleased]` empty; later changes file their entries there
+    // again, so it is only required to exist and to sit above the release heading.
+    let unreleased_at = line_at(&|l| l.trim_end() == "## [Unreleased]");
+    match unreleased_at {
+        None => p.push("CHANGELOG.md has no `## [Unreleased]` heading line".into()),
+        Some(u) if Some(u) > release_at => p.push(format!(
+            "[Unreleased] must sit above the [{VERSION}] heading"
+        )),
+        Some(_) => {}
+    }
     let section: Vec<&str> = log
         .lines()
         .skip_while(|l| !l.starts_with(&format!("## [{VERSION}]")))
@@ -497,10 +542,18 @@ fn changelog_and_readme_carry_the_release() {
         .take_while(|l| !l.starts_with("## "))
         .filter(|l| !l.trim().is_empty())
         .collect();
-    assert!(
-        !section.is_empty(),
-        "the [{VERSION}] section is empty (the release notes come from it)"
-    );
+    if section.is_empty() {
+        p.push(format!(
+            "the [{VERSION}] section is empty (the release notes come from it)"
+        ));
+    }
+    p
+}
+
+#[test]
+fn changelog_and_readme_carry_the_release() {
+    let p = changelog_problems(&read("CHANGELOG.md"));
+    assert!(p.is_empty(), "CHANGELOG problems:\n{}", p.join("\n"));
 
     let readme = read("README.md");
     assert!(
@@ -512,10 +565,16 @@ fn changelog_and_readme_carry_the_release() {
         "xattr -d com.apple.quarantine",
         "gh release download",
         "never writes",
-        "not published",
+        "=0.2.0-alpha.1",
+        "crates.io",
     ] {
         assert!(readme.contains(needle), "README.md lacks `{needle}`");
     }
+    // The library is published now (DEC-024): the old denial must be gone.
+    assert!(
+        !readme.contains("not published"),
+        "README.md still says the library is not published"
+    );
 }
 
 // ---- Red-proofs: each mutation of the real workflow must fail its check. ----
@@ -607,10 +666,152 @@ fn red_proof_cargo_version_change_is_rejected() {
     assert!(cargo_problems(&toml, &bad_lock)
         .iter()
         .any(|m| m.contains("Cargo.lock")));
-    let no_publish = toml.replacen("publish = false", "", 1);
-    assert!(cargo_problems(&no_publish, &lock)
+}
+
+/// The real manifest with its `publish` line replaced (or removed with `""`).
+fn manifest_with_publish(replacement: &str) -> String {
+    let toml = read("Cargo.toml");
+    assert!(
+        toml.contains(PUBLISH_LINE),
+        "red-proof subject `{PUBLISH_LINE}` is not in Cargo.toml"
+    );
+    toml.replacen(PUBLISH_LINE, replacement, 1)
+}
+
+#[test]
+fn red_proof_publish_false_is_rejected() {
+    let p = cargo_problems(
+        &manifest_with_publish("publish = false"),
+        &read("Cargo.lock"),
+    );
+    assert!(p.iter().any(|m| m.contains("publish lines")), "{p:?}");
+}
+
+#[test]
+fn red_proof_missing_publish_line_is_rejected() {
+    let p = cargo_problems(&manifest_with_publish(""), &read("Cargo.lock"));
+    assert!(p.iter().any(|m| m.contains("publish lines")), "{p:?}");
+}
+
+#[test]
+fn red_proof_other_registry_is_rejected() {
+    for bad in [
+        "publish = [\"other\"]",
+        "publish = [\"crates-io\", \"other\"]",
+        "publish = [\"other\", \"crates-io\"]",
+        "publish = true",
+    ] {
+        let p = cargo_problems(&manifest_with_publish(bad), &read("Cargo.lock"));
+        assert!(
+            p.iter().any(|m| m.contains("publish lines")),
+            "{bad}: {p:?}"
+        );
+    }
+}
+
+#[test]
+fn red_proof_version_lock_mismatch_is_rejected() {
+    let lock = read("Cargo.lock");
+    let bad_lock = lock.replacen(
+        &format!("version = \"{VERSION}\""),
+        "version = \"0.0.0\"",
+        1,
+    );
+    assert_ne!(lock, bad_lock, "red-proof subject is not in Cargo.lock");
+    let p = cargo_problems(&read("Cargo.toml"), &bad_lock);
+    assert!(
+        p.iter().any(|m| m.contains("Cargo.lock disagrees")),
+        "{p:?}"
+    );
+}
+
+#[test]
+fn red_proof_missing_metadata_is_rejected() {
+    let toml = read("Cargo.toml");
+    let bad = toml.replacen("keywords = ", "keywordz = ", 1);
+    assert_ne!(
+        toml, bad,
+        "red-proof subject `keywords` is not in Cargo.toml"
+    );
+    let p = cargo_problems(&bad, &read("Cargo.lock"));
+    assert!(p.iter().any(|m| m.contains("keywords")), "{p:?}");
+}
+
+#[test]
+fn red_proof_changelog_section_must_exist_and_be_non_empty() {
+    let log = read("CHANGELOG.md");
+    assert!(changelog_problems(&log).is_empty());
+    let heading = format!("## [{VERSION}] - ");
+    let renamed = log.replacen(&heading, "## [9.9.9] - ", 1);
+    assert_ne!(
+        log, renamed,
+        "red-proof subject `{heading}` is not in CHANGELOG.md"
+    );
+    assert!(changelog_problems(&renamed)
         .iter()
-        .any(|m| m.contains("publish")));
+        .any(|m| m.contains("no [")));
+    // An empty section: the heading directly followed by the next one.
+    let at = log.find(&heading).expect("heading present");
+    let next = log[at + heading.len()..]
+        .find("\n## ")
+        .expect("a later heading")
+        + at
+        + heading.len();
+    let emptied = format!("{}\n{}", &log[..at + heading.len()], &log[next..]);
+    assert!(changelog_problems(&emptied)
+        .iter()
+        .any(|m| m.contains("empty")));
+}
+
+#[test]
+fn red_proof_unreleased_heading_is_matched_by_line_not_prose() {
+    let log = read("CHANGELOG.md");
+    assert!(changelog_problems(&log).is_empty());
+    let line = "## [Unreleased]\n";
+    assert!(
+        log.contains(line),
+        "red-proof subject `{line}` is not in CHANGELOG.md"
+    );
+    // The real heading deleted: only the intro prose that names it is left.
+    let deleted = log.replacen(line, "", 1);
+    assert!(
+        deleted.contains("`## [Unreleased]`"),
+        "the intro prose no longer names the heading"
+    );
+    let p = changelog_problems(&deleted);
+    assert!(
+        p.iter().any(|m| m.contains("no `## [Unreleased]`")),
+        "{p:?}"
+    );
+    // The heading moved below the release section.
+    let heading = format!("## [{VERSION}] - ");
+    let moved = log.replacen(line, "", 1).replacen(
+        "\n## [0.1.0-alpha.1]",
+        "\n## [Unreleased]\n\n## [0.1.0-alpha.1]",
+        1,
+    );
+    assert!(moved.contains(&heading), "release heading missing");
+    let p = changelog_problems(&moved);
+    assert!(p.iter().any(|m| m.contains("must sit above")), "{p:?}");
+}
+
+#[test]
+fn red_proof_publish_line_outside_package_is_rejected() {
+    let toml = read("Cargo.toml");
+    assert!(
+        toml.contains(&format!("{PUBLISH_LINE}\n")),
+        "red-proof subject `{PUBLISH_LINE}` is not in Cargo.toml"
+    );
+    // Still exactly one `publish` line and still the right text, but in a
+    // `[package.metadata.x]` table, with none left in `[package]`.
+    let moved = toml.replacen(&format!("{PUBLISH_LINE}\n"), "", 1)
+        + &format!("\n[package.metadata.x]\n{PUBLISH_LINE}\n");
+    let p = cargo_problems(&moved, &read("Cargo.lock"));
+    assert!(
+        p.iter().any(|m| m.contains("not in the [package] table")),
+        "{p:?}"
+    );
+    assert!(!p.iter().any(|m| m.contains("publish lines")), "{p:?}");
 }
 
 #[test]

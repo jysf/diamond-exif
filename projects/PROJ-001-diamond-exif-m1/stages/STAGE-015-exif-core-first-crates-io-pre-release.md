@@ -74,9 +74,9 @@ STAGE-007 shipped on 2026-12-02, which was the condition jysf set for this pre-r
 
 ## Spec Backlog
 
-- [ ] SPEC-042 (frame) — [M] exif-core crates.io pre-release: DEC-024, version, publish path, guard, metadata; Phase 1 PR, then jysf's publish
+- [x] SPEC-042 (shipped on 2026-12-03, prep-complete, cut-deferred: PR #78; 728,220 tokens against 700,000) — [M] exif-core crates.io pre-release: DEC-024, version, publish path, guard, metadata; Phase 1 PR, then jysf's publish
 
-**Count:** 0 shipped / 1 active / 0 pending
+**Count:** 1 shipped / 0 active / 0 pending
 
 ## Design Notes
 

@@ -17,7 +17,7 @@
 //!   a clean audit. An unsupported or unreadable file is never `ok`, and a
 //!   report never says "no personal data".
 //! * **Pinned shapes.** The JSON keys and the CSV columns are API (see
-//!   `schema_version` and [`csv::HEADER`]).
+//!   `schema_version` and `csv::HEADER`).
 //!
 //! Provenance (DEC-003, class 1): net-new code over this crate's own audit.
 

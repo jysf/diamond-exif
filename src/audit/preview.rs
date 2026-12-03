@@ -113,7 +113,7 @@ impl Preview {
         self.reliable
     }
 
-    /// Whether the writer can strip this container: [`ContainerKind::strippable`],
+    /// Whether the writer can strip this container: [`ContainerKind::strippable`](super::ContainerKind::strippable),
     /// true for JPEG, TIFF, PNG and WebP (DEC-020 amendment of 2026-11-24). False
     /// for GIF, HEIC, BigTIFF, an empty file and an unknown one
     /// ([`crate::write::strip`] refuses them), so the dispositions describe

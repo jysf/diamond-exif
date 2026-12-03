@@ -301,3 +301,14 @@ signals:
     last_touched: 2026-12-02
     raised_by: claude
     notes: "Candidate codification: a design measurement against the oracle compares its whole output minus a named deny-list (file-system fields), never an allow-list, and varies payload content (a NUL-free and a NUL-led shape) as well as type and position. Related: the SPEC-025 lesson 'vary every dimension the rule names'. The build's independent re-measurement (AC9(b)) is what caught it, so keep that gate. Codified at STAGE-007 close (2026-12-02, jysf): AGENTS.md §15 During design now requires whole-output comparison minus a named deny-list, -u, lossless decoding, and varied payload content (NUL-free, NUL-led, a known prefix)."
+  - id: specs-ship-without-changelog-entries
+    type: process-debt
+    summary: "Feature specs ship without writing a CHANGELOG entry, so the next release spec inherits an `[Unreleased]` section that omits shipped work and the release notes cut from it are incomplete."
+    evidence: "SPEC-042 verify round 1 (2026-12-03): nine specs between v0.1.0-alpha.1 and 0.2.0-alpha.1 (SPEC-028 to 032, 034, 036 to 038: PNG and WebP walk, read, audit and library strip) had no CHANGELOG entry; the design moved `[Unreleased]` as the release's contents. The entries written late from the specs then carried four wording errors (verify round 2). Cost: two extra build rounds and one verify round."
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "Candidate fixes for STAGE-015 close: the ship step of a feature spec writes its `[Unreleased]` entry (as the patch lane already does) and `just validate` or the ship recipe checks it; and the release spec's design compares the section with the specs shipped since the last tag."

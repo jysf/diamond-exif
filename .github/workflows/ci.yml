@@ -294,3 +294,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo rustc --lib -- -F unsafe_code
+
+  # SPEC-042, DEC-024 item 5: the crate is published to crates.io and gets a
+  # docs.rs page, so a broken intra-doc link is a defect. Mirrors `just doc`.
+  doc:
+    name: rust / doc -D warnings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.90.0
+      - run: RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --lib
