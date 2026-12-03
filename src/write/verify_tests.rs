@@ -735,3 +735,190 @@ fn png_bytes_after_iend_are_compared_by_count_less_what_was_removed() {
     bad.extend_from_slice(b"TAIL");
     assert!(verify_png(&input, &bad, spec(&[Category::Authorship]), &removed).is_err());
 }
+
+#[test]
+fn png_an_extra_or_a_missing_kept_chunk_fails_check_scan() {
+    let author = png_text(b"Author", b"x");
+    let phys = png_chunk(b"pHYs", &[0, 0, 0x0B, 0x13, 0, 0, 0x0B, 0x13, 1]);
+    let input = png(&[author.clone(), png_idat(), phys.clone(), png_iend()]);
+    let authorship = spec(&[Category::Authorship]);
+    let removed = rm(AFTER_IHDR, author.len());
+    // The same output with the removal and nothing else is clean.
+    let clean = png(&[png_idat(), phys.clone(), png_iend()]);
+    assert_eq!(verify_png(&input, &clean, authorship, &removed), Ok(()));
+    // One kept chunk missing.
+    let missing = png(&[png_idat(), png_iend()]);
+    assert_eq!(
+        verify_png(&input, &missing, authorship, &removed),
+        Err(Check::Scan)
+    );
+    // One kept chunk too many.
+    let extra = png(&[png_idat(), phys.clone(), phys, png_iend()]);
+    assert_eq!(
+        verify_png(&input, &extra, authorship, &removed),
+        Err(Check::Scan)
+    );
+}
+
+// ── the WebP self-check (SPEC-038, DEC-022 clause 9; guards added by SPEC-045) ──
+
+const ICC_FLAG: u8 = webp_plan::FLAG_ICC;
+const EXIF_FLAG: u8 = webp_plan::FLAG_EXIF;
+const XMP_FLAG: u8 = webp_plan::FLAG_XMP;
+/// A `VP8X` flag bit outside the three the strip may clear (alpha).
+const ALPHA_FLAG: u8 = 0x10;
+
+fn webp_chunk(code: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut v = code.to_vec();
+    v.extend_from_slice(&u32::try_from(data.len()).unwrap().to_le_bytes());
+    v.extend_from_slice(data);
+    if data.len() % 2 == 1 {
+        v.push(0);
+    }
+    v
+}
+
+fn webp(parts: &[Vec<u8>]) -> Vec<u8> {
+    let body: usize = parts.iter().map(Vec::len).sum();
+    let mut v = b"RIFF".to_vec();
+    v.extend_from_slice(&u32::try_from(body + 4).unwrap().to_le_bytes());
+    v.extend_from_slice(b"WEBP");
+    for p in parts {
+        v.extend_from_slice(p);
+    }
+    v
+}
+
+fn vp8x(flags: u8) -> Vec<u8> {
+    webp_chunk(b"VP8X", &[flags, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+}
+
+fn vp8l(last: u8) -> Vec<u8> {
+    webp_chunk(b"VP8L", &[0x2F, 0, 0, 0, last])
+}
+
+fn webp_xmp() -> Vec<u8> {
+    webp_chunk(b"XMP ", b"<x:xmpmeta/>")
+}
+
+fn verify_webp(
+    input: &[u8],
+    output: &[u8],
+    spec: StripSpec,
+    removed: &[core::ops::Range<usize>],
+) -> Result<(), Check> {
+    super::verify_webp(input, output, spec, &[], removed)
+}
+
+/// Offset of the first chunk after the RIFF header in the WebPs above.
+const WEBP_AFTER_HEADER: usize = 12;
+
+#[test]
+fn webp_a_clean_removal_with_the_xmp_flag_cleared_passes_every_check() {
+    let input = webp(&[vp8x(XMP_FLAG | ALPHA_FLAG), vp8l(0), webp_xmp()]);
+    let output = webp(&[vp8x(ALPHA_FLAG), vp8l(0)]);
+    let removed = rm(
+        WEBP_AFTER_HEADER + vp8x(0).len() + vp8l(0).len(),
+        webp_xmp().len(),
+    );
+    assert_eq!(
+        verify_webp(&input, &output, spec(&[Category::Xmp]), &removed),
+        Ok(())
+    );
+}
+
+#[test]
+fn webp_a_changed_vp8x_flag_bit_outside_the_three_fails_check_scan() {
+    let input = webp(&[vp8x(XMP_FLAG | ALPHA_FLAG), vp8l(0), webp_xmp()]);
+    // The XMP bit is cleared, as it should be, and so is the alpha bit.
+    let output = webp(&[vp8x(0), vp8l(0)]);
+    let removed = rm(
+        WEBP_AFTER_HEADER + vp8x(0).len() + vp8l(0).len(),
+        webp_xmp().len(),
+    );
+    assert_eq!(
+        verify_webp(&input, &output, spec(&[Category::Xmp]), &removed),
+        Err(Check::Scan)
+    );
+    // The same with the ICC and Exif bits: they are the three bits the strip
+    // may clear, so a change there is not a Scan failure (check (f) owns it).
+    let input = webp(&[vp8x(ICC_FLAG | EXIF_FLAG), vp8l(0)]);
+    let output = webp(&[vp8x(0), vp8l(0)]);
+    assert_ne!(
+        verify_webp(&input, &output, spec(&[Category::Xmp]), &[]),
+        Err(Check::Scan)
+    );
+}
+
+#[test]
+fn webp_a_vp8x_without_a_flag_byte_is_compared_whole() {
+    // Two data bytes: the walk reads it, ExifTool reads no flags from it.
+    let short = |first: u8| webp_chunk(b"VP8X", &[first, 0]);
+    let input = webp(&[short(XMP_FLAG), vp8l(0)]);
+    // The first data byte differs only in a bit the mask would hide.
+    let output = webp(&[short(0), vp8l(0)]);
+    assert_eq!(
+        verify_webp(&input, &output, spec(&[Category::Xmp]), &[]),
+        Err(Check::Scan)
+    );
+    // Identical: nothing to find.
+    assert_ne!(
+        verify_webp(&input, &input, spec(&[Category::Xmp]), &[]),
+        Err(Check::Scan)
+    );
+}
+
+#[test]
+fn webp_a_changed_byte_in_a_kept_image_chunk_fails_check_scan() {
+    let input = webp(&[vp8x(XMP_FLAG), vp8l(0), webp_xmp()]);
+    let output = webp(&[vp8x(0), vp8l(1)]);
+    let removed = rm(
+        WEBP_AFTER_HEADER + vp8x(0).len() + vp8l(0).len(),
+        webp_xmp().len(),
+    );
+    assert_eq!(
+        verify_webp(&input, &output, spec(&[Category::Xmp]), &removed),
+        Err(Check::Scan)
+    );
+}
+
+#[test]
+fn webp_an_extra_or_a_missing_kept_chunk_fails_check_scan() {
+    let other = webp_chunk(b"ZZZZ", b"kept");
+    let input = webp(&[vp8x(XMP_FLAG), vp8l(0), other.clone(), webp_xmp()]);
+    let removed = rm(
+        WEBP_AFTER_HEADER + vp8x(0).len() + vp8l(0).len() + other.len(),
+        webp_xmp().len(),
+    );
+    let xmp = spec(&[Category::Xmp]);
+    // The removal and nothing else is clean.
+    let clean = webp(&[vp8x(0), vp8l(0), other.clone()]);
+    assert_eq!(verify_webp(&input, &clean, xmp, &removed), Ok(()));
+    // One kept chunk missing.
+    let missing = webp(&[vp8x(0), vp8l(0)]);
+    assert_eq!(
+        verify_webp(&input, &missing, xmp, &removed),
+        Err(Check::Scan)
+    );
+    // One kept chunk too many.
+    let extra = webp(&[vp8x(0), vp8l(0), other.clone(), other]);
+    assert_eq!(verify_webp(&input, &extra, xmp, &removed), Err(Check::Scan));
+}
+
+#[test]
+fn webp_a_changed_byte_in_the_riff_header_word_is_refused() {
+    let input = webp(&[vp8x(XMP_FLAG), vp8l(0), webp_xmp()]);
+    let removed = rm(
+        WEBP_AFTER_HEADER + vp8x(0).len() + vp8l(0).len(),
+        webp_xmp().len(),
+    );
+    let mut output = webp(&[vp8x(0), vp8l(0)]);
+    let at = output.windows(4).position(|w| w == b"WEBP").unwrap() + 3;
+    output[at] = b'X';
+    // The walk refuses anything that is not `RIFF`, a size and `WEBP`, so the
+    // refusal comes from the walk before the header words are compared.
+    assert_eq!(
+        verify_webp(&input, &output, spec(&[Category::Xmp]), &removed),
+        Err(Check::Walk)
+    );
+}

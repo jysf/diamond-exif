@@ -158,7 +158,7 @@ impl Cmd {
 
 /// `maximum resident set size` in bytes (macOS prints bytes) or `Maximum
 /// resident set size (kbytes)` (Linux).
-fn peak_from(stderr: &str) -> Option<u64> {
+pub fn peak_from(stderr: &str) -> Option<u64> {
     for line in stderr.lines() {
         let l = line.trim();
         let lower = l.to_ascii_lowercase();
