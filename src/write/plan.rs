@@ -129,6 +129,61 @@ pub(crate) fn removed_in(merged: &[Range<usize>], window: Range<usize>) -> usize
     total
 }
 
+/// Input offsets of a checked plan mapped to output offsets: the sorted,
+/// disjoint removals and, for each, the bytes removed before it. Built once per
+/// plan ([`EditPlan::apply_mapped`]); a lookup is a binary search, so mapping
+/// every record of a strip costs O(R + records * log R) in the R removals,
+/// where calling [`EditPlan::output_offset`] per record would cost O(E) each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OffsetMap {
+    input_len: usize,
+    removals: Vec<Range<usize>>,
+    /// `removed_before[i]` is the bytes removed by `removals[..i]`; one entry
+    /// longer than `removals`, starting at 0.
+    removed_before: Vec<usize>,
+}
+
+impl OffsetMap {
+    /// The map of the merged `removals` (sorted, disjoint, inside the input) of
+    /// an input of `input_len` bytes. `None` if the removed bytes overflow
+    /// `usize`, which a removal list inside the input cannot do.
+    fn new(input_len: usize, removals: Vec<Range<usize>>) -> Option<OffsetMap> {
+        let mut removed_before = Vec::with_capacity(removals.len().checked_add(1)?);
+        let mut total = 0usize;
+        removed_before.push(total);
+        for r in &removals {
+            total = total.checked_add(r.end.checked_sub(r.start)?)?;
+            removed_before.push(total);
+        }
+        Some(OffsetMap {
+            input_len,
+            removals,
+            removed_before,
+        })
+    }
+
+    /// The output offset of input offset `offset`: the offset less the removed
+    /// bytes before it. `None` when `offset` is past the input or inside a
+    /// removal.
+    pub(crate) fn map(&self, offset: usize) -> Option<usize> {
+        if offset > self.input_len {
+            return None;
+        }
+        // The first removal that ends after `offset` is the only one that can
+        // contain it; the ones before it lie wholly below `offset`.
+        let i = self.removals.partition_point(|r| r.end <= offset);
+        if self.removals.get(i).is_some_and(|r| r.start <= offset) {
+            return None;
+        }
+        offset.checked_sub(*self.removed_before.get(i)?)
+    }
+
+    /// The merged removals: sorted, disjoint, non-empty.
+    pub(crate) fn removals(&self) -> &[Range<usize>] {
+        &self.removals
+    }
+}
+
 impl EditPlan {
     /// An empty plan.
     pub fn new() -> EditPlan {
@@ -242,26 +297,44 @@ impl EditPlan {
     }
 
     /// The output offset of input offset `offset`: the offset less the removed
-    /// bytes before it. `None` when the plan is invalid, `offset` is past the
-    /// input or `offset` lies inside a removal.
+    /// bytes before it. `None` when the plan is invalid (whatever
+    /// [`EditPlan::validate`] rejects, patches included), `offset` is past the
+    /// input or `offset` lies inside a removal. One call costs O(E log E) in the
+    /// plan's edits.
     pub fn output_offset(&self, input_len: usize, offset: usize) -> Option<usize> {
         if offset > input_len {
             return None;
         }
-        let removals = self.merged_removals(input_len).ok()?;
-        if removals.iter().any(|r| r.start <= offset && offset < r.end) {
-            return None;
-        }
-        offset.checked_sub(removed_in(&removals, 0..offset))
+        let (removals, _) = self.checked(input_len).ok()?;
+        OffsetMap::new(input_len, removals)?.map(offset)
     }
 
     /// Apply the plan to `input`: a new buffer with the removals deleted and the
     /// patches written. `input` is never modified. Deterministic and linear in
     /// the input plus the number of edits.
     pub fn apply(&self, input: &[u8]) -> Result<Vec<u8>, PlanError> {
+        let (removals, patches) = self.checked(input.len())?;
+        Self::apply_checked(input, &removals, &patches)
+    }
+
+    /// [`EditPlan::apply`] and the [`OffsetMap`] of its removals, from one
+    /// validation. The map answers what [`EditPlan::output_offset`] does.
+    pub(crate) fn apply_mapped(&self, input: &[u8]) -> Result<(Vec<u8>, OffsetMap), PlanError> {
         let len = input.len();
         let (removals, patches) = self.checked(len)?;
-        let removed = removed_in(&removals, 0..len);
+        let out = Self::apply_checked(input, &removals, &patches)?;
+        let map = OffsetMap::new(len, removals).ok_or(PlanError::OutsideInput { start: 0, len })?;
+        Ok((out, map))
+    }
+
+    /// Write the output of an already checked plan.
+    fn apply_checked(
+        input: &[u8],
+        removals: &[Range<usize>],
+        patches: &[(usize, &[u8])],
+    ) -> Result<Vec<u8>, PlanError> {
+        let len = input.len();
+        let removed = removed_in(removals, 0..len);
         let out_len = len
             .checked_sub(removed)
             .ok_or(PlanError::OutsideInput { start: 0, len })?;
@@ -657,6 +730,32 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// AC2 (SPEC-044): `apply_mapped` returns the bytes `apply` does, and its
+    /// map answers what `output_offset` does, on every small valid plan.
+    #[test]
+    fn apply_mapped_matches_apply_and_output_offset() {
+        const LEN: usize = 12;
+        let data: Vec<u8> = (0..LEN as u8).collect();
+        let plans = small_plans();
+        for (plan, removals) in &plans {
+            let (out, map) = plan.apply_mapped(&data).unwrap();
+            assert_eq!(out, plan.apply(&data).unwrap(), "{plan:?}");
+            assert_eq!(map.removals(), plan.merged_removals(LEN).unwrap());
+            for o in 0..=LEN + 1 {
+                assert_eq!(map.map(o), plan.output_offset(LEN, o), "{plan:?} at {o}");
+                assert_eq!(map.map(o), naive_output_offset(LEN, removals, o));
+            }
+        }
+        // An invalid plan is the same error from both.
+        let mut bad = EditPlan::new();
+        bad.remove(2..6);
+        bad.patch(3, &[9]);
+        assert_eq!(
+            bad.apply_mapped(&data).unwrap_err(),
+            bad.apply(&data).unwrap_err()
+        );
     }
 
     #[test]

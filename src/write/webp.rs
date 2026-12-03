@@ -17,6 +17,7 @@
 //! crate's own WebP reader and audit. No ExifTool source is read.
 
 use core::ops::Range;
+use std::collections::HashSet;
 
 use crate::audit::{audit, Category, ContainerKind};
 use crate::error::Error;
@@ -97,7 +98,13 @@ pub(super) fn plan(data: &[u8], spec: StripSpec) -> Result<Planned, StripError> 
     let edits = exif_chunks(data, &meta, spec, &mut targets)?;
     targets.sort_by_key(|t| (t.range.start, t.range.end));
     let removals_merged = merge_ranges(targets.iter().map(|t| t.range.clone()).collect());
-    overlap(&meta, &targets, &removals_merged)?;
+    // The target ranges as a set, so each chunk is looked up in O(1) (the PNG
+    // planner does the same): rules 7 and 8 test every chunk against it.
+    let target_ranges: HashSet<(usize, usize)> = targets
+        .iter()
+        .map(|t| (t.range.start, t.range.end))
+        .collect();
+    overlap(&meta, &target_ranges, &removals_merged)?;
 
     let mut plan = EditPlan::new();
     for t in &targets {
@@ -121,7 +128,7 @@ pub(super) fn plan(data: &[u8], spec: StripSpec) -> Result<Planned, StripError> 
     }
     // Rule 7: a `VP8X` flag whose chunks are all gone is cleared, in every
     // `VP8X` that has a flag byte ExifTool reads.
-    for (at, flags) in flags_after(&meta, &targets) {
+    for (at, flags) in flags_after(&meta, &target_ranges) {
         plan.patch(at, &[flags]);
         patches.push((at, 1, PatchKind::Vp8xFlags));
     }
@@ -334,7 +341,7 @@ fn riff_size_after(
 /// the strip removes every chunk of a kind the flags announce (ICC, Exif, XMP)
 /// and the byte still has the bit set. ExifTool prints the flags of each such
 /// chunk and reports the last, so all are cleared.
-fn flags_after(meta: &WebpMetadata<'_>, targets: &[Target]) -> Vec<(usize, u8)> {
+fn flags_after(meta: &WebpMetadata<'_>, targets: &HashSet<(usize, usize)>) -> Vec<(usize, u8)> {
     let gone = |kind: ChunkKind| {
         let mut any = false;
         let all_removed = meta
@@ -345,7 +352,7 @@ fn flags_after(meta: &WebpMetadata<'_>, targets: &[Target]) -> Vec<(usize, u8)> 
             .all(|c| {
                 any = true;
                 let r = c.range();
-                targets.iter().any(|t| t.range == r)
+                targets.contains(&(r.start, r.end))
             });
         any && all_removed
     };
@@ -379,7 +386,7 @@ fn flags_after(meta: &WebpMetadata<'_>, targets: &[Target]) -> Vec<(usize, u8)> 
 /// chunk. Reports the first input offset that is both removed and kept.
 fn overlap(
     meta: &WebpMetadata<'_>,
-    targets: &[Target],
+    targets: &HashSet<(usize, usize)>,
     removals: &[Range<usize>],
 ) -> Result<(), StripError> {
     // The 12-byte header is never removed.
@@ -387,7 +394,7 @@ fn overlap(
     kept.push(0..HEADER);
     for c in meta.webp().chunks() {
         let r = c.range();
-        if !targets.iter().any(|t| t.range == r) {
+        if !targets.contains(&(r.start, r.end)) {
             kept.push(r);
         }
     }
