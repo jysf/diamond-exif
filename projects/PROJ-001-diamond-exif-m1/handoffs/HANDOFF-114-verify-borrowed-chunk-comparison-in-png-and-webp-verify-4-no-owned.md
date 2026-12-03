@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-045
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: claude/spec-045-verify
+  pr: 85
+  completed_at: 2026-12-03         # YYYY-MM-DD
+  notes: "Verify of PR #85 at bd48a8a by one subagent (claude-opus-5-5) with no token counter: tokens_total left null; the orchestrator records the harness figure."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -186,38 +186,137 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** verified PR #85 (`feat/spec-045-borrowed-verify`) at `bd48a8a`; this handback is on `claude/spec-045-verify`.
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** No. AC1, AC3, AC4, AC5 and AC6 are met. AC2 is met except for one part: the planted fault that drops the PNG length check is caught by no test anywhere in the suite. The builder recorded that fault as an equivalent mutant, and it is not one (punch item 1).
+- **For `verify`:** ⚠ **PUNCH LIST**. The library change is correct. It gives the same result as the old code on every pair tested, it peaks at about 2.04 times the input, and every gate is green. The gap is in the tests and in the build record, not in the shipped behaviour.
+
+**Punch list**
+
+1. **(M) Dropping the PNG length check is not an equivalent mutant, and no test catches it.** Mutant: `png_kept(&cin).zip(png_kept(&cout)).all(|(a, b)| a == b)`. Under it, all 36 `write::verify` unit tests pass, and so does the whole `cargo test` suite. I ran both in a scratch copy and nothing failed.
+   - **Why it can survive.** One kept-chunk sequence can be a strict prefix of the other at check (c). I built two cases and ran both with the `verify_tests.rs` helpers, `spec(&[Category::Authorship])` and `removed = []`. The real code returns `Err(Check::Scan)` for both; the mutant returns `Ok(())`.
+     - (a) **A missing `IEND`.** Input `png(&[png_idat()])`, which has no `IEND`. Output `png(&[png_idat(), png_iend()])`. The output has more kept chunks, and checks (b), (d) and (e) all pass.
+     - (b) **A chunk after `IEND` with `trailer_kept`.** Input `png(&[png_idat(), png_iend(), png_text(b"Author", b"xy")])`. Output `png(&[png_idat(), png_iend(), png_chunk(b"zzZZ", <the same 8 data bytes>)])`. The trailer byte count is the same, so check (b) passes. The builder said a chunk after `IEND` is "caught earlier by check (b) as Kept"; that holds only when the trailer bytes change in count, or the chunk carries a kept-category finding.
+   - **What still catches it.** The reverse of (a), where `IEND` is dropped from the output, is still refused by check (d) as `Walk`.
+   - **Fix.** Add case (a), and if wanted case (b), to `png_an_extra_or_a_missing_kept_chunk_fails_check_scan`, asserting `Err(Check::Scan)`. Correct the HANDOFF-113 fault table: the zip mutant is caught by that test, not "equivalent".
+2. **(L) Masking the `VP8X` flag byte on one side only is caught by no `verify_webp` unit test.** Mutant: `masked(a) == b.2.get(FLAGS_AT).copied()`, which masks the input side only.
+   - **What catches it.** All 36 verify unit tests pass under it. The integration suite catches it widely: `strip_webp` (several tests), `strip_digests`, `strip`, `no_fixture_or_seed_gives_verify_failed`, `fuzz_layout` (`rewrite_webp_harness_holds_on_every_seed_and_every_policy_byte` and 2 more), `strip_png_webp_oracle` (7 tests), `strip_scaling` and `audit_png_webp`.
+   - **The other side.** Masking the output side only is caught by the unit tests: `webp_a_clean_removal_with_the_xmp_flag_cleared_passes_every_check`, `webp_a_changed_vp8x_flag_bit_outside_the_three_fails_check_scan` and `webp_an_extra_or_a_missing_kept_chunk_fails_check_scan`.
+   - **Optional fix.** Add a unit guard where a flag bit among the three is kept on both sides, for example `XMP ` kept under `Gps`, and the check passes.
+
+**Evidence per handoff item**
+
+1. **The comparison relation is unchanged. Confirmed.**
+   - **By argument.** The walk records a chunk only when its whole declared data is present (truncated chunks halt, `webp/mod.rs:310`). So `c.3.len()` is the size field, and "flagged" (`Vp8x` with data of at least 4 bytes) depends only on frame bytes 0..8. I take the five cases in turn:
+     - Both chunks hold the flag byte: old and new are both "same length, bytes equal except offset 8, offset 8 equal under the mask".
+     - Only one holds it: the size fields at bytes 4..8 differ, so both old and new are unequal. A 3-byte `VP8X` with its pad byte has the same frame length as a 4-byte one, but its size field still differs.
+     - Neither holds it: both compare raw bytes.
+     - Non-`VP8X` chunks: both compare raw bytes.
+     - An unequal count: `Vec` equality and the `(None, None)` loop both require the same length.
+     - The RIFF header words: `Option<Vec>` tuples compared against `Option<&[u8]>` pairs give the same answer.
+   - **By test.** In a scratch copy, I ran the old masked-copy functions (35ca294) next to the new ones.
+     - **Seeds.** Every seed of `rewrite_webp` (594) and `rewrite_png` (436), with the policy byte dropped, stripped under the 5 presets:
+       - WebP: 2,529 input-against-output pairs and 20,736 all-pairs over the 144 distinct parsed sequences (5,542 of them equal), with 0 disagreements. The RIFF word comparison agreed on every natural pair.
+       - PNG: 3,974 natural pairs and 14,792 all-pairs, with and without the trailer (7,638 equal), with 0 disagreements.
+     - **Hand-made `VP8X` pairs.** I built 23,520 frames:
+       - codes `VP8X`, `VP8L`, `vp8x` and `ZZZZ`;
+       - data lengths 0, 1, 2, 3, 4, 5, 10 and 11;
+       - 7 flag values;
+       - every bit of every frame byte flipped.
+       Over 52,063,020 pairs (30,768 of them equal), there were 0 disagreements.
+2. **The two "uncatchable" mutants.**
+   - The PNG length drop is **refuted**: see punch item 1.
+   - The WebP header-word comparison is **confirmed unreachable**. `webp_chunks` calls `Webp::parse`, which returns `NotWebp` unless the bytes are exactly `RIFF` and `WEBP` (`webp/mod.rs:422`). A changed word therefore gives `Check::Walk` before check (c). With the comparison removed (`if false`), the full suite (lib and integration) passes with no test failing, consistent with the comparison being unreachable.
+3. **AC1, memory. Met.**
+   - **Debug, 32 MiB.** At red (`2a0b863`), both tests fail at 4.09× (PNG 137,363,456 B; WebP 137,297,920 B). At the tip, both pass at 2.09× (PNG 70,189,056 B; WebP 70,090,752 B).
+   - **The child's input.** It builds its input in place: PNG with `resize` into capacity `n+200`, and WebP with `splice` of the 8-byte head into the same buffer, which has spare capacity of about 116 B. There is no second full-size buffer.
+   - **The parser.** The parent parses the peak with `cli_tree::peak_from`, the function `run_measured` and `tests/cli.rs` use.
+   - **No `/usr/bin/time`.** With the path pointed at a missing file in a scratch copy, the tests print `SKIP:` and pass. Under `DIAMOND_EXIF_REQUIRE_CLI_FS=1` they panic in `skip` and fail.
+   - **Release medians of 3 runs** (copied probe, `/usr/bin/time -l`):
+
+     | Input | Before (35ca294) | After (bd48a8a) |
+     |---|---|---|
+     | PNG 12 MiB | 52.3 MB (4.16×) | 27.1 MB (2.15×) |
+     | PNG 50 MiB | 211.7 MB (4.04×) | 106.8 MB (2.04×) |
+     | PNG 100 MiB | 421.4 MB (4.02×) | 211.6 MB (2.02×) |
+     | WebP 12 MiB | 52.2 MB (4.15×) | 27.0 MB (2.15×) |
+     | WebP 50 MiB | 211.6 MB (4.04×) | 106.7 MB (2.04×) |
+     | WebP 100 MiB | 421.3 MB (4.02×) | 211.6 MB (2.02×) |
+
+     They match the builder and the CHANGELOG to the reported precision.
+   - **Is the bound robust on Linux CI?** Yes, I judge it is.
+     - The child alone is measured; the parent's memory is not counted.
+     - `-v` kilobytes are multiplied by 1024 in `peak_from`.
+     - On macOS, about 14 MB of the 2.5× limit (83.9 MB) is unused.
+     - PR #85's Linux test job ran both tests and passed; there was no SKIP, which `REQUIRE_CLI_FS=1` would have turned into a failure.
+     - Note: CI runs without `--nocapture`, so the Linux ratio is not logged. Printing it on the assertion path, or to stderr, would show drift.
+4. **AC2, the guards.** I re-planted the faults on the tip code and ran `cargo test --lib write::verify`:
+
+   | Fault | Result |
+   |---|---|
+   | Mask = 0 (the flag byte ignored entirely) | Caught by `webp_a_changed_vp8x_flag_bit_outside_the_three_fails_check_scan` |
+   | WebP length check dropped | Caught by `webp_an_extra_or_a_missing_kept_chunk_fails_check_scan` |
+   | Every `VP8X` masked, whatever its data length | Caught by `webp_a_vp8x_without_a_flag_byte_is_compared_whole` |
+   | PNG comparison skips `IDAT` | Caught by `png_a_changed_image_chunk_fails_check_scan` |
+   | PNG length check dropped | Survives the unit tests and the full suite (punch item 1) |
+   | WebP header-word comparison removed | Unreachable (item 2) |
+   | Flag byte masked on the input side only (the new one) | Survives the unit tests; the integration suite catches it (punch item 2) |
+   | Flag byte masked on the output side only | Caught by 3 unit tests |
+
+5. **AC3. Met.** `git diff 2a0b863 bd48a8a -- tests/golden/` is empty. `strip_digests` passes in the tip test run.
+6. **AC4. Met.**
+   - `verify_png` uses `png_kept(..).eq(..)` over borrowed `&[u8]`.
+   - `verify_webp` uses `get` against `get` for the words, and a pairwise loop over borrowed chunks.
+   - Neither function holds a `to_vec`, `to_owned`, `clone` or `Vec<Vec<u8>>`.
+   - Only `src/write/verify.rs` and `verify_tests.rs` changed under `src/`.
+7. **Lints and safety. Met.**
+   - `#![forbid(unsafe_code)]` is at `lib.rs:35`, and `just forbid-unsafe` passes.
+   - `Cargo.toml`, `Cargo.lock` and `fuzz/` are unchanged.
+   - The new library code uses only `get` and has no `unwrap`, `expect` or `allow`. Its one addition, `FLAGS_AT + 1`, is a constant.
+   - There is no new `pub` item in `src/`. `peak_from` became `pub` only in `tests/support/cli_tree.rs`, a test-only module with `#![allow(dead_code)]`.
+8. **AC5, the CHANGELOG. Met.** Every number in the entry matches my medians (item 3). Its claims match items 1 and 5:
+   - "same relation as before";
+   - "only for a `VP8X` whose data holds the flag byte";
+   - "the output of every strip is unchanged".
+9. **Red commit. Met.** `2a0b863` adds only tests (`verify_tests.rs`, `tests/strip_memory.rs` and the `peak_from` visibility).
+   - The two memory tests are red at 4.09×.
+   - The seven guards are green on the old verifier, as the spec designs them to be.
+   - The implementation follows in `7c0db97`. This meets `test-before-implementation`.
+10. **Gates at `bd48a8a`, Rust 1.90.0. All exit 0.**
+    - `just lint`, `just lint-fuzz`, `just lint-no-allow`, `just forbid-unsafe`, `just deny`, `just deny-fuzz`.
+    - `cargo fmt --check`, `just doc`, `just validate`, `just cost-audit`.
+    - Clippy `--all-targets -D warnings` on stable 1.100.1.
+    - `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: 1,740 passed, 0 failed, 26 ignored, 0 `SKIP` lines.
+    - 60 s `fuzz-smoke`: `rewrite_png` 433,687 runs and `rewrite_webp` 885,629 runs, both clean.
+    - `fuzz/Cargo.lock` is unmodified.
+    - **PR #85 CI at `bd48a8a`:** all 28 checks SUCCESS (CI run 47222249616, Process run 47222249778).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The verifier has no token counter; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 75
+- **Source of the number:** none available to the agent (harness report, recorded by the orchestrator)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - AC2 (vi) asserts `Check::Walk`, not `Scan`. This is justified: the header words cannot be reached (item 2).
+  - `peak_from` is `pub`, in test support only. This is acceptable.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Punch items 1 and 2: the tests only.
+  - Optionally, remove the unreachable WebP header-word comparison, or document it as defence in depth.
+  - Log the Linux peak ratio in CI.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The fuzz seeds carry a leading policy byte, so the first equivalence run read 0 sequences until I dropped it. The handoff could say so.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — "Equivalent mutant" claims should come with the search behind them: the prefix-at-end shapes (a missing end marker, chunks after it). The builder argued from the common case only.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the full-suite mutant runs first, since they are the long pole, and run the equivalence harness over every pair from the start.
