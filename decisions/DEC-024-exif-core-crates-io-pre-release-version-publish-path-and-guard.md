@@ -20,7 +20,7 @@ repo:
 created_at: 2026-12-03
 supersedes: null
 superseded_by: null
-status: proposed
+status: accepted
 deciders: [jysf, claude]
 affected_scope:
   - "Cargo.toml"
