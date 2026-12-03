@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 175633             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: feat/spec-045-borrowed-verify
   pr: null
   completed_at: 2026-12-03               # YYYY-MM-DD
-  notes: "tokens_total is null: the orchestrator records the harness figure from the agent result."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "One part, one subagent (claude-sonnet-5-5); it has no token counter, so the orchestrator recorded the harness figure: 175,633 tokens, 64 tool calls, 907 s. PR #85, red 2a0b863, green 7c0db97."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-113: Borrowed chunk comparison in PNG and WebP verify (#4), build

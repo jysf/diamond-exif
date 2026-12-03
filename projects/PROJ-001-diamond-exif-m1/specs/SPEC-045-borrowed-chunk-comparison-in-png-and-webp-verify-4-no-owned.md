@@ -6,7 +6,7 @@
 task:
   id: SPEC-045
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 400000            # S: two comparisons in verify.rs, WebP verify unit tests, a memory test; build plus one verify
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-113
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 175633
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "One part, one subagent (claude-sonnet-5-5); it has no token counter, so the orchestrator recorded the harness figure: 175,633 tokens, 64 tool calls, 907 s. PR #85, red 2a0b863, green 7c0db97."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 175633
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-045: Borrowed chunk comparison in PNG and WebP verify (#4): no owned copies of fixed chunks; the VP8X flag mask is applied only to a VP8X whose data has the flags byte; peak memory measured
