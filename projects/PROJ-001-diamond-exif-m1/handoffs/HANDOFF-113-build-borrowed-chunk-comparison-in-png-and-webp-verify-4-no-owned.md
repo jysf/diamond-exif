@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-045
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: feat/spec-045-borrowed-verify
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-03               # YYYY-MM-DD
+  notes: "tokens_total is null: the orchestrator records the harness figure from the agent result."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -171,10 +171,45 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** feat/spec-045-borrowed-verify (stacked on PR #84); PR URL in the final report.
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** yes (see evidence below).
+
+**SHAs.** Red `2a0b863`; green `7c0db97`.
+
+**Red evidence (debug, 32 MiB input).** `png_strip_peak_memory_is_about_twice_the_input` 4.10x (137,412,608 B), `webp_...` 4.09x (137,281,536 B): both red. All 7 new verify unit tests (6 WebP, 1 PNG) green on the unchanged verifier.
+
+**Planted faults** (scratch copy of the red tree, `cargo test --lib write::verify::tests`):
+
+| Fault | Caught by |
+|---|---|
+| WebP comparison zeroes the VP8X flag byte (ignores it entirely) | `webp_a_changed_vp8x_flag_bit_outside_the_three_fails_check_scan` |
+| WebP comparison drops the sequence-length check (zip) | `webp_an_extra_or_a_missing_kept_chunk_fails_check_scan` |
+| WebP masks every VP8X regardless of data length | `webp_a_vp8x_without_a_flag_byte_is_compared_whole` |
+| PNG comparison drops the IDAT chunk | `png_a_changed_image_chunk_fails_check_scan` |
+| PNG comparison drops the length check (zip) | NOT caught: equivalent mutant (IEND is always last in both lists, so a missing or extra kept chunk shifts a pair and differs anyway; a chunk after IEND is caught earlier by check (b) as `Kept`). `png_an_extra_or_a_missing_kept_chunk_fails_check_scan` guards the behaviour, not that mutant. |
+| WebP header-word comparison removed | NOT caught: dead check. `Webp::parse` rejects any non-`RIFF`/`WEBP` header, so a changed word yields `Check::Walk` before check (c). AC2 (vi) therefore asserts `Walk`, not `Scan`. |
+
+**Release peak resident memory, median of 3** (probe copy, `/usr/bin/time -l`):
+
+| Input | Before | After |
+|---|---|---|
+| PNG 12 MiB | 52.3 MB (4.16x) | 27.1 MB (2.15x) |
+| PNG 50 MiB | 211.7 MB (4.04x) | 106.8 MB (2.04x) |
+| PNG 100 MiB | 421.4 MB (4.02x) | 211.6 MB (2.02x) |
+| WebP 12 MiB | 52.2 MB (4.15x) | 27.0 MB (2.15x) |
+| WebP 50 MiB | 211.6 MB (4.04x) | 106.7 MB (2.04x) |
+| WebP 100 MiB | 421.3 MB (4.02x) | 211.6 MB (2.02x) |
+
+**Debug ratios at green:** PNG 2.09x (70,172,672 B), WebP 2.09x (70,107,136 B); both tests pass (limit 2.5x).
+
+**AC3:** `git diff 2a0b863 HEAD -- tests/golden/` is empty; `strip_digests` passes.
+
+**AC4:** `verify_png` compares `png_kept(&cin).eq(png_kept(&cout))`, an iterator of borrowed `&[u8]`. `verify_webp` compares the RIFF words with `get` against `get`, and the kept chunks pairwise through `webp_same_chunk` (borrowed; VP8X with flag byte on both sides: same frame length, bytes equal except offset 8, offset 8 equal under the 3-bit mask; any other pair byte-equal; same count). No `to_vec`, `to_owned`, `clone` or `Vec<Vec<u8>>` remains in either function.
+
+**CHANGELOG** (`[Unreleased]` / Changed): entry "A PNG or WebP strip no longer copies the image data to verify it (SPEC-045, review finding #4)" with the 50 and 100 MiB medians above.
+
+**Gates (all green at `7c0db97`):** `just lint` (fmt, fuzz/shared fmt, clippy -D warnings, 1.90.0), clippy on latest stable (1.100.1), `just lint-fuzz`, `just lint-no-allow`, `just forbid-unsafe`, `just deny`, `just deny-fuzz`, `just doc`, `just validate`, `just cost-audit`; `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test` exit 0, no FAILED, no SKIP; 60 s smokes `rewrite_png` (430,244 runs) and `rewrite_webp` (930,243 runs), clean. `fuzz/Cargo.lock` unmodified.
 
 ### Cost self-report
 
@@ -182,27 +217,29 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the orchestrator records the harness figure
+- **Estimated USD:** null
+- **Duration (minutes):** about 60
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - AC2 (vi) asserts `Check::Walk`, not `Scan`: the walk refuses a changed `WEBP` word first (the words comparison is unreachable).
+  - `peak_from` in `tests/support/cli_tree.rs` made `pub` (sole change there).
+  - PNG zip-without-length-check mutant is equivalent; recorded above.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The WebP header-words comparison is dead code given the walk; could be removed in a later cleanup.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking; the spec's AC2 (vi) and the fault list assumed reachable checks that are not.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Test-guard planted faults should be checked for equivalence before being listed.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Plant faults first in the design to find equivalent mutants.
