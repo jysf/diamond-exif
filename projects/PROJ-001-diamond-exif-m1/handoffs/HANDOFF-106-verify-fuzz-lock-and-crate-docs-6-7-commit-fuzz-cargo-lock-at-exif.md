@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                  # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-043
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 25
+  branch: claude/spec-043-verify
+  pr: https://github.com/jysf/diamond-exif/pull/82
+  completed_at: 2026-12-03         # YYYY-MM-DD
+  notes: "Verifier subagent; it cannot read its own token count, so tokens_total is null and the orchestrator records the harness figure. Verdict APPROVED at 5b6c363 with three non-blocking observations (L) in the Handback."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -175,38 +175,75 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** verified PR https://github.com/jysf/diamond-exif/pull/82 (`feat/spec-043-fuzz-lock-docs`) at `5b6c363`; this handback is on `claude/spec-043-verify`.
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** yes
+- **For `verify`:** ✅ **APPROVED at `5b6c363`** (code unchanged since green `b591355`). The three observations under "Follow-up work" are non-blocking (L): none is a defect against AC1 to AC6.
+
+Toolchains: 1.90.0 (`RUSTUP_TOOLCHAIN`), stable = cargo 1.100.1, nightly for `cargo fuzz` (cargo-fuzz 0.13.2). Scratch: a fresh clone of the PR tip at `/private/tmp/claude-501/spec043-verify/tip`, a clone at `42c7bd3` (`red`), mutants in a copy (`mut`), each with its own `CARGO_TARGET_DIR`. No ExifTool run was needed (no library code changed).
+
+**1. AC1, the lock.** Met.
+- `git diff origin/main -- fuzz/Cargo.lock`: exactly one line, `exif-core` `version = "0.0.0"` to `"0.2.0-alpha.1"`; lockfile `version = 4` unchanged.
+- In the fresh clone, `cargo check --locked --manifest-path fuzz/Cargo.toml --all-targets` passes on 1.90.0 and on stable.
+- `cargo +stable clippy --manifest-path fuzz/Cargo.toml --locked --all-targets -- -D warnings` passes; `shasum fuzz/Cargo.lock` is `1992c9d7…` before and after, and `git status` is clean.
+
+**2. AC2, the guard.** Met.
+- `fuzz_lock_names_the_released_version` and `red_proof_fuzz_lock_version_mismatch_is_rejected` both call `fuzz_lock_problems` on `read("fuzz/Cargo.lock")` (the red-proof on mutated copies of it). The check splits on `[[package]]`, takes the first section with `name = "exif-core"\n`, and requires `version = "<VERSION>"` in it.
+- Mutants on scratch copies (`cargo test --test release_layout`):
+  - second `exif-core` entry `0.0.0` inserted **before** the real one: the guard goes red (right).
+  - second entry `0.0.0` appended **after** the real one: the guard stays **green** (first match wins); only the red-proof fails, incidentally. `cargo check --locked` rejects that lock ("needs to be updated"), so CI still catches it. Should it be red? Ideally yes, but it is outside AC2's two cases; observation 2.
+  - version line moved from `exif-core` to `exif-core-fuzz`: red with the "is not 0.2.0-alpha.1" message (right).
+  - `Cargo.toml` bumped to `0.2.0-alpha.2` alone: the fuzz guard stays green because it compares with the `VERSION` const, but `cargo_version_and_registry_are_as_released` and two red-proofs go red. With `Cargo.toml`, `VERSION` and `Cargo.lock` all bumped and the fuzz lock not (the real release case), `fuzz_lock_names_the_released_version` goes red and names the `cargo update` command. The chain holds: right.
+- Red at the red commit: at `42c7bd3`, `fuzz_lock_names_the_released_version` fails on the real stale lock (`["fuzz/Cargo.lock exif-core is not 0.2.0-alpha.1: ..."]`, 35 passed, 1 failed). The red-proof is green there by construction (it rewrites whatever version is present). That is enough: the real-lock test is the red on the pre-fix lock, and the red-proof shows each failure mode on a mutated copy. The "missing entry" case cannot exist on the real pre-fix lock, so a mutated copy is the only place to show it.
+
+**3. AC3, `--locked`.** Met.
+- `ci.yml:97` fuzz clippy and `app.just` `lint-fuzz` pass `--locked`, before `--`, so cargo reads it.
+- Shown red: `just lint-fuzz` at `42c7bd3` (stale lock) exits 101 with "cannot update the lock file .../fuzz/Cargo.lock because --locked was passed to prevent this" (stable wording); the same with `origin/main`'s lock copied into a tip clone. 1.90.0 `cargo check --locked` gives "needs to be updated but --locked was passed".
+- Vacuity of `fuzz_clippy_and_lint_fuzz_read_the_lock_locked`: it is not a whole-file grep. It strips YAML comments and checks the one CI line containing `clippy --manifest-path fuzz/Cargo.toml`, and the `lint-fuzz` recipe body. Dropping the flag from either goes red. It still passes on three contrived mutants: `--locked` moved after `--` on the CI line (to clippy-driver, so cargo would not see it), `--locked` moved to the `printf` `clippy --version` probe line in the recipe, and the flag removed with a `# --locked` comment added inside the recipe. Observation 1.
+- Fuzz smoke left unlocked: right call. cargo-fuzz 0.13.2 has no `--locked` option (`cargo fuzz run --help` and `build --help` list none). `cargo fuzz` does read `fuzz/Cargo.lock`, unlocked: in a copy with `origin/main`'s stale lock, `cargo +nightly fuzz build tiff_ifd` succeeded and rewrote the lock to `0.2.0-alpha.1` (no other change). So a stale lock cannot break the smoke step; it is repaired silently there, and the locked clippy job is what fails.
+
+**4. AC4, docs.** Met.
+- `just doc` passes on 1.90.0 and stable; it now documents `exif_core` and `exif_audit` (both in `target/doc`).
+- Every intro link in the generated `exif_core/index.html` resolves to the intended item: `tiff`, `jpeg`, `jpeg::read`, `png`, `png::read`, `webp`, `webp::read`, `audit::audit`, `audit::preview`, `StripPolicy` (`policy::StripPolicy`), `report`, `strip` and `sanitize` (`write::strip`, `write::sanitize`), `write`, `policy`, `write::exif_block`.
+- Claims against the code:
+  - "every output is checked before it is returned": `write::finish` (`src/write/mod.rs`) runs `verify::verify`, `verify_tiff`, `verify_png` or `verify_webp` for all four formats, on every plan (an empty one included), and `sanitize` is `strip(..).map(into_bytes)`. True.
+  - "five presets in `policy`": `StripPolicy::PRESETS: [StripPolicy; 5]` (Gps, GpsAndDevice, AllPii, All, Everything), plus `Custom(StripSpec)`. True.
+  - `jpeg::read`: exists and links. True.
+  - "XMP, ICC, IPTC and the other regions are located": IPTC is located in JPEG (`Region::Iptc`) and in PNG only as a `RawProfile` text chunk named `iptc`; WebP has no IPTC carrier and no IPTC region kind. The sentence describes the readers together and is not false, but read as "in every container" it would overstate WebP. Observation 3.
+  - "the `exif-audit` binary ... never writes a file": the bin's only `OpenOptions` is read-only (`read.rs:134`); `fs::write` appears only in its tests. True.
+  - "audit of any of the four": `strip` and the audit also sniff other containers and refuse them as `Unsupported` (DEC-020); the sentence is accurate for what is read.
+- `src/` diff: `src/lib.rs` only, 43 changed lines, all `//!`.
+
+**5. AC5.** Met. The script comment (`scripts/lint-fuzz-red-proof.sh:134-136`) is accurate: the script copies `Cargo.toml`, `src/`, the fuzz manifest, targets, `shared/` and any toolchain pin, and no lock. `fuzz/Cargo.lock` is tracked and not ignored (`git check-ignore` exit 1). The toolchain-brief line is accurate; its "checks its exif-core entry against `Cargo.toml`" holds through the `VERSION` const, which `cargo_problems` ties to `Cargo.toml`.
+
+**6. AC6, gates** (worktree at `5b6c363`, 1.90.0): `just lint`, `just lint-fuzz`, `just lint-no-allow`, `just forbid-unsafe`, `just deny`, `just deny-fuzz`, `just doc`, `just validate` (48 artifacts), `just cost-audit`, `cargo fmt --check` on both graphs, `cargo test --test release_layout` (36 passed), and stable clippy for the library (`--all-targets -D warnings`) and the fuzz graph (`--locked`): all exit 0. `git status --porcelain` after the run: empty, so `fuzz/Cargo.lock` was not rewritten and no restore was needed.
+- PR #82 CI at `5b6c363`: 28 checks, all SUCCESS; state OPEN, MERGEABLE.
+
+**7. Red commit.** `42c7bd3` meets `test-before-implementation`: it adds the three tests and the two `--locked` flags, with the stale lock still in place. At it, `fuzz_lock_names_the_released_version` fails on the real lock and `just lint-fuzz` fails with cargo's lock error, so both the layout guard and the `--locked` gate are red before the fix in `b591355`. The third test (`--locked` text check) is green at `42c7bd3` because the flags landed in the same commit; its red is reproducible by dropping either flag (mutants above), which is what a red-proof for that check needs.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A subagent cannot read its own token count; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 25
+- **Source of the number:** harness report, recorded by the orchestrator
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none by the verifier. The builder's deviations (third layout test, CI `doc` job also dropping `--lib`, fuzz smoke left unlocked) are each sound: see items 3 and 4.
+- **Follow-up work identified** (all L, non-blocking; can ride a later spec):
+  1. **L: the `--locked` text test can pass vacuously.** Evidence: item 3 (flag after `--` in CI; flag on the `printf` probe line or in a `#` comment in the recipe). Fix: in CI, assert `--locked` appears in the part of the line before ` -- `; in `app.just`, check only the non-comment lines of the `cargo +stable clippy` invocation (the lines from `cargo +stable clippy \` to the first line without a trailing `\`), again before ` -- `.
+  2. **L: a duplicate `exif-core` entry after the real one passes the guard.** Evidence: item 2 (first match wins; `--locked` still rejects it). Fix: in `fuzz_lock_problems`, collect every section with `name = "exif-core"\n` and require exactly one, naming the count otherwise; add that case to the red-proof.
+  3. **L: crate intro and IPTC.** "XMP, ICC, IPTC and the other regions are located" could be read as IPTC in every container; WebP has no IPTC carrier, PNG has it only as a raw-profile text chunk. Fix (optional): "located wherever the container carries them".
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material. AC2's "also on the real pre-fix lock at the red commit" can only apply to the version-mismatch case; the missing-entry case exists only on a mutated copy.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That cargo-fuzz 0.13.2 has no `--locked` and silently repairs a stale lock; it settles the smoke-step question and would help the next release spec.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the mutants as one scripted table from the start; doing them one by one cost a few round trips.
