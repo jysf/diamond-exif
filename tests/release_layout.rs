@@ -1022,26 +1022,32 @@ fn red_proof_fuzz_lock_version_mismatch_is_rejected() {
 }
 
 /// Every problem with how the fuzz graph's clippy gates read the lock (SPEC-043):
-/// `--locked` must be a cargo argument, so it has to come before ` -- ` (after it,
-/// it would be passed to clippy-driver) and outside any comment, on the CI step
-/// and on the `cargo +stable clippy` invocation of the `lint-fuzz` recipe (not on
-/// its `clippy --version` probe).
+/// each fuzz clippy invocation must carry a `--locked` (or `--frozen`, which implies
+/// it) TOKEN among cargo's own arguments: before the first `--` token (after it, it
+/// would be passed to clippy-driver) and outside any comment. This is checked on
+/// EVERY `clippy --manifest-path fuzz/Cargo.toml` line of ci.yml and on EVERY
+/// `cargo +stable clippy` invocation of the `lint-fuzz` recipe (not on its
+/// `clippy --version` probe), and at least one of each must exist.
 fn fuzz_clippy_locked_problems(ci: &str, just: &str) -> Vec<String> {
-    let ci = without_comments(ci);
     let mut p = Vec::new();
-    match ci
+    let mut ci_seen = false;
+    for line in without_comments(ci)
         .lines()
-        .find(|l| l.contains("clippy --manifest-path fuzz/Cargo.toml"))
+        .filter(|l| l.contains("clippy --manifest-path fuzz/Cargo.toml"))
     {
-        Some(line) if before_double_dash(line).contains("--locked") => {}
-        Some(line) => p.push(format!("CI fuzz clippy is not --locked: {line}")),
-        None => p.push("ci.yml has no fuzz clippy step".into()),
+        ci_seen = true;
+        if !cargo_args_are_locked(&code_tokens(line)) {
+            p.push(format!("CI fuzz clippy is not --locked: {line}"));
+        }
+    }
+    if !ci_seen {
+        p.push("ci.yml has no fuzz clippy step".into());
     }
 
-    // The recipe's cargo invocation: it starts at the line that begins with the
+    // Each recipe invocation starts at a line that begins with the
     // `PATH=... cargo +stable clippy` command (the `printf` probe's own
     // `clippy --version` line begins with a quote) and runs while lines end in `\`.
-    let mut invocation = String::new();
+    let mut invocations: Vec<Vec<&str>> = Vec::new();
     let mut continues = false;
     for raw in just
         .lines()
@@ -1049,29 +1055,55 @@ fn fuzz_clippy_locked_problems(ci: &str, just: &str) -> Vec<String> {
         .skip(1)
         .take_while(|l| l.starts_with(' ') || l.is_empty())
     {
-        // Drop a `#` comment, whole-line or trailing, before reading the line.
-        let line = raw.split(" #").next().unwrap_or("").trim();
-        let starts = line.starts_with("PATH=") && line.contains("cargo +stable clippy");
-        if !(starts || continues) || line.starts_with('#') {
+        let mut tokens = code_tokens(raw);
+        let starts = tokens.first().is_some_and(|t| t.starts_with("PATH="))
+            && tokens.join(" ").contains("cargo +stable clippy");
+        if tokens.is_empty() || !(starts || continues) {
             continues = false;
             continue;
         }
-        invocation.push_str(line);
-        invocation.push(' ');
-        continues = line.ends_with('\\');
+        continues = tokens.last() == Some(&"\\");
+        if continues {
+            tokens.pop();
+        }
+        if starts {
+            invocations.push(Vec::new());
+        }
+        if let Some(current) = invocations.last_mut() {
+            current.extend(tokens);
+        }
     }
-    if invocation.is_empty() {
+    if invocations.is_empty() {
         p.push("just lint-fuzz has no `cargo +stable clippy` invocation".into());
-    } else if !before_double_dash(&invocation).contains("--locked") {
-        p.push(format!("just lint-fuzz is not --locked: {invocation}"));
+    }
+    for tokens in &invocations {
+        if !cargo_args_are_locked(tokens) {
+            p.push(format!(
+                "just lint-fuzz is not --locked: {}",
+                tokens.join(" ")
+            ));
+        }
     }
     p
 }
 
-/// The cargo half of a clippy command line: everything before ` -- `, after which
-/// arguments belong to clippy-driver, not cargo.
-fn before_double_dash(line: &str) -> &str {
-    line.split(" -- ").next().unwrap_or(line)
+/// The whitespace-separated tokens of a line up to the first token that starts with
+/// `#`. Whitespace includes tabs, so `\t# note` is a comment, as the shell and YAML
+/// both treat it.
+fn code_tokens(line: &str) -> Vec<&str> {
+    line.split_whitespace()
+        .take_while(|t| !t.starts_with('#'))
+        .collect()
+}
+
+/// Whether cargo's half of a clippy command (the tokens before the first `--`,
+/// after which arguments belong to clippy-driver) has a `--locked` or `--frozen`
+/// token. `--frozen` implies `--locked`, so it is accepted.
+fn cargo_args_are_locked(tokens: &[&str]) -> bool {
+    tokens
+        .iter()
+        .take_while(|t| **t != "--")
+        .any(|t| *t == "--locked" || *t == "--frozen")
 }
 
 #[test]
