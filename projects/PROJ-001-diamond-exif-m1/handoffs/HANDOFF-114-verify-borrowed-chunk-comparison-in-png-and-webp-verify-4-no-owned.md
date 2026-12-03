@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 190586             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: claude/spec-045-verify
   pr: 85
   completed_at: 2026-12-03         # YYYY-MM-DD
-  notes: "Verify of PR #85 at bd48a8a by one subagent (claude-opus-5-5) with no token counter: tokens_total left null; the orchestrator records the harness figure."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify of PR #85 at bd48a8a by one subagent (claude-opus-5-5) with no token counter: the orchestrator recorded the harness figure (190,586). Verdict PUNCH LIST: one M (the PNG length-check mutant survives every test), one L (no verify_webp unit test catches an input-side flag mask)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-114: Borrowed chunk comparison in PNG and WebP verify (#4), verify

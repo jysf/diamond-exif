@@ -79,10 +79,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-03
       notes: "One part, one subagent (claude-sonnet-5-5); it has no token counter, so the orchestrator recorded the harness figure: 175,633 tokens, 64 tool calls, 907 s. PR #85, red 2a0b863, green 7c0db97."
+    - cycle: verify
+      handoff: HANDOFF-114
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 190586
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "Verify of PR #85 at bd48a8a by one subagent (claude-opus-5-5) with no token counter: the orchestrator recorded the harness figure (190,586). Verdict PUNCH LIST: one M (the PNG length-check mutant survives every test), one L (no verify_webp unit test catches an input-side flag mask)."
   totals:
-    tokens_total: 175633
+    tokens_total: 366219
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-045: Borrowed chunk comparison in PNG and WebP verify (#4): no owned copies of fixed chunks; the VP8X flag mask is applied only to a VP8X whose data has the flags byte; peak memory measured
