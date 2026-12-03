@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-007                     # stable, zero-padded, continuous across the repo
-  status: active                    # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: medium                  # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: diamond-exif
 
 created_at: 2026-11-20
-shipped_at: null
+shipped_at: 2026-12-02
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -45,7 +45,16 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 420717
+      estimated_usd: null
+      recorded_at: 2026-12-02
+      notes: "Measured by the orchestrator from transcript 624acc0a (Opus 5.5, worktree monorail-exif-serialization-framing), the first framing of 2026-11-20 to 2026-11-21: 89 de-duplicated main-loop messages, input 203 + output 77,795 + cache_creation 342,719, cache reads (17,549,208) excluded. Covers the first framing, DEC-014 and DEC-015, and the prompts exchanged with monorail-000 and irradiance. Not recorded by any other stage. USD left null: no Opus rate is recorded in the repo."
+    - tokens_total: 2485452
+      estimated_usd: null
+      recorded_at: 2026-12-02
+      notes: "Measured by the orchestrator from transcript d1fb0ea8 (Opus 5.5), every main-loop message from 'Frame STAGE-007' (2026-11-27T15:35:57Z, after the STAGE-010 close measurement) to 2026-12-02T23:08Z during this close: 644 de-duplicated messages, input 1,426 + output 511,713 + cache_creation 1,972,313, cache reads (129,973,268) excluded. Covers the re-frame and the SPEC-025/SPEC-041 split, the four designs and DEC-014 amendments, handoffs, routing of builders, verifies and fix rounds, PR and merge steps, the four ships and this close. The close's last few messages after the measurement are not counted. Subagent spend is in the specs' own cost sessions, not here. USD left null: no Opus rate is recorded in the repo."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -100,12 +109,9 @@ The original framing (2026-11-20) gave these reasons. The first two still hold; 
 - [x] SPEC-041 (shipped on 2026-11-28) — [M, actual L; split out of SPEC-025 on 2026-11-27] Byte-order conversion: a big-endian source to the little-endian block the consumer needs, value by value; the UNDEFINED rule (question `exif-block-byte-order-sensitive-undefined`); self-check and fuzz cover the cross-order path
 - [x] SPEC-026 (shipped on 2026-12-02) — [M, actual L] ExifTool parity of a placed Exif block: test-only TIFF placer, DNG and TIFF fixtures, both byte orders, Interop and no-GPS cases, red-proofed
 - [x] SPEC-027 (shipped on 2026-12-02) — [L, was S; actual L] Strip-policy presets while building the Exif block (DEC-009), with the self-check extended to the policy; DEC-014 amendment accepted 2026-12-02
-- [ ] (not yet specced) — [S] Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
-- [ ] (not yet specced) — [S] Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (16 lines in the SPEC-026 records: 4 on the `precedence` pin, 12 in `oecf-sfr-dsd`); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1
-- [ ] (not yet specced) — [XS] Lossless decode in the older sweep tests: `exif_block_sweep_live.rs` (SPEC-025) and `exif_block_order_sweep_live.rs` (SPEC-041) still read ExifTool's output with `from_utf8_lossy`, the fault SPEC-026 verify round 1 found in the block judge; move them onto `tests/support/exif_block_judge.rs`'s `decode_lossless`. Noted at SPEC-026 ship
-- [ ] (not yet specced) — [XS] Live check of a policy-emptied Exif IFD: no live shape has an Exif IFD the policy empties, so only the unit tests, AC1 and the fuzz presence check see that case, not ExifTool; add one to `tests/exif_block_policy_live.rs`, plus a 2-byte `exif_block` fuzz seed (base word, no policy byte). Noted at SPEC-027 verify
+- Four follow-ups found during the stage's specs (self-check at planned positions [S], judging undecoded blobs by content [S], lossless decode in the older sweep tests [XS], a live check of a policy-emptied Exif IFD [XS]) moved to STAGE-014 at this stage's close (jysf, 2026-12-02), so the exif-core pre-release is not held; none is a defect in the shipped builder.
 
-**Count:** 4 shipped / 0 active / 4 pending (unspecced backlog items)
+**Count:** 4 shipped / 0 active / 0 pending (4 follow-ups moved to STAGE-014)
 
 ## Design Notes
 
@@ -130,16 +136,19 @@ The original framing (2026-11-20) gave these reasons. The first two still hold; 
 
 ## Stage-Level Reflection
 
-*Filled in when status moves to shipped. Run Prompt 1c (Stage Ship) in
-FIRST_SESSION_PROMPTS.md to draft this.*
-
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m>
-- **What changed between starting and shipping?** <one sentence>
+- **Did we deliver the outcome in "What This Stage Is"?** Yes. `exif_block` builds a source TIFF, DNG or JPEG Exif blob's Exif, GPS and Interop IFDs as one block at a caller-given base, in the source's order or converted value by value into the other (SPEC-025, SPEC-041), leaves MakerNote and unsafe entries out and reports each, refuses over budget, and reads the block back before returning it. ExifTool parity of a placed block is recorded and replayed in CI and shown red (SPEC-026: 610 records, both byte-order pairs, DNG, Interop, no-GPS and no-Exif cases). DEC-009 presets apply while building, with the self-check extended to the policy (SPEC-027). The `exif_block` fuzz target runs in CI's 60 s smoke. Every success criterion is met; `[dependencies]` is still empty.
+- **How many specs did it actually take?** Four, against three framed: SPEC-025 was split at the 2026-11-27 re-frame into the builder (SPEC-025) and byte-order conversion (SPEC-041). Three were framed M and two landed L (SPEC-041, SPEC-026); SPEC-027 was framed S and re-sized L at design. Spec cost 4,504,261 tokens (SPEC-025 1,098,748; SPEC-041 1,621,853; SPEC-026 1,050,121; SPEC-027 733,539). Three specs took one punch list and one approval; SPEC-027 was approved on its first verify.
+- **How many outlines survived unchanged?** Two of four kept their scope (SPEC-026, SPEC-027), none its size. SPEC-025 split in two; SPEC-041 grew from M to L as the byte-order tables were revised twice (DEC-014 amendments); SPEC-026 dropped `shared-2k-x1000/` from its records at the 1.5 MB limit.
+- **What changed between starting and shipping?** The builder was right early; the work moved into the judge: each spec found that the oracle comparison could call two different readings equal (too few groups, no `-u`, a lossy decode), so the judge became one shared, recorded, red-proofed module.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
+  - AGENTS.md §15 (design) now requires every oracle comparison to read the whole output minus a named deny-list, with `-u`, a lossless decode and varied payload content (signal `oracle-probe-filters-hide-differences`, codified at N=4).
+  - The toolchain brief now says that the fuzz graph's dead-code lint rejects harness items only `tests/` use (SPEC-027 build).
+  - Place a new omission or refusal reason in the existing classification order at design, with its refusal behaviour stated (SPEC-027: the design review caught a policy that would have hidden an `UnreadableValue` refusal).
 - **Signals dispositioned at this close?**
-  - <note>
+  - `oracle-probe-filters-hide-differences`: codified (N=4: SPEC-041 design and verify, SPEC-026 design and verify round 1), landed in AGENTS.md §15.
+  - `hand-typed-mirrors-of-a-decision-table-drift`: watch, N=1; SPEC-025, SPEC-041, SPEC-026 and SPEC-027 had no recurrence (SPEC-027's AC4 table was typed by hand from DEC-009 and confirmed literal).
+  - `fuzz-guard-needs-seeds-for-every-class` (N=2), `equality-guard-plants-must-vary-in-kind` and `check-then-open-needs-a-safe-open` (N=1): watch, no new occurrence.
 - **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items>
+  - A self-check that shares a helper with the code it checks cannot see a fault in that helper (SPEC-027's `policy_category`); independent lookups in the tests, the fuzz harness and the oracle are what catch it. Recorded here, not a signal: the design already required them.
+  - Builders that "wait on background work" re-notified again (SPEC-027) and were stopped; briefs should tell builders to finish or stop their background runs before reporting.
+  - Follow-ups carried to STAGE-014 (jysf, 2026-12-02): the self-check at planned positions, judging undecoded blobs by content, the lossless decode in the older sweep tests, and a live check of a policy-emptied Exif IFD. The exif-core pre-release is unblocked.

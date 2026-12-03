@@ -38,6 +38,7 @@ None yet. ExifTool is an external system tool (never linked, never vendored). `c
 
 - Gate scripts come from irradiance's `scripts/` (six scripts + `_lib.sh` fixes exist only there), not from this template's `scripts/`.
 - The governing docs (`docs/exif-core-design.md`, `docs/porting-brief-diamond-exif.md`) may not be present yet; do not reconstruct them.
+- **Fuzz graph dead-code lint (SPEC-027 build):** `just lint-fuzz` runs clippy `-D warnings` on the fuzz graph, where `fuzz/shared/*.rs` is `include!`d into the fuzz targets. A harness item (a constant, a helper) that only `tests/` use is dead code there and fails the lint, even though `tests/fuzz_layout.rs` uses it. Keep test-only plant tables and helpers in the test file (as `POLICY_GUARDS` is), and run `just lint-fuzz` right after writing harness code, not only at the gates.
 - ifd.rs test portability in the porting brief was classified by name/range, not by execution — verify by running.
 - **Host toolchain (measured 2026-11-04, re-verify per host):** bare `cargo`/`rustc` are Homebrew 1.99.1 and reject `+toolchain`. Use `~/.cargo/bin/cargo +1.90.0` for the 1.90 check. Homebrew's `cargo-clippy` shadows rustup's, so put `~/.cargo/bin` first in PATH (or call `~/.cargo/bin/cargo-clippy`) and confirm `clippy --version` reports 0.1.90. rustup's default is nightly; 1.90.0, 1.95.0 and stable are installed.
   - Host mutation (SPEC-001 build): 1.90.0 had no clippy/rustfmt component until `rustup component add --toolchain 1.90.0 clippy rustfmt` was run. A fresh host needs that once.
