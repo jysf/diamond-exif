@@ -760,6 +760,40 @@ fn png_an_extra_or_a_missing_kept_chunk_fails_check_scan() {
     );
 }
 
+#[test]
+fn png_an_input_without_iend_and_an_output_with_it_fails_check_scan() {
+    let authorship = spec(&[Category::Authorship]);
+    // A missing `IEND` in the input: the output's kept chunks are the
+    // input's plus one. Checks (b), (d) and (e) pass; only the length of the
+    // comparison refuses it.
+    let input = png(&[png_idat()]);
+    let output = png(&[png_idat(), png_iend()]);
+    assert_eq!(
+        verify_png(&input, &output, authorship, &[]),
+        Err(Check::Scan)
+    );
+}
+
+#[test]
+fn png_a_chunk_after_iend_replaced_by_one_of_the_same_length_fails_check_scan() {
+    let authorship = spec(&[Category::Authorship]);
+    // A chunk after `IEND`, replaced by a `zzZZ` chunk of the same length:
+    // the byte count after `IEND` is unchanged, so check (b) passes, and the
+    // kept chunks of the two sides differ only in that last pair.
+    let author = png_text(b"Author", b"xy");
+    let data_len = author.len() - 12;
+    let input = png(&[png_idat(), png_iend(), author]);
+    let output = png(&[
+        png_idat(),
+        png_iend(),
+        png_chunk(b"zzZZ", &vec![b'x'; data_len]),
+    ]);
+    assert_eq!(
+        verify_png(&input, &output, authorship, &[]),
+        Err(Check::Scan)
+    );
+}
+
 // ── the WebP self-check (SPEC-038, DEC-022 clause 9; guards added by SPEC-045) ──
 
 const ICC_FLAG: u8 = webp_plan::FLAG_ICC;
@@ -920,5 +954,17 @@ fn webp_a_changed_byte_in_the_riff_header_word_is_refused() {
     assert_eq!(
         verify_webp(&input, &output, spec(&[Category::Xmp]), &removed),
         Err(Check::Walk)
+    );
+}
+
+#[test]
+fn webp_a_kept_flag_bit_is_the_same_on_both_sides() {
+    // `XMP ` is kept under a policy that does not remove XMP, so the XMP flag
+    // bit is set on both sides. A mask applied to only one side would make the
+    // two flag bytes differ.
+    let input = webp(&[vp8x(XMP_FLAG | ALPHA_FLAG), vp8l(0), webp_xmp()]);
+    assert_eq!(
+        verify_webp(&input, &input.clone(), spec(&[Category::Gps]), &[]),
+        Ok(())
     );
 }
