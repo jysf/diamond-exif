@@ -100,7 +100,7 @@ Rulings on the build's doubts and on what the verifier found. Only item 3 change
 
 ## Amendment (2026-12-04, SPEC-047): the walk is directory-relative, and a swap cannot redirect it
 
-**Status: proposed (claude-opus-5-5, 2026-12-04), awaiting jysf.**
+**Status: accepted (jysf, 2026-12-04). Proposed by claude-opus-5-5, 2026-12-04.**
 
 From the external review of 2026-12-03 (finding #2). The walk checked an entry with `symlink_metadata` and then listed or opened it **by path**. Swapping a walked directory, or any directory above it, for a symlink between the check and the use redirected the scan outside the tree. On macOS at `1db2414`, with a racer toggling the directory, 763 of 3,000 runs reported a file from outside the tree under an in-tree label; with the racer toggling an ancestor, 178 of 3,000 did. Amendment 2026-11-07 item 3 had accepted only the file-swap window, and that acceptance rested on the closing needing an fd-based directory API, which std lacks. It does not: the process working directory is a directory handle that std can move and check.
 
