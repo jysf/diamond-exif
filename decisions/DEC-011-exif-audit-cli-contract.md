@@ -107,10 +107,10 @@ From the external review of 2026-12-03 (finding #2). The walk checked an entry w
 1. **The walk works inside each directory it lists.**
    - The walker changes the process working directory into a directory before listing it, and lists `.`.
    - It finds each entry by its name relative to that directory: `symlink_metadata(name)`, and `open(name)` or a change into `name`.
-   - A label is still the argument as written joined with the names below it (part 3). Labels, order and every result on an unchanging tree are byte-identical to before.
+   - A label is still the argument as written joined with the names below it (part 3). Labels, order and every result on an unchanging tree are byte-identical to before. One exception: a directory the user can list but not enter (read without search permission) is one `failed` entry, `permission denied`, for the directory, where before it was one per entry; the run is incomplete (3) either way. (Clarified 2026-12-04 by claude-opus-5-5 after the HANDOFF-122 verify; the design always implied it, since the walker must enter a directory to list it.)
 2. **Every change of directory is checked by identity.** After each change into a directory, the walker compares the device and inode numbers of `.` with those it recorded:
    - entering a directory found in a walk: the `symlink_metadata` it took of that name, from the directory above, which was itself checked;
-   - returning to a level after its subdirectory: the numbers recorded when that level was entered.
+   - returning to a level after its subdirectory: the numbers recorded when that level was entered. The walker returns by `..`, so no step depends on the length of the full path; only when `..` is not that level (the subdirectory was swapped) does it fall back to the level's full path, and the identity check applies to either. (Clarified 2026-12-04 after the HANDOFF-122 verify.)
 
    On a mismatch the directory is reported `failed` with the new detail `changed during the scan`, and its remaining entries are not read. Because every relative name is resolved inside a directory whose identity was just checked, a symlink swapped in for a walked directory or for any directory above it cannot redirect the scan.
 3. **A walked file is opened by the walker, without following a final symlink, and checked by identity.**
