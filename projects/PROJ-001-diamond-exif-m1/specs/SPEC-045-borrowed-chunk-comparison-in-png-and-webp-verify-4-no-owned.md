@@ -6,19 +6,19 @@
 task:
   id: SPEC-045
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,20 @@ cost:
       duration_minutes: 40
       recorded_at: 2026-12-03
       notes: "Tests only, no library change. The subagent has no token counter, so the orchestrator recorded the harness figure: 111,849 tokens, 24 tool calls, 542 s. Tests e86675d."
+    - cycle: verify
+      handoff: HANDOFF-116
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 135348
+      estimated_usd: null
+      duration_minutes: 45
+      recorded_at: 2026-12-03
+      notes: "Re-verify of the SPEC-045 punch-list round, PR #85 at 085bd7d, by one subagent (claude-opus-5-5) with no token counter: the orchestrator recorded the harness figure (135,348). Verdict APPROVED at 085bd7d: both punch items closed by tests that fail under the planted faults, library unchanged, gates green."
   totals:
-    tokens_total: 478068
+    tokens_total: 613416
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-045: Borrowed chunk comparison in PNG and WebP verify (#4): no owned copies of fixed chunks; the VP8X flag mask is applied only to a VP8X whose data has the flags byte; peak memory measured
