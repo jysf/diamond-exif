@@ -196,7 +196,9 @@ pub fn preview(audit: &FileAudit<'_>, policy: StripPolicy) -> Preview {
 )]
 mod tests {
     use super::*;
-    use crate::audit::{audit, ContainerKind, Finding, Health, Item, ItemKind, Origin, Sniffed};
+    use crate::audit::{
+        audit, ContainerKind, Finding, Health, Item, ItemKind, Origin, RegionKind, Sniffed,
+    };
     use crate::tiff::IfdKind;
     use Category::*;
     use Disposition::{Kept, KeptUnread, Removed};
@@ -551,6 +553,112 @@ mod tests {
                 preset.name()
             );
         }
+    }
+
+    /// An audit of container `kind` holding one region finding per
+    /// `(region kind, category)`, with no real file behind it.
+    fn synthetic_regions(
+        kind: ContainerKind,
+        regions: &[(RegionKind, Category)],
+    ) -> FileAudit<'static> {
+        let origin = Origin {
+            block: None,
+            segment: None,
+            after_scan: false,
+        };
+        let findings: Vec<Finding<'static>> = regions
+            .iter()
+            .enumerate()
+            .map(|(i, (rk, c))| Finding {
+                category: *c,
+                item: None,
+                at: Item::new(
+                    origin,
+                    ItemKind::Region {
+                        kind: *rk,
+                        segment: i,
+                        len: 1,
+                    },
+                ),
+                thumbnail: None,
+                embedded: None,
+            })
+            .collect();
+        FileAudit {
+            kind,
+            items: Vec::new(),
+            findings,
+            health: Health {
+                clean: true,
+                jpeg_issues: 0,
+                exif_issues: 0,
+                failed_blocks: 0,
+                inventory_truncated: false,
+            },
+            max_severity: Some(Severity::Low),
+        }
+    }
+
+    /// SPEC-046 AC1: the policies under which the strip removes opaque
+    /// carriers (DEC-021 clause 4, DEC-022 clause 4), and the ones under which
+    /// it keeps them.
+    fn carrier_policies() -> (Vec<StripPolicy>, Vec<StripPolicy>) {
+        let one = |c: Category| StripPolicy::Custom(StripSpec::none().include(c));
+        let mut removing = StripPolicy::PRESETS.to_vec();
+        removing.extend([one(OtherSegment), one(Gps), one(Xmp)]);
+        let keeping = vec![one(Icc), one(Jumbf), StripPolicy::Custom(StripSpec::none())];
+        (removing, keeping)
+    }
+
+    #[test]
+    fn png_carriers_and_raw_profiles_are_removed_where_the_strip_removes_them() {
+        let a = synthetic_regions(
+            ContainerKind::Png,
+            &[
+                (RegionKind::Carrier, OtherSegment),
+                (RegionKind::RawProfile, OtherSegment),
+            ],
+        );
+        let (removing, keeping) = carrier_policies();
+        for p in removing {
+            assert_eq!(preview(&a, p).dispositions(), &[Removed, Removed], "{p:?}");
+        }
+        for p in keeping {
+            let want = disposition_of(OtherSegment, p.spec());
+            assert_eq!(preview(&a, p).dispositions(), &[want, want], "{p:?}");
+        }
+    }
+
+    #[test]
+    fn webp_carriers_are_removed_where_the_strip_removes_them() {
+        let a = synthetic_regions(ContainerKind::Webp, &[(RegionKind::Carrier, OtherSegment)]);
+        let (removing, keeping) = carrier_policies();
+        for p in removing {
+            assert_eq!(preview(&a, p).dispositions(), &[Removed], "{p:?}");
+        }
+        for p in keeping {
+            let want = disposition_of(OtherSegment, p.spec());
+            assert_eq!(preview(&a, p).dispositions(), &[want], "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_jpeg_audit_is_unchanged_by_the_carrier_rule() {
+        let a = synthetic_regions(
+            ContainerKind::Jpeg,
+            &[
+                (RegionKind::Carrier, OtherSegment),
+                (RegionKind::RawProfile, OtherSegment),
+            ],
+        );
+        for preset in StripPolicy::PRESETS {
+            let want = disposition_of(OtherSegment, preset.spec());
+            assert_eq!(preview(&a, preset).dispositions(), &[want, want]);
+        }
+        assert_eq!(
+            preview(&a, StripPolicy::Gps).dispositions(),
+            &[KeptUnread, KeptUnread]
+        );
     }
 
     #[test]
