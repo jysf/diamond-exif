@@ -79,10 +79,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-03
       notes: "One part, one subagent (claude-sonnet-5-5); it is not shown its own token count, so the orchestrator recorded the harness figure: 229,976 tokens, 70 tool calls, 1,315 s. PR #87, red c054c40, green 8d5c9f2."
+    - cycle: verify
+      handoff: HANDOFF-118
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 216414
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "Verify of PR #87 at c2d36ef: PUNCH LIST, 1 M and 5 L; no wrong disposition, strip output, refusal or panic found. A delegated subagent is not shown its own token count; the orchestrator recorded the harness figure (216,414)."
   totals:
-    tokens_total: 229976
+    tokens_total: 446390
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-046: Preview parity for PNG and WebP carriers (#1): one shared carrier rule for the preview, both planners and verify; DEC-020 amendment; a preview-vs-strip test over every region kind and preset
