@@ -129,6 +129,61 @@ pub(crate) fn removed_in(merged: &[Range<usize>], window: Range<usize>) -> usize
     total
 }
 
+/// Input offsets of a checked plan mapped to output offsets: the sorted,
+/// disjoint removals and, for each, the bytes removed before it. Built once per
+/// plan ([`EditPlan::apply_mapped`]); a lookup is a binary search, so mapping
+/// every record of a strip costs O(R + records * log R) in the R removals,
+/// where calling [`EditPlan::output_offset`] per record would cost O(E) each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OffsetMap {
+    input_len: usize,
+    removals: Vec<Range<usize>>,
+    /// `removed_before[i]` is the bytes removed by `removals[..i]`; one entry
+    /// longer than `removals`, starting at 0.
+    removed_before: Vec<usize>,
+}
+
+impl OffsetMap {
+    /// The map of the merged `removals` (sorted, disjoint, inside the input) of
+    /// an input of `input_len` bytes. `None` if the removed bytes overflow
+    /// `usize`, which a removal list inside the input cannot do.
+    fn new(input_len: usize, removals: Vec<Range<usize>>) -> Option<OffsetMap> {
+        let mut removed_before = Vec::with_capacity(removals.len().checked_add(1)?);
+        let mut total = 0usize;
+        removed_before.push(total);
+        for r in &removals {
+            total = total.checked_add(r.end.checked_sub(r.start)?)?;
+            removed_before.push(total);
+        }
+        Some(OffsetMap {
+            input_len,
+            removals,
+            removed_before,
+        })
+    }
+
+    /// The output offset of input offset `offset`: the offset less the removed
+    /// bytes before it. `None` when `offset` is past the input or inside a
+    /// removal.
+    pub(crate) fn map(&self, offset: usize) -> Option<usize> {
+        if offset > self.input_len {
+            return None;
+        }
+        // The first removal that ends after `offset` is the only one that can
+        // contain it; the ones before it lie wholly below `offset`.
+        let i = self.removals.partition_point(|r| r.end <= offset);
+        if self.removals.get(i).is_some_and(|r| r.start <= offset) {
+            return None;
+        }
+        offset.checked_sub(*self.removed_before.get(i)?)
+    }
+
+    /// The merged removals: sorted, disjoint, non-empty.
+    pub(crate) fn removals(&self) -> &[Range<usize>] {
+        &self.removals
+    }
+}
+
 impl EditPlan {
     /// An empty plan.
     pub fn new() -> EditPlan {
@@ -242,26 +297,44 @@ impl EditPlan {
     }
 
     /// The output offset of input offset `offset`: the offset less the removed
-    /// bytes before it. `None` when the plan is invalid, `offset` is past the
-    /// input or `offset` lies inside a removal.
+    /// bytes before it. `None` when the plan is invalid (whatever
+    /// [`EditPlan::validate`] rejects, patches included), `offset` is past the
+    /// input or `offset` lies inside a removal. One call costs O(E log E) in the
+    /// plan's edits.
     pub fn output_offset(&self, input_len: usize, offset: usize) -> Option<usize> {
         if offset > input_len {
             return None;
         }
-        let removals = self.merged_removals(input_len).ok()?;
-        if removals.iter().any(|r| r.start <= offset && offset < r.end) {
-            return None;
-        }
-        offset.checked_sub(removed_in(&removals, 0..offset))
+        let (removals, _) = self.checked(input_len).ok()?;
+        OffsetMap::new(input_len, removals)?.map(offset)
     }
 
     /// Apply the plan to `input`: a new buffer with the removals deleted and the
     /// patches written. `input` is never modified. Deterministic and linear in
     /// the input plus the number of edits.
     pub fn apply(&self, input: &[u8]) -> Result<Vec<u8>, PlanError> {
+        let (removals, patches) = self.checked(input.len())?;
+        Self::apply_checked(input, &removals, &patches)
+    }
+
+    /// [`EditPlan::apply`] and the [`OffsetMap`] of its removals, from one
+    /// validation. The map answers what [`EditPlan::output_offset`] does.
+    pub(crate) fn apply_mapped(&self, input: &[u8]) -> Result<(Vec<u8>, OffsetMap), PlanError> {
         let len = input.len();
         let (removals, patches) = self.checked(len)?;
-        let removed = removed_in(&removals, 0..len);
+        let out = Self::apply_checked(input, &removals, &patches)?;
+        let map = OffsetMap::new(len, removals).ok_or(PlanError::OutsideInput { start: 0, len })?;
+        Ok((out, map))
+    }
+
+    /// Write the output of an already checked plan.
+    fn apply_checked(
+        input: &[u8],
+        removals: &[Range<usize>],
+        patches: &[(usize, &[u8])],
+    ) -> Result<Vec<u8>, PlanError> {
+        let len = input.len();
+        let removed = removed_in(removals, 0..len);
         let out_len = len
             .checked_sub(removed)
             .ok_or(PlanError::OutsideInput { start: 0, len })?;
@@ -530,6 +603,159 @@ mod tests {
                 Err(_) => assert!(plan.validate(len).is_err()),
             }
         }
+    }
+
+    /// AC1 (SPEC-044): `output_offset` is `None` for every plan `validate`
+    /// rejects, one plan per rejected case, at every offset in `0..=len + 1`.
+    #[test]
+    fn output_offset_is_none_for_every_plan_validate_rejects() {
+        const LEN: usize = 12;
+        let mut inverted = EditPlan::new();
+        inverted.remove(Range { start: 5, end: 2 });
+        let mut removal_outside = EditPlan::new();
+        removal_outside.remove(10..20);
+        let mut patch_outside = EditPlan::new();
+        patch_outside.patch(100, &[1, 2, 3, 4]);
+        let mut patch_in_removal = EditPlan::new();
+        patch_in_removal.remove(2..6);
+        patch_in_removal.patch(3, &[9]);
+        let mut patches_overlap = EditPlan::new();
+        patches_overlap.patch(0, &[1, 2]);
+        patches_overlap.patch(1, &[3]);
+        let cases = [
+            ("InvertedRange", inverted),
+            ("OutsideInput (removal)", removal_outside),
+            ("OutsideInput (patch)", patch_outside),
+            ("PatchInsideRemoval", patch_in_removal),
+            ("PatchesOverlap", patches_overlap),
+        ];
+        // Every case is checked before the test fails, so a red run names all
+        // the cases that answer `Some`.
+        let mut wrong = Vec::new();
+        for (name, plan) in &cases {
+            assert!(plan.validate(LEN).is_err(), "{name} must be rejected");
+            for o in 0..=LEN + 1 {
+                if let Some(got) = plan.output_offset(LEN, o) {
+                    wrong.push(format!("{name}: output_offset({LEN}, {o}) = Some({got})"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} answers: {wrong:#?}", wrong.len());
+    }
+
+    /// Every sorted choice of up to `max` items of `pool`, as index lists.
+    fn subsets(pool: usize, max: usize) -> Vec<Vec<usize>> {
+        let mut out: Vec<Vec<usize>> = vec![Vec::new()];
+        let mut frontier: Vec<Vec<usize>> = vec![Vec::new()];
+        for _ in 0..max {
+            let mut next_frontier = Vec::new();
+            for set in &frontier {
+                let from = set.last().map_or(0, |last| last + 1);
+                for i in from..pool {
+                    let mut grown = set.clone();
+                    grown.push(i);
+                    next_frontier.push(grown);
+                }
+            }
+            out.extend(next_frontier.iter().cloned());
+            frontier = next_frontier;
+        }
+        out
+    }
+
+    /// The naive answer of AC2: `None` past the input or inside a removal,
+    /// otherwise the offset less the removed bytes below it (each counted once).
+    fn naive_output_offset(len: usize, removals: &[Range<usize>], o: usize) -> Option<usize> {
+        if o > len {
+            return None;
+        }
+        let removed = |b: usize| removals.iter().any(|r| r.start <= b && b < r.end);
+        if removed(o) {
+            return None;
+        }
+        Some(o - (0..o).filter(|b| removed(*b)).count())
+    }
+
+    /// Every deterministic small valid plan of AC2, with its removals and its
+    /// patch ranges: input length 12; removal sets of up to three ranges (every
+    /// start, lengths 1 to 3) alone and with one patch; patch pairs with up to
+    /// one removal. The patch bytes are `0xEE`, `len` of them.
+    fn small_plans() -> Vec<(EditPlan, Vec<Range<usize>>)> {
+        const LEN: usize = 12;
+        let ranges: Vec<Range<usize>> = (1..=3usize)
+            .flat_map(|l| (0..=LEN - l).map(move |s| s..s + l))
+            .collect();
+        let remove_sets = subsets(ranges.len(), 3);
+        let patch_sets = subsets(ranges.len(), 2);
+        let build = |rs: &[usize], ps: &[usize]| {
+            let mut plan = EditPlan::new();
+            let mut removals = Vec::new();
+            for i in rs {
+                plan.remove(ranges[*i].clone());
+                removals.push(ranges[*i].clone());
+            }
+            for i in ps {
+                plan.patch(ranges[*i].start, &vec![0xEE; ranges[*i].len()]);
+            }
+            (plan, removals)
+        };
+        let mut out = Vec::new();
+        for rs in &remove_sets {
+            for ps in patch_sets.iter().filter(|p| p.len() <= 1) {
+                out.push(build(rs, ps));
+            }
+        }
+        for rs in remove_sets.iter().filter(|r| r.len() <= 1) {
+            for ps in patch_sets.iter().filter(|p| p.len() == 2) {
+                out.push(build(rs, ps));
+            }
+        }
+        out.retain(|(plan, _)| plan.validate(LEN).is_ok());
+        out
+    }
+
+    /// AC2 (SPEC-044): `output_offset` agrees with the naive definition on every
+    /// small valid plan. A guard: it passes before the change and after.
+    #[test]
+    fn output_offset_agrees_with_the_naive_definition() {
+        const LEN: usize = 12;
+        let plans = small_plans();
+        assert!(plans.len() > 100_000, "{} plans", plans.len());
+        for (plan, removals) in &plans {
+            for o in 0..=LEN + 1 {
+                assert_eq!(
+                    plan.output_offset(LEN, o),
+                    naive_output_offset(LEN, removals, o),
+                    "{plan:?} at {o}"
+                );
+            }
+        }
+    }
+
+    /// AC2 (SPEC-044): `apply_mapped` returns the bytes `apply` does, and its
+    /// map answers what `output_offset` does, on every small valid plan.
+    #[test]
+    fn apply_mapped_matches_apply_and_output_offset() {
+        const LEN: usize = 12;
+        let data: Vec<u8> = (0..LEN as u8).collect();
+        let plans = small_plans();
+        for (plan, removals) in &plans {
+            let (out, map) = plan.apply_mapped(&data).unwrap();
+            assert_eq!(out, plan.apply(&data).unwrap(), "{plan:?}");
+            assert_eq!(map.removals(), plan.merged_removals(LEN).unwrap());
+            for o in 0..=LEN + 1 {
+                assert_eq!(map.map(o), plan.output_offset(LEN, o), "{plan:?} at {o}");
+                assert_eq!(map.map(o), naive_output_offset(LEN, removals, o));
+            }
+        }
+        // An invalid plan is the same error from both.
+        let mut bad = EditPlan::new();
+        bad.remove(2..6);
+        bad.patch(3, &[9]);
+        assert_eq!(
+            bad.apply_mapped(&data).unwrap_err(),
+            bad.apply(&data).unwrap_err()
+        );
     }
 
     #[test]

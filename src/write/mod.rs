@@ -448,14 +448,16 @@ fn finish(
     planned: jpeg::Planned,
     format: Format,
 ) -> Result<Stripped, StripError> {
-    let bytes = planned
+    // One validation: the output and the map of the removals, which maps every
+    // patch and scrub offset below to its output coordinate.
+    let (bytes, map) = planned
         .plan
-        .apply(data)
+        .apply_mapped(data)
         .map_err(|_| StripError::VerifyFailed {
             check: Check::MpfFields,
         })?;
     // Output coordinates of the patched and zeroed ranges.
-    let at = |offset: usize| planned.plan.output_offset(data.len(), offset);
+    let at = |offset: usize| map.map(offset);
     let mut patches: Vec<PatchRecord> = planned
         .patches
         .iter()
@@ -481,27 +483,12 @@ fn finish(
         .collect();
     scrubs.sort_by_key(|s| s.offset);
     let zeroed: Vec<(usize, usize)> = scrubs.iter().map(|s| (s.offset, s.len)).collect();
-    let checked =
-        match format {
-            Format::Jpeg => verify::verify(data, &bytes, spec, &zeroed),
-            Format::Tiff => verify::verify_tiff(data, &bytes, spec, &zeroed),
-            Format::Png => {
-                let removed = planned.plan.merged_removals(data.len()).map_err(|_| {
-                    StripError::VerifyFailed {
-                        check: Check::MpfFields,
-                    }
-                })?;
-                verify::verify_png(data, &bytes, spec, &zeroed, &removed)
-            }
-            Format::Webp => {
-                let removed = planned.plan.merged_removals(data.len()).map_err(|_| {
-                    StripError::VerifyFailed {
-                        check: Check::MpfFields,
-                    }
-                })?;
-                verify::verify_webp(data, &bytes, spec, &zeroed, &removed)
-            }
-        };
+    let checked = match format {
+        Format::Jpeg => verify::verify(data, &bytes, spec, &zeroed),
+        Format::Tiff => verify::verify_tiff(data, &bytes, spec, &zeroed),
+        Format::Png => verify::verify_png(data, &bytes, spec, &zeroed, map.removals()),
+        Format::Webp => verify::verify_webp(data, &bytes, spec, &zeroed, map.removals()),
+    };
     checked.map_err(|check| StripError::VerifyFailed { check })?;
     Ok(Stripped {
         bytes,

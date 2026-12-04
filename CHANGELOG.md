@@ -8,6 +8,14 @@ the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
 
 ## [Unreleased]
 
+### Fixed
+
+- `EditPlan::output_offset` now returns `None` for every plan `EditPlan::validate` rejects (SPEC-044, review finding #5). Its documentation promised that, but it checked only the removals: a patch outside the input, two overlapping patches, or a patch inside a removal gave `Some` (for example `Some(0)` for a patch at offset 100 of a 10-byte input). No strip output was ever wrong, because the writer validates before it maps; the defect was in the public method.
+
+### Changed
+
+- Strip bookkeeping is linear in the number of records (SPEC-044, review finding #3). `strip` validated the plan once per patch and scrub (each call re-merged every edit) and the WebP planner scanned every target for every chunk, so a TIFF with many out-of-line entries or a WebP with many metadata chunks took time quadratic in the record count. It now validates once and maps every offset through one sorted removal map, and the WebP planner looks targets up in a set. In a release build, 64,000 out-of-line TIFF `Artist` entries under `AllPii` take 25 ms (were 2,152 ms), 64,000 WebP `LIST` chunks under `Gps` take 9.8 ms (were 767 ms) and 64,000 WebP `XMP ` chunks under `All` take 7.6 ms (were 1,290 ms). Four times the records now take about 4.5 to 5.3 times as long, where they took about 15 times (medians of 7 runs, in line with an untouched linear path). The output bytes and every removal, patch, entry and scrub record are unchanged for every input (checked on all seeds of the four rewrite corpora under the five presets). `EditPlan::output_offset` now validates the whole plan on every call, so one call costs O(E log E) in the plan's edits: about 10 times slower than before (64,000 calls on a 64,000-patch plan take about 10 s, were about 1 s), and quadratic if called once per offset in a loop. `strip` no longer calls it.
+
 ## [0.2.0-alpha.1] - 2026-12-03
 
 This is the first release of `exif-core` on crates.io, as a pre-release: pin it exactly (`exif-core = "=0.2.0-alpha.1"`); any `0.2.0-alpha.N` may change the API (DEC-024). The `exif-audit` binaries for the same version are on the GitHub release, as before. Since `v0.1.0-alpha.1` the crate also reads, audits and (in the library) strips PNG and WebP, and the `rights` category changes what `AllPii` keeps.
