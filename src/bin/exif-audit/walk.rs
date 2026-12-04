@@ -141,9 +141,12 @@ pub struct Walker<'a> {
     args: std::slice::Iter<'a, OsString>,
     stack: Vec<Level>,
     /// The working directory when the walker was made: where named paths are
-    /// resolved from, and what it is set back to. `None` when it could not be
-    /// read (the starting directory was removed).
-    home: Option<PathBuf>,
+    /// resolved from, and what it is set back to. `Err(kind)` when the
+    /// starting directory is not known to be the working directory: it could
+    /// not be read at the start (removed, or not searchable), or the walker
+    /// could not go back to it. `kind` is the error that made it unusable, and
+    /// is what a relative named path reports once the walker has moved.
+    home: Result<PathBuf, std::io::ErrorKind>,
     /// True once the walker has changed the working directory.
     moved: bool,
     cwd: Cwd,
@@ -178,7 +181,7 @@ impl<'a> Walker<'a> {
         Walker {
             args: paths.iter(),
             stack: Vec::new(),
-            home: std::env::current_dir().ok(),
+            home: std::env::current_dir().map_err(|e| e.kind()),
             moved: false,
             cwd: Cwd::Elsewhere,
             #[cfg(test)]
@@ -357,9 +360,12 @@ impl<'a> Walker<'a> {
     fn named(&mut self, arg: &OsStr) -> Option<Candidate> {
         let label = Path::new(arg).to_path_buf();
         // Without a known starting directory, a relative name cannot be
-        // resolved once the walker has moved: it is not found.
-        if self.home.is_none() && self.moved && label.is_relative() {
-            return failed(label, io_failure(std::io::ErrorKind::NotFound, false));
+        // resolved once the walker has moved: it fails with the error that
+        // made the directory unusable, as it does without a walk.
+        if let Err(kind) = self.home {
+            if self.moved && label.is_relative() {
+                return failed(label, io_failure(kind, false));
+            }
         }
         let meta = match fs::metadata(&label) {
             Ok(m) => m,
@@ -367,8 +373,8 @@ impl<'a> Walker<'a> {
         };
         if meta.is_dir() {
             let dir = match &self.home {
-                Some(home) => home.join(&label),
-                None => label.clone(),
+                Ok(home) => home.join(&label),
+                Err(_) => label.clone(),
             };
             self.cwd = Cwd::Elsewhere;
             if let Err(e) = std::env::set_current_dir(&label) {
@@ -393,12 +399,15 @@ impl<'a> Walker<'a> {
     }
 
     /// Give the working directory back. When the starting directory is
-    /// unknown (`home` is `None`) there is nothing to give back: the working
+    /// unknown (`home` is `Err`) there is nothing to give back: the working
     /// directory stays where the walk left it, which is why a relative named
-    /// path is then refused once the walker has moved.
+    /// path is then refused once the walker has moved. A return that fails
+    /// makes it unknown from then on, with the error of the failed return.
     fn go_home(&mut self) {
-        if let Some(home) = &self.home {
-            let _ = std::env::set_current_dir(home);
+        if let Ok(home) = &self.home {
+            if let Err(e) = std::env::set_current_dir(home) {
+                self.home = Err(e.kind());
+            }
         }
         self.cwd = Cwd::Elsewhere;
     }
