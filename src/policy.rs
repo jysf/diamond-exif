@@ -184,6 +184,40 @@ impl StripPolicy {
     }
 }
 
+/// The ten categories an Exif segment can hold (DEC-013 part 4), typed here by
+/// hand from the decision.
+pub(crate) fn exif10() -> StripSpec {
+    StripSpec::of(&[
+        Category::Gps,
+        Category::DeviceId,
+        Category::Authorship,
+        Category::Rights,
+        Category::FreeText,
+        Category::Timestamps,
+        Category::CameraModel,
+        Category::Thumbnail,
+        Category::MakerNote,
+        Category::Software,
+    ])
+}
+
+/// Whether the policy removes every Exif segment whole: it holds all ten Exif
+/// categories (SPEC-021 rule 1). One definition, for the Exif mode of the
+/// writers and for the preview of an `eXIf` chunk after `IEND` (SPEC-046).
+pub(crate) fn removes_exif_whole(spec: StripSpec) -> bool {
+    exif10().is_subset_of(spec)
+}
+
+/// Whether the policy removes the opaque PNG and WebP carriers (DEC-021 clause
+/// 4, DEC-022 clause 4): any tag category, `Xmp` or `Iptc`, which is every
+/// preset. `OtherSegment` is the carriers' own category and removes them too.
+/// One definition, shared by both planners, both self-checks and the preview
+/// (SPEC-046, DEC-020 amendment of 2026-12-03).
+pub(crate) fn removes_carriers(spec: StripSpec) -> bool {
+    let reach = exif10().include(Category::Xmp).include(Category::Iptc);
+    spec.intersects(reach) || spec.contains(Category::OtherSegment)
+}
+
 /// The DEC-009 may-hold relation: the categories a block category can contain
 /// without the library being able to see them. Empty for the tag categories
 /// and for [`Category::Icc`].
@@ -249,6 +283,33 @@ pub fn may_hold(block: Category) -> StripSpec {
 mod tests {
     use super::*;
     use Category::*;
+
+    #[test]
+    fn the_carrier_rule_follows_clause_4() {
+        for preset in StripPolicy::PRESETS {
+            assert!(removes_carriers(preset.spec()), "{preset:?}");
+        }
+        let one = |c: Category| StripSpec::none().include(c);
+        for c in [Gps, Software, Xmp, Iptc, Thumbnail, OtherSegment] {
+            assert!(removes_carriers(one(c)), "{c:?}");
+        }
+        for c in [Icc, Jumbf, EmbeddedImage] {
+            assert!(!removes_carriers(one(c)), "{c:?}");
+        }
+        assert!(!removes_carriers(StripSpec::none()));
+    }
+
+    #[test]
+    fn an_exif_segment_goes_whole_only_when_the_policy_holds_all_ten_categories() {
+        // `Software` is in `All`, not in `AllPii` (DEC-009).
+        assert!(!removes_exif_whole(StripPolicy::AllPii.spec()));
+        assert!(removes_exif_whole(StripPolicy::All.spec()));
+        assert!(removes_exif_whole(StripPolicy::Everything.spec()));
+        assert!(!removes_exif_whole(StripPolicy::Gps.spec()));
+        assert!(!removes_exif_whole(StripPolicy::GpsAndDevice.spec()));
+        assert!(!removes_exif_whole(exif10().exclude(Software)));
+        assert!(!removes_exif_whole(StripSpec::none()));
+    }
 
     /// DEC-009's preset table, typed by hand: for each category (DEC-009 row
     /// order) the cells `[Gps, GpsAndDevice, AllPii, All, Everything]`, `true`

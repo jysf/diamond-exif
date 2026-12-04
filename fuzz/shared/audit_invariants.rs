@@ -121,6 +121,27 @@ mod audit_invariants {
         pub findings: Vec<FindingF>,
         pub health: HealthF,
         pub max: Option<String>,
+        /// The PNG bytes after `IEND`, as the harness frames them (SPEC-046).
+        /// Model-only: the library keeps its own record crate-private, so
+        /// `facts` leaves this empty and it never takes part in a comparison.
+        pub trailer: TrailerF,
+    }
+
+    /// One chunk framed after `IEND`: its type, and the `(region kind,
+    /// category)` of the region the reader located in it.
+    #[derive(Clone, Debug, Default)]
+    pub struct TrailerF {
+        pub fully_framed: bool,
+        pub chunks: Vec<TrailerChunkF>,
+    }
+
+    /// A framed chunk's type bytes and its located `(kind, category)`.
+    pub type TrailerChunkF = ([u8; 4], Option<(String, String)>);
+
+    impl PartialEq for TrailerF {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
     }
 
     fn item_f(i: &exif_core::audit::Item<'_>) -> ItemF {
@@ -186,6 +207,7 @@ mod audit_invariants {
                 truncated: h.inventory_truncated,
             },
             max: a.max_severity().map(|s| format!("{s:?}")),
+            trailer: TrailerF::default(),
         }
     }
 
@@ -538,6 +560,123 @@ mod audit_invariants {
         }
     }
 
+    /// The region kind and category of a located PNG region, typed again from
+    /// DEC-020 and DEC-021 clause 4.
+    fn png_region_class(r: &PngRegion<'_>) -> (&'static str, &'static str) {
+        match r {
+            PngRegion::Xmp { .. } => ("Xmp", "Xmp"),
+            PngRegion::Icc { .. } => ("Icc", "Icc"),
+            PngRegion::RawProfile { .. } => ("RawProfile", "OtherSegment"),
+            PngRegion::Text { keyword, .. } => ("Text", png_keyword_category(keyword)),
+            // The class by type bytes, typed again from DEC-021 clause 4.
+            PngRegion::Chunk { chunk_type, .. } => match chunk_type {
+                b"tIME" => ("Time", "Timestamps"),
+                t if t.eq_ignore_ascii_case(b"zxif") || t.eq_ignore_ascii_case(b"exif") => {
+                    ("Carrier", "OtherSegment")
+                }
+                b"tXMP" | b"meTa" | b"seAl" => ("Carrier", "OtherSegment"),
+                b"caBX" => ("Jumbf", "Jumbf"),
+                _ => ("OtherChunk", "OtherSegment"),
+            },
+            _ => panic!("a PngRegion variant the harness does not know"),
+        }
+    }
+
+    /// The bytes after `IEND`, framed by the harness (SPEC-046): the length
+    /// word, the four type bytes, the data and the CRC, at most 4096 chunks,
+    /// the first that does not fit ends it; each chunk with the region the
+    /// reader located at its start.
+    fn derive_trailer(meta: &png::PngMetadata<'_>, data: &[u8]) -> TrailerF {
+        let mut out = TrailerF::default();
+        let len = meta.png().trailer().len();
+        if len == 0 {
+            return out;
+        }
+        let located: HashMap<usize, (&str, &str)> = meta
+            .regions()
+            .iter()
+            .map(|r| (r.offset(), png_region_class(r)))
+            .collect();
+        let mut at = data.len() - len;
+        for _ in 0..4096 {
+            let Some(head) = data.get(at..at + 8) else {
+                break;
+            };
+            let n = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+            let ty = [head[4], head[5], head[6], head[7]];
+            if n > 0x7FFF_FFFF || data.len() - at < 12 + n {
+                break;
+            }
+            out.chunks.push((
+                ty,
+                located
+                    .get(&at)
+                    .map(|(k, c)| (k.to_string(), c.to_string())),
+            ));
+            at += 12 + n;
+        }
+        // Every byte framed, and the scan did not stop at the cap with a
+        // chunk still to come (4096 chunks at most are examined).
+        out.fully_framed = at == data.len();
+        out
+    }
+
+    /// DEC-021 clause 4 and DEC-022 clause 4, typed again: opaque carriers go
+    /// with any tag category, `Xmp`, `Iptc` or `OtherSegment`.
+    fn h_removes_carriers(removed: &[&str]) -> bool {
+        const REACH: [&str; 12] = [
+            "Gps",
+            "DeviceId",
+            "Authorship",
+            "Rights",
+            "FreeText",
+            "Timestamps",
+            "CameraModel",
+            "Thumbnail",
+            "MakerNote",
+            "Software",
+            "Xmp",
+            "Iptc",
+        ];
+        removed.contains(&"OtherSegment") || REACH.iter().any(|c| removed.contains(c))
+    }
+
+    /// Whether the strip leaves no byte after `IEND` (SPEC-046): all framed,
+    /// and every chunk removed by its own rule.
+    fn h_trailer_emptied(t: &TrailerF, removed: &[&str]) -> bool {
+        const EXIF10: [&str; 10] = [
+            "Gps",
+            "DeviceId",
+            "Authorship",
+            "Rights",
+            "FreeText",
+            "Timestamps",
+            "CameraModel",
+            "Thumbnail",
+            "MakerNote",
+            "Software",
+        ];
+        t.fully_framed
+            && !t.chunks.is_empty()
+            && t.chunks.iter().all(|(ty, loc)| {
+                if ty == b"eXIf" {
+                    return EXIF10.iter().all(|c| removed.contains(c));
+                }
+                match loc {
+                    Some((k, _)) if k == "Carrier" || k == "RawProfile" => {
+                        h_removes_carriers(removed)
+                    }
+                    Some((_, c)) => removed.contains(&c.as_str()),
+                    None => match ty {
+                        b"tEXt" | b"zTXt" | b"iTXt" => removed.contains(&"FreeText"),
+                        b"iCCP" => removed.contains(&"Icc"),
+                        b"tIME" => removed.contains(&"Timestamps"),
+                        _ => false,
+                    },
+                }
+            })
+    }
+
     /// The expected audit of a PNG, from the chunk list and the metadata
     /// reader's blocks and regions. Returns the TIFF-layer issue count.
     fn derive_png(
@@ -604,23 +743,7 @@ mod audit_invariants {
                     *failed += 1;
                 }
             }
-            let (name, category) = match r {
-                PngRegion::Xmp { .. } => ("Xmp", "Xmp"),
-                PngRegion::Icc { .. } => ("Icc", "Icc"),
-                PngRegion::RawProfile { .. } => ("RawProfile", "OtherSegment"),
-                PngRegion::Text { keyword, .. } => ("Text", png_keyword_category(keyword)),
-                // The class by type bytes, typed again from DEC-021 clause 4.
-                PngRegion::Chunk { chunk_type, .. } => match chunk_type {
-                    b"tIME" => ("Time", "Timestamps"),
-                    t if t.eq_ignore_ascii_case(b"zxif") || t.eq_ignore_ascii_case(b"exif") => {
-                        ("Carrier", "OtherSegment")
-                    }
-                    b"tXMP" | b"meTa" | b"seAl" => ("Carrier", "OtherSegment"),
-                    b"caBX" => ("Jumbf", "Jumbf"),
-                    _ => ("OtherChunk", "OtherSegment"),
-                },
-                _ => panic!("a PngRegion variant the harness does not know"),
-            };
+            let (name, category) = png_region_class(r);
             let segment = segment_of(r.offset());
             located.push(Located {
                 offset: r.offset(),
@@ -729,6 +852,7 @@ mod audit_invariants {
             max: None,
         };
         let (mut jpeg_issues, mut exif_issues, mut failed) = (0usize, 0usize, 0usize);
+        let mut trailer = TrailerF::default();
         match kind.as_str() {
             "Tiff" => match Container::parse(data) {
                 Err(_) => failed = 1,
@@ -813,6 +937,7 @@ mod audit_invariants {
                 Ok(meta) => {
                     jpeg_issues = meta.png_issues().len();
                     exif_issues = derive_png(&mut acc, &meta, data.len(), &mut failed);
+                    trailer = derive_trailer(&meta, data);
                 }
             },
             "Webp" => match webp::read(data) {
@@ -839,6 +964,7 @@ mod audit_invariants {
                 truncated: acc.truncated,
             },
             max: acc.max.map(str::to_string),
+            trailer,
         }
     }
 
@@ -1488,7 +1614,20 @@ mod audit_invariants {
         let strippable = strippable_kind(&f.kind);
         for fi in &f.findings {
             let c = fi.category.as_str();
-            let d = if strippable && removed.contains(&c) {
+            // SPEC-046 (DEC-020 amendment of 2026-12-03): a PNG or WebP carrier
+            // or raw profile goes by the carrier rule, and a PNG's trailer
+            // also goes when the strip leaves none of its bytes.
+            let region = match &fi.at.what {
+                What::Region { kind, .. } => Some(kind.as_str()),
+                What::Tag { .. } => None,
+            };
+            let by_container = strippable
+                && match (f.kind.as_str(), region) {
+                    ("Png" | "Webp", Some("Carrier" | "RawProfile")) => h_removes_carriers(removed),
+                    ("Png", Some("Trailer")) => h_trailer_emptied(&f.trailer, removed),
+                    _ => false,
+                };
+            let d = if by_container || (strippable && removed.contains(&c)) {
                 r += 1;
                 "removed"
             } else {
@@ -1548,6 +1687,14 @@ mod audit_invariants {
     pub fn preview_input(data: &[u8], a: &FileAudit<'_>, f: &Facts) -> PreviewInput {
         use exif_core::audit::{preview, Category};
         use exif_core::{StripPolicy, StripSpec};
+        // The trailer model comes from the harness's own framing of `data`.
+        let mut f = f.clone();
+        if f.kind == "Png" {
+            if let Ok(meta) = png::read(data) {
+                f.trailer = derive_trailer(&meta, data);
+            }
+        }
+        let f = &f;
         let mut cases = Vec::new();
         for (i, (label, names)) in H_PRESETS.iter().enumerate() {
             let policy = StripPolicy::PRESETS[i];

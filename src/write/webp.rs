@@ -21,14 +21,13 @@ use std::collections::HashSet;
 
 use crate::audit::{audit, Category, ContainerKind};
 use crate::error::Error;
-use crate::policy::StripSpec;
+use crate::policy::{exif10, removes_carriers, StripSpec};
 use crate::tiff::Container;
 use crate::webp::{self, chunk_class, ChunkClass, ChunkKind, WebpMetadata};
 
-use super::exif::{exif10, mode, plan_block, select, Mode};
+use super::exif::{mode, plan_block, select, Mode};
 use super::jpeg::Planned;
 use super::plan::{merge_ranges, removed_in};
-use super::png::removes_carriers;
 use super::{
     EditPlan, EntryRecord, PatchKind, Removal, RemovalKind, StripError, UneditableReason,
     UnstrippableReason,

@@ -20,13 +20,12 @@ use std::collections::{BTreeMap, HashSet};
 use crate::audit::{audit, text_keyword_category, Category};
 use crate::error::Error;
 use crate::png::{
-    self, chunk_class, crc32_parts, frame, ChunkClass, Frame, PngMetadata, PngRegion,
-    MAX_PNG_TRAILER_CHUNKS,
+    self, chunk_class, crc32_parts, trailer_chunks, ChunkClass, PngMetadata, PngRegion,
 };
-use crate::policy::StripSpec;
+use crate::policy::{exif10, removes_carriers, StripSpec};
 use crate::tiff::Container;
 
-use super::exif::{exif10, mode, plan_block, select, Mode};
+use super::exif::{mode, plan_block, select, Mode};
 use super::jpeg::Planned;
 use super::plan::merge_ranges;
 use super::{
@@ -55,41 +54,9 @@ impl ChunkRef {
     }
 }
 
-/// Whether the policy removes the opaque carriers (DEC-021 clause 4): any tag
-/// category, `Xmp` or `Iptc`, which is every preset. `OtherSegment` is the
-/// carriers' own category and removes them too.
-pub(super) fn removes_carriers(spec: StripSpec) -> bool {
-    let reach = [Category::Xmp, Category::Iptc]
-        .iter()
-        .fold(exif10(), |s, c| s.include(*c));
-    spec.intersects(reach) || spec.contains(Category::OtherSegment)
-}
-
 /// Where the bytes after `IEND` start: `data.len()` minus the trailer.
 pub(super) fn trailer_start(data: &[u8], meta: &PngMetadata<'_>) -> usize {
     data.len().saturating_sub(meta.png().trailer().len())
-}
-
-/// What [`trailer_chunks`] found: `(start, end, type)` of each chunk, where the
-/// framing stopped, and whether the cap stopped it with a chunk still to come.
-pub(super) type TrailerScan = (Vec<(usize, usize, [u8; 4])>, usize, bool);
-
-/// The chunks framed after `IEND` (the reader's own scan: the first chunk that
-/// does not fit ends it, at most [`MAX_PNG_TRAILER_CHUNKS`]). Returns them,
-/// the offset where the framing stopped, and whether the cap stopped it with
-/// another chunk still to come.
-pub(super) fn trailer_chunks(data: &[u8], start: usize) -> TrailerScan {
-    let mut out = Vec::new();
-    let mut at = start;
-    for _ in 0..MAX_PNG_TRAILER_CHUNKS {
-        let Frame::Chunk(framed) = frame(data, at) else {
-            return (out, at, false);
-        };
-        out.push((at, framed.end, framed.ty));
-        at = framed.end;
-    }
-    let more = matches!(frame(data, at), Frame::Chunk(_));
-    (out, at, more)
 }
 
 /// Plan the strip of the PNG `data` for the categories `spec`.
@@ -497,6 +464,7 @@ fn overlap(
 )]
 mod tests {
     use super::*;
+    use crate::png::MAX_PNG_TRAILER_CHUNKS;
     use crate::policy::StripPolicy;
 
     fn chunk(ty: &[u8; 4], data: &[u8]) -> Vec<u8> {
@@ -516,28 +484,6 @@ mod tests {
             v.extend_from_slice(p);
         }
         v
-    }
-
-    #[test]
-    fn the_carrier_rule_follows_clause_4() {
-        for preset in StripPolicy::PRESETS {
-            assert!(removes_carriers(preset.spec()), "{preset:?}");
-        }
-        let one = |c: Category| StripSpec::none().include(c);
-        for c in [
-            Category::Gps,
-            Category::Software,
-            Category::Xmp,
-            Category::Iptc,
-            Category::Thumbnail,
-            Category::OtherSegment,
-        ] {
-            assert!(removes_carriers(one(c)), "{c:?}");
-        }
-        for c in [Category::Icc, Category::Jumbf, Category::EmbeddedImage] {
-            assert!(!removes_carriers(one(c)), "{c:?}");
-        }
-        assert!(!removes_carriers(StripSpec::none()));
     }
 
     #[test]

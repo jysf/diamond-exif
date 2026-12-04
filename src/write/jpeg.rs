@@ -16,10 +16,10 @@ use core::ops::Range;
 use crate::audit::{audit, Category};
 use crate::error::Error;
 use crate::jpeg::{self, JpegMetadata, Region, SegmentKind};
-use crate::policy::StripSpec;
+use crate::policy::{exif10, StripSpec};
 use crate::tiff::{Container, Ifd};
 
-use super::exif::{exif10, mode, plan_entries, ExifEdits, Mode};
+use super::exif::{mode, plan_entries, ExifEdits, Mode};
 use super::plan::{merge_ranges, removed_in};
 use super::{
     Check, EditPlan, EntryRecord, PatchKind, Removal, RemovalKind, ScrubReason, StripError,

@@ -1188,10 +1188,11 @@ fn a_working_strip_and_strippable_true_agree_for_webp() {
     let out = strip(&input, StripPolicy::AllPii).unwrap();
     assert!(out.bytes().len() < input.len());
     let a = audit(&input);
-    // `All` removes the XMP finding; the `LIST` is a carrier, not a finding.
+    // `All` removes the XMP finding and the `LIST`, a carrier finding the
+    // strip removes under every preset (SPEC-046: the preview says so too).
     let pv = exif_core::audit::preview(&a, StripPolicy::All);
     assert!(pv.strippable());
-    assert_eq!(pv.counts().removed, 1);
+    assert_eq!(pv.counts().removed, 2);
 }
 
 // ── a chunk coded `RIFF` (SPEC-038 fix round, DEC-022 clause 4) ─────────────

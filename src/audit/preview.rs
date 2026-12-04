@@ -5,7 +5,21 @@
 //! [`StripSpec`], plus one honest-limit rule: a block the library cannot read
 //! that is **kept** but could hold what the policy removes is
 //! [`Disposition::KeptUnread`], not [`Disposition::Kept`]. Nothing else is
-//! consulted (not the severity, the container or the origin).
+//! consulted (not the severity or the origin), except for a PNG or WebP:
+//!
+//! * a `Carrier` or `RawProfile` region finding is [`Disposition::Removed`]
+//!   when the writer's carrier rule holds (any tag category,
+//!   `Xmp`, `Iptc` or `OtherSegment`: every preset), as the writer removes it
+//!   (DEC-021 clause 4, DEC-022 clause 4), and follows rule 2 otherwise;
+//! * a PNG's `Trailer` finding (the bytes after `IEND`) is
+//!   [`Disposition::Removed`] when the policy holds `OtherSegment` (rule 2) or
+//!   when the strip leaves no trailer byte: every byte is in a chunk framed by
+//!   the planner's own scan and the policy removes each one by the planner's
+//!   per-chunk rules (a located region by its category or the carrier rule, an
+//!   `eXIf` whole only when the policy holds every Exif category).
+//!
+//! DEC-020 amendment of 2026-12-03 is normative; `tests/preview_strip_parity.rs`
+//! compares these dispositions with what `strip` removed, per region kind.
 //!
 //! A container the writer refuses (GIF, HEIC, BigTIFF, an empty or unknown
 //! file; none has findings) is the exception to the lookup (DEC-020): nothing
@@ -18,13 +32,17 @@
 //!
 //! Provenance (DEC-003, class 1): net-new code over [`Category`] and DEC-009.
 
-use super::{Category, FileAudit, Severity};
-use crate::policy::{may_hold, StripPolicy, StripSpec};
+use super::{Category, ContainerKind, FileAudit, ItemKind, RegionKind, Severity, TrailerChunk};
+use crate::png::{chunk_class, ChunkClass};
+use crate::policy::{may_hold, removes_carriers, removes_exif_whole, StripPolicy, StripSpec};
 
 /// What a policy does to one finding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Disposition {
-    /// The finding's category is in the policy's set.
+    /// The finding's category is in the policy's set; or, for a PNG or WebP
+    /// carrier or raw profile, the strip's carrier rule holds; or, for the
+    /// bytes after a PNG's `IEND`, the strip leaves none of them (see the
+    /// module docs).
     Removed,
     /// Not removed, and nothing the policy targets can hide inside it.
     Kept,
@@ -134,6 +152,59 @@ fn disposition_of(c: Category, spec: StripSpec) -> Disposition {
     }
 }
 
+/// Whether the strip removes this chunk framed after a PNG's `IEND`, by the
+/// planner's per-chunk rules: an `eXIf` whole only when the policy holds every
+/// Exif category, a carrier or raw profile by the carrier rule, any other
+/// located region by its category, and a text, `iCCP` or `tIME` chunk the
+/// reader could not locate by the category it would have.
+fn trailer_chunk_removed(c: &TrailerChunk, spec: StripSpec) -> bool {
+    if &c.ty == b"eXIf" {
+        return removes_exif_whole(spec);
+    }
+    match c.located {
+        Some((RegionKind::Carrier | RegionKind::RawProfile, _)) => removes_carriers(spec),
+        Some((_, category)) => spec.contains(category),
+        None => match &c.ty {
+            b"tEXt" | b"zTXt" | b"iTXt" => spec.contains(Category::FreeText),
+            b"iCCP" => spec.contains(Category::Icc),
+            ty => chunk_class(*ty) == Some(ChunkClass::Time) && spec.contains(Category::Timestamps),
+        },
+    }
+}
+
+/// Whether the strip leaves no byte after a PNG's `IEND`: every byte is in a
+/// framed chunk (no unframed tail, no cap stop) and the strip removes every
+/// one of them.
+fn trailer_emptied(audit: &FileAudit<'_>, spec: StripSpec) -> bool {
+    audit
+        .png_trailer()
+        .is_some_and(|t| t.fully_framed && t.chunks.iter().all(|c| trailer_chunk_removed(c, spec)))
+}
+
+/// The PNG and WebP rules that go beyond the category lookup (DEC-020
+/// amendment of 2026-12-03): the writer removes the opaque carriers and raw
+/// profiles by the shared carrier rule, and the PNG bytes after `IEND` whole
+/// when it empties them. `None` where rule 2 decides.
+fn container_rule(
+    audit: &FileAudit<'_>,
+    f: &super::Finding<'_>,
+    spec: StripSpec,
+) -> Option<Disposition> {
+    let png = audit.kind() == ContainerKind::Png;
+    if !png && audit.kind() != ContainerKind::Webp {
+        return None;
+    }
+    let ItemKind::Region { kind, .. } = f.at.kind() else {
+        return None;
+    };
+    let removed = match kind {
+        RegionKind::Carrier | RegionKind::RawProfile => removes_carriers(spec),
+        RegionKind::Trailer => png && trailer_emptied(audit, spec),
+        _ => false,
+    };
+    removed.then_some(Disposition::Removed)
+}
+
 /// Preview `policy` over `audit`. Total: never fails and never panics; work is
 /// linear in the findings.
 pub fn preview(audit: &FileAudit<'_>, policy: StripPolicy) -> Preview {
@@ -149,7 +220,7 @@ pub fn preview(audit: &FileAudit<'_>, policy: StripPolicy) -> Preview {
     for f in audit.findings() {
         // A container the writer refuses removes nothing (DEC-020).
         let d = if strippable {
-            disposition_of(f.category, spec)
+            container_rule(audit, f, spec).unwrap_or_else(|| disposition_of(f.category, spec))
         } else {
             Disposition::Kept
         };
@@ -273,6 +344,7 @@ mod tests {
                 inventory_truncated: truncated,
             },
             max_severity: max,
+            png_trailer: None,
         }
     }
 
@@ -596,6 +668,7 @@ mod tests {
                 inventory_truncated: false,
             },
             max_severity: Some(Severity::Low),
+            png_trailer: None,
         }
     }
 

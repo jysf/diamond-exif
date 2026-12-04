@@ -255,6 +255,28 @@ pub(crate) fn frame(data: &[u8], p: usize) -> Frame<'_> {
     })
 }
 
+/// What [`trailer_chunks`] found: `(start, end, type)` of each chunk, where the
+/// framing stopped, and whether the cap stopped it with a chunk still to come.
+pub(crate) type TrailerScan = (Vec<(usize, usize, [u8; 4])>, usize, bool);
+
+/// The chunks framed after `IEND` (the reader's own scan: the first chunk that
+/// does not fit ends it, at most [`MAX_PNG_TRAILER_CHUNKS`]). Returns them,
+/// the offset where the framing stopped, and whether the cap stopped it with
+/// another chunk still to come.
+pub(crate) fn trailer_chunks(data: &[u8], start: usize) -> TrailerScan {
+    let mut out = Vec::new();
+    let mut at = start;
+    for _ in 0..MAX_PNG_TRAILER_CHUNKS {
+        let Frame::Chunk(framed) = frame(data, at) else {
+            return (out, at, false);
+        };
+        out.push((at, framed.end, framed.ty));
+        at = framed.end;
+    }
+    let more = matches!(frame(data, at), Frame::Chunk(_));
+    (out, at, more)
+}
+
 impl<'a> Walk<'a> {
     /// The one place an issue is recorded. After a halt nothing is recorded.
     /// When the ordinary-issue count has reached [`MAX_PNG_ISSUES`] the issue
