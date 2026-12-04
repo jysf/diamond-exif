@@ -113,7 +113,7 @@ Clause 4's `Copyright` row moves to `Rights` (DEC-008 amendment, 2026-11-21): a 
 
 ## Amendment (2026-12-03, SPEC-046): the preview follows the writer's carrier rule
 
-**Status: proposed (jysf to accept before the SPEC-046 build).** It refines item 1 of the 2026-11-24 amendment for three region kinds. Everything else in this DEC and in DEC-009 rule 2 stands.
+**Status: accepted (jysf, 2026-12-03).** It refines item 1 of the 2026-11-24 amendment for three region kinds. Everything else in this DEC and in DEC-009 rule 2 stands.
 
 1. **The 2026-11-24 amendment was incomplete.** Its item 1 said a PNG or WebP preview "follows DEC-009 rule 2 as a JPEG's does". The writer does not: DEC-021 clause 4 and DEC-022 clause 4 remove opaque carriers under any policy holding a tag category, `Xmp`, `Iptc` or `OtherSegment` (every preset), although their audit category is `OtherSegment`.
    - So the preview showed `KeptUnread` where the strip removed. Measured at `9fc78fc` over the 131 distinct PNG and WebP `rewrite_*` seeds, under the five presets and the 16 single-category `Custom` policies, every strip that did not refuse: 1,635 of 6,379 region findings disagreed.
