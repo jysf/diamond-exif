@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 170077             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 26
   branch: feat/spec-047-cli-walk-no-follow
   pr: 89
   completed_at: 2026-12-04               # YYYY-MM-DD
-  notes: "tokens_total is left null: the orchestrator records the harness figure."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total 170,077 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (131 tool uses). duration_minutes 26 is the harness duration_ms 1,535,050 / 60,000, rounded."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-127: SPEC-047 last punch-list build: identity check on the way back to the starting directory
@@ -242,10 +242,10 @@ If you cannot complete the task:
 
 ### Cost self-report
 
-- **Tokens (total):** null. The orchestrator records the harness figure.
+- **Tokens (total):** 170,077, recorded by the orchestrator from the harness task-notification (`subagent_tokens`; 131 tool uses).
 - **Estimated USD:** null
-- **Duration (minutes):** not measured (the machine was heavily loaded; the long waits were builds and the oracle suites).
-- **Source of the number:** harness report (basis: agent-result)
+- **Duration (minutes):** 26, from the harness `duration_ms` 1,535,050 (the machine was heavily loaded; the long waits were builds and the oracle suites).
+- **Source of the number:** the harness task-notification `<usage>` block (basis `agent-result`).
 
 ### Drift and new artifacts
 
