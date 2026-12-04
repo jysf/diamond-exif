@@ -114,7 +114,7 @@ Ordered list of specs composing this stage. Format: `- [status] SPEC-ID (cycle) 
 - [x] SPEC-044 (shipped on 2026-12-03) — [S] Strip offset map and the output_offset contract (#3, #5): validate once and map every patch and scrub offset with one sorted removal map; `output_offset` returns `None` for any invalid plan; the WebP planner's target lookups use a set as PNG does; before-and-after scaling measured
 - [x] SPEC-045 (shipped on 2026-12-03) — [S] Borrowed chunk comparison in PNG and WebP verify (#4): no owned copies of fixed chunks; the VP8X flag mask is applied only to a VP8X whose data has the flags byte; peak memory measured
 - [x] SPEC-046 (shipped on 2026-12-04) — [S] Preview parity for PNG and WebP carriers (#1): one shared carrier rule for the preview, both planners and verify; DEC-020 amendment; a preview-vs-strip test over every region kind and preset
-- [ ] SPEC-047 (frame) — [M] CLI walk no-follow, narrowed (#2): `O_NOFOLLOW` on walked file opens (per-target constants, as `O_NONBLOCK`), dev/ino checks on files and directories, a race regression test; DEC-011 amendment naming the remaining directory/ancestor window
+- [ ] SPEC-047 (design, 2026-12-04: designed; DEC-011 amendment proposed; HANDOFF-121) — [M] CLI walk closed against symlink swaps (#2): a directory-relative walk (process working directory) with device/inode checks on every directory change, `O_NOFOLLOW` plus an identity check on walked file opens, deterministic hook tests and a racer regression test; DEC-011 amendment (jysf chose closing over narrowing, 2026-12-04)
 
 **Count:** 4 shipped / 1 active / 0 pending
 

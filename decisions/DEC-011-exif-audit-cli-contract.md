@@ -98,6 +98,42 @@ Rulings on the build's doubts and on what the verifier found. Only item 3 change
 4. **Parsing rulings:** size suffixes are upper-case only (`1K`, `2M`, `3G`); leading zeros are accepted and `0`, `0K` are rejected; `--help` and `--version` exit 0 even if their output cannot be written; `-h` and `-V` are recognised anywhere before the first `--`, including where an option's value would be (`--format --help` is Help).
 5. **`--json` and `--csv` have a stated default (off)** in `--help` like every other option.
 
+## Amendment (2026-12-04, SPEC-047): the walk is directory-relative, and a swap cannot redirect it
+
+**Status: proposed (claude-opus-5-5, 2026-12-04), awaiting jysf.**
+
+From the external review of 2026-12-03 (finding #2). The walk checked an entry with `symlink_metadata` and then listed or opened it **by path**. Swapping a walked directory, or any directory above it, for a symlink between the check and the use redirected the scan outside the tree. On macOS at `1db2414`, with a racer toggling the directory, 763 of 3,000 runs reported a file from outside the tree under an in-tree label; with the racer toggling an ancestor, 178 of 3,000 did. Amendment 2026-11-07 item 3 had accepted only the file-swap window, and that acceptance rested on the closing needing an fd-based directory API, which std lacks. It does not: the process working directory is a directory handle that std can move and check.
+
+1. **The walk works inside each directory it lists.**
+   - The walker changes the process working directory into a directory before listing it, and lists `.`.
+   - It finds each entry by its name relative to that directory: `symlink_metadata(name)`, and `open(name)` or a change into `name`.
+   - A label is still the argument as written joined with the names below it (part 3). Labels, order and every result on an unchanging tree are byte-identical to before.
+2. **Every change of directory is checked by identity.** After each change into a directory, the walker compares the device and inode numbers of `.` with those it recorded:
+   - entering a directory found in a walk: the `symlink_metadata` it took of that name, from the directory above, which was itself checked;
+   - returning to a level after its subdirectory: the numbers recorded when that level was entered.
+
+   On a mismatch the directory is reported `failed` with the new detail `changed during the scan`, and its remaining entries are not read. Because every relative name is resolved inside a directory whose identity was just checked, a symlink swapped in for a walked directory or for any directory above it cannot redirect the scan.
+3. **A walked file is opened by the walker, without following a final symlink, and checked by identity.**
+   - The walker opens the entry with `O_NONBLOCK | O_NOFOLLOW`, both typed per target as in item 3 of the 2026-11-07 amendment. `O_NOFOLLOW` is `0x100` on macOS and the BSDs, `0o400000` on Linux x86, x86-64 and RISC-V, and `0o100000` on Linux ARM and AArch64.
+   - The open handle must be a regular file with the device and inode numbers of the walk's `symlink_metadata`.
+   - The read uses that handle.
+   - Outcomes:
+     - an entry that became a symlink reports `symlink not followed`;
+     - one that became a FIFO or device reports `not a regular file`;
+     - any other different file reports `changed during the scan`.
+   - On a target with no `O_NOFOLLOW` constant, the identity check alone refuses a swapped symlink.
+4. **What is not covered.**
+   - **Named paths:** a path named on the command line is still followed (part 3). It is resolved from the directory the run started in. A change to a named path while it is being resolved is the user's own path.
+   - **Device and inode reuse:** a directory or file deleted and replaced, between the check and the use, by one that the file system gives the same device and inode numbers.
+   - **Targets without device and inode numbers:** there the walk is directory-relative but unchecked. None of the release targets is such a target.
+5. **The closed list of part 4 gains one text.** `changed during the scan` maps to `unreadable`, like the other conditions under which the file could not be read as found. Part 4's list becomes nine texts. The exit-code rules are unchanged: a `failed` entry makes the run incomplete (3).
+6. **The process working directory is the walker's.**
+   - The binary resolves nothing else by relative path while a walk is live.
+   - The walker returns to the starting directory before each named argument and when the walk ends.
+   - In-process tests that construct a walker hold one shared lock.
+
+This supersedes the 2026-11-07 amendment's item 3 acceptance of the symlink-swap window and answers question `cli-symlink-swap-window`. The non-blocking open and the handle's regular-file re-check stand.
+
 ## Alternatives considered
 
 - **Exit 1 for findings, 2 for everything else.** Rejected: usage mistakes, unreadable files and a failed write are different problems for a CI author.

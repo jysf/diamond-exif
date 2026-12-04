@@ -6,7 +6,7 @@
 task:
   id: SPEC-047
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: design  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -36,9 +36,9 @@ handoff:
   created_at: null
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
-  constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  decisions: [DEC-011, DEC-010]
+  constraints: [test-before-implementation, no-new-top-level-deps-without-decision]
+  related_specs: [SPEC-016]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-016's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "Closes review finding #2: a symlink swapped into a walked tree during a scan can no longer make exif-audit read a file outside the tree (763 of 3,000 racing runs before, 0 in the design prototype)."
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -67,7 +67,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 600000          # M: walker rewrite with hook tests, racer test, docs; build plus one verify
   sessions: []
   totals:
     tokens_total: 0
@@ -75,70 +75,170 @@ cost:
     session_count: 0
 ---
 
-# SPEC-047: CLI walk no-follow, narrowed (#2): `O_NOFOLLOW` on walked file opens (per-target constants, as `O_NONBLOCK`), dev/ino checks on files and directories, a race regression test; DEC-011 amendment naming the remaining directory/ancestor window
-
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-047]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
+# SPEC-047: CLI walk closed against symlink swaps (#2): a directory-relative walk with identity checks, `O_NOFOLLOW` on walked file opens; DEC-011 amendment
 
 ## Context
 
-Review finding #2 (STAGE-016, PROJ-001). The CLI walk (`src/bin/exif-audit/walk.rs:102`) checks `symlink_metadata` and then lists (`:70`) or opens (`read.rs:133`) by path, so swapping a walked directory or an ancestor for a symlink redirects the scan outside the tree (1,947 of 2,794 racer runs). DEC-011's amendment item 3 accepts only the file-swap window (question `cli-symlink-swap-window`). jysf chose to narrow the race on every platform, not to close it on Linux. Triage evidence: STAGE-016 Design Notes item 2.
+Review finding #2 (STAGE-016, PROJ-001).
+- **How the walk works today:** `src/bin/exif-audit/walk.rs` checks each entry with `symlink_metadata` and then lists it (`fs::read_dir(&dir)`) or hands its path to `read.rs`, which opens it by path (`read_file`). Every use resolves the whole path again.
+- **The race:** swapping a walked directory, or any directory above it, for a symlink between the check and the use redirects the scan outside the tree.
+- **Measured at design** on macOS at `1db2414`, release build. The racer `/private/tmp/claude-501/spec047-design/race.py` toggles a tree between a directory and a symlink to an outside tree with the same names; only the outside files are JPEGs. Over 3,000 runs per case:
+
+  | Case | Runs with an outside file | Outside files |
+  |---|---|---|
+  | Directory swap (`root/sub`) | 763 | 2,374 |
+  | Ancestor swap (`root2/a`, files in `a/sub`) | 178 | 643 |
+  | Per-file swap | 0 | 0 |
+
+  The per-file case shows 0 here only because this racer is slow; the SPEC-016 verifier measured 18 in 1,500.
+- **What is already decided:** DEC-011's 2026-11-07 amendment item 3 accepts only the file-swap window (question `cli-symlink-swap-window`).
+- **Why the frame changed:**
+  - The frame said "narrowed", because std has no fd-based directory API.
+  - At design, a prototype walked with the process working directory as the directory handle. It changes into each directory, checks the device and inode numbers of `.`, and lists and opens names relative to it.
+  - Results:
+    - 0 outside files in all three cases over 3,000 runs each;
+    - JSON output byte-identical to `1db2414` over the 5,602 files of `fuzz/seeds` and `tests`.
+  - jysf chose to close the race this way (2026-12-04), instead of the narrowed design.
+- **The prototype** is at `/private/tmp/claude-501/spec047-design/cwd/src/bin/exif-audit/{walk,read,main}.rs`. It is a sketch to learn from, not to copy: it has no tests, no hook, and no non-Unix fallback.
 
 ## Goal
 
-Walked files are opened with `O_NOFOLLOW` (per-target constants, as `O_NONBLOCK`) and checked by dev/ino against the walk's metadata, walked directories are checked by dev/ino around their listing, named paths still follow symlinks, and DEC-011 names the remaining directory/ancestor window; no dependency and no `unsafe`.
+A directory found in a walk, or any directory above a walked entry, swapped for a symlink at any moment can no longer make `exif-audit` read a file outside the tree. On an unchanging tree, labels, order and output are unchanged. Named paths are still followed. There is no new dependency and no `unsafe`. DEC-011 states the rule and its limits.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- **Files to read:**
+  - `src/bin/exif-audit/walk.rs`, `read.rs`, `main.rs` (the loop at about line 95), `exit.rs`;
+  - `tests/cli.rs`: the symlink, FIFO and loop tests at about lines 740 to 840, and the helpers in `tests/support/cli_tree.rs`.
+- **Decisions:**
+  - DEC-011: part 3 "Symlinks", part 4 (the closed list), the 2026-11-07 amendment item 3, and the 2026-12-04 amendment (proposed, normative once accepted).
+  - DEC-010: failure wording.
+- **Questions:** `cli-symlink-swap-window` (answered by this spec).
 
 ## Outputs
 
-What the implementer will produce.
-
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+- **`src/bin/exif-audit/walk.rs`:**
+  - The walker owns the process working directory while it runs. It captures the starting directory in `new`, returns to it before each named argument, and returns to it when the walk ends, including on `Drop`.
+  - Each `Level` records its label, the path used to return to it, and its identity: `Option<(u64, u64)>`, device and inode, from `std::os::unix::fs::MetadataExt` under `cfg(unix)`, and `None` elsewhere. Identities compare unequal only when both are `Some` and differ.
+  - **Entering a directory found in a walk:**
+    1. `set_current_dir(name)`, relative to the checked level;
+    2. compare `metadata(".")` with the `symlink_metadata(name)` identity;
+    3. on a match, list `.`;
+    4. on a mismatch, report the label failed with `changed during the scan`, and push no level.
+  - **Entering a named directory:** followed, as today. Resolve it from the starting directory, then record the identity of `.` after the change.
+  - **Returning to a level after its child:** `set_current_dir` to the level's path, then compare with the recorded identity. On a mismatch, report the level's label failed with `changed during the scan` and drop its remaining names.
+  - **A walked regular file is opened by the walker:**
+    - `read::open_entry(name)`, relative, with `O_NONBLOCK | O_NOFOLLOW`;
+    - the handle's metadata must be a regular file with the walk's identity;
+    - `Item::File` carries the open `File`.
+  - **When the walked file's open or check fails:**
+    - the open fails and `symlink_metadata(name)` now shows a symlink: `symlink not followed`;
+    - any other open error: `io_failure` as today;
+    - the handle is not a regular file: `not a regular file`;
+    - the identity differs: `changed during the scan`.
+  - **A named regular file** is opened by the walker too (followed, `O_NONBLOCK`), with the regular-file check on the handle.
+- **`src/bin/exif-audit/read.rs`:**
+  - Add `O_NOFOLLOW`, typed per target beside `O_NONBLOCK`, with the same comment style:
+    - `0x100`: macOS, iOS, FreeBSD, OpenBSD, NetBSD, DragonFly;
+    - `0o400000`: Linux x86, x86-64, RISC-V 64;
+    - `0o100000`: Linux ARM, AArch64;
+    - `0`: any other target.
+  - Add `CHANGED: &str = "changed during the scan"`. Add it to `CLOSED_LIST` (now 9) and to the module docs.
+  - Split `read_file` into the walker's opens and `read_open(file: File, max_size) -> Loaded`. The sniff-first and size-cap logic stays as it is, applied to the handle.
+- **`src/bin/exif-audit/main.rs`:** `Item::File(file) => read::read_open(file, opts.max_size)`. Nothing else in the binary uses a relative path while the walk runs; confirm with a grep and state it in the handback.
+- **`README.md`:** the CLI walk sentence (about line 97) and the privacy paragraph (about line 134) say that the walk works inside each directory and that a symlink swapped in during the scan is not followed; they also name the new detail. If `--help` text lists the failure texts or the symlink rule, update it the same way.
+- **`CHANGELOG.md` `[Unreleased]`:** a Fixed entry with the before and after race figures from this spec's measurement, and the new detail text under Changed.
+- **`guidance/questions.yaml`:** `cli-symlink-swap-window` → `status: answered`, with a note pointing to DEC-011's 2026-12-04 amendment and SPEC-047.
+- **Not modified:** the library (`src/` outside `src/bin/exif-audit/`), `tests/golden/`, `fuzz/` (the `cli_args` target covers parsing only), `Cargo.toml` dependencies.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] **AC1. Unchanged on a still tree.** Every existing `tests/cli.rs` test and every bin unit test passes, with only the edits named in Failing Tests: the closed list goes from 8 to 9, and types change where `Candidate` or `Item` lose `Clone`/`Eq`. Among them, `symlink_in_a_walk_is_reported_not_followed`, `named_symlink_is_followed` and `symlink_loop_does_not_hang` are unchanged. In the handback, report a `cmp` of `exif-audit --json fuzz/seeds tests` output between `origin/main` and the branch: it must be identical.
+- [ ] **AC2. Directory checks, deterministic.** Through a test-only hook (Notes), each swap below, made at the named point, produces no `container: jpeg` entry (no outside file read) and the stated failure:
+  - (a) a found directory swapped for a symlink to an outside tree after its `symlink_metadata` and before the change into it: the directory label fails `changed during the scan`.
+  - (b) the level above swapped while the walker is inside a child, before it returns: the level fails `changed during the scan`, and none of its remaining names is read.
+  - (c) an ancestor two levels up swapped after a file's `symlink_metadata` and before its open: the file is read from the checked directory. Its result is the in-tree file's, because the walker's working directory is the checked directory, not the path.
+  - (d) a directory swapped after the change into it and before the listing: the listing is of the checked directory. The swapped-in tree's extra name `only-outside.jpg` never appears as a label.
+- [ ] **AC3. File checks, deterministic.** Through the hook, at the point after `symlink_metadata` of a walked regular file and before its open:
+  - (a) the file is replaced by a symlink to an outside JPEG: `symlink not followed`;
+  - (b) the file is replaced by a different regular file: `changed during the scan`;
+  - (c) the file is replaced by a FIFO: `not a regular file`, with no hang.
+- [ ] **AC4. `O_NOFOLLOW` really is the flag.** On every `cfg` with a non-zero constant (run on macOS and Linux x86-64 in CI), `open_entry` of a symlink to a regular file fails, and `open_entry` of a regular file succeeds. Test names state the platform.
+- [ ] **AC5. Racer regression (integration).** In `tests/cli.rs`, `cfg(unix)`, a racer thread toggles `root/sub` between a directory and a symlink to an outside tree of JPEGs with the same names, while the test runs the release or debug binary 200 times on `root`. No run reports a `jpeg` entry. The test must fail at `origin/main`'s walker (the red commit shows it): at design, 763 of 3,000 runs. It finishes in under 30 s.
+- [ ] **AC6. Named paths still followed.** A named symlink to a directory is walked, and a named symlink to a file is read (`named_symlink_is_followed`). A relative named path is resolved from the starting directory even after a previous argument's walk: a test with two relative arguments, the first a directory with subdirectories.
+- [ ] **AC7. Working directory restored.** After a `Walker` is driven to the end, and after one is dropped part-way, `std::env::current_dir()` equals the value before `new` (unit tests, under the shared lock).
+- [ ] **AC8. Docs and decisions.**
+  - DEC-011's 2026-12-04 amendment is accepted before the red commit. If jysf changes it, the build follows the accepted text.
+  - The README, CHANGELOG and `--help` changes are as in Outputs.
+  - `cli-symlink-swap-window` is answered.
+  - Every line of the closed list matches between `read.rs`, DEC-011 part 4 as amended, and README.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Written into the red commit before any `src/` change. Names are binding; bodies are the builder's.
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+- **`tests/cli.rs`:**
+  - `a_directory_swapped_for_a_symlink_during_the_scan_never_reads_outside_the_tree` (AC5). The racer and 200 runs; assert no `"container":"jpeg"` in any run, and report the number of runs that had a `failed` entry.
+  - `relative_named_paths_resolve_from_the_starting_directory_after_a_walk` (AC6). Two relative arguments; the second is a file beside the first directory.
+- **`src/bin/exif-audit/walk.rs` `#[cfg(test)] mod tests`, under the shared lock:**
+  - `a_found_directory_swapped_before_entry_is_reported_changed` (AC2a)
+  - `a_level_swapped_while_in_a_child_is_reported_changed_and_not_read` (AC2b)
+  - `an_ancestor_swapped_before_a_file_open_reads_the_checked_directory` (AC2c)
+  - `a_directory_swapped_before_listing_lists_the_checked_directory` (AC2d)
+  - `a_file_swapped_for_a_symlink_before_open_is_symlink_not_followed` (AC3a)
+  - `a_file_replaced_before_open_is_reported_changed` (AC3b)
+  - `a_file_swapped_for_a_fifo_before_open_is_not_a_regular_file` (AC3c)
+  - `the_working_directory_is_restored_after_a_full_and_a_partial_walk` (AC7)
+- **`src/bin/exif-audit/read.rs` tests:**
+  - `open_entry_refuses_a_symlink_and_opens_a_file` (AC4), under `cfg` for the targets with a non-zero constant;
+  - the closed-list tests updated to 9 texts.
+
+At red: the hook point and `open_entry` may exist as stubs that keep today's behaviour, so the tests compile and fail for the stated reason. Name each failing assertion in the handback.
 
 ## Non-Goals
 
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
-
-- ...
+- **Following symlinks inside walks, or a `--follow-symlinks` option** (DEC-011 part 6).
+- **Closing the window for named paths.** They are followed on purpose.
+- **Windows-specific identity**, which std has not stabilised, and any non-Unix release target.
+- **Defending against device and inode reuse.** DEC-011 names it as a limit.
+- **Parallel scanning**, or any other change to output, order, exit codes or the report.
+- **Library changes; STAGE-016's other work.**
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- **The hook.** Add a `#[cfg(test)]` field on `Walker`: `hook: Option<Box<dyn FnMut(Point, &Path)>>`, where `Point` is an enum of the named points:
+  - `BeforeEnter(name)`;
+  - `BeforeReturn(level label)`;
+  - `BeforeList`;
+  - `BeforeOpen(name)`.
+
+  The walker calls it with the relative name or label. The field is compiled out of non-test builds. Do not add a runtime switch, an environment variable, or a feature for it.
+- **The shared lock.** The process working directory is global, so every in-process test that constructs a `Walker`, or relies on the working directory, holds one `static CWD: Mutex<()>`, recovering from poisoning. Grep the bin's tests for any relative-path use outside the walker and say what you found. `tests/cli.rs` runs the binary as a child process and is unaffected.
+- **Identity on non-Unix.** `fn identity(m: &Metadata) -> Option<(u64, u64)>`: under `cfg(unix)`, `Some((m.dev(), m.ino()))`; otherwise `None`. A `None` never reports `changed`. Keep the code compiling on non-Unix (`cargo check --target` is not required; a `cfg` review is enough), but do not add Windows CI.
+- **Unwrapping.** The five-lint deny set and `forbid(unsafe_code)` apply. The prototype's `self.stack[...]` and `len() - 1` must become `last()`/`get()` and checked arithmetic.
+- **Reading the code.** `read_open` keeps the existing comments about the sniff and the size cap. Keep `walk.rs` and `read.rs` as the only `std::fs` code of the binary (their module docs say so), and update those module docs to describe the directory-relative walk.
+- **Racer test timing.** Use the built binary (`env!("CARGO_BIN_EXE_exif-audit")`) and a racer thread that stops on a flag. Rename-based toggling, as in the design racer:
+  1. `rename(sub, hold)`;
+  2. `symlink(outside, sub)`;
+  3. `remove_file(sub)`;
+  4. `rename(hold, sub)`.
+
+  Tolerate `not found` failures in runs.
+
+## Mutant classes the guards must reject
+
+Verify judges against this list. A fault outside it is a note unless it shows an outside file read, a wrong label, a hang or a panic.
+
+1. **The entry check is dropped:** no identity check after entering a found directory. AC2a, AC5.
+2. **The return check is dropped:** no identity check when returning to a level. AC2b.
+3. **Files are opened by label path, not by relative name.** AC2c, AC5.
+4. **The listing is by label path, not `.`.** AC2d.
+5. **`O_NOFOLLOW` is 0 on macOS or Linux x86-64.** AC4. AC3a then reports `changed during the scan` instead.
+6. **The file identity check is dropped.** AC3b.
+7. **The handle's regular-file check is dropped.** AC3c.
+8. **The working directory is not restored before a named argument.** AC6.
+9. **The working directory is not restored at the end or on drop.** AC7.
+10. **Named paths are no longer followed.** AC6, `named_symlink_is_followed`.
 
 ---
 
