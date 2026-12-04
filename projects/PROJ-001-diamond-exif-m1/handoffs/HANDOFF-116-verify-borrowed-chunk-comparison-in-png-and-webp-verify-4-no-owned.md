@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-045
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 45
+  branch: claude/spec-045-verify2
+  pr: 85
+  completed_at: 2026-12-03         # YYYY-MM-DD
+  notes: "Re-verify of the SPEC-045 punch-list round, PR #85 at 085bd7d, by one subagent (claude-opus-5-5) with no token counter: tokens_total is left null for the orchestrator to record the harness figure. Verdict APPROVED at 085bd7d: both punch items closed by tests that fail under the planted faults, library unchanged, gates green."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -169,38 +169,77 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** verified PR #85 (`feat/spec-045-borrowed-verify`) at `085bd7d`; this handback is on `claude/spec-045-verify2`.
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** Yes. Both HANDOFF-114 punch items are closed by tests that fail under the planted faults and pass on the real code. The library is unchanged, and every gate is green.
+- **For `verify`:** ✅ **APPROVED at `085bd7d`**.
+
+**Evidence per handoff item**
+
+All plants were made in separate copies of `085bd7d` (`git archive`) under `/private/tmp/claude-501/spec045-verify2/`, each with its own `CARGO_TARGET_DIR`. Each ran `cargo test --lib write::verify` on Rust 1.90.0.
+
+1. **Item 1 is closed.**
+   - **Plant A** (`png_kept(&cin).zip(png_kept(&cout)).all(|(a, b)| a == b)`): 35 passed, 2 failed. The failures are exactly `png_an_input_without_iend_and_an_output_with_it_fails_check_scan` and `png_a_chunk_after_iend_replaced_by_one_of_the_same_length_fails_check_scan`, each with `left: Ok(())`. On the real code both pass (repo test gate below).
+   - **They reach check (c) and are refused by the kept-sequence comparison.** Plant C makes only that comparison always pass (`if false && !png_kept(..).eq(..)`). Both new tests then return `Ok(())`, so their inputs pass checks (a), (b), the rest of (c), (d), (g), (h) and (e). The only thing that refuses them on the real code is the length-aware `eq`. Plant C also flips `png_an_extra_or_a_missing_kept_chunk_fails_check_scan` and `png_a_changed_image_chunk_fails_check_scan` to `Ok`, as expected.
+   - **The kept sequences** (a probe in the Plant C copy) are prefix pairs:
+     - case (a): `[IHDR, IDAT]` against `[IHDR, IDAT, IEND]`;
+     - case (b): `[IHDR, IDAT, IEND]` against `[IHDR, IDAT, IEND, zzZZ]`. The input's `tEXt` is removable, so it is filtered out.
+   - **The `zzZZ` construction keeps the trailer byte count equal.** The `tEXt` data is `Author\0xy`, 9 bytes. The `tEXt` chunk and the `zzZZ` chunk are both 21 bytes, and both files are 84 bytes. `kept_findings` under `Authorship` gives `trailer_before = 21` and `trailer_after = 21`, with no kept keys on either side. The builder's 9-byte reading is right; HANDOFF-114's "8 data bytes" was a miscount.
+2. **Item 2 is closed.**
+   - **Plant B** (input side masked only: `masked(a) == b.2.get(FLAGS_AT).copied()`): 36 passed, 1 failed. The failure is exactly `webp_a_kept_flag_bit_is_the_same_on_both_sides` (`left: Err(Scan)`, `right: Ok(())`). It passes on the real code.
+   - **Plant D** (output side masked only: `a.2.get(FLAGS_AT).copied() == masked(b)`): 33 passed, 4 failed. It is caught by these tests:
+     - `webp_a_kept_flag_bit_is_the_same_on_both_sides` (new);
+     - `webp_a_clean_removal_with_the_xmp_flag_cleared_passes_every_check`;
+     - `webp_a_changed_vp8x_flag_bit_outside_the_three_fails_check_scan`;
+     - `webp_an_extra_or_a_missing_kept_chunk_fails_check_scan` (its `Ok(())` assertion at line 930).
+3. **The library is unchanged.**
+   - `git diff --name-only 9182d1a 085bd7d -- src/` lists only `src/write/verify_tests.rs`, so `src/write/verify.rs` and every other file under `src/` are byte-identical to `9182d1a`.
+   - `git diff 2a0b863 085bd7d -- tests/golden/` is empty, so `strip-digests.txt` is unchanged.
+   - `Cargo.toml`, `Cargo.lock`, `fuzz/` and `tests/` are unchanged in the round.
+   - The round adds 46 lines, all tests: 34 to 37 `#[test]` in `verify_tests.rs`.
+4. **HANDOFF-113's corrected row is accurate.**
+   - Only the "PNG comparison drops the length check (zip)" row changed (commit `480829b`). It names the two new tests, which are the ones Plant A fails.
+   - It is dated "Corrected 2026-12-03", and it keeps the old wording ("NOT caught: equivalent mutant") quoted as the reason for the correction.
+   - Every other row of the table is byte-identical.
+5. **Gates at `085bd7d`, Rust 1.90.0. All exit 0.**
+   - `just lint`, `just lint-no-allow` and `just forbid-unsafe`.
+   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: 1,743 passed, 0 failed, 26 ignored (the standing per-binary `#[ignore]`), 0 `SKIP` lines. All 37 `write::verify` tests pass.
+   - `just doc`; `just validate` (48 artifacts, 212 parse); `just cost-audit`; `cargo fmt --check`.
+   - **Clippy on latest stable: 1.100.1** (clippy 0.1.100, 2026-11-25). Both `--all-targets -- -D warnings` and CI's `--all-targets --all-features -- -D warnings` are clean.
+     - The builder's "latest stable (1.98.0)" was not latest stable. A `1.98.0` toolchain is installed beside `stable` = 1.100.1, so the builder's clippy run was answered by 1.98.0. It does no harm, since 1.100.1 is clean too.
+   - `fuzz/Cargo.lock` is unmodified. The worktree was clean after the gates.
+   - **PR #85 CI at `085bd7d`:** all 28 checks SUCCESS (CI run 47232021045, Process run 47232020741).
+
+**Notes (outside the fixed list; none changes a check result, an output or a panic)**
+
+- The comment in `png_a_chunk_after_iend_replaced_by_one_of_the_same_length_fails_check_scan` says the kept chunks "differ only in that last pair". The input's `tEXt` is removable and so is filtered out, which means there is no pair. The output's sequence is longer by one (`zzZZ`). A one-line wording fix would make it read "the output has one kept chunk more", if wanted.
+- HANDOFF-114 counted "36" `write::verify` unit tests at `bd48a8a`; there were 34 (`git show 9182d1a:src/write/verify_tests.rs`). The builder's 34 + 3 = 37 is right.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The verifier has no token counter; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 45
+- **Source of the number:** none available to the agent (harness report, recorded by the orchestrator)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - The builder wrote the PNG cases as two separate tests, not as cases in the existing test. This is acceptable: each is named for its shape, and both fail under Plant A.
+  - The `zzZZ` data is 9 bytes, not 8. This is correct (item 1).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Optionally, the one-line comment fix above.
+  - Optionally, have handoffs say "check `rustc +stable --version`" so the clippy toolchain is unambiguous when pinned toolchains are installed side by side.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material. The handoff's suggestion to plant "check (c) always passes" gave a direct proof of where each test is refused.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — "Latest stable" should be pinned to the `stable` channel by name (`cargo +stable clippy`), since several numbered toolchains are installed and the builder's run picked 1.98.0.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — The same: plant all four faults in parallel copies at once while the full gate runs, then add a probe test for the byte counts.
