@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 600000          # M: walker rewrite with hook tests, racer test, docs; build plus one verify
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-121
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 284569
+      estimated_usd: null
+      duration_minutes: 42
+      recorded_at: 2026-12-04
+      notes: "tokens_total 284,569 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (132 tool uses). duration_minutes 42 is the harness duration_ms 2,503,465 / 60,000, rounded; the builder had estimated 330."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 284569
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-047: CLI walk closed against symlink swaps (#2): a directory-relative walk with identity checks, `O_NOFOLLOW` on walked file opens; DEC-011 amendment

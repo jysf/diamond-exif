@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 284569             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 330
+  duration_minutes: 42
   branch: feat/spec-047-cli-walk-no-follow
   pr: 89
   completed_at: 2026-12-04
-  notes: "tokens_total is null: this implementer session exposes no token count; the orchestrator records the harness figure. Duration is an estimate (wall clock, including about 60 minutes of waiting for the full test suite and mutant runs)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total 284,569 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (132 tool uses). duration_minutes 42 is the harness duration_ms 2,503,465 / 60,000, rounded; the builder had estimated 330."
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-121: SPEC-047 build, CLI walk closed against symlink swaps
@@ -269,10 +269,10 @@ Platform-named pins: `o_nofollow_is_0x100_on_macos_and_the_bsds`, `o_nofollow_is
 
 ### Cost self-report
 
-- **Tokens (total):** null. This implementer session exposes no token count to me; the orchestrator records the harness figure.
+- **Tokens (total):** 284,569, recorded by the orchestrator from the harness task-notification (`subagent_tokens`; 132 tool uses). The builder's session exposed no count.
 - **Estimated USD:** null.
-- **Duration (minutes):** about 330 (an estimate, wall clock; about an hour of it was waiting on the full suite and the mutant runs).
-- **Source of the number:** none available (basis `agent-result` in the front-matter, with `tokens_total: null`).
+- **Duration (minutes):** 42, from the harness `duration_ms` 2,503,465. The builder had estimated about 330.
+- **Source of the number:** the harness task-notification `<usage>` block (basis `agent-result`).
 
 ### Drift and new artifacts
 
