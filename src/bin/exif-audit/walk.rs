@@ -440,7 +440,8 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// Give the working directory back. When the starting directory is
+    /// Give the working directory back, once the walker has changed it (before
+    /// that there is nothing to give back). When the starting directory is
     /// unknown (`home` is `Err`) there is nothing to give back: the working
     /// directory stays where the walk left it, which is why a relative named
     /// path is then refused once the walker has moved. A return that fails
@@ -448,6 +449,12 @@ impl<'a> Walker<'a> {
     /// return that lands in a directory other than the recorded one (the path
     /// was swapped) makes it unknown as `Changed`.
     fn go_home(&mut self) {
+        // Until the walker has changed directory the working directory is the
+        // starting directory itself (whatever its path now leads to): going
+        // back by path would only let a swap of that path move the walker.
+        if !self.moved {
+            return;
+        }
         if let Ok(home) = &self.home {
             let back = std::env::set_current_dir(&home.path)
                 .and_then(|()| fs::metadata("."))
