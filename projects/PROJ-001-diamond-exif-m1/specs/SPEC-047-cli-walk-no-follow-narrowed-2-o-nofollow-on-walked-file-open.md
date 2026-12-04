@@ -89,10 +89,20 @@ cost:
       duration_minutes: 16
       recorded_at: 2026-12-04
       notes: "tokens_total 198,972 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (65 tool uses). duration_minutes 16 is the harness duration_ms 972,856 / 60,000, rounded; the verifier had estimated 60. Verdict PUNCH LIST at 47a1e66: 1 M, 3 L."
+    - cycle: build
+      handoff: HANDOFF-123
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: harness-report
+      tokens_total: 166918
+      estimated_usd: null
+      duration_minutes: 29
+      recorded_at: 2026-12-04
+      notes: "tokens_total 166,918 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (49 tool uses). duration_minutes 29 is the harness duration_ms 1,754,440 / 60,000, rounded."
   totals:
-    tokens_total: 483541
+    tokens_total: 650459
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-047: CLI walk closed against symlink swaps (#2): a directory-relative walk with identity checks, `O_NOFOLLOW` on walked file opens; DEC-011 amendment
@@ -176,7 +186,7 @@ A directory found in a walk, or any directory above a walked entry, swapped for 
 - [ ] **AC1. Unchanged on a still tree.** Every existing `tests/cli.rs` test and every bin unit test passes, with only the edits named in Failing Tests: the closed list goes from 8 to 9, and types change where `Candidate` or `Item` lose `Clone`/`Eq`. Among them, `symlink_in_a_walk_is_reported_not_followed`, `named_symlink_is_followed` and `symlink_loop_does_not_hang` are unchanged. In the handback, report a `cmp` of `exif-audit --json fuzz/seeds tests` output between `origin/main` and the branch: it must be identical.
 - [ ] **AC2. Directory checks, deterministic.** Through a test-only hook (Notes), each swap below, made at the named point, produces no `container: jpeg` entry (no outside file read) and the stated failure:
   - (a) a found directory swapped for a symlink to an outside tree after its `symlink_metadata` and before the change into it: the directory label fails `changed during the scan`.
-  - (b) the level above swapped while the walker is inside a child, before it returns: the level fails `changed during the scan`, and none of its remaining names is read.
+  - (b) the level above swapped while the walker is inside a child, before it returns: no outside file is read. *(Revised 2026-12-04 after the HANDOFF-122 verify, with DEC-011's clarified item 2: the walker returns by `..`.)* If `..` is still the checked level (the level was renamed aside and a symlink put in its place), the rest of the level is read from that checked directory, under its labels. If `..` is not the level (the child was moved too) and the full-path fallback does not match, the level fails `changed during the scan` and none of its remaining names is read.
   - (c) an ancestor two levels up swapped after a file's `symlink_metadata` and before its open: the file is read from the checked directory. Its result is the in-tree file's, because the walker's working directory is the checked directory, not the path.
   - (d) a directory swapped after the change into it and before the listing: the listing is of the checked directory. The swapped-in tree's extra name `only-outside.jpg` never appears as a label.
 - [ ] **AC3. File checks, deterministic.** Through the hook, at the point after `symlink_metadata` of a walked regular file and before its open:

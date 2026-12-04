@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: harness-report
-  tokens_total: null               # not measured by the agent; the orchestrator records the harness figure
+  tokens_total: 166918             # recorded by the orchestrator from the harness
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 29
   branch: feat/spec-047-cli-walk-no-follow
   pr: 89
   completed_at: 2026-12-04
-  notes: "tokens_total is null on purpose: the agent has no token counter in this harness; the orchestrator records the harness figure."
-  synced_at: null                  # stamped by `just handback-sync` - do not edit
+  notes: "tokens_total 166,918 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (49 tool uses). duration_minutes 29 is the harness duration_ms 1,754,440 / 60,000, rounded."
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-123: SPEC-047 punch-list build, HANDOFF-122 items 1 to 4
@@ -214,10 +214,10 @@ The racer cannot catch 1 to 3 (known from HANDOFF-121); the unit tests are their
 
 ### Cost self-report
 
-- **Tokens (total):** null. The agent has no token counter; the orchestrator records the harness figure.
+- **Tokens (total):** 166,918, recorded by the orchestrator from the harness task-notification (`subagent_tokens`; 49 tool uses).
 - **Estimated USD:** null
-- **Duration (minutes):** not measured
-- **Source of the number:** none available to the agent
+- **Duration (minutes):** 29, from the harness `duration_ms` 1,754,440.
+- **Source of the number:** the harness task-notification `<usage>` block (basis `agent-result`).
 
 ### Drift and new artifacts
 
