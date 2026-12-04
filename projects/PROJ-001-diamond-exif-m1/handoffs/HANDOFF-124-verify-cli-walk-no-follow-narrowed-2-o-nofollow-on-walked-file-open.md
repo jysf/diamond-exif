@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 202792             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 50
+  duration_minutes: 15
   branch: claude/spec-047-verify2
   pr: 89
   completed_at: 2026-12-04         # YYYY-MM-DD
-  notes: "tokens_total left null: the orchestrator records the harness figure from the task notification. Verdict PUNCH LIST at c2a5f93: 2 L (starting-directory residuals of item 3)." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total 202,792 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (82 tool uses). duration_minutes 15 is the harness duration_ms 910,412 / 60,000, rounded; the verifier had estimated 50. Verdict PUNCH LIST at c2a5f93: 2 L (starting-directory residuals of item 3)." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-124: SPEC-047 re-verify after the punch-list build
@@ -323,10 +323,10 @@ Toolchain 1.90.0, macOS.
 
 ### Cost self-report
 
-- **Tokens (total):** null. The orchestrator records the harness figure from the task notification.
+- **Tokens (total):** 202,792, recorded by the orchestrator from the harness task-notification (`subagent_tokens`; 82 tool uses).
 - **Estimated USD:** null
-- **Duration (minutes):** about 50 (estimate).
-- **Source of the number:** harness report, recorded by the orchestrator.
+- **Duration (minutes):** 15, from the harness `duration_ms` 910,412. The verifier had estimated about 50.
+- **Source of the number:** the harness task-notification `<usage>` block (basis `agent-result`).
 
 ### Drift and new artifacts
 

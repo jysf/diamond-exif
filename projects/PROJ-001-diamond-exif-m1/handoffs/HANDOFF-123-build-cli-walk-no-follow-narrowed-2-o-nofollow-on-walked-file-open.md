@@ -49,7 +49,7 @@ handback:
   status: completed                # completed | blocked | rejected
   agent: claude-sonnet-5-5
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: harness-report
+  basis: agent-result
   tokens_total: 166918             # recorded by the orchestrator from the harness
   estimated_usd: null
   duration_minutes: 29
