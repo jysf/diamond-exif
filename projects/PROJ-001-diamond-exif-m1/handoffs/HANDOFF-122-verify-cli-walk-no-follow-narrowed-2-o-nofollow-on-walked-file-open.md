@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 198972             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 60
+  duration_minutes: 16
   branch: claude/spec-047-verify
   pr: 89
   completed_at: 2026-12-04         # YYYY-MM-DD
-  notes: "tokens_total left null: the verifier's session exposes no token count; the orchestrator records the harness figure (task-notification usage). duration_minutes is the verifier's estimate. Verdict PUNCH LIST at 47a1e66: 1 M, 3 L."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total 198,972 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (65 tool uses). duration_minutes 16 is the harness duration_ms 972,856 / 60,000, rounded; the verifier had estimated 60. Verdict PUNCH LIST at 47a1e66: 1 M, 3 L."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-122: SPEC-047 verify, CLI walk closed against symlink swaps
@@ -318,9 +318,9 @@ Scratch work is in `/private/tmp/claude-501/spec047-verify/`: `main` and `branch
 
 ### Cost self-report
 
-- **Tokens (total):** null. This verifier session exposes no token count; the orchestrator records the harness figure from the task notification.
+- **Tokens (total):** 198,972, recorded by the orchestrator from the harness task-notification (`subagent_tokens`; 65 tool uses).
 - **Estimated USD:** null
-- **Duration (minutes):** about 60 (estimate)
+- **Duration (minutes):** 16, from the harness `duration_ms` 972,856. The verifier had estimated about 60.
 - **Source of the number:** harness report (recorded by the orchestrator)
 
 ### Drift and new artifacts

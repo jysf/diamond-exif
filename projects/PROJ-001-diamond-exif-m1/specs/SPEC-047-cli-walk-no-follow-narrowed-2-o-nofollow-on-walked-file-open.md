@@ -79,10 +79,20 @@ cost:
       duration_minutes: 42
       recorded_at: 2026-12-04
       notes: "tokens_total 284,569 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (132 tool uses). duration_minutes 42 is the harness duration_ms 2,503,465 / 60,000, rounded; the builder had estimated 330."
+    - cycle: verify
+      handoff: HANDOFF-122
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 198972
+      estimated_usd: null
+      duration_minutes: 16
+      recorded_at: 2026-12-04
+      notes: "tokens_total 198,972 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (65 tool uses). duration_minutes 16 is the harness duration_ms 972,856 / 60,000, rounded; the verifier had estimated 60. Verdict PUNCH LIST at 47a1e66: 1 M, 3 L."
   totals:
-    tokens_total: 284569
+    tokens_total: 483541
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-047: CLI walk closed against symlink swaps (#2): a directory-relative walk with identity checks, `O_NOFOLLOW` on walked file opens; DEC-011 amendment
