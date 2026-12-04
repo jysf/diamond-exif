@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-04
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-047
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  basis: harness-report
+  tokens_total: null               # not measured by the agent; the orchestrator records the harness figure
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  branch: feat/spec-047-cli-walk-no-follow
+  pr: 89
+  completed_at: 2026-12-04
+  notes: "tokens_total is null on purpose: the agent has no token counter in this harness; the orchestrator records the harness figure."
+  synced_at: null                  # stamped by `just handback-sync` - do not edit
 ---
 
 # HANDOFF-123: SPEC-047 punch-list build, HANDOFF-122 items 1 to 4
@@ -180,38 +179,61 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-047-cli-walk-no-follow`, PR #89 (not merged).
+- **Commits:** red `65800a7`, green `a89f098`, handback commit: the tip of the branch (a file cannot name its own commit).
+- **Completed at:** 2026-12-04
+- **All acceptance criteria met?** Yes, with the deviation below (AC2b and AC2c expectations change).
+
+**Items**
+
+1. **Item 1 (M), return by `..`.** `Walker` tracks where the working directory is (`Cwd::{Top, Level, Child, Elsewhere}`, replacing `at_top`). `return_to_top` goes `..` from a child, stays put (checks `.`) when the change into the child failed, and goes straight to the level's full path when the cwd is `Elsewhere` (a child that failed its entry check, or a dropped level). The identity check follows every way in (`..`, in place, fallback). `Level.id` is recorded for every level, named arguments included, so no path skips the check. Module docs updated; the README and CHANGELOG did not mention the limit (the CHANGELOG sentence is reworded under item 2).
+   - Test `a_still_tree_whose_absolute_path_exceeds_the_path_limit_is_read_in_full` (walker unit test, `CWD` lock held, because it must change the process working directory; a `tests/cli.rs` test would need a child process). It builds, by relative steps only, a chain whose second-deepest label is `LIMIT - 12` bytes (LIMIT 4,096 on Linux, 1,024 elsewhere; names of 200 bytes, a last 1-byte directory, files `a` and `z` at every level), so the label is under the limit and the absolute path is over it, the verifier's shape. Cleanup is by relative steps too.
+   - Red at `65800a7`: `2 entries are not files; the first is Some("i/o error")`. Green: pass. Checked on the binaries: a tree of the same shape (macOS, 1,024) gives exit 0, no failed entry, on both `origin/main` and the branch.
+2. **Item 2 (L), permission exception.** CHANGELOG reworded: "unchanged, with one exception: a directory with read but no search permission is now one `failed` entry ... for the directory, where it used to be one per entry (exit 3 either way)", plus the `..` and unknown-start sentences. Test `a_directory_with_read_but_no_search_permission_is_one_failed_entry` in `tests/cli.rs` (mode `0o444`, two files, one `failed` entry `dir` / `permission denied`, exit 3; a drop guard restores the mode; root is detected by opening a file in the directory, then `skip()`, which is the existing loud skip and fails under `DIAMOND_EXIF_REQUIRE_CLI_FS=1`). **It passes at red** (the behaviour already exists), as the brief says.
+3. **Item 3 (L), unknown starting directory.** `home: Option<PathBuf>` plus `moved: bool`. With `None`, once the walker has changed directory a relative named argument is `failed` / `not found` (the detail `origin/main` gives: confirmed with the old binary on a removed start directory); absolute ones work; before the first change nothing differs. `go_home`'s doc says an unknown directory cannot be restored. Test `a_relative_name_after_a_walk_is_not_found_when_the_starting_directory_is_gone`. Red at `65800a7`: `left: [..., "x.jpg file"]` vs `right: [..., "x.jpg failed:not found"]`. Green: pass. The binary: `x.jpg` reports `not found` exit 3 on both `origin/main` and the branch.
+4. **Item 4 (L), AC3a without `O_NOFOLLOW`.** `a_file_swapped_for_a_symlink_before_open_is_symlink_not_followed` expects `SYMLINK` when `O_NOFOLLOW != 0` and `CHANGED` when it is 0 (`O_NOFOLLOW` is now `pub(crate)` for the test). Passes at red and green. Mutant 5 (`O_NOFOLLOW` = 0 on macOS) is still caught: `o_nofollow_is_0x100_on_macos_and_the_bsds` and `open_entry_refuses_a_symlink_and_opens_a_file` (2 of 37 bin tests red; cli 35 of 35 pass), and AC3a still passes under the mutant, as intended.
+
+**Mutant re-plants** (each in its own copy and cold `CARGO_TARGET_DIR` under `/private/tmp/claude-501/spec047-build2/mut-*`, bin tests 37 and cli tests 35, run with the copy's own target directory so the CLI tests run the mutated binary):
+
+| Mutant | Bin tests red | CLI tests red |
+|---|---|---|
+| 1 entry identity check dropped | `a_found_directory_swapped_before_entry_is_reported_changed` (1) | 0 |
+| 2 return identity checks dropped (after `..` and after the fallback) | `a_level_swapped_and_its_child_moved_is_reported_changed_and_not_read` (1) | 0 |
+| 3 (new) skip the check after `..` and after the fallback | same test (1) | 0 |
+| 3a skip the check after `..` only | same test (1) | 0 |
+| 3b skip the check after the fallback only | same test (1) | 0 |
+| 5 `O_NOFOLLOW` = 0 | `o_nofollow_is_0x100_on_macos_and_the_bsds`, `open_entry_refuses_a_symlink_and_opens_a_file` (2) | 0 |
+
+The racer cannot catch 1 to 3 (known from HANDOFF-121); the unit tests are their guards.
+
+**AC1:** `exif-audit --json`, `--csv` and text over `fuzz/seeds tests`, `origin/main` binary vs branch binary: `cmp` identical for all three (4,610,199 / 1,478,068 / 2,221,902 bytes; exit 3 on both).
+
+**AC5 racer** (`a_directory_swapped_for_a_symlink_during_the_scan_never_reads_outside_the_tree`, 200 runs each), 10 runs in a row: 2.77, 2.73, 2.77, 2.56, 2.62, 2.62, 2.56, 2.54, 2.76, 2.99 s; all passed, 0 outside files, 0 failed file entries (the test asserts both).
+
+**Gates** (on green `a89f098` for the code; `just lint`, `just lint-no-allow` and clippy re-run after the last test edit): `just lint` ok; `just lint-fuzz` ok (clippy 0.1.100 pinned); `just lint-no-allow` ok; `just forbid-unsafe` ok; `just deny` and `just deny-fuzz` ok (licenses ok; the existing "unmatched license allowance" warning); `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: 1,770 passed, 0 failed, 26 ignored (doc tests and the existing ignores), no skip; cli suite 35 of 35 and bin 37 of 37 re-run after the last edit; `just doc` ok; `just validate` ok (48 artifacts); `just cost-audit` ok; `cargo fmt --check` ok; clippy on latest stable (`rustc 1.100.1 (20ddd0171 2026-11-25)`) `-D warnings` ok. PR #89 CI at the tip: see the final report (read after the push).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The agent has no token counter; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** not measured
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none. DEC-011 not edited.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  1. **AC2b and AC2c change expectation, because the walker now returns by `..`.** When the level above is renamed aside and replaced by a symlink while the walker is in a child, `..` is still the checked level (now moved aside), so the walk reads the rest of that level from it, with no outside file read, where before it reported the level `changed during the scan`. Updated tests: `a_level_swapped_while_in_a_child_is_still_read_from_the_checked_directory` (was `..._is_reported_changed_and_not_read`) and `an_ancestor_swapped_before_a_file_open_reads_the_checked_directory` (no trailing `changed` entry for `a`). The original "reported changed, names unread" guarantee is kept for the case where `..` is not the level, by the new `a_level_swapped_and_its_child_moved_is_reported_changed_and_not_read` (the child is moved away and the level swapped for a symlink to an outside tree; the fallback reaches the outside tree and the identity check refuses it). This is consistent with DEC-011's clarified item 2 ("only when `..` is not that level ... does it fall back") but it is a visible change in what is reported under a race. Not a safety change: both read only checked directories. The orchestrator should confirm or reverse it.
+  2. The first red commit had a long-path test whose label itself exceeded the path limit (so `origin/main` fails it too); I replaced it before pushing with the verifier's shape (label under the limit, absolute path over it). The local branch history was rewritten for that before any push; PR #89's history is only extended.
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   - The handoff says the `..` return keeps AC2a's result but does not say what happens to AC2b and AC2c, where the level (not the child) is the thing swapped; with `..` those no longer report `changed`. I had to decide and report it (deviation 1).
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   - "Still tree over the path limit" needed a precise shape: the label must be under the limit for `origin/main` to read it, so the test only fails at red for a tree whose absolute path, not its label, is over the limit.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   - Build the long-path test against the `origin/main` binary first, to confirm the shape reads there, before writing the red commit.
