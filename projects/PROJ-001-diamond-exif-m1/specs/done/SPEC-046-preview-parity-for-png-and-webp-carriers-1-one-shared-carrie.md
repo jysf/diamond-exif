@@ -6,19 +6,19 @@
 task:
   id: SPEC-046
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-016's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "Closes review finding #1: the strip preview of a PNG or WebP now says what the strip will remove for carriers, raw profiles and an emptied PNG trailer: 1,635 of 6,379 region findings disagreed over 131 inputs x 22 policies, now 0, with every strip output unchanged."
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -113,6 +113,7 @@ cost:
     tokens_total: 838148
     estimated_usd: 0.00
     session_count: 4
+shipped_at: 2026-12-04
 ---
 
 # SPEC-046: Preview parity for PNG and WebP carriers (#1): one shared carrier rule for the preview, both planners and verify; DEC-020 amendment; a preview-vs-strip test over every region kind and preset
@@ -277,22 +278,33 @@ Written first, in the red commit:
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Make "one rule" mean one classification, not one policy step. The design moved `removes_carriers` and
+   `removes_exif_whole` into `policy` and stopped there; the preview's trailer rule then re-typed the policy-free
+   half of the planner's `classify` (the unlocated text, `iCCP` and `tIME` arms, and which kinds are carriers). No
+   input reached those arms, so the parity test could not see the copy. The verify found it by planting faults in
+   each arm first. A design step "for every rule the preview applies, name the planner function it calls; a match on
+   chunk types in the preview is a copy" would have caught it at design. Cost: one builder round and one re-verify,
+   391,758 of the 838,148 tokens.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-020's 2026-12-03 amendment is accepted and now names `policy::png_chunk_rule` and the framing that
+   `png::trailer_chunks` shares with the audit, the planner and `write::verify` (fixed at ship). No AGENTS.md change.
+   Signal `hand-typed-mirrors-of-a-decision-table-drift`: a data point, not a miss. The mirror here was inside `src/`
+   and gave no wrong answer; the verify found it unguarded and the fix removed it. Stays watch at N=1.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. Two cleanups for whoever next edits `tests/preview_strip_parity.rs`: an `iCCP`-only constructed
+   trailer would let the comparison itself, not only the pinned test, catch a fault in the `iCCP` arm; and its doc
+   calls the located `tXMP` and `tIME` chunks "unlocated". STAGE-016 continues with SPEC-047.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
+
+   *(A Medium test gap: the preview's copy of the planner's unlocated-chunk rule was right but unguarded. No wrong
+   disposition, strip output, record or panic was found in either round.)*
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -304,4 +316,7 @@ Written first, in the red commit:
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — Before, a PNG or WebP strip preview called opaque carriers, raw profiles and an emptied PNG trailer kept or
+   kept-unread while the strip removed them (1,635 of 6,379 region findings over 131 inputs x 22 policies); now the
+   preview and the strip agree on every one (0 of 6,379, plus 218 constructed trailer findings), with every strip
+   output unchanged.
