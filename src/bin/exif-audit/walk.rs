@@ -1222,4 +1222,54 @@ mod tests {
             ]
         );
     }
+
+    /// HANDOFF-128 item 1: before any walk the walker has not changed
+    /// directory, so there is nothing to go back to. The starting directory
+    /// swapped for a symlink between two named files must not move the walker
+    /// into the other directory: the second relative name is read from the
+    /// directory the run started in (now renamed aside), as `origin/main`
+    /// does, and the other directory's file of that name is not read.
+    #[cfg(unix)]
+    #[test]
+    fn a_relative_name_before_any_walk_is_read_from_the_starting_directory_after_a_swap() {
+        struct Back(PathBuf);
+        impl Drop for Back {
+            fn drop(&mut self) {
+                let _ = std::env::set_current_dir(&self.0);
+            }
+        }
+        let _cwd = cwd_lock();
+        let tmp = Tmp::new("home-swapped-before-walk");
+        let t = &tmp.0;
+        fs::create_dir_all(t.join("start")).unwrap();
+        fs::create_dir_all(t.join("outside")).unwrap();
+        fs::write(t.join("start/a.jpg"), b"a").unwrap();
+        fs::write(t.join("start/x.jpg"), b"start").unwrap();
+        fs::write(t.join("outside/x.jpg"), b"outside").unwrap();
+        let _back = Back(std::env::current_dir().unwrap());
+        std::env::set_current_dir(t.join("start")).unwrap();
+        let args = [OsString::from("a.jpg"), OsString::from("x.jpg")];
+        let mut walker = Walker::new(&args);
+        let read = |c: Option<Candidate>| -> (String, Got) {
+            let c = c.unwrap();
+            let got = match c.item {
+                Item::File(mut f) => {
+                    let mut bytes = Vec::new();
+                    let _ = f.read_to_end(&mut bytes);
+                    Got::File(bytes)
+                }
+                Item::Failed(f) => Got::Failed(f.detail),
+            };
+            (c.path.display().to_string(), got)
+        };
+        let first = read(walker.next());
+        swap_for_symlink(&t.join("start"), &t.join("start-aside"), &t.join("outside"));
+        let second = read(walker.next());
+        drop(walker);
+        // Restore before asserting, so a failure leaves the tree tidy.
+        std::env::set_current_dir(&_back.0).unwrap();
+        fs::remove_file(t.join("start")).unwrap();
+        assert_eq!(first, ("a.jpg".to_string(), Got::File(b"a".to_vec())));
+        assert_eq!(second, ("x.jpg".to_string(), Got::File(b"start".to_vec())));
+    }
 }
