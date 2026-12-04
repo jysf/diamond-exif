@@ -54,7 +54,7 @@ handback:
   estimated_usd: null
   duration_minutes: null
   branch: feat/spec-046-preview-carrier-parity
-  pr: PR_URL_PLACEHOLDER
+  pr: https://github.com/jysf/diamond-exif/pull/87
   completed_at: 2026-12-03
   notes: "tokens_total is null on purpose: a delegated subagent is not shown its own token count, so the orchestrator records the harness figure."
   synced_at: null                  # stamped by `just handback-sync` - do not edit
@@ -139,7 +139,7 @@ Write all of this into this file's `## Handback
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-046-preview-carrier-parity`, PR_URL_PLACEHOLDER (not merged).
+- **Branch / PR:** `feat/spec-046-preview-carrier-parity`, https://github.com/jysf/diamond-exif/pull/87 (not merged).
 - **Completed at:** 2026-12-03
 - **All acceptance criteria met?** yes (AC1 to AC6). DEC-020's 2026-12-03 amendment read "accepted (jysf, 2026-12-03)" before the build.
 - **Commits:** red `c054c40710348ad5d9cb25e9234fd6bc1feb3b4b`; green `8d5c9f2f8b13d82ddd1d04725a00ef6df48bc8ed`; a third commit holds this handback.
