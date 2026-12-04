@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 115541             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 40
+  duration_minutes: 25
   branch: feat/spec-047-cli-walk-no-follow
   pr: 89
   completed_at: 2026-12-04               # YYYY-MM-DD
-  notes: "tokens_total left null: the orchestrator records the harness figure."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total 115,541 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (32 tool uses). duration_minutes 25 is the harness duration_ms 1,490,744 / 60,000, rounded; the builder had estimated 40."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-125: SPEC-047 punch-list build, HANDOFF-124 items 1 and 2
@@ -227,10 +227,10 @@ If you cannot complete the task:
 
 ### Cost self-report
 
-- **Tokens (total):** null. The orchestrator records the harness figure; I have no token count.
+- **Tokens (total):** 115,541, recorded by the orchestrator from the harness task-notification (`subagent_tokens`; 32 tool uses).
 - **Estimated USD:** null
-- **Duration (minutes):** about 40
-- **Source of the number:** `basis: agent-result`
+- **Duration (minutes):** 25, from the harness `duration_ms` 1,490,744. The builder had estimated about 40.
+- **Source of the number:** the harness task-notification `<usage>` block (basis `agent-result`).
 
 ### Drift and new artifacts
 
