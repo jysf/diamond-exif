@@ -1,10 +1,10 @@
-//! The walk (DEC-011 part 3): the `PATH` arguments become a lazy, ordered
-//! sequence of candidates. With `read.rs`, the only `std::fs` code of the
-//! binary.
+//! The walk (DEC-011 part 3 and the 2026-12-04 amendment): the `PATH`
+//! arguments become a lazy, ordered sequence of candidates. With `read.rs`, the
+//! only `std::fs` code of the binary.
 //!
 //! * Arguments are processed in the order given; a path named twice appears
 //!   twice. A named path is followed (`metadata`), so a named symlink to a file
-//!   or a directory works.
+//!   or a directory works. It is resolved from the directory the run started in.
 //! * A directory is walked depth-first, entries sorted by name (the platform's
 //!   `OsString` order), hidden entries included, at most [`MAX_DEPTH`] levels
 //!   below its argument.
@@ -13,22 +13,64 @@
 //!   opened; nothing is skipped silently.
 //! * Labels are the argument as written joined with the names below it, never
 //!   canonicalised.
+//!
+//! **The walk works inside each directory it lists.** std has no fd-based
+//! directory API, so the process working directory is the directory handle: the
+//! walker changes into a directory, checks the device and inode numbers of `.`
+//! against what it recorded, lists `.`, and finds every entry by its name
+//! relative to `.` (`symlink_metadata(name)`, then a change into `name` or an
+//! `open(name)` with `O_NOFOLLOW`). A directory, or any directory above one,
+//! swapped for a symlink between a check and its use therefore cannot redirect
+//! the scan outside the tree: a swapped name fails the identity check and is
+//! reported `changed during the scan`. The walker owns the working directory
+//! while it runs; it gives it back before each named argument, at the end and
+//! on `Drop`. Nothing else in the binary resolves a relative path while a walk
+//! is live.
+//!
+//! Returning to a level after its subdirectory resolves the level's path again
+//! (then checks identity), so a tree whose path exceeds the platform's path
+//! length limit cannot be returned to: that level is reported `i/o error`.
 
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
+use std::fs::{self, File, Metadata};
 use std::path::{Path, PathBuf};
 
 use exif_core::report::FailReason;
 
-use crate::read::{io_failure, open_entry, open_named, Failure, DEPTH, NOT_REGULAR, SYMLINK};
+use crate::read::{
+    io_failure, open_entry, open_named, Failure, CHANGED, DEPTH, NOT_REGULAR, SYMLINK,
+};
 
 /// Directories deeper than this below their argument are reported, not entered.
 pub const MAX_DEPTH: usize = 64;
 
+/// A file or directory's identity: device and inode numbers.
+type Id = (u64, u64);
+
+/// The identity of `m`: `Some` on Unix, `None` where std does not give one.
+fn identity(m: &Metadata) -> Option<Id> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some((m.dev(), m.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = m;
+        None
+    }
+}
+
+/// Two identities differ only when both are known and unequal; a `None` never
+/// reports a change.
+fn differs(a: Option<Id>, b: Option<Id>) -> bool {
+    matches!((a, b), (Some(x), Some(y)) if x != y)
+}
+
 /// What a candidate is.
 #[derive(Debug)]
 pub enum Item {
-    /// A regular file to read, open.
+    /// A regular file to read, already open: the walker checked the handle.
     File(File),
     /// Reported as `failed`; never opened.
     Failed(Failure),
@@ -37,13 +79,18 @@ pub enum Item {
 /// One path to report on.
 #[derive(Debug)]
 pub struct Candidate {
-    /// The label and the path to open: the same value.
+    /// The label.
     pub path: PathBuf,
     pub item: Item,
 }
 
 struct Level {
+    /// The label of the directory.
+    label: PathBuf,
+    /// The path used to return to the directory after a subdirectory.
     dir: PathBuf,
+    /// Its identity as recorded when it was entered.
+    id: Option<Id>,
     names: std::vec::IntoIter<OsString>,
     depth: usize,
 }
@@ -51,6 +98,7 @@ struct Level {
 /// The named points of a walk at which a test may change the tree.
 #[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::enum_variant_names)] // the names read as the points they are
 pub enum Point {
     /// After a directory entry was found, before the walker enters it.
     BeforeEnter,
@@ -62,12 +110,45 @@ pub enum Point {
     BeforeOpen,
 }
 
+/// A test's change to the tree, called with the point and the relative name
+/// (or the label of the level).
+#[cfg(test)]
+pub type Hook = Box<dyn FnMut(Point, &Path)>;
+
 /// The lazy walk over the arguments.
 pub struct Walker<'a> {
     args: std::slice::Iter<'a, OsString>,
     stack: Vec<Level>,
+    /// The working directory when the walker was made: where named paths are
+    /// resolved from, and what it is set back to.
+    home: PathBuf,
+    /// True when the working directory is the top level's directory, entered
+    /// or returned to and checked.
+    at_top: bool,
     #[cfg(test)]
-    pub hook: Option<Box<dyn FnMut(Point, &Path)>>,
+    pub hook: Option<Hook>,
+}
+
+fn failed(path: PathBuf, f: Failure) -> Option<Candidate> {
+    Some(Candidate {
+        path,
+        item: Item::Failed(f),
+    })
+}
+
+fn changed() -> Failure {
+    Failure::new(FailReason::Unreadable, CHANGED)
+}
+
+/// The open handle must be a regular file and, when `expect` is known, the
+/// file the walk looked at.
+fn checked(file: File, expect: Option<Id>) -> Result<File, Failure> {
+    match file.metadata() {
+        Ok(m) if !m.is_file() => Err(Failure::new(FailReason::NotRegularFile, NOT_REGULAR)),
+        Ok(m) if differs(expect, identity(&m)) => Err(changed()),
+        Ok(_) => Ok(file),
+        Err(e) => Err(io_failure(e.kind(), false)),
+    }
 }
 
 impl<'a> Walker<'a> {
@@ -75,6 +156,8 @@ impl<'a> Walker<'a> {
         Walker {
             args: paths.iter(),
             stack: Vec::new(),
+            home: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+            at_top: false,
             #[cfg(test)]
             hook: None,
         }
@@ -87,14 +170,29 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// List `dir` and make it the top level. Returns the candidate that
-    /// reports a listing that failed (wholly or partly).
-    fn enter(&mut self, dir: PathBuf, depth: usize) -> Option<Candidate> {
+    /// The working directory is now a directory just entered (`label`, reached
+    /// by `dir`): check it is `expect` (when known), list `.` and make it the
+    /// top level. A directory that is not `expect` is reported and gets no
+    /// level. Returns the candidate that reports a failure.
+    fn list_here(
+        &mut self,
+        label: PathBuf,
+        dir: PathBuf,
+        expect: Option<Id>,
+        depth: usize,
+    ) -> Option<Candidate> {
+        let here = match fs::metadata(".") {
+            Ok(m) => identity(&m),
+            Err(e) => return failed(label, io_failure(e.kind(), false)),
+        };
+        if differs(expect, here) {
+            return failed(label, changed());
+        }
+        #[cfg(test)]
+        self.fire(Point::BeforeList, &label);
         let mut names: Vec<OsString> = Vec::new();
         let mut failure: Option<Failure> = None;
-        #[cfg(test)]
-        self.fire(Point::BeforeList, &dir.clone());
-        match fs::read_dir(&dir) {
+        match fs::read_dir(".") {
             Ok(entries) => {
                 for entry in entries {
                     match entry {
@@ -107,87 +205,150 @@ impl<'a> Walker<'a> {
         }
         names.sort();
         let reported = failure.map(|f| Candidate {
-            path: dir.clone(),
+            path: label.clone(),
             item: Item::Failed(f),
         });
         self.stack.push(Level {
+            label,
             dir,
+            id: here,
             names: names.into_iter(),
             depth,
         });
+        self.at_top = true;
         reported
     }
 
-    /// An entry found while walking a directory at `parent_depth`.
-    fn found(&mut self, path: PathBuf, parent_depth: usize) -> Option<Candidate> {
-        let failed = |path: PathBuf, f: Failure| {
-            Some(Candidate {
-                path,
-                item: Item::Failed(f),
-            })
+    /// Make the top level's directory the working directory again after a
+    /// subdirectory, and check it is the directory that was entered. On a
+    /// mismatch the level is dropped, with its remaining names, and reported.
+    fn return_to_top(&mut self) -> Option<Candidate> {
+        let (label, dir, id) = {
+            let top = self.stack.last()?;
+            (top.label.clone(), top.dir.clone(), top.id)
         };
-        let meta = match fs::symlink_metadata(&path) {
-            Ok(m) => m,
-            Err(e) => return failed(path, io_failure(e.kind(), false)),
-        };
-        let ft = meta.file_type();
-        if ft.is_symlink() {
-            failed(path, Failure::new(FailReason::NotRegularFile, SYMLINK))
-        } else if ft.is_dir() {
-            let depth = parent_depth.saturating_add(1);
-            if depth > MAX_DEPTH {
-                failed(path, Failure::new(FailReason::Other, DEPTH))
-            } else {
-                #[cfg(test)]
-                self.fire(Point::BeforeEnter, &path.clone());
-                self.enter(path, depth)
+        #[cfg(test)]
+        self.fire(Point::BeforeReturn, &label);
+        if let Err(e) = std::env::set_current_dir(&dir) {
+            self.stack.pop();
+            return failed(label, io_failure(e.kind(), false));
+        }
+        match fs::metadata(".") {
+            Ok(m) if !differs(id, identity(&m)) => {
+                self.at_top = true;
+                None
             }
-        } else if ft.is_file() {
-            #[cfg(test)]
-            self.fire(Point::BeforeOpen, &path.clone());
-            match open_entry(&path) {
-                Ok(f) => Some(Candidate {
-                    path,
-                    item: Item::File(f),
-                }),
-                Err(e) => failed(path, io_failure(e.kind(), false)),
+            Ok(_) => {
+                self.stack.pop();
+                failed(label, changed())
             }
-        } else {
-            failed(path, Failure::new(FailReason::NotRegularFile, NOT_REGULAR))
+            Err(e) => {
+                self.stack.pop();
+                failed(label, io_failure(e.kind(), false))
+            }
         }
     }
 
-    /// A path named on the command line: followed.
-    fn named(&mut self, arg: &OsStr) -> Option<Candidate> {
-        let path = Path::new(arg).to_path_buf();
-        let meta = match fs::metadata(&path) {
-            Ok(m) => m,
-            Err(e) => {
-                return Some(Candidate {
-                    path,
-                    item: Item::Failed(io_failure(e.kind(), false)),
-                })
-            }
+    /// An entry of the top level, named relative to the working directory
+    /// (which is that level's directory).
+    fn found(&mut self, name: OsString) -> Option<Candidate> {
+        let (label, dir, parent_depth) = {
+            let top = self.stack.last()?;
+            (top.label.join(&name), top.dir.join(&name), top.depth)
         };
-        if meta.is_dir() {
-            self.enter(path, 0)
-        } else if meta.is_file() {
-            match open_named(&path) {
-                Ok(f) => Some(Candidate {
-                    path,
-                    item: Item::File(f),
-                }),
-                Err(e) => Some(Candidate {
-                    path,
-                    item: Item::Failed(io_failure(e.kind(), false)),
-                }),
+        let rel = Path::new(&name);
+        let meta = match fs::symlink_metadata(rel) {
+            Ok(m) => m,
+            Err(e) => return failed(label, io_failure(e.kind(), false)),
+        };
+        let ft = meta.file_type();
+        if ft.is_symlink() {
+            failed(label, Failure::new(FailReason::NotRegularFile, SYMLINK))
+        } else if ft.is_dir() {
+            let depth = parent_depth.saturating_add(1);
+            if depth > MAX_DEPTH {
+                return failed(label, Failure::new(FailReason::Other, DEPTH));
+            }
+            #[cfg(test)]
+            self.fire(Point::BeforeEnter, rel);
+            // From here the working directory is not the top level's until
+            // the walker returns (or the new directory is listed).
+            self.at_top = false;
+            if let Err(e) = std::env::set_current_dir(rel) {
+                return failed(label, io_failure(e.kind(), false));
+            }
+            self.list_here(label, dir, identity(&meta), depth)
+        } else if ft.is_file() {
+            #[cfg(test)]
+            self.fire(Point::BeforeOpen, rel);
+            match open_entry(rel) {
+                Ok(f) => match checked(f, identity(&meta)) {
+                    Ok(f) => Some(Candidate {
+                        path: label,
+                        item: Item::File(f),
+                    }),
+                    Err(f) => failed(label, f),
+                },
+                Err(e) => {
+                    // A name that became a symlink fails to open with
+                    // `O_NOFOLLOW`: that is `symlink not followed`, not an
+                    // I/O error.
+                    let now_symlink = fs::symlink_metadata(rel)
+                        .map(|m| m.file_type().is_symlink())
+                        .unwrap_or(false);
+                    if now_symlink {
+                        failed(label, Failure::new(FailReason::NotRegularFile, SYMLINK))
+                    } else {
+                        failed(label, io_failure(e.kind(), false))
+                    }
+                }
             }
         } else {
-            Some(Candidate {
-                path,
-                item: Item::Failed(Failure::new(FailReason::NotRegularFile, NOT_REGULAR)),
-            })
+            failed(label, Failure::new(FailReason::NotRegularFile, NOT_REGULAR))
         }
+    }
+
+    /// A path named on the command line: followed, and resolved from the
+    /// starting directory (the caller restored the working directory).
+    fn named(&mut self, arg: &OsStr) -> Option<Candidate> {
+        let label = Path::new(arg).to_path_buf();
+        let meta = match fs::metadata(&label) {
+            Ok(m) => m,
+            Err(e) => return failed(label, io_failure(e.kind(), false)),
+        };
+        if meta.is_dir() {
+            let dir = self.home.join(&label);
+            self.at_top = false;
+            if let Err(e) = std::env::set_current_dir(&label) {
+                return failed(label, io_failure(e.kind(), false));
+            }
+            self.list_here(label, dir, None, 0)
+        } else if meta.is_file() {
+            match open_named(&label) {
+                Ok(f) => match checked(f, None) {
+                    Ok(f) => Some(Candidate {
+                        path: label,
+                        item: Item::File(f),
+                    }),
+                    Err(f) => failed(label, f),
+                },
+                Err(e) => failed(label, io_failure(e.kind(), false)),
+            }
+        } else {
+            failed(label, Failure::new(FailReason::NotRegularFile, NOT_REGULAR))
+        }
+    }
+
+    /// Give the working directory back.
+    fn go_home(&mut self) {
+        let _ = std::env::set_current_dir(&self.home);
+        self.at_top = false;
+    }
+}
+
+impl Drop for Walker<'_> {
+    fn drop(&mut self) {
+        self.go_home();
     }
 }
 
@@ -196,19 +357,27 @@ impl Iterator for Walker<'_> {
 
     fn next(&mut self) -> Option<Candidate> {
         loop {
-            let step = match self.stack.last_mut() {
+            if !self.at_top && !self.stack.is_empty() {
+                if let Some(reported) = self.return_to_top() {
+                    return Some(reported);
+                }
+                continue;
+            }
+            let name = match self.stack.last_mut() {
                 Some(level) => match level.names.next() {
-                    Some(name) => Some((level.dir.join(name), level.depth)),
+                    Some(name) => Some(name),
                     None => {
                         self.stack.pop();
+                        self.at_top = false;
                         continue;
                     }
                 },
                 None => None,
             };
-            let produced = match step {
-                Some((path, depth)) => self.found(path, depth),
+            let produced = match name {
+                Some(name) => self.found(name),
                 None => {
+                    self.go_home();
                     let arg = self.args.next()?;
                     self.named(arg)
                 }

@@ -34,7 +34,7 @@ pub const CHANGED: &str = "changed during the scan";
 
 /// All of them, for the tests that pin the list.
 #[cfg(test)]
-pub const CLOSED_LIST: [&str; 8] = [
+pub const CLOSED_LIST: [&str; 9] = [
     NOT_FOUND,
     PERMISSION_DENIED,
     TOO_LARGE,
@@ -43,6 +43,7 @@ pub const CLOSED_LIST: [&str; 8] = [
     DEPTH,
     READ_ERROR,
     IO_ERROR,
+    CHANGED,
 ];
 
 /// Bytes sniffed before anything else is read (the longest magic is 12).
@@ -134,7 +135,47 @@ const O_NONBLOCK: i32 = 0x4;
 )))]
 const O_NONBLOCK: i32 = 0;
 
-/// `O_NOFOLLOW`: RED STUB, no flag yet.
+/// `O_NOFOLLOW`, typed per target for the same reason as `O_NONBLOCK`. It makes
+/// `open(2)` fail on a final symlink instead of following it, so an entry that
+/// became a symlink between the walk's check and the open is never read through
+/// it. macOS and the BSDs: 0x100. Linux: 0o400000 on x86 and RISC-V,
+/// 0o100000 on ARM and AArch64.
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const O_NOFOLLOW: i32 = 0x100;
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86", target_arch = "x86_64", target_arch = "riscv64")
+))]
+const O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(target_os = "linux", any(target_arch = "arm", target_arch = "aarch64")))]
+const O_NOFOLLOW: i32 = 0o100000;
+/// Any other target: no flag (the walk's identity check alone then refuses a
+/// swapped symlink).
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly",
+    all(
+        target_os = "linux",
+        any(
+            target_arch = "x86",
+            target_arch = "x86_64",
+            target_arch = "riscv64",
+            target_arch = "arm",
+            target_arch = "aarch64"
+        )
+    )
+)))]
 const O_NOFOLLOW: i32 = 0;
 
 /// Open for reading without ever blocking on a FIFO. `extra` is more flags.
@@ -151,7 +192,8 @@ fn open_with(path: &Path, extra: i32) -> std::io::Result<File> {
     options.open(path)
 }
 
-/// Open an entry found in a walk. RED STUB: keeps today's behaviour.
+/// Open an entry found in a walk, by its name relative to the working
+/// directory, never following a final symlink.
 pub fn open_entry(name: &Path) -> std::io::Result<File> {
     open_with(name, O_NOFOLLOW)
 }

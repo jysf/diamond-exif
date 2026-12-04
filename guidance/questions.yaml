@@ -845,7 +845,7 @@ questions:
   - id: cli-symlink-swap-window
     question: "Should exif-audit close the window where a symlink is swapped in for a walked entry between the check and the open (O_NOFOLLOW per target, or comparing the open handle's device and inode with the walk's symlink_metadata)?"
     priority: low
-    status: open
+    status: answered
     raised_by: claude-opus-5-5
     raised_at: 2026-11-07
     assigned_to: null
@@ -854,6 +854,9 @@ questions:
       scanning host, and --values excerpts are capped at 64 bytes. The verifier measured 18 of
       1,500 racing runs auditing a file outside the tree. A std-only (dev, ino) comparison is
       the portable fix. Decide if exif-audit is ever run on untrusted shared trees.
+      Answered 2026-12-04 (SPEC-047, DEC-011 amendment of 2026-12-04): yes, closed. The walk
+      works inside each directory with identity checks, and walked files open with O_NOFOLLOW
+      and a handle check, so neither the file window nor the directory window is accepted any more.
 
   - id: audit-embedded-images-and-unrecognised-segments
     question: "Should the audit report Multi-Picture Format secondary images, preview JPEGs inside MakerNotes, unrecognised APPn segments (APP10 AROT) and trailer data, as new DEC-008 categories or region kinds?"
