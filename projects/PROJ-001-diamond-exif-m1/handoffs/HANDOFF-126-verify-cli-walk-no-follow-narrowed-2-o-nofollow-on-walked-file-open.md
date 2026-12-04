@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 177920             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 20
+  duration_minutes: 17
   branch: claude/spec-047-verify3
   pr: 89
   completed_at: 2026-12-04         # YYYY-MM-DD
-  notes: "tokens_total left null: the orchestrator records the harness figure (agent-result). duration_minutes 20 is the verifier's wall-clock estimate (15:00 to 15:20 EST); the harness duration_ms supersedes it. Verdict PUNCH LIST at 5fde21a: 2 L (the starting directory re-entered by path)." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total 177,920 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (61 tool uses). duration_minutes 17 is the harness duration_ms 1,039,621 / 60,000, rounded; the verifier had estimated 20. Verdict PUNCH LIST at 5fde21a: 2 L (the starting directory re-entered by path)." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-126: SPEC-047 second re-verify, after the HANDOFF-125 build
@@ -304,9 +304,9 @@ Toolchain 1.90.0, macOS.
 
 ### Cost self-report
 
-- **Tokens (total):** null. The orchestrator records the harness figure.
+- **Tokens (total):** 177,920, recorded by the orchestrator from the harness task-notification (`subagent_tokens`; 61 tool uses).
 - **Estimated USD:** null
-- **Duration (minutes):** 20, a wall-clock estimate (15:00 to 15:20 EST). The harness `duration_ms` supersedes it.
+- **Duration (minutes):** 17, from the harness `duration_ms` 1,039,621. The verifier had estimated 20.
 - **Source of the number:** the harness task-notification, recorded by the orchestrator (basis `agent-result`).
 
 ### Drift and new artifacts
