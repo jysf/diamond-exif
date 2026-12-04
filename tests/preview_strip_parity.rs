@@ -83,9 +83,13 @@ struct Totals {
 }
 
 fn compare_all() -> Totals {
+    compare(inputs())
+}
+
+fn compare(inputs: Vec<(String, Vec<u8>)>) -> Totals {
     let mut t = Totals::default();
     let pols = policies();
-    for (name, data) in inputs() {
+    for (name, data) in inputs {
         t.inputs += 1;
         let before = audit(&data);
         for (pname, pol) in &pols {
@@ -156,6 +160,142 @@ fn preview_dispositions_match_what_strip_removed() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+/// A PNG with the given chunks after `IEND`, each framed with a correct CRC.
+fn png_with_trailer(trailer: &[TrailerChunk<'_>]) -> Vec<u8> {
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    png.extend(chunk(b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]));
+    png.extend(chunk(b"IDAT", &[0x78, 1, 0x63, 0x60, 0, 0]));
+    png.extend(chunk(b"IEND", &[]));
+    for (ty, data) in trailer {
+        png.extend(chunk(ty, data));
+    }
+    png
+}
+
+/// A chunk to frame after `IEND`: its type and data.
+type TrailerChunk<'a> = (&'a [u8; 4], &'a [u8]);
+
+/// Constructed trailers whose chunks the reader cannot locate, so no seed
+/// reaches the planner's `None` arm for them (HANDOFF-118 cases A1 to A7). Not
+/// in `fuzz/seeds/rewrite_png`: the golden digests cover that corpus. They are
+/// compared by the same counting as the seeds, under the same 22 policies.
+fn constructed_inputs() -> Vec<(String, Vec<u8>)> {
+    // No NUL after the keyword: an unlocated text chunk. No NUL or method
+    // byte: an unlocated `iCCP`.
+    let cases: Vec<(&str, Vec<TrailerChunk>)> = vec![
+        (
+            "a1-txmp-text-iccp",
+            vec![(b"tXMP", b"<x/>"), (b"tEXt", b"abc"), (b"iCCP", b"abc")],
+        ),
+        ("a1b-txmp-text", vec![(b"tXMP", b"<x/>"), (b"tEXt", b"abc")]),
+        ("a1c-txmp-iccp", vec![(b"tXMP", b"<x/>"), (b"iCCP", b"abc")]),
+        ("a2-ztxt", vec![(b"zTXt", b"abc")]),
+        ("a2b-itxt", vec![(b"iTXt", b"abc")]),
+        ("a7-time", vec![(b"tIME", &[7, 0xE9, 12, 4, 1, 2, 3])]),
+    ];
+    cases
+        .into_iter()
+        .map(|(n, t)| (format!("constructed/{n}"), png_with_trailer(&t)))
+        .collect()
+}
+
+#[test]
+fn constructed_png_trailers_match_what_strip_removed() {
+    let inputs = constructed_inputs();
+    // Every input must have a `Trailer` finding, or it guards nothing.
+    for (name, data) in &inputs {
+        let a = audit(data);
+        assert!(
+            a.findings().iter().any(|f| matches!(
+                f.at.kind(),
+                ItemKind::Region {
+                    kind: RegionKind::Trailer,
+                    ..
+                }
+            )),
+            "{name}: no Trailer finding"
+        );
+    }
+    let t = compare(inputs);
+    println!(
+        "constructed inputs: {}; region findings compared: {}; strips refused (skipped): {}; disagreeing groups: {}; findings in them: {}",
+        t.inputs,
+        t.compared,
+        t.refused,
+        t.disagreements.len(),
+        t.disagreeing_findings
+    );
+    assert!(t.compared >= 6 * 22 - t.refused, "compared {}", t.compared);
+    assert!(
+        t.disagreements.is_empty(),
+        "{} groups disagree, first ten:\n{}",
+        t.disagreements.len(),
+        t.disagreements
+            .iter()
+            .take(10)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+/// The parity test above compares the preview with the strip, and a fault in
+/// the rule they share moves both. This one pins the rule's answer, typed by
+/// hand: which constructed trailers a policy empties. Each row: the input, the
+/// categories of a `Custom` policy, and whether the strip leaves no byte after
+/// `IEND` (and so whether the preview says `Removed`).
+#[test]
+fn constructed_png_trailers_are_emptied_exactly_where_the_rules_say() {
+    use Category::{FreeText, Gps, Icc, Timestamps};
+    let rows: [(&str, &[Category], bool); 14] = [
+        // An unlocated text chunk goes by `FreeText`, and only by it.
+        ("a2-ztxt", &[FreeText], true),
+        ("a2-ztxt", &[Gps, Icc, Timestamps], false),
+        ("a2b-itxt", &[FreeText], true),
+        ("a2b-itxt", &[Gps, Icc], false),
+        // A `tXMP` goes by the carrier rule (any tag category), so under
+        // `FreeText` the text goes with it.
+        ("a1b-txmp-text", &[FreeText], true),
+        ("a1b-txmp-text", &[Gps], false),
+        // An unlocated `iCCP` goes by `Icc`; `Icc` alone does not reach the
+        // carrier, `FreeText` alone does not reach the profile.
+        ("a1c-txmp-iccp", &[FreeText, Icc], true),
+        ("a1c-txmp-iccp", &[FreeText], false),
+        ("a1c-txmp-iccp", &[Icc], false),
+        ("a1-txmp-text-iccp", &[FreeText, Icc], true),
+        ("a1-txmp-text-iccp", &[FreeText], false),
+        ("a1-txmp-text-iccp", &[Icc], false),
+        // A `tIME` goes by `Timestamps`.
+        ("a7-time", &[Timestamps], true),
+        ("a7-time", &[Gps, FreeText, Icc], false),
+    ];
+    let bare = png_with_trailer(&[]).len();
+    let inputs = constructed_inputs();
+    for (name, cats, emptied) in rows {
+        let data = &inputs
+            .iter()
+            .find(|(n, _)| n == &format!("constructed/{name}"))
+            .unwrap()
+            .1;
+        let spec = cats.iter().fold(StripSpec::none(), |s, c| s.include(*c));
+        let pol = StripPolicy::Custom(spec);
+        let (d, _) = region_dispositions(data, pol, RegionKind::Trailer);
+        assert_eq!(
+            d.iter().all(|x| *x == Disposition::Removed),
+            emptied,
+            "{name} under {cats:?}: preview {d:?}"
+        );
+        let out = strip(data, pol).unwrap();
+        assert_eq!(
+            out.bytes().len() == bare,
+            emptied,
+            "{name} under {cats:?}: strip left {} of {} bytes, bare file is {bare}",
+            out.bytes().len(),
+            data.len()
+        );
+    }
 }
 
 /// The disposition of the first finding of region kind `want`.
