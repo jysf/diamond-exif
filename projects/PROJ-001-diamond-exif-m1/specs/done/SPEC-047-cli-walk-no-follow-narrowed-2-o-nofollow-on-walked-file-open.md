@@ -6,19 +6,19 @@
 task:
   id: SPEC-047
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -153,6 +153,7 @@ cost:
     tokens_total: 1470568
     estimated_usd: 0.00
     session_count: 8
+shipped_at: 2026-12-04
 ---
 
 # SPEC-047: CLI walk closed against symlink swaps (#2): a directory-relative walk with identity checks, `O_NOFOLLOW` on walked file opens; DEC-011 amendment
@@ -324,34 +325,33 @@ Verify judges against this list. A fault outside it is a note unless it shows an
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — List the states the design creates, not only the faults it guards. Making the walker own the process working directory created a new state, the starting directory, and the design never listed its edge cases. The mutant list of 10 covered the walk itself, and every verify confirmed it: the race was closed at the first build. But each verify found the next starting-directory case that gave a wrong record:
+   - a path over the limit on return (M);
+   - a deleted starting directory;
+   - an unsearchable starting directory;
+   - a starting directory swapped after a walk;
+   - a starting directory swapped before any walk.
+
+   That took four verify rounds and three builder rounds. The orchestrator fixed the last item directly: `04fd70a` red, then `5867afd` green. At design, a table of the starting directory's cases (present, deleted, unsearchable, unsearchable ancestor, over the limit, swapped before or after a walk), each with the record `origin/main` gives, would have closed this in one build. Cost: 1,470,568 tokens against a 600,000 estimate; the rounds after the first verify took 987,027.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-011's 2026-12-04 amendment was clarified twice during build, with jysf's choices recorded in the text:
+   - return by `..`;
+   - the permission exception;
+   - the starting-directory limits, in item 4.
+
+   I recorded a new lesson, `design-must-tabulate-the-state-it-introduces` (N=1, watch), in `guidance/signals.yaml`.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No spec. These are cleanup notes for STAGE-016's close:
+   - each starting-directory fault is caught by only one unit test, and no `tests/cli.rs` test covers the starting directory (HANDOFF-128 note);
+   - mutant 1 (the entry check dropped) has the deterministic AC2a test as its only reliable guard; the racer catches it by chance.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before: a directory, or a directory above a walked file, swapped for a symlink during an `exif-audit` scan made it read files outside the tree. That happened in 763 of 3,000 racing runs, and 178 of 3,000 for an ancestor swap, on macOS at `1db2414`. After: 0 of 3,000 in each of the three cases (directory, ancestor and file), measured against the shipped walk by two independent verifiers. Output on an unchanging tree is byte-identical to before over 5,602 files, apart from the exceptions DEC-011 names.
