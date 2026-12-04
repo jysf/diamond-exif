@@ -11,7 +11,7 @@ task:
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-016's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "Closes review finding #4: a PNG or WebP strip no longer copies the image data to verify it, so peak memory falls from about 4x the input to about 2x (50 MiB: 211.7 MB to 106.8 MB), with the self-check relation and every output unchanged."
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -113,6 +113,7 @@ cost:
     tokens_total: 613416
     estimated_usd: 0.00
     session_count: 4
+shipped_at: 2026-12-03
 ---
 
 # SPEC-045: Borrowed chunk comparison in PNG and WebP verify (#4): no owned copies of fixed chunks; the VP8X flag mask is applied only to a VP8X whose data has the flags byte; peak memory measured
@@ -251,34 +252,33 @@ Written first, in the red commit.
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
-
 1. **What would I do differently next time?**
-   — <answer>
+   — Ask the build to prove a guard can fail before it calls a surviving mutant "equivalent". The builder named two
+   mutants uncatchable; one (the WebP RIFF-word comparison) was dead code, but the other (dropping the PNG kept-chunk
+   length check) was reachable through a missing `IEND` and a same-length chunk after `IEND`, and no test caught it.
+   The verify found it by building inputs where the real code and the mutant disagree. A design note "an equivalent
+   mutant needs a written argument, checked by verify" would have caught it in build. Cost: one builder round and one
+   re-verify, 247,197 of the 613,416 tokens.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No AGENTS.md change now. The design's prototype (a scratch tree with the borrowed comparison, measured at 2.04×
+   before handoff) made the build a transcription: every memory figure reproduced to the tenth of a megabyte across
+   design, build and verify. The verify's side-by-side run of old and new comparisons (about 52 million `VP8X` pairs,
+   every seed under five presets, zero disagreements) is the evidence the relation is unchanged. DEC-021 clause 6 and
+   DEC-022 clause 9 keep their meaning.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. The WebP RIFF-header word comparison in `verify_webp` is unreachable (the walk refuses a changed
+   `RIFF` or `WEBP` word first), so test AC2 (vi) asserts `Check::Walk`; removing or keeping the dead comparison is a
+   cleanup for whoever next edits `verify.rs`. `mpf_fields`' JPEG embedded-image copies (`verify.rs:807`) stay a
+   non-goal. STAGE-016 continues with SPEC-046.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+   *(A Medium test gap: the PNG length-check mutant survived every test, against the build's "equivalent mutant"
+   claim. No defect in the library: the comparison relation was correct from the first build.)*
+
+5. **What can a user do now that they couldn't before?**
+   — Before, stripping a 50 MiB PNG or WebP peaked at 211.7 MB (4.04× the input; 421 MB for 100 MiB); now it peaks at
+   106.8 MB (2.04×; 211.6 MB for 100 MiB), the input plus the output, with every strip output unchanged.
