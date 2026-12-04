@@ -1109,4 +1109,68 @@ mod tests {
             ]
         );
     }
+
+    /// Item 1 (HANDOFF-126): the starting directory is swapped for a symlink
+    /// to another directory during the walk. The walker can go back to the
+    /// path, but it is not the directory it started in: a relative named path
+    /// after the walk is `changed during the scan`, and the file of that name
+    /// in the other directory is not read. No timing: the hook swaps the
+    /// directory at a fixed point.
+    #[cfg(unix)]
+    #[test]
+    fn a_relative_name_after_a_walk_is_changed_when_the_starting_directory_is_swapped() {
+        struct Back(PathBuf);
+        impl Drop for Back {
+            fn drop(&mut self) {
+                let _ = std::env::set_current_dir(&self.0);
+            }
+        }
+        let _cwd = cwd_lock();
+        let tmp = Tmp::new("home-swapped");
+        let t = &tmp.0;
+        fs::create_dir_all(t.join("start")).unwrap();
+        fs::create_dir_all(t.join("big")).unwrap();
+        fs::create_dir_all(t.join("outside")).unwrap();
+        fs::write(t.join("big/x.jpg"), b"x").unwrap();
+        // Only the other directory holds an `x.jpg`: reading it is visible.
+        fs::write(t.join("outside/x.jpg"), b"outside").unwrap();
+        let _back = Back(std::env::current_dir().unwrap());
+        std::env::set_current_dir(t.join("start")).unwrap();
+        let big = t.join("big");
+        let args = [big.clone().into_os_string(), OsString::from("x.jpg")];
+        let mut walker = Walker::new(&args);
+        let start = t.join("start");
+        let (aside, outside) = (t.join("start-aside"), t.join("outside"));
+        let start_hook = start.clone();
+        let mut swapped = false;
+        walker.hook = Some(Box::new(move |point, _| {
+            if point == Point::BeforeList && !swapped {
+                swapped = true;
+                swap_for_symlink(&start_hook, &aside, &outside);
+            }
+        }));
+        let got: Vec<(String, Got)> = walker
+            .map(|c| {
+                let got = match c.item {
+                    Item::File(mut f) => {
+                        let mut bytes = Vec::new();
+                        let _ = f.read_to_end(&mut bytes);
+                        Got::File(bytes)
+                    }
+                    Item::Failed(f) => Got::Failed(f.detail),
+                };
+                (c.path.display().to_string(), got)
+            })
+            .collect();
+        // Restore before asserting, so a failure leaves the tree tidy.
+        std::env::set_current_dir(&_back.0).unwrap();
+        fs::remove_file(t.join("start")).unwrap();
+        assert_eq!(
+            got,
+            vec![
+                (format!("{}/x.jpg", big.display()), Got::File(b"x".to_vec())),
+                ("x.jpg".to_string(), Got::Failed(CHANGED)),
+            ]
+        );
+    }
 }
