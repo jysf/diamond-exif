@@ -6,7 +6,7 @@
 task:
   id: SPEC-046
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 500000            # S: shared rule, preview carrier and trailer rules, a parity test, changed expectations; build plus one verify
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-117
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 229976
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "One part, one subagent (claude-sonnet-5-5); it is not shown its own token count, so the orchestrator recorded the harness figure: 229,976 tokens, 70 tool calls, 1,315 s. PR #87, red c054c40, green 8d5c9f2."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 229976
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-046: Preview parity for PNG and WebP carriers (#1): one shared carrier rule for the preview, both planners and verify; DEC-020 amendment; a preview-vs-strip test over every region kind and preset

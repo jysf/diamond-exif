@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs only
   basis: agent-result
-  tokens_total: null               # not exposed to the subagent; the orchestrator records the harness figure
+  tokens_total: 229976             # harness figure, recorded by the orchestrator
   estimated_usd: null
   duration_minutes: null
   branch: feat/spec-046-preview-carrier-parity
   pr: https://github.com/jysf/diamond-exif/pull/87
   completed_at: 2026-12-03
-  notes: "tokens_total is null on purpose: a delegated subagent is not shown its own token count, so the orchestrator records the harness figure."
-  synced_at: null                  # stamped by `just handback-sync` - do not edit
+  notes: "One part, one subagent (claude-sonnet-5-5); it is not shown its own token count, so the orchestrator recorded the harness figure: 229,976 tokens, 70 tool calls, 1,315 s. PR #87, red c054c40, green 8d5c9f2."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-117: Preview parity for PNG and WebP carriers (#1), build
