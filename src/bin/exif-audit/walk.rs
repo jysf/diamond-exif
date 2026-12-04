@@ -557,10 +557,13 @@ mod tests {
         );
     }
 
-    /// AC2b: the level above swapped while the walker is inside a child.
+    /// AC2b: the level above swapped while the walker is inside a child. The
+    /// walker returns by `..`, which is still the level it checked (now moved
+    /// aside): the rest of the level is read from that directory, and nothing
+    /// outside the tree is read.
     #[cfg(unix)]
     #[test]
-    fn a_level_swapped_while_in_a_child_is_reported_changed_and_not_read() {
+    fn a_level_swapped_while_in_a_child_is_still_read_from_the_checked_directory() {
         let _cwd = cwd_lock();
         let tmp = Tmp::new("swap-return");
         let t = &tmp.0;
@@ -578,8 +581,42 @@ mod tests {
                 swap_for_symlink(&live, &hold, &target);
             }
         });
-        // `deep` was read from the real directory; `sub` is reported and its
-        // remaining name (`zz`) is neither read nor listed.
+        assert_eq!(
+            got,
+            vec![
+                (label(t, "root/sub/deep/x"), Got::File(b"X".to_vec())),
+                (label(t, "root/sub/zz"), Got::File(b"ZZ".to_vec())),
+            ],
+            "`zz` is the checked directory's, never `outside/zz`"
+        );
+    }
+
+    /// AC2b, the other half: the walker's child is moved away (so `..` is not
+    /// the level) and the level is swapped for a symlink to an outside tree.
+    /// The fallback by the level's path reaches the outside tree, fails the
+    /// identity check, and the level is reported with its names unread.
+    #[cfg(unix)]
+    #[test]
+    fn a_level_swapped_and_its_child_moved_is_reported_changed_and_not_read() {
+        let _cwd = cwd_lock();
+        let tmp = Tmp::new("swap-return-moved");
+        let t = &tmp.0;
+        fs::create_dir_all(t.join("root/sub/deep")).unwrap();
+        fs::write(t.join("root/sub/deep/x"), b"X").unwrap();
+        fs::write(t.join("root/sub/zz"), b"ZZ").unwrap();
+        fs::create_dir_all(t.join("outside")).unwrap();
+        fs::write(t.join("outside/zz"), b"OUT-ZZ").unwrap();
+        let (live, hold, target) = (t.join("root/sub"), t.join("hold"), t.join("outside"));
+        let (deep, moved) = (t.join("root/sub/deep"), t.join("moved-deep"));
+        let sub_label = label(t, "root/sub");
+        let mut done = false;
+        let got = drive(&t.join("root"), move |point, at| {
+            if point == Point::BeforeReturn && at == Path::new(&sub_label) && !done {
+                done = true;
+                fs::rename(&deep, &moved).unwrap();
+                swap_for_symlink(&live, &hold, &target);
+            }
+        });
         assert_eq!(
             got,
             vec![
@@ -607,14 +644,12 @@ mod tests {
                 swap_for_symlink(&live, &hold, &target);
             }
         });
-        // The file is the in-tree one. Returning to `a` afterwards finds the
-        // symlink, and `a` is reported (the rule of AC2b).
+        // The file is the in-tree one. The walker returns by `..`, which is
+        // the checked `a` (moved aside), then to `root` by its path: the walk
+        // ends with no further entry, and nothing outside was read.
         assert_eq!(
             got,
-            vec![
-                (label(t, "root/a/b/f.jpg"), Got::File(b"IN".to_vec())),
-                (label(t, "root/a"), Got::Failed(CHANGED)),
-            ]
+            vec![(label(t, "root/a/b/f.jpg"), Got::File(b"IN".to_vec()))]
         );
     }
 
@@ -682,7 +717,15 @@ mod tests {
             let outside = hold.parent().unwrap().join("outside/o.jpg");
             std::os::unix::fs::symlink(outside, live).unwrap();
         });
-        assert_eq!(got, vec![("/root/f.jpg".to_string(), Got::Failed(SYMLINK))]);
+        // With `O_NOFOLLOW` the open refuses the symlink; on a target without
+        // the flag the open follows it and the identity check refuses the
+        // outside file. No outside file is read either way.
+        let want = if crate::read::O_NOFOLLOW != 0 {
+            SYMLINK
+        } else {
+            CHANGED
+        };
+        assert_eq!(got, vec![("/root/f.jpg".to_string(), Got::Failed(want))]);
     }
 
     /// AC3b: replaced by a different regular file.
@@ -762,6 +805,143 @@ mod tests {
             std::env::current_dir().unwrap(),
             before,
             "after a drop part-way"
+        );
+    }
+
+    /// Item 1 (HANDOFF-123): a still tree whose label (the path from the
+    /// starting directory) is under the platform's path limit, but whose
+    /// absolute path (the starting directory joined to it) is over it, walked
+    /// by a relative argument, is read in full: `origin/main` reads it. Returning
+    /// to a level must not resolve the level's absolute path. Built and removed
+    /// by relative steps only. A walker unit test (not `tests/cli.rs`) because
+    /// the test must change the process working directory, which only the `CWD`
+    /// lock makes safe.
+    #[cfg(unix)]
+    #[test]
+    fn a_still_tree_whose_absolute_path_exceeds_the_path_limit_is_read_in_full() {
+        // PATH_MAX counts the terminating NUL: Linux 4,096; macOS and the
+        // BSDs 1,024. Names are at most 200 bytes (NAME_MAX is 255).
+        #[cfg(target_os = "linux")]
+        const LIMIT: usize = 4096;
+        #[cfg(not(target_os = "linux"))]
+        const LIMIT: usize = 1024;
+        // The label of the second-deepest level is LIMIT - 12 bytes: under the
+        // limit, with room for a file name and a last 1-byte directory, while
+        // the absolute path (the temp directory, 12 bytes or more, joined to
+        // it) is over it.
+        let mut names: Vec<String> = Vec::new();
+        let mut rest = LIMIT - 12 + 1; // each name takes its length and a separator
+        while rest > 202 {
+            names.push("n".repeat(200));
+            rest -= 201;
+        }
+        names.push("m".repeat(rest - 1));
+        names.push("s".to_string());
+
+        struct Deep {
+            before: PathBuf,
+            root: PathBuf,
+            names: Vec<String>,
+        }
+        impl Drop for Deep {
+            fn drop(&mut self) {
+                // Relative steps only: the full path is too long to resolve.
+                if std::env::set_current_dir(&self.root).is_ok() {
+                    let mut entered = 0;
+                    for name in &self.names {
+                        if std::env::set_current_dir(name).is_err() {
+                            break;
+                        }
+                        entered += 1;
+                    }
+                    for name in self.names.iter().take(entered).rev() {
+                        let _ = fs::remove_file("a");
+                        let _ = fs::remove_file("z");
+                        let _ = std::env::set_current_dir("..");
+                        let _ = fs::remove_dir(name);
+                    }
+                }
+                let _ = std::env::set_current_dir(&self.before);
+            }
+        }
+        let _cwd = cwd_lock();
+        let tmp = Tmp::new("long-path");
+        let deep = Deep {
+            before: std::env::current_dir().unwrap(),
+            root: tmp.0.clone(),
+            names,
+        };
+        assert!(deep.root.as_os_str().len() >= 12, "{:?}", deep.root);
+        std::env::set_current_dir(&deep.root).unwrap();
+        for name in &deep.names {
+            fs::create_dir(name).unwrap();
+            std::env::set_current_dir(name).unwrap();
+            // `a` sorts before the subdirectory and `z` after it, so every
+            // level is returned to with a name still to read.
+            fs::write("a", b"x").unwrap();
+            fs::write("z", b"x").unwrap();
+        }
+        std::env::set_current_dir(&deep.root).unwrap();
+        let got = labels(&[OsString::from(&deep.names[0])]);
+        // The relative paths of the deepest files are under the limit.
+        let deepest = got
+            .iter()
+            .filter_map(|l| l.split(' ').next())
+            .map(str::len)
+            .max()
+            .unwrap();
+        assert!(deepest < LIMIT, "the tree is too deep: {deepest}");
+        let bad: Vec<&String> = got.iter().filter(|l| !l.ends_with(" file")).collect();
+        assert!(
+            bad.is_empty(),
+            "{} entries are not files; the first is {:?}",
+            bad.len(),
+            bad.first().and_then(|l| l.split(" failed:").nth(1))
+        );
+        assert_eq!(got.len(), 2 * deep.names.len());
+    }
+
+    /// Item 3 (HANDOFF-123): the starting directory was removed, so the walker
+    /// cannot go back to it. A relative named path after a walk must not be
+    /// resolved inside the walked tree: it is `not found`, as it is without a
+    /// walk (an absolute name still works).
+    #[cfg(unix)]
+    #[test]
+    fn a_relative_name_after_a_walk_is_not_found_when_the_starting_directory_is_gone() {
+        struct Back(PathBuf);
+        impl Drop for Back {
+            fn drop(&mut self) {
+                let _ = std::env::set_current_dir(&self.0);
+            }
+        }
+        let _cwd = cwd_lock();
+        let tmp = Tmp::new("no-home");
+        let t = &tmp.0;
+        fs::create_dir_all(t.join("start")).unwrap();
+        fs::create_dir_all(t.join("walked")).unwrap();
+        fs::write(t.join("walked/x.jpg"), b"x").unwrap();
+        fs::write(t.join("walked/y.jpg"), b"x").unwrap();
+        let _back = Back(std::env::current_dir().unwrap());
+        std::env::set_current_dir(t.join("start")).unwrap();
+        fs::remove_dir(t.join("start")).unwrap();
+        if std::env::current_dir().is_ok() {
+            println!("SKIP: this platform still names a removed working directory");
+            assert!(
+                std::env::var("DIAMOND_EXIF_REQUIRE_CLI_FS").as_deref() != Ok("1"),
+                "DIAMOND_EXIF_REQUIRE_CLI_FS=1 and the working directory cannot be removed"
+            );
+            return;
+        }
+        let walked = t.join("walked");
+        let got = labels(&[walked.clone().into_os_string(), OsString::from("x.jpg")]);
+        let w = walked.display();
+        assert_eq!(
+            got,
+            vec![
+                format!("{w}/x.jpg file"),
+                format!("{w}/y.jpg file"),
+                "x.jpg failed:not found".to_string(),
+            ]
         );
     }
 }

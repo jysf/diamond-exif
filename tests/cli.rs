@@ -475,6 +475,45 @@ fn exit_code_for_each_row_of_the_table() {
     }
 }
 
+/// A directory the user can list but not enter (read without search
+/// permission) is one `failed` entry for the directory, `permission denied`,
+/// not one per file: the walker must enter a directory to list it (DEC-011,
+/// amendment of 2026-12-04, item 1). Exit 3 either way.
+#[cfg(unix)]
+#[test]
+fn a_directory_with_read_but_no_search_permission_is_one_failed_entry() {
+    use std::os::unix::fs::PermissionsExt;
+    /// Gives the directory its mode back, also when an assertion fails, so the
+    /// tree can be removed.
+    struct Restore(std::path::PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+    let t = Tree::new("read-no-search");
+    t.write("dir/a.jpg", &house());
+    let second = t.write("dir/b.jpg", &house());
+    let dir = t.path("dir");
+    let _restore = Restore(dir.clone());
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o444)).expect("chmod");
+    // Root bypasses the permission: then the files can be read despite the mode.
+    if fs::File::open(&second).is_ok() {
+        skip("this user can enter a mode 444 directory (root?): the read-no-search row is not run");
+        return;
+    }
+    let (out, files) = run_json(&t, &["dir"]);
+    assert_eq!(exit_of(&out), 3, "stderr: {}", out.err_text());
+    assert_eq!(
+        files,
+        vec![(
+            "dir".into(),
+            "failed".into(),
+            Some("permission denied".into())
+        )]
+    );
+}
+
 #[test]
 fn precedence_incomplete_over_findings_and_write_failure_over_all() {
     let t = Tree::new("precedence");

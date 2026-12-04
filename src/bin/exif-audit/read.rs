@@ -148,14 +148,14 @@ const O_NONBLOCK: i32 = 0;
     target_os = "netbsd",
     target_os = "dragonfly"
 ))]
-const O_NOFOLLOW: i32 = 0x100;
+pub(crate) const O_NOFOLLOW: i32 = 0x100;
 #[cfg(all(
     target_os = "linux",
     any(target_arch = "x86", target_arch = "x86_64", target_arch = "riscv64")
 ))]
-const O_NOFOLLOW: i32 = 0o400000;
+pub(crate) const O_NOFOLLOW: i32 = 0o400000;
 #[cfg(all(target_os = "linux", any(target_arch = "arm", target_arch = "aarch64")))]
-const O_NOFOLLOW: i32 = 0o100000;
+pub(crate) const O_NOFOLLOW: i32 = 0o100000;
 /// Any other target: no flag (the walk's identity check alone then refuses a
 /// swapped symlink).
 #[cfg(not(any(
@@ -176,7 +176,7 @@ const O_NOFOLLOW: i32 = 0o100000;
         )
     )
 )))]
-const O_NOFOLLOW: i32 = 0;
+pub(crate) const O_NOFOLLOW: i32 = 0;
 
 /// Open for reading without ever blocking on a FIFO. `extra` is more flags.
 fn open_with(path: &Path, extra: i32) -> std::io::Result<File> {
