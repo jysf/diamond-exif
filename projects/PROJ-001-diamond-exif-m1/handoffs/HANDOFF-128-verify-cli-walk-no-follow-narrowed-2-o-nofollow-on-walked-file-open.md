@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 153779             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 20
+  duration_minutes: 18
   branch: claude/spec-047-verify4
   pr: 89
   completed_at: 2026-12-04         # YYYY-MM-DD
-  notes: "PUNCH LIST at 83cd7c9, 1 L: before any walk, go_home still re-enters the start by path and named ignores the mismatch (outside x.jpg read 100/100; origin/main not found). tokens_total null: the orchestrator records the harness figure."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "PUNCH LIST at 83cd7c9, 1 L: before any walk, go_home still re-enters the start by path and named ignores the mismatch (outside x.jpg read 100/100; origin/main not found). tokens_total 153,779 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (61 tool uses); duration_minutes 18 is the harness duration_ms 1,059,208 / 60,000, rounded; the verifier had estimated 20."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-128: SPEC-047 final re-verify, scoped to the HANDOFF-127 round
@@ -247,9 +247,9 @@ Reproductions, scripts and logs are under `/private/tmp/claude-501/spec047-verif
 
 ### Cost self-report
 
-- **Tokens (total):** null. The orchestrator records the harness figure.
+- **Tokens (total):** 153,779, recorded by the orchestrator from the harness task-notification (`subagent_tokens`; 61 tool uses).
 - **Estimated USD:** null
-- **Duration (minutes):** 20, a wall-clock estimate (15:46 to 16:06 EST). The harness `duration_ms` supersedes it.
+- **Duration (minutes):** 18, from the harness `duration_ms` 1,059,208. The verifier had estimated 20.
 - **Source of the number:** the harness task-notification, recorded by the orchestrator (basis `agent-result`).
 
 ### Drift and new artifacts

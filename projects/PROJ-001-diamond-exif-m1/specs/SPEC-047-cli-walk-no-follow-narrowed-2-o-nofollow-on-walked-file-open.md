@@ -139,10 +139,20 @@ cost:
       duration_minutes: 26
       recorded_at: 2026-12-04
       notes: "tokens_total 170,077 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (131 tool uses). duration_minutes 26 is the harness duration_ms 1,535,050 / 60,000, rounded."
+    - cycle: verify
+      handoff: HANDOFF-128
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 153779
+      estimated_usd: null
+      duration_minutes: 18
+      recorded_at: 2026-12-04
+      notes: "PUNCH LIST at 83cd7c9, 1 L: before any walk, go_home still re-enters the start by path and named ignores the mismatch (outside x.jpg read 100/100; origin/main not found). tokens_total 153,779 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (61 tool uses); duration_minutes 18 is the harness duration_ms 1,059,208 / 60,000, rounded; the verifier had estimated 20."
   totals:
-    tokens_total: 1316789
+    tokens_total: 1470568
     estimated_usd: 0.00
-    session_count: 7
+    session_count: 8
 ---
 
 # SPEC-047: CLI walk closed against symlink swaps (#2): a directory-relative walk with identity checks, `O_NOFOLLOW` on walked file opens; DEC-011 amendment
