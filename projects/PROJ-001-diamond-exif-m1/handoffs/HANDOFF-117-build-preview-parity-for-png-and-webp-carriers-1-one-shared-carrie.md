@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-046
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
+  verdict: null                    # verify handoffs only
+  basis: agent-result
+  tokens_total: null               # not exposed to the subagent; the orchestrator records the harness figure
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  branch: feat/spec-046-preview-carrier-parity
+  pr: PR_URL_PLACEHOLDER
+  completed_at: 2026-12-03
+  notes: "tokens_total is null on purpose: a delegated subagent is not shown its own token count, so the orchestrator records the harness figure."
+  synced_at: null                  # stamped by `just handback-sync` - do not edit
 ---
 
 # HANDOFF-117: Preview parity for PNG and WebP carriers (#1), build
@@ -136,83 +135,67 @@ The same applies to an expectation that changes outside the three classes (`Carr
 
 ## Expected Deliverables
 
-Write all of this into this file's `## Handback`:
-- the red and green SHAs;
-- **red evidence:** the parity count and the failing unit and named tests;
-- the probe count at green (0) and the parity test's printed totals;
-- **the changed-expectations table** (AC4);
-- **the AC3 grep:** one definition of each shared rule, and its callers;
-- the trailer mechanism you chose, and where the record lives;
-- the CHANGELOG and README text;
-- **gate results,** including the four fuzz smokes and the stable clippy version;
-- any deviation.
-
-## Out of Scope
-
-- Everything under the spec's Non-Goals.
-- SPEC-047.
-
-
-## Return Criteria — how to hand back
-
-**Completing this handoff means filling in the `handback:` front-matter block
-above AND the `## Handback` section below.** An unfilled handback is an
-incomplete cycle, and `just handback-sync` will tell the orchestrator so.
-
-On success:
-1. Fill the `handback:` front-matter — **including a real `tokens_total`**.
-2. Fill the `## Handback` section (the reflection is part of it, not optional).
-3. Set `handoff.status` → `completed` and `handback.status` → `completed`.
-4. Open a PR (build) or return your verdict (verify).
-
-If you cannot complete the task:
-1. Fill the `## Handback` section with what was done and what blocked you.
-2. Set `handoff.status` → `rejected`, `handback.status` → `blocked`.
-3. **Still report your token usage** — blocked work costs money too.
-4. Set the spec's `task.blocked: true` and add a question to
-   `/guidance/questions.yaml`.
-
----
-
-## Handback
-
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+Write all of this into this file's `## Handback
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-046-preview-carrier-parity`, PR_URL_PLACEHOLDER (not merged).
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** yes (AC1 to AC6). DEC-020's 2026-12-03 amendment read "accepted (jysf, 2026-12-03)" before the build.
+- **Commits:** red `c054c40710348ad5d9cb25e9234fd6bc1feb3b4b`; green `8d5c9f2f8b13d82ddd1d04725a00ef6df48bc8ed`; a third commit holds this handback.
+
+**Red evidence (c054c40, writer and preview unchanged).**
+- `tests/preview_strip_parity.rs`: 131 inputs, 6,379 region findings compared, 500 strips refused (skipped), **1,635 findings in 707 disagreeing groups**. The test reports findings and groups; the 1,635 is the design's figure, reproduced.
+- Red: `preview_dispositions_match_what_strip_removed`, `a_webp_list_info_chunk_previews_removed_under_gps_as_the_strip_removes_it` (`[KeptUnread]`), `a_png_trailer_of_carriers_previews_removed_under_gps` (`[KeptUnread]`), `a_png_trailer_exif_chunk_previews_removed_under_all` (`[KeptUnread]`).
+- Guard, green at red as designed: `a_png_trailer_with_a_carrier_and_a_kept_chunk_stays_kept_unread_under_gps`.
+- Unit tests in `src/audit/preview.rs`: `png_carriers_and_raw_profiles_are_removed_where_the_strip_removes_them` and `webp_carriers_are_removed_where_the_strip_removes_them` red; `a_jpeg_audit_is_unchanged_by_the_carrier_rule` is a guard.
+
+**Green.**
+- The parity test prints: `inputs: 131; region findings compared: 6379; strips refused (skipped): 500; disagreeing groups: 0; findings in them: 0`.
+- The design's probe, copied and pointed at this checkout, prints `region findings compared: 6379; disagreements: 0`.
+- Named cases pass. `tests/strip_digests.rs` passes with `tests/golden/strip-digests.txt` unchanged (no golden changed).
+
+**Changed expectations (AC4).** Only one assertion in an existing test file changed. No change fell outside the three classes.
+
+| File | Test or golden | Old | New | Class |
+|---|---|---|---|---|
+| `tests/strip_webp.rs` | `a_working_strip_and_strippable_true_agree_for_webp`: `preview(All).counts().removed` over a WebP with `LIST` and `XMP ` | 1 (the `LIST` carrier finding `KeptUnread`) | 2 (the `LIST` is `Removed`, as the strip removes it) | Carrier |
+| `fuzz/shared/audit_invariants.rs` | the harness's independent re-derivation of the preview (`h_want`), shared by `tests/fuzz_layout.rs` and `tests/report_render.rs` and the `audit` and `audit_render` fuzz targets; it failed 4 tests until updated: `audit_harness_holds_on_every_seed_and_degenerate_inputs`, `preview_guards_hold_on_every_seed_and_degenerate_inputs` (seed `audit/png-meta-raw-xmp-ztxt`, `gps`, finding 0), `each_preview_guard_goes_red_alone_when_planted` and `every_seed_every_policy_every_option_renders_well_formed_output` (seed `audit-png-two-exif-regions`, finding 10) | PNG/WebP `Carrier` and `RawProfile` findings `kept_unread` under presets that keep `OtherSegment`; PNG `Trailer` `kept_unread` | `removed` by an independent typed carrier rule and a trailer rule from the harness's own framing of the bytes after `IEND` | Carrier, RawProfile, emptied trailer |
+
+Passing unchanged, as the handoff expected to check: `tests/policy_preview.rs`, `tests/audit_png_webp.rs`, `tests/report_formats.rs`, `tests/cli.rs`, `tests/strip_png.rs`, and the `tests/golden/report-png-webp.*` goldens (none of their inputs holds a carrier, a raw profile or an emptied trailer under a previewed policy). `tests/report_render.rs` and `tests/fuzz_layout.rs` changed only through the harness above.
+
+**AC3 grep.** One definition each, all in `src/policy.rs`: `removes_carriers` (`pub(crate)`), `removes_exif_whole` (`pub(crate)`, new), `exif10` (moved from `write/exif.rs`, `pub(crate)`). Callers of `removes_carriers`: `audit/preview.rs` (two), `write/png.rs:107`, `write/webp.rs:79`, `write/verify.rs:274` and `:468`. Callers of `removes_exif_whole`: `audit/preview.rs:162` and `write/exif.rs:820` (`mode`, which the PNG, WebP, JPEG and TIFF planners use). The trailer framing `trailer_chunks` moved next to `frame` in `src/png/mod.rs` (`pub(crate)`, one definition) and is called by the PNG planner, `write/verify.rs:234` and the audit (`audit/mod.rs:704`). `removes_carriers` is no longer re-exported from `write`.
+
+**Trailer mechanism.** `FileAudit` gains a crate-private `png_trailer: Option<PngTrailer>` (`pub(crate) fn png_trailer()`), recorded in `audit_png` from `png::trailer_chunks`, the planner's own scan: `fully_framed` (the scan stopped at the end of the input and the cap did not stop it) and, per framed chunk, its type and the `(RegionKind, Category)` of the region the reader located at its start. The preview applies the planner's per-chunk rules to that record (`eXIf` by `removes_exif_whole`; a located `Carrier` or `RawProfile` by `removes_carriers`; any other located region by its category; an unlocated `tEXt`, `zTXt`, `iTXt`, `iCCP` or `tIME` by the category the planner gives it; anything else stays). The trailer finding is `Removed` when `fully_framed`, the chunk list is non-empty and every chunk is removed. No public item, no I/O, no new dependency.
+
+**CHANGELOG** (`[Unreleased]` / `### Fixed`): "The PNG and WebP policy preview now shows what the strip does to carriers, raw profiles and an emptied trailer (SPEC-046, review finding #1, DEC-020 amendment of 2026-12-03)", with the 1,635 of 6,379 figure over 131 inputs and 22 policies, the `gps-carrier-list-info` / `LIST` case, and the unchanged writer.
+
+**README:** one sentence added to each of the PNG and WebP strip paragraphs. PNG: "The preview shows the carriers and raw profiles as removed under every preset, as the strip removes them, and the bytes after `IEND` as removed whole under `OtherSegment` or when the strip empties them (every byte in a framed chunk that the policy removes); a test strips every seed under 22 policies and compares the two." WebP: "the preview shows every one of these carriers as removed under every preset, as the strip removes them (a test strips every seed under 22 policies and compares the two)."
+
+**Gates (all green).**
+- `just lint` (fmt, `rustfmt --check fuzz/shared/*.rs`, clippy 1.90.0), `just lint-fuzz` (clippy 0.1.100), `just lint-no-allow`, `just forbid-unsafe`, `just deny`, `just deny-fuzz`, `just doc`, `just validate` (48 artifacts), `just cost-audit`, `cargo fmt --check`.
+- Clippy on latest stable: `rustup run stable cargo clippy --all-targets -- -D warnings` answered with **rustc/cargo 1.100.1 (2026-11-05), clippy 0.1.100**; clean.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: 1,752 passed, 0 failed, 26 ignored (the pre-existing `#[ignore]`s), no skips.
+- 60 s fuzz smokes, all clean: `audit` 165,673 runs; `audit_render` 32,048; `rewrite_png` 233,209; `rewrite_webp` 902,810. `fuzz/Cargo.lock` unmodified; `decisions/INDEX.md` not committed.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A delegated subagent is not shown its own token count; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** not measured
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The fuzz harness model `fuzz/shared/audit_invariants.rs` needed updating (an independent preview model that the spec's Outputs did not list); it follows the same three classes. Its `Facts` gains a model-only `trailer` field whose `PartialEq` is always true, because the library's record is crate-private.
+  - `trailer_chunks` moved to `src/png/mod.rs` so the audit can call it without depending on the writer module.
+  - The parity test counts disagreeing findings (the design's unit) as well as groups.
+- **Follow-up work identified:** none. WebP showed no class outside the list.
 
-### Reflection (3 questions, short answers)
+### Reflection
 
-1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
-2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
-3. **If you did this task again, what would you do differently?**
-   — <answer>
+1. **What was unclear in the spec or handoff that slowed you down?** The spec's Outputs did not mention the fuzz harness's independent preview model, which also encodes rule 2 and failed four tests until it was updated.
+2. **Was there a constraint or decision that should have been listed but wasn't?** `fuzz/shared/audit_invariants.rs` belongs under Inputs and Outputs, with the note that its `Facts` cannot see crate-private records.
+3. **If you did this task again, what would you do differently?** Run the whole suite right after the red commit to find every consumer of the old preview, instead of after the fix.
