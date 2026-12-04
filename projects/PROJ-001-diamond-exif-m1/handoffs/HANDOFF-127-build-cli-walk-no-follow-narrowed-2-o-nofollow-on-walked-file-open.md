@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-04
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-047
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                     # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: feat/spec-047-cli-walk-no-follow
+  pr: 89
+  completed_at: 2026-12-04               # YYYY-MM-DD
+  notes: "tokens_total is left null: the orchestrator records the harness figure."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -204,43 +204,65 @@ If you cannot complete the task:
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
-
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** feat/spec-047-cli-walk-no-follow, PR #89 (not merged).
+- **Completed at:** 2026-12-04
+- **All acceptance criteria met?** yes
+- **Red commit:** ad3caec (the new test only). **Green commit:** c4d17de (the check, module docs, CHANGELOG). Handback commit follows (its SHA is the branch tip).
+
+**Change.** In `src/bin/exif-audit/walk.rs`, `home` is now `Result<Home, Gone>`. `Home` holds the starting directory's path and `identity(fs::metadata("."))`, recorded in `Walker::new` through a new `starting_directory()`. `Gone` is `Error(ErrorKind)` or `Changed`. `go_home` does `set_current_dir(path)` then `fs::metadata(".")`; on a different identity (both known) it sets `home = Err(Gone::Changed)`, and on an error from either call it sets `Err(Gone::Error(kind))`. `named` fails a relative argument once the walker has moved with `gone.failure()`: the existing `CHANGED` text (`unreadable`) for `Changed`, otherwise `io_failure(kind, false)` as before. If `metadata(".")` fails at the start the directory is unknown with that kind, as for `current_dir()`. Where `identity` is `None` nothing changes. Absolute named arguments and the code before the first change of directory are unchanged. About 55 lines of code, plus docs.
+
+**Test.** `a_relative_name_after_a_walk_is_changed_when_the_starting_directory_is_swapped`, under the `CWD` lock, deterministic through the `BeforeList` hook. `start/` has no `x.jpg`; `big/x.jpg` holds `x`; `outside/x.jpg` holds `outside`. The hook renames `start/` aside and puts a symlink to `outside/` at its path (`swap_for_symlink`). The walker is built in `start/`, walks absolute `big/`, then relative `x.jpg`.
+- Red at ad3caec (code identical to 5fde21a for this path; the tip c2fcc9f only adds docs): left `[(".../big/x.jpg", File([120])), ("x.jpg", File([111, 117, 116, 115, 105, 100, 101]))]`, right `[..., ("x.jpg", Failed("changed during the scan"))]`. The bytes are `outside`: it reads `outside/x.jpg`.
+- Green at c4d17de: passes. `cargo test --bin exif-audit`: 40 passed, 0 failed.
+
+**Mutant re-plants** (scratch copies under `/private/tmp/claude-501/spec047-build4/`, own `CARGO_TARGET_DIR` each; baseline 40 passed):
+1. Check dropped (`Ok(m) if false && ...`): `a_relative_name_after_a_walk_is_changed_when_the_starting_directory_is_swapped` FAILED; 39 passed, 1 failed.
+2. Wrong identity, 2 variants:
+   - the walked top level's identity (`stack.first()`): the stack is empty when the walker goes back after the last directory, so it behaves as the dropped check. The new test FAILED; 39 passed, 1 failed.
+   - the identity of `/` recorded as the start: the new test FAILED, and so did the 5 existing tests that name a relative path or restore the directory after a walk on an unchanged tree; 34 passed, 6 failed.
+
+**AC1 `cmp`.** `exif-audit --json fuzz/seeds tests` from an `origin/main` binary (1db2414) and from this branch's binary: byte-identical (`cmp` silent, 4,610,199 bytes, 5,602 files, both exit 3).
+
+**Racer.** `a_directory_swapped_for_a_symlink_during_the_scan_never_reads_outside_the_tree`, `DIAMOND_EXIF_REQUIRE_CLI_FS=1`, 3 runs, all passed, each 200 runs: 0 with an outside file, 0 failed file entries (runs with a failed entry: 78, 79, 82).
+
+**Docs.**
+- `walk.rs` module docs: the closing paragraph now says the walker records the starting directory's path and identity, checks it at each return, and gives `changed during the scan` or the failed return's error for a relative named path afterwards; it names the two DEC-011 limits (an unsearchable ancestor, a path over the limit).
+- `CHANGELOG.md`, SPEC-047 Fixed entry: the "`not found`" clause is replaced by the resolved-only-in-the-starting-directory rule (path, then identity), the `changed during the scan` and error-of-the-return outcomes, and the two setups that now give exit 3 where they gave 0. "Not covered: device and inode reuse" is kept.
+- README: no change; it does not mention the starting directory. DEC-011 not edited.
+
+**Gates** (toolchain 1.90.0):
+- `just lint`, `lint-fuzz`, `lint-no-allow`, `forbid-unsafe`, `deny`, `deny-fuzz`, `doc`, `validate`, `cost-audit`: all pass (the `deny` "unmatched license allowance" warning is pre-existing).
+- `cargo fmt --check`: ok.
+- Clippy on latest stable (`rustc 1.100.1 (20ddd0171 2026-11-25)`), `--all-targets -- -D warnings`: clean.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: 51 suites, 0 failed, no skips printed; 1,773 passed and 26 ignored by the summed `test result` lines.
+
+**CI.** PR #89's checks at c4d17de: see the report; checked again after the handback push.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** not measured (the machine was heavily loaded; the long waits were builds and the oracle suites).
+- **Source of the number:** harness report (basis: agent-result)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The "wrong identity" mutant of the top level's identity is equivalent to the dropped check, because the stack is empty at the return; I added the `/` variant to show a different failure.
+  - Red was shown at ad3caec (tip c2fcc9f plus the test), not literally at 5fde21a; the code path is unchanged between them.
+  - `Home` and `Gone` types replace `Result<PathBuf, ErrorKind>`; the brief did not name the representation.
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing in the brief. The wall clock of the machine, not the brief, set the pace.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The "wrong identity" example (the walked top level's) cannot differ from the dropped check at the return, since the stack is empty there; a different example would be more useful.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the gate run and the origin/main build in parallel from the first commit, so the long builds overlap.
