@@ -96,7 +96,7 @@ fn run(opts: &Options) -> u8 {
         let label = cand.path.as_os_str().as_encoded_bytes();
         let loaded = match cand.item {
             Item::Failed(f) => Loaded::Failed(f),
-            Item::File => read::read_file(&cand.path, opts.max_size),
+            Item::File(file) => read::read_open(file, opts.max_size),
         };
         match &loaded {
             Loaded::Whole(bytes) | Loaded::Head(bytes) => builder.add(&FileEntry {

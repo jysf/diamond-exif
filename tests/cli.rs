@@ -848,6 +848,96 @@ fn symlink_loop_does_not_hang() {
     );
 }
 
+/// SPEC-047 (review finding #2, DEC-011 amendment of 2026-12-04): a directory
+/// of the walked tree is toggled between a directory and a symlink to a tree of
+/// JPEGs outside it, while the binary scans the tree. Only the outside tree has
+/// JPEGs, so one `jpeg` entry means a file outside the tree was read. At
+/// `1db2414` (a path-based walk) 763 of 3,000 such runs did; the walk now works
+/// inside each directory and checks its identity.
+#[cfg(unix)]
+#[test]
+fn a_directory_swapped_for_a_symlink_during_the_scan_never_reads_outside_the_tree() {
+    use std::os::unix::fs::symlink;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    const RUNS: usize = 200;
+    const NAMES: usize = 30;
+    let t = Tree::new("race");
+    for i in 0..NAMES {
+        // In the tree: a stand-in for an unsupported container. Outside: JPEGs.
+        t.write(&format!("root/sub/f{i:03}"), &png());
+        t.write(&format!("outside/f{i:03}"), &house());
+    }
+    t.write("root/top", &png());
+    t.mkdir("hold");
+    let (live, hold, outside) = (t.path("root/sub"), t.path("hold/sub"), t.path("outside"));
+    let stop = Arc::new(AtomicBool::new(false));
+    let racer = {
+        let stop = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            // The design racer's toggle: rename away, symlink in, undo.
+            while !stop.load(Ordering::Relaxed) {
+                if fs::rename(&live, &hold).is_err() {
+                    continue;
+                }
+                let _ = symlink(&outside, &live);
+                let _ = fs::remove_file(&live);
+                let _ = fs::rename(&hold, &live);
+            }
+        })
+    };
+    let start = std::time::Instant::now();
+    let mut with_failed = 0;
+    let mut outside_runs = 0;
+    for _ in 0..RUNS {
+        let out = Cmd::new()
+            .args(["--json", "root"])
+            .cwd(&t.root)
+            .limit(Duration::from_secs(20))
+            .run();
+        let text = out.text();
+        if text.contains("\"container\":\"jpeg\"") {
+            outside_runs += 1;
+        }
+        if text.contains("\"status\":\"failed\"") {
+            with_failed += 1;
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    racer.join().expect("the racer thread");
+    let took = start.elapsed();
+    println!("race: {RUNS} runs, {with_failed} with a failed entry, {outside_runs} with an outside file, {took:?}");
+    assert_eq!(
+        outside_runs, 0,
+        "{outside_runs} of {RUNS} runs read a file outside the tree"
+    );
+    assert!(took < Duration::from_secs(30), "took {took:?}");
+}
+
+/// A relative named path is resolved from the directory the run started in,
+/// also after an earlier argument was walked (the walk works inside each
+/// directory it lists, and gives the working directory back).
+#[test]
+fn relative_named_paths_resolve_from_the_starting_directory_after_a_walk() {
+    let t = Tree::new("relative-args");
+    t.write("d/sub/x.jpg", &house());
+    t.write("d/y.png", &png());
+    t.write("top.jpg", &house());
+    let (out, files) = run_json(&t, &["d", "top.jpg", "d/sub", "d/y.png"]);
+    assert_eq!(exit_of(&out), 1, "{}", out.text());
+    let got: Vec<(&str, &str)> = files.iter().map(|f| (f.0.as_str(), f.1.as_str())).collect();
+    assert_eq!(
+        got,
+        vec![
+            ("d/sub/x.jpg", "ok"),
+            ("d/y.png", "unsupported"),
+            ("top.jpg", "ok"),
+            ("d/sub/x.jpg", "ok"),
+            ("d/y.png", "unsupported"),
+        ]
+    );
+}
+
 #[cfg(unix)]
 fn mkfifo(path: &Path) -> bool {
     std::process::Command::new("mkfifo")
