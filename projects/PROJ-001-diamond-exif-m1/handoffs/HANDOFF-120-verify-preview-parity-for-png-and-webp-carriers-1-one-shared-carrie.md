@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-04
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-046
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: claude/spec-046-verify2
+  pr: https://github.com/jysf/diamond-exif/pull/87
+  completed_at: 2026-12-04         # YYYY-MM-DD
+  notes: "Re-verify of PR #87 at a9840cd: APPROVED; HANDOFF-118 items 1, 3, 4, 5 closed; 8 plants all red; 4 notes, no punch item. A delegated subagent is not shown its own token count; the orchestrator records the harness figure."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -174,43 +174,79 @@ If you cannot complete the task:
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+*Filled in by the receiving agent (independent verifier, claude-opus-5-5). Reviewed cold at `a9840cd` (PR #87 tip; `src`, `tests` and `fuzz` identical to the green commit `788be06`).*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** handback on `claude/spec-046-verify2` (from `a9840cd`); the change under review is https://github.com/jysf/diamond-exif/pull/87 (`feat/spec-046-preview-carrier-parity`, not touched).
+- **Completed at:** 2026-12-04
+- **All acceptance criteria met?** yes. Items 1 to 7 of this handoff hold; the notes below are outside the fixed list and none shows a wrong disposition, strip output, record or panic.
+- **For `verify`:** ✅ **APPROVED at `a9840cdd56d80815d997ee03499d1de56aa5d6ea`**.
+
+#### Evidence per handoff item
+
+1. **Item 1 is single-source.**
+   - `png_chunk_rule` (`src/policy.rs`) against `origin/main`'s `classify` (`src/write/png.rs:255`): every arm is the same, in the same order, comments included: `Xmp`→`Xmp`, `Icc`→`Icc`, `Text` by `text_keyword_category`, `RawProfile` and `ExifCarrier | XmlCarrier` → carrier, `Time`→`Timestamps`, `Jumbf`→`Jumbf`, other located chunk → `OtherSegment`/`OtherChunk`; unlocated `tEXt | zTXt | iTXt` → `FreeText`, `iCCP` → `Icc`, a `Time`-class type → `Timestamps`, else `None`. The policy step `RuleBy::removed_by` is `spec.contains(c)` or `removes_carriers(spec)`, and `RuleBy::Carrier.category()` is `OtherSegment`, so `classify`'s `(category, kind, remove)` triple is the one `origin/main` returned.
+   - Callers: `grep -rn 'png_chunk_rule\|removed_by' src` gives `write/png.rs:225-226` (`classify`, both planner call sites go through it), `audit/mod.rs:710` (`png_trailer_facts`) and `audit/preview.rs:163`. `removes_carriers` has one definition (`policy.rs:218`), called by `removed_by`, the preview's `container_rule`, `write/webp.rs:79` and `write/verify.rs:274`, `:468`.
+   - `src/audit/preview.rs` (non-test part): the only chunk-type literal is `b"eXIf"` (line 160); no `chunk_class`/`ChunkClass` (the import is gone); the only `RegionKind::Carrier | RegionKind::RawProfile` match is `container_rule`'s on a finding's kind (line 192), not a trailer chunk.
+   - Lookup: the audit builds `BTreeMap<offset, &PngRegion>` from `meta.regions()` with `r.offset()` and looks up each `trailer_chunks` start `at`; the planner builds the same map from the same `meta.regions()` and looks up `c.range_start`, which for trailer chunks is the same `trailer_chunks` start. Same reader regions, same key, same collision rule.
+2. **No behaviour change.**
+   - `git diff --stat origin/main a9840cd -- tests/golden fuzz/seeds fuzz/Cargo.lock` is empty; `strip_output_and_records_match_the_golden_digests` passes in the gate run.
+   - Parity on the seeds at the tip: `inputs: 131; region findings compared: 6379; strips refused (skipped): 500; disagreeing groups: 0`.
+   - My HANDOFF-118 probe (`tests/verify_probe.rs`, all of A1 to A12, B1 to B4, C1 to C4, D1 to D5 and the 144 WebP carrier seeds, 28 policies), copied unchanged into a scratch clone of the tip (`/private/tmp/claude-501/spec046-verify2/probe`, own target): `TOTAL compared 254686 refused 305 disagreeing 0`, the same totals as at `c2d36ef`.
+   - `git diff origin/main a9840cd -- src | grep '^+.*\bpub ' | grep -v 'pub(crate)\|pub(super)'` is empty. New items `RuleBy`, `ChunkRule`, `png_chunk_rule`, `TrailerChunk.rule` are all `pub(crate)`.
+3. **Coverage guards.** Scratch clone `/private/tmp/claude-501/spec046-verify2/plant` (own `CARGO_TARGET_DIR`), one plant at a time, full `cargo test --no-fail-fast` on 1.90.0. Every plant is red:
+
+   | Plant | Red tests (count) | Parity counts |
+   |---|---|---|
+   | p1 preview ignores the rule for `tEXt`/`zTXt`/`iTXt` (H118 text fault) | 4: seed parity, constructed parity, pinned rows, `a_png_trailer_of_carriers_previews_removed_under_gps` | seeds 16 groups/16 findings; constructed 9 groups |
+   | p2 preview ignores the rule for `iCCP` (H118 iCCP fault) | 1: `constructed_png_trailers_are_emptied_exactly_where_the_rules_say` (`a1c-txmp-iccp under [FreeText, Icc]`) | seeds 0; constructed 0 |
+   | (a) `png_chunk_rule` unlocated text → `None` | 8: pinned rows, golden digests, `rewrite_png_harness_holds_…`, the unit test `a_text_chunk_the_reader_cannot_locate_is_still_free_text`, strip-oracle replay/live, writer agreement, judge | comparisons 0 (both sides move) |
+   | (b) `png_chunk_rule` unlocated `iCCP` → `None` | 3: pinned rows, golden digests, `rewrite_png_harness_holds_…` | comparisons 0 |
+   | (c) `trailer_chunk_removed` false for every non-`eXIf` | 4 (as p1) | seeds 16; constructed 12 |
+   | (d) `trailer_emptied` ignores `fully_framed` | 7: seed parity plus the audit, preview and render fuzz-harness tests and the PNG/WebP report golden | seeds 43 groups/43 findings; constructed 0 (all framed) |
+   | extra (e) audit looks up the region at `at + 1` | 4 (as p1) | seeds 16; constructed 3 |
+   | extra (f) `tXMP`/`zxIf` classed `OtherSegment`, not carrier | 20 (carrier, oracle, harness, digest tests) | seed parity fails its >6,000 floor (4,952 compared) |
+
+   The builder's counts for (c) (12) and (d) (43) reproduce exactly.
+   - **The six constructed inputs** (dumped from the test's own `constructed_inputs()`, checked by an independent Python walk with `zlib.crc32`): each is signature, `IHDR`, `IDAT`, `IEND`, then the named chunks, ending exactly at EOF, every CRC valid. Trailers: `a1` `tXMP<x/>`, `tEXt abc`, `iCCP abc`; `a1b` `tXMP`, `tEXt`; `a1c` `tXMP`, `iCCP`; `a2` `zTXt abc`; `a2b` `iTXt abc`; `a7` `tIME` 2025-12-04 01:02:03. The audit's region findings: the text and `iCCP` chunks are unlocated (no `Text`/`Icc` finding, only `Trailer`); `tXMP` is located as `Carrier/OtherSegment`; the `tIME` is located (`Time/Timestamps`). ExifTool 13.55 (no `-m`) reads every one as `Trailer` tags after IEND.
+   - **The 14 pinned rows are right by the rules**, not just the code: DEC-021 clause 2 (a text chunk with no keyword is `FreeText`; `iCCP` is `Icc`; `tIME` is `Timestamps`), clause 4 and its clarifications (a carrier goes with any tag category, `Xmp`, `Iptc` or `OtherSegment`; `FreeText` is one of the ten Exif tag categories, `Icc` is not), and DEC-020's amendment item 3 (emptied only when every framed chunk goes). Each row checked by hand: `a2`/`a2b` emptied by `FreeText` only; `a1b` by `FreeText` (carrier and text both go) not `Gps` (text stays); `a1c`/`a1` need `FreeText`+`Icc` (`FreeText` alone leaves `iCCP`, `Icc` alone leaves the carrier); `a7` by `Timestamps` only.
+4. **Item 3.** `impl PartialEq for TrailerF` is deleted and `Facts` no longer has a `trailer` field. `rederive_trailer(data)` feeds `h_want(f, &trailer, removed)` in `preview_input` and, via `Ctx.want_trailer`, in all three `render_invariants` call sites. `grep` of `fuzz/` finds no `png_chunk_rule`, `RuleBy`, `ChunkRule`, `removed_by`, `removes_carriers`, `removes_exif_whole` or `trailer_chunks`; the harness keeps its own framing, `REACH`, `EXIF10` and unlocated-chunk rule. Plant (d) turns the audit, preview and render harness tests red, so the trailer reaches `h_want`. `just fuzz-smoke`: exit 0, 12 targets (`audit`, `audit_render`, `cli_args`, `exif_block`, `jpeg_segments`, `png_chunks`, `rewrite_jpeg`, `rewrite_png`, `rewrite_tiff`, `rewrite_webp`, `tiff_ifd`, `webp_riff`), each "Done … runs in 61 second(s)" (one 64 s), no crash.
+5. **Item 5 and DEC-020.** The `preview.rs` module docs and `trailer_chunk_removed`'s doc now say the chunk's rule is the planner's classification (`png_chunk_rule`), recorded by the audit, plus the policy step, with only `eXIf` decided apart; that is what the code does. DEC-020's amendment item 3 names `png::trailer_chunks` (fixed in `ff0ff12`).
+6. **Red commit.** `a6af583` touches only `tests/preview_strip_parity.rs`, and the green commit does not touch it. In a scratch clone of `a6af583` (own target): unplanted, all 7 tests pass (constructed 0 of 218, seeds 0 of 6,379). With the preview's own text arm planted `false`: `constructed_png_trailers_match_what_strip_removed` fails with 9 groups (`a1b`, `a2`, `a2b` under `all_pii`, `all`, `custom-FreeText`) and the pinned test fails, while the seed comparison stays at 0. The new inputs reach the arm the seeds did not. `test-before-implementation` is met as the brief defined it for a no-behaviour-change refactor.
+7. **Gates** (worktree at `a9840cd`, `RUSTUP_TOOLCHAIN=1.90.0`, clippy 0.1.90), all exit 0:
+   - `just lint`, `just lint-fuzz`, `just lint-no-allow`, `just forbid-unsafe`, `just deny`, `just deny-fuzz`, `cargo fmt --all -- --check`, `just doc`;
+   - `just validate` (48 artifacts), `just cost-audit`;
+   - `rustup run stable cargo clippy --all-targets -- -D warnings`: clean on **rustc 1.100.1 (20ddd0171 2026-11-25), cargo 1.100.1, clippy 0.1.100 (20ddd01716 2026-11-25)**;
+   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: **1,754 passed, 0 failed, 26 ignored** (the existing `#[ignore]`s), no skips;
+   - `git status` clean afterwards; `fuzz/Cargo.lock` unmodified.
+
+   **PR #87 CI at `a9840cd`: 28 of 28 checks SUCCESS, mergeable.**
+
+#### Notes (not punch items: outside the fixed list, no wrong behaviour)
+
+1. **HANDOFF-119's brief was overwritten by its handback commit.** In `cd886de`, the text from "Read first" item 4 ("`HANDOFF-118-*.md`, `## Handback`: punch items 1, 3 and 5 …") through the original `## Handback` heading was replaced. That removes items 5 onward, the whole brief for items 1, 3 and 5, Constraints, Toolchain, Housekeeping, Expected Deliverables, Out of Scope and Return Criteria. It looks like an edit anchored on the first `## Handback`. *Suggest:* the orchestrator restores the brief from `ff0ff12` above the handback.
+2. **The comparison over the constructed inputs cannot see the `iCCP` arm; only the pinned rows can.** Both constructed `iCCP` trailers also hold a `tXMP`, so emptying them needs `Icc` plus a carrier category, and none of the 22 policies has both. Plants p2 and (b) are caught only by `constructed_png_trailers_are_emptied_exactly_where_the_rules_say`. The guard holds. An `iCCP`-alone trailer would also let the comparison catch them, under `Custom(Icc)`.
+3. **Two descriptions overclaim "unlocated".** The constructed-inputs doc comment ("Constructed trailers whose chunks the reader cannot locate") and the red commit message ("unlocated … tIME") are wrong for `tXMP` and `tIME`, which the reader locates. The reader locates every `tIME`, so the unlocated `Time` arm in `png_chunk_rule` is defensive and no input can reach it; `a7-time` exercises the located `Time` arm. The test names also differ from HANDOFF-118's labels (its A1b is `tEXt` alone, A2 is `tXMP`+`iCCP`), as the builder said.
+4. **DEC-020 amendment item 3** says the reader shares `png::trailer_chunks`. The reader (`png/metadata.rs`) runs its own loop over the shared `frame` primitive with the same cap; only the audit, the planner and `verify.rs` call `trailer_chunks`. "The framing" is accurate; "the function" is not. Wording only.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A delegated subagent is not shown its own token count; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 90 (estimate; most of it was full-suite plant runs and the 12-minute fuzz smoke)
+- **Source of the number:** none available to the agent (harness report, recorded by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none in the build. I added two extra plants, (e) and (f), beyond the list.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - note 1: restore HANDOFF-119's brief;
+  - optional: an `iCCP`-alone constructed trailer (note 2), and the doc and DEC wording of notes 3 and 4, at the next touch.
 
 ### Reflection (3 questions, short answers)
 
-1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
-2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
-3. **If you did this task again, what would you do differently?**
-   — <answer>
+1. **What was unclear in the spec or handoff that slowed you down?** — Little. "Re-plant the preview's text and `iCCP` arm" needed a reading once the arm had gone. I planted "the preview ignores the rule for that chunk type".
+2. **Was there a constraint or decision that should have been listed but wasn't?** — The unlocated-chunk rule (no keyword → `FreeText`) is implied by DEC-021 clause 2 ("everything else FreeText"), but no decision states it for a chunk with no keyword at all. The pinned rows now encode it.
+3. **If you did this task again, what would you do differently?** — Run each plant against only the relevant test binaries first and the full suite after. Eight full-suite runs on top of the gates took most of the time.
