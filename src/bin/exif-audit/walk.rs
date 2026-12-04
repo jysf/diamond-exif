@@ -27,9 +27,13 @@
 //! on `Drop`. Nothing else in the binary resolves a relative path while a walk
 //! is live.
 //!
-//! Returning to a level after its subdirectory resolves the level's path again
-//! (then checks identity), so a tree whose path exceeds the platform's path
-//! length limit cannot be returned to: that level is reported `i/o error`.
+//! The walker returns to a level after its subdirectory by `..`, then checks
+//! the level's identity, so no step depends on the length of the full path.
+//! Only when `..` is not that level (the subdirectory was moved or swapped) does
+//! it fall back to the level's full path, again followed by the identity check.
+//! If the starting directory cannot be known (it was removed before the run),
+//! the walker still walks, but a relative named path after the first change of
+//! directory is `not found`: it cannot be resolved from where it started.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, Metadata};
@@ -84,10 +88,27 @@ pub struct Candidate {
     pub item: Item,
 }
 
+/// Where the working directory is, relative to the top level of the stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cwd {
+    /// The top level's directory, entered or returned to and checked.
+    Top,
+    /// The top level's directory, not moved from (a change into a child
+    /// failed): it still has to be checked.
+    Level,
+    /// A child of the top level: the one just left, or the one the walker
+    /// entered. Its `..` is the top level when the tree is as recorded.
+    Child,
+    /// Somewhere that is not known to be related to the top level (a child
+    /// that failed its entry check, or a level that was dropped).
+    Elsewhere,
+}
+
 struct Level {
     /// The label of the directory.
     label: PathBuf,
-    /// The path used to return to the directory after a subdirectory.
+    /// The path that reaches the directory again, used only when `..` is not
+    /// the directory (followed by the same identity check).
     dir: PathBuf,
     /// Its identity as recorded when it was entered.
     id: Option<Id>,
@@ -120,11 +141,12 @@ pub struct Walker<'a> {
     args: std::slice::Iter<'a, OsString>,
     stack: Vec<Level>,
     /// The working directory when the walker was made: where named paths are
-    /// resolved from, and what it is set back to.
-    home: PathBuf,
-    /// True when the working directory is the top level's directory, entered
-    /// or returned to and checked.
-    at_top: bool,
+    /// resolved from, and what it is set back to. `None` when it could not be
+    /// read (the starting directory was removed).
+    home: Option<PathBuf>,
+    /// True once the walker has changed the working directory.
+    moved: bool,
+    cwd: Cwd,
     #[cfg(test)]
     pub hook: Option<Hook>,
 }
@@ -156,8 +178,9 @@ impl<'a> Walker<'a> {
         Walker {
             args: paths.iter(),
             stack: Vec::new(),
-            home: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
-            at_top: false,
+            home: std::env::current_dir().ok(),
+            moved: false,
+            cwd: Cwd::Elsewhere,
             #[cfg(test)]
             hook: None,
         }
@@ -183,9 +206,13 @@ impl<'a> Walker<'a> {
     ) -> Option<Candidate> {
         let here = match fs::metadata(".") {
             Ok(m) => identity(&m),
-            Err(e) => return failed(label, io_failure(e.kind(), false)),
+            Err(e) => {
+                self.cwd = Cwd::Elsewhere;
+                return failed(label, io_failure(e.kind(), false));
+            }
         };
         if differs(expect, here) {
+            self.cwd = Cwd::Elsewhere;
             return failed(label, changed());
         }
         #[cfg(test)]
@@ -215,13 +242,22 @@ impl<'a> Walker<'a> {
             names: names.into_iter(),
             depth,
         });
-        self.at_top = true;
+        self.cwd = Cwd::Top;
         reported
     }
 
+    /// True when the working directory is the recorded directory `id`
+    /// (`.` is read, never a path).
+    fn here_is(id: Option<Id>) -> bool {
+        matches!(fs::metadata("."), Ok(m) if !differs(id, identity(&m)))
+    }
+
     /// Make the top level's directory the working directory again after a
-    /// subdirectory, and check it is the directory that was entered. On a
-    /// mismatch the level is dropped, with its remaining names, and reported.
+    /// subdirectory, and check it is the directory that was entered. The way
+    /// there is `..` from a child, or no move when the working directory never
+    /// left; only when that is not the level does the walker resolve the level's
+    /// full path. The identity check follows every way in. On a mismatch the
+    /// level is dropped, with its remaining names, and reported.
     fn return_to_top(&mut self) -> Option<Candidate> {
         let (label, dir, id) = {
             let top = self.stack.last()?;
@@ -229,24 +265,30 @@ impl<'a> Walker<'a> {
         };
         #[cfg(test)]
         self.fire(Point::BeforeReturn, &label);
-        if let Err(e) = std::env::set_current_dir(&dir) {
-            self.stack.pop();
-            return failed(label, io_failure(e.kind(), false));
-        }
-        match fs::metadata(".") {
-            Ok(m) if !differs(id, identity(&m)) => {
-                self.at_top = true;
-                None
+        let arrived = match self.cwd {
+            Cwd::Top | Cwd::Level => Self::here_is(id),
+            Cwd::Child => std::env::set_current_dir("..").is_ok() && Self::here_is(id),
+            Cwd::Elsewhere => false,
+        };
+        if !arrived {
+            if let Err(e) = std::env::set_current_dir(&dir) {
+                return self.drop_top(label, io_failure(e.kind(), false));
             }
-            Ok(_) => {
-                self.stack.pop();
-                failed(label, changed())
-            }
-            Err(e) => {
-                self.stack.pop();
-                failed(label, io_failure(e.kind(), false))
+            match fs::metadata(".") {
+                Ok(m) if !differs(id, identity(&m)) => {}
+                Ok(_) => return self.drop_top(label, changed()),
+                Err(e) => return self.drop_top(label, io_failure(e.kind(), false)),
             }
         }
+        self.cwd = Cwd::Top;
+        None
+    }
+
+    /// Drop the top level, with its remaining names, and report it.
+    fn drop_top(&mut self, label: PathBuf, f: Failure) -> Option<Candidate> {
+        self.stack.pop();
+        self.cwd = Cwd::Elsewhere;
+        failed(label, f)
     }
 
     /// An entry of the top level, named relative to the working directory
@@ -271,12 +313,14 @@ impl<'a> Walker<'a> {
             }
             #[cfg(test)]
             self.fire(Point::BeforeEnter, rel);
-            // From here the working directory is not the top level's until
-            // the walker returns (or the new directory is listed).
-            self.at_top = false;
+            // On failure the working directory has not moved: it is still the
+            // level, which is checked again before the next name.
             if let Err(e) = std::env::set_current_dir(rel) {
+                self.cwd = Cwd::Level;
                 return failed(label, io_failure(e.kind(), false));
             }
+            self.moved = true;
+            self.cwd = Cwd::Child;
             self.list_here(label, dir, identity(&meta), depth)
         } else if ft.is_file() {
             #[cfg(test)]
@@ -312,16 +356,25 @@ impl<'a> Walker<'a> {
     /// starting directory (the caller restored the working directory).
     fn named(&mut self, arg: &OsStr) -> Option<Candidate> {
         let label = Path::new(arg).to_path_buf();
+        // Without a known starting directory, a relative name cannot be
+        // resolved once the walker has moved: it is not found.
+        if self.home.is_none() && self.moved && label.is_relative() {
+            return failed(label, io_failure(std::io::ErrorKind::NotFound, false));
+        }
         let meta = match fs::metadata(&label) {
             Ok(m) => m,
             Err(e) => return failed(label, io_failure(e.kind(), false)),
         };
         if meta.is_dir() {
-            let dir = self.home.join(&label);
-            self.at_top = false;
+            let dir = match &self.home {
+                Some(home) => home.join(&label),
+                None => label.clone(),
+            };
+            self.cwd = Cwd::Elsewhere;
             if let Err(e) = std::env::set_current_dir(&label) {
                 return failed(label, io_failure(e.kind(), false));
             }
+            self.moved = true;
             self.list_here(label, dir, None, 0)
         } else if meta.is_file() {
             match open_named(&label) {
@@ -339,10 +392,15 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// Give the working directory back.
+    /// Give the working directory back. When the starting directory is
+    /// unknown (`home` is `None`) there is nothing to give back: the working
+    /// directory stays where the walk left it, which is why a relative named
+    /// path is then refused once the walker has moved.
     fn go_home(&mut self) {
-        let _ = std::env::set_current_dir(&self.home);
-        self.at_top = false;
+        if let Some(home) = &self.home {
+            let _ = std::env::set_current_dir(home);
+        }
+        self.cwd = Cwd::Elsewhere;
     }
 }
 
@@ -357,7 +415,7 @@ impl Iterator for Walker<'_> {
 
     fn next(&mut self) -> Option<Candidate> {
         loop {
-            if !self.at_top && !self.stack.is_empty() {
+            if self.cwd != Cwd::Top && !self.stack.is_empty() {
                 if let Some(reported) = self.return_to_top() {
                     return Some(reported);
                 }
@@ -368,7 +426,9 @@ impl Iterator for Walker<'_> {
                     Some(name) => Some(name),
                     None => {
                         self.stack.pop();
-                        self.at_top = false;
+                        // The exhausted level was the working directory: it is
+                        // a child of the level below.
+                        self.cwd = Cwd::Child;
                         continue;
                     }
                 },
