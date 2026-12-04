@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 217816             # harness subagent_tokens, recorded by the orchestrator
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: claude/spec-046-verify2
   pr: https://github.com/jysf/diamond-exif/pull/87
   completed_at: 2026-12-04         # YYYY-MM-DD
-  notes: "Re-verify of PR #87 at a9840cd: APPROVED; HANDOFF-118 items 1, 3, 4, 5 closed; 8 plants all red; 4 notes, no punch item. A delegated subagent is not shown its own token count; the orchestrator records the harness figure."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-verify of PR #87 at a9840cd: APPROVED; HANDOFF-118 items 1, 3, 4, 5 closed; 8 plants all red; 4 notes, no punch item. tokens_total 217,816 is the harness subagent_tokens, recorded by the orchestrator."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-120: SPEC-046 re-verify after the punch-list build
@@ -232,7 +232,7 @@ If you cannot complete the task:
 
 ### Cost self-report
 
-- **Tokens (total):** null. A delegated subagent is not shown its own token count; the orchestrator records the harness figure.
+- **Tokens (total):** 217,816 (harness figure, recorded by the orchestrator).
 - **Estimated USD:** null
 - **Duration (minutes):** about 90 (estimate; most of it was full-suite plant runs and the 12-minute fuzz smoke)
 - **Source of the number:** none available to the agent (harness report, recorded by the orchestrator)

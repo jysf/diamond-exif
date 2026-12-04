@@ -99,10 +99,20 @@ cost:
       duration_minutes: 150
       recorded_at: 2026-12-04
       notes: "tokens_total 173,942 is the harness subagent_tokens from the agent result, recorded by the orchestrator."
+    - cycle: verify
+      handoff: HANDOFF-120
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 217816
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "Re-verify of PR #87 at a9840cd: APPROVED; HANDOFF-118 items 1, 3, 4, 5 closed; 8 plants all red; 4 notes, no punch item. tokens_total 217,816 is the harness subagent_tokens, recorded by the orchestrator."
   totals:
-    tokens_total: 620332
+    tokens_total: 838148
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-046: Preview parity for PNG and WebP carriers (#1): one shared carrier rule for the preview, both planners and verify; DEC-020 amendment; a preview-vs-strip test over every region kind and preset
