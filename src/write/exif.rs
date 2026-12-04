@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::audit::{FileAudit, ItemKind};
 use crate::jpeg::{JpegMetadata, SegmentKind};
-use crate::policy::StripSpec;
+use crate::policy::{exif10, removes_exif_whole, StripSpec};
 use crate::reader::{read_u16, read_u32, ByteOrder};
 use crate::tiff::{Container, Entry, Ifd, IfdKind};
 
@@ -814,33 +814,13 @@ pub(super) enum Mode {
     Partial,
 }
 
-/// The ten categories an Exif segment can hold (DEC-013 part 4), typed here by
-/// hand from the decision.
-pub(super) fn exif10() -> StripSpec {
-    use crate::audit::Category as C;
-    [
-        C::Gps,
-        C::DeviceId,
-        C::Authorship,
-        C::Rights,
-        C::FreeText,
-        C::Timestamps,
-        C::CameraModel,
-        C::Thumbnail,
-        C::MakerNote,
-        C::Software,
-    ]
-    .iter()
-    .fold(StripSpec::none(), |s, c| s.include(*c))
-}
-
 /// The mode of a policy (SPEC-021 rules, DEC-013 amendment B).
 pub(super) fn mode(spec: StripSpec) -> Mode {
     use crate::audit::Category as C;
-    let all10 = exif10();
-    if all10.is_subset_of(spec) {
+    if removes_exif_whole(spec) {
         return Mode::Whole;
     }
+    let all10 = exif10();
     let can_occur = [C::Xmp, C::Iptc, C::Icc]
         .iter()
         .fold(all10, |s, c| s.include(*c));

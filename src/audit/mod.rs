@@ -62,9 +62,11 @@ pub use category::{categorize, region_category, text_keyword_category, Category,
 pub use preview::{preview, Counts, Disposition, Preview};
 pub use sniff::{sniff, Sniffed};
 
+use std::collections::BTreeMap;
+
 use crate::jpeg::{self, Region};
 use crate::png::{self, ChunkClass, PngRegion};
-use crate::policy::StripSpec;
+use crate::policy::{png_chunk_rule, ChunkRule, StripSpec};
 use crate::tiff::{Container, Ifd, IfdKind};
 use crate::webp::{self, WebpRegion};
 
@@ -333,9 +335,38 @@ pub struct FileAudit<'a> {
     findings: Vec<Finding<'a>>,
     health: Health,
     max_severity: Option<Severity>,
+    /// What the PNG audit framed after `IEND` (SPEC-046); `None` for every
+    /// other audit and for a PNG with no bytes after `IEND`.
+    png_trailer: Option<PngTrailer>,
+}
+
+/// One chunk framed after a PNG's `IEND`: its type, and what decides its
+/// removal (SPEC-046).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TrailerChunk {
+    pub(crate) ty: [u8; 4],
+    /// The planner's own classification of the chunk, from the region the
+    /// reader located in it, if any (`None`: the writer has no rule for it).
+    pub(crate) rule: Option<ChunkRule>,
+}
+
+/// The makeup of the bytes after a PNG's `IEND`, from the framing the planner
+/// uses ([`crate::png::trailer_chunks`]). The preview applies the shared
+/// removal rules to it to say whether a strip leaves any trailer bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PngTrailer {
+    /// The framed chunks hold every byte after `IEND`: no unframed tail, and
+    /// the scan cap did not stop the framing.
+    pub(crate) fully_framed: bool,
+    pub(crate) chunks: Vec<TrailerChunk>,
 }
 
 impl<'a> FileAudit<'a> {
+    /// What the PNG audit framed after `IEND` (SPEC-046), for the preview.
+    pub(crate) fn png_trailer(&self) -> Option<&PngTrailer> {
+        self.png_trailer.as_ref()
+    }
+
     /// The container the input was taken for.
     pub fn kind(&self) -> ContainerKind {
         self.kind
@@ -392,6 +423,7 @@ pub fn audit(data: &[u8]) -> FileAudit<'_> {
                 inventory_truncated: false,
             },
             max_severity: None,
+            png_trailer: None,
         },
     }
 }
@@ -410,6 +442,7 @@ fn unreadable(kind: ContainerKind) -> FileAudit<'static> {
             inventory_truncated: false,
         },
         max_severity: None,
+        png_trailer: None,
     }
 }
 
@@ -636,7 +669,9 @@ fn audit_png(data: &[u8]) -> FileAudit<'_> {
         });
     }
     let trailer = meta.png().trailer();
+    let mut png_trailer = None;
     if !trailer.is_empty() {
+        png_trailer = Some(png_trailer_facts(data, trailer.len(), meta.regions()));
         regions.push(ChunkRegion {
             offset: data.len().saturating_sub(trailer.len()),
             kind: RegionKind::Trailer,
@@ -647,12 +682,35 @@ fn audit_png(data: &[u8]) -> FileAudit<'_> {
         });
     }
     push_regions(&mut b, regions);
-    b.finish(
+    let mut audited = b.finish(
         ContainerKind::Png,
         meta.png_issues().len(),
         exif_issues,
         failed,
-    )
+    );
+    audited.png_trailer = png_trailer;
+    audited
+}
+
+/// The makeup of the `trailer_len` bytes after `IEND`, from the framing the
+/// PNG planner uses ([`png::trailer_chunks`]) and the planner's classification
+/// of each framed chunk, by the region the reader located at its offset
+/// (SPEC-046).
+fn png_trailer_facts(data: &[u8], trailer_len: usize, regions: &[PngRegion<'_>]) -> PngTrailer {
+    let start = data.len().saturating_sub(trailer_len);
+    let by_offset: BTreeMap<usize, &PngRegion<'_>> =
+        regions.iter().map(|r| (r.offset(), r)).collect();
+    let (framed, stopped_at, capped) = png::trailer_chunks(data, start);
+    PngTrailer {
+        fully_framed: stopped_at == data.len() && !capped,
+        chunks: framed
+            .into_iter()
+            .map(|(at, _, ty)| TrailerChunk {
+                ty,
+                rule: png_chunk_rule(ty, by_offset.get(&at).copied()),
+            })
+            .collect(),
+    }
 }
 
 /// The audit of a WebP (DEC-020): every `EXIF` block, then the located `XMP `,
@@ -869,6 +927,7 @@ impl<'a> Builder<'a> {
                 inventory_truncated: self.truncated,
             },
             max_severity: self.max_severity,
+            png_trailer: None,
         }
     }
 }

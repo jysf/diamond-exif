@@ -17,16 +17,13 @@
 use core::ops::Range;
 use std::collections::{BTreeMap, HashSet};
 
-use crate::audit::{audit, text_keyword_category, Category};
+use crate::audit::{audit, Category};
 use crate::error::Error;
-use crate::png::{
-    self, chunk_class, crc32_parts, frame, ChunkClass, Frame, PngMetadata, PngRegion,
-    MAX_PNG_TRAILER_CHUNKS,
-};
-use crate::policy::StripSpec;
+use crate::png::{self, crc32_parts, trailer_chunks, PngMetadata, PngRegion};
+use crate::policy::{exif10, png_chunk_rule, StripSpec};
 use crate::tiff::Container;
 
-use super::exif::{exif10, mode, plan_block, select, Mode};
+use super::exif::{mode, plan_block, select, Mode};
 use super::jpeg::Planned;
 use super::plan::merge_ranges;
 use super::{
@@ -55,41 +52,9 @@ impl ChunkRef {
     }
 }
 
-/// Whether the policy removes the opaque carriers (DEC-021 clause 4): any tag
-/// category, `Xmp` or `Iptc`, which is every preset. `OtherSegment` is the
-/// carriers' own category and removes them too.
-pub(super) fn removes_carriers(spec: StripSpec) -> bool {
-    let reach = [Category::Xmp, Category::Iptc]
-        .iter()
-        .fold(exif10(), |s, c| s.include(*c));
-    spec.intersects(reach) || spec.contains(Category::OtherSegment)
-}
-
 /// Where the bytes after `IEND` start: `data.len()` minus the trailer.
 pub(super) fn trailer_start(data: &[u8], meta: &PngMetadata<'_>) -> usize {
     data.len().saturating_sub(meta.png().trailer().len())
-}
-
-/// What [`trailer_chunks`] found: `(start, end, type)` of each chunk, where the
-/// framing stopped, and whether the cap stopped it with a chunk still to come.
-pub(super) type TrailerScan = (Vec<(usize, usize, [u8; 4])>, usize, bool);
-
-/// The chunks framed after `IEND` (the reader's own scan: the first chunk that
-/// does not fit ends it, at most [`MAX_PNG_TRAILER_CHUNKS`]). Returns them,
-/// the offset where the framing stopped, and whether the cap stopped it with
-/// another chunk still to come.
-pub(super) fn trailer_chunks(data: &[u8], start: usize) -> TrailerScan {
-    let mut out = Vec::new();
-    let mut at = start;
-    for _ in 0..MAX_PNG_TRAILER_CHUNKS {
-        let Frame::Chunk(framed) = frame(data, at) else {
-            return (out, at, false);
-        };
-        out.push((at, framed.end, framed.ty));
-        at = framed.end;
-    }
-    let more = matches!(frame(data, at), Frame::Chunk(_));
-    (out, at, more)
 }
 
 /// Plan the strip of the PNG `data` for the categories `spec`.
@@ -137,7 +102,6 @@ pub(super) fn plan(data: &[u8], spec: StripSpec) -> Result<Planned, StripError> 
 
     let by_offset: BTreeMap<usize, &PngRegion<'_>> =
         meta.regions().iter().map(|r| (r.offset(), r)).collect();
-    let carriers = removes_carriers(spec);
 
     // The bytes after `IEND` are one `OtherSegment` finding, so they go whole
     // with that category. A chunk in them that the policy would otherwise keep
@@ -149,7 +113,7 @@ pub(super) fn plan(data: &[u8], spec: StripSpec) -> Result<Planned, StripError> 
                 mode(spec) == Mode::Whole
             } else {
                 let region = by_offset.get(&c.range_start).copied();
-                match classify(c.ty, region, spec, carriers) {
+                match classify(c.ty, region, spec) {
                     Some((_, _, remove)) => remove || region.is_none(),
                     None => true,
                 }
@@ -165,7 +129,7 @@ pub(super) fn plan(data: &[u8], spec: StripSpec) -> Result<Planned, StripError> 
     let mut targets: Vec<Target> = Vec::new();
     for c in chunks.iter().filter(|c| live(c)) {
         let region = by_offset.get(&c.range_start).copied();
-        let Some((category, kind, remove)) = classify(c.ty, region, spec, carriers) else {
+        let Some((category, kind, remove)) = classify(c.ty, region, spec) else {
             continue;
         };
         if remove {
@@ -251,47 +215,15 @@ fn refuse_untrusted_walk(meta: &PngMetadata<'_>) -> Result<(), StripError> {
 
 /// Rules 2 and 4 for one chunk that is not an `eXIf`: its category, the kind of
 /// removal it would be, and whether the policy removes it. `None` for a chunk
-/// the writer has no rule for (image data, structure, unknown types).
+/// the writer has no rule for. The classification is [`png_chunk_rule`], shared
+/// with the preview; the policy step is [`crate::policy::RuleBy::removed_by`].
 fn classify(
     ty: [u8; 4],
     region: Option<&PngRegion<'_>>,
     spec: StripSpec,
-    carriers: bool,
 ) -> Option<(Category, RemovalKind, bool)> {
-    let by_category =
-        |category: Category, kind: RemovalKind| Some((category, kind, spec.contains(category)));
-    // A carrier goes with the category it has in the audit (`OtherSegment`) or
-    // with any tag category, `Xmp` or `Iptc` (DEC-021 clause 4).
-    let carrier = |kind: RemovalKind| Some((Category::OtherSegment, kind, carriers));
-    match region {
-        Some(PngRegion::Xmp { .. }) => by_category(Category::Xmp, RemovalKind::Xmp),
-        Some(PngRegion::Icc { .. }) => by_category(Category::Icc, RemovalKind::Icc),
-        Some(PngRegion::Text { keyword, .. }) => {
-            by_category(text_keyword_category(keyword), RemovalKind::Text)
-        }
-        Some(PngRegion::RawProfile { .. }) => carrier(RemovalKind::RawProfile),
-        Some(PngRegion::Chunk { class, .. }) => match class {
-            ChunkClass::Time => by_category(Category::Timestamps, RemovalKind::Time),
-            ChunkClass::ExifCarrier | ChunkClass::XmlCarrier => carrier(RemovalKind::Carrier),
-            ChunkClass::Jumbf => by_category(Category::Jumbf, RemovalKind::Jumbf),
-            _ => by_category(Category::OtherSegment, RemovalKind::OtherChunk),
-        },
-        // A text or `iCCP` chunk the reader could not locate (no NUL, no method
-        // byte) has no finding; it is still text or a profile, so the policy's
-        // `FreeText` or `Icc` removes it.
-        None => match &ty {
-            b"tEXt" | b"zTXt" | b"iTXt" => by_category(Category::FreeText, RemovalKind::Text),
-            b"iCCP" => by_category(Category::Icc, RemovalKind::Icc),
-            _ => {
-                // A chunk of a carrier type with no region cannot happen (the
-                // reader locates every one); treat it as the class says.
-                match chunk_class(ty) {
-                    Some(ChunkClass::Time) => by_category(Category::Timestamps, RemovalKind::Time),
-                    _ => None,
-                }
-            }
-        },
-    }
+    let rule = png_chunk_rule(ty, region)?;
+    Some((rule.by.category(), rule.kind, rule.by.removed_by(spec)))
 }
 
 /// What the entry edits of the file's `eXIf` chunks amount to, in input
@@ -497,6 +429,7 @@ fn overlap(
 )]
 mod tests {
     use super::*;
+    use crate::png::MAX_PNG_TRAILER_CHUNKS;
     use crate::policy::StripPolicy;
 
     fn chunk(ty: &[u8; 4], data: &[u8]) -> Vec<u8> {
@@ -516,28 +449,6 @@ mod tests {
             v.extend_from_slice(p);
         }
         v
-    }
-
-    #[test]
-    fn the_carrier_rule_follows_clause_4() {
-        for preset in StripPolicy::PRESETS {
-            assert!(removes_carriers(preset.spec()), "{preset:?}");
-        }
-        let one = |c: Category| StripSpec::none().include(c);
-        for c in [
-            Category::Gps,
-            Category::Software,
-            Category::Xmp,
-            Category::Iptc,
-            Category::Thumbnail,
-            Category::OtherSegment,
-        ] {
-            assert!(removes_carriers(one(c)), "{c:?}");
-        }
-        for c in [Category::Icc, Category::Jumbf, Category::EmbeddedImage] {
-            assert!(!removes_carriers(one(c)), "{c:?}");
-        }
-        assert!(!removes_carriers(StripSpec::none()));
     }
 
     #[test]

@@ -110,3 +110,27 @@ Clause 4's `Copyright` row moves to `Rights` (DEC-008 amendment, 2026-11-21): a 
    - Presets don't change: `FreeText`, `CameraModel` and `Timestamps` are all in `AllPii`, `All` and `Everything`, and none is in `Gps` or `GpsAndDevice`. Only a `Custom` spec sees the difference.
    - The rest of that table (`Collection`, `Document`, `Label`, `URL`, `Source`, `Title`, `Description`, `Comment`, `Disclaimer`, `Warning`, `aesthetic_score`, `parameters`) stays `FreeText`.
 4. **`PLTE` is structure.** It joins clarification 4's list of chunks that ExifTool prints and that are never located or removed (`PNG:Palette`, measured by the SPEC-039 type sweep).
+
+## Amendment (2026-12-03, SPEC-046): the preview follows the writer's carrier rule
+
+**Status: accepted (jysf, 2026-12-03).** It refines item 1 of the 2026-11-24 amendment for three region kinds. Everything else in this DEC and in DEC-009 rule 2 stands.
+
+1. **The 2026-11-24 amendment was incomplete.** Its item 1 said a PNG or WebP preview "follows DEC-009 rule 2 as a JPEG's does". The writer does not: DEC-021 clause 4 and DEC-022 clause 4 remove opaque carriers under any policy holding a tag category, `Xmp`, `Iptc` or `OtherSegment` (every preset), although their audit category is `OtherSegment`.
+   - So the preview showed `KeptUnread` where the strip removed. Measured at `9fc78fc` over the 131 distinct PNG and WebP `rewrite_*` seeds, under the five presets and the 16 single-category `Custom` policies, every strip that did not refuse: 1,635 of 6,379 region findings disagreed.
+   - All 1,635 are in three classes: `Carrier`, `RawProfile`, and the PNG bytes after `IEND` when the strip empties them. External review finding #1 (baseline `46659be`) found the WebP case: the seed `gps-carrier-list-info` previews `kept_unread` with `reliable: true` while `strip(Gps)` removes its `LIST`.
+   - The error ran toward privacy (more removed than promised), but a preview is a promise.
+2. **One rule, shared.** The carrier rule ("does this policy remove opaque carriers") is one crate-private function, used by the preview, the PNG and WebP planners and both self-checks (today `write::png::removes_carriers`; it moves to `policy`). A `RawProfile` or `Carrier` region finding of a PNG or WebP is `Removed` when the rule holds, and follows rule 2 otherwise: `Custom` policies of `Icc`, `Jumbf`, `EmbeddedImage` or nothing still show it `KeptUnread` or `Kept`, as the strip keeps it.
+3. **The PNG bytes after `IEND`.** The trailer finding (`OtherSegment`) is `Removed` in either case:
+   - the policy holds `OtherSegment`, the existing rule 2 behaviour: the trailer goes whole;
+   - the strip leaves no trailer bytes: the trailer is entirely framed chunks (`png::trailer_chunks`, which the audit, the planner and `write::verify` share; the reader frames with the same primitive) and the policy removes every one of them, by the planner's own per-chunk classification (`policy::png_chunk_rule`, SPEC-046 punch round), except an `eXIf`, which goes by the Exif mode, whole only when the policy holds every Exif category.
+
+   Otherwise it follows rule 2 and is `KeptUnread`, and some of its bytes stay. Measured: 18 of the 6,379 findings, from the seeds `all-after-iend-carriers`, `all-after-iend-exif` and `all-exif-three-places`.
+4. **What does not change:**
+   - `reliable` (strippable, clean, not truncated);
+   - `strippable`;
+   - every other region kind and every tag finding;
+   - JPEG and TIFF previews;
+   - the writer's output and refusals.
+
+   A strip may still refuse a file whose preview shows removals (2026-11-24 amendment, item 2). The preview's counts, its residual severity and the reports' dispositions change for files holding carriers, raw profiles or such a trailer: they now say `removed`.
+5. **Validation.** A test strips every `rewrite_png` and `rewrite_webp` seed under the five presets and the 16 single-category policies. Wherever the strip succeeds, it compares the preview's removed count with the findings the output no longer has, per region kind and category: zero disagreements. The measured disagreements are its red.

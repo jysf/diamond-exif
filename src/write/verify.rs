@@ -22,7 +22,7 @@ use crate::audit::{audit, Category, FileAudit, ItemKind, RegionKind};
 use crate::error::Error;
 use crate::jpeg::{self, Jpeg, Region};
 use crate::png;
-use crate::policy::StripSpec;
+use crate::policy::{removes_carriers, StripSpec};
 use crate::tiff::{Container, IfdKind};
 use crate::webp::{self, ChunkKind};
 
@@ -231,7 +231,7 @@ fn png_chunks(data: &[u8], trailer: bool) -> Option<PngChunks<'_>> {
     if !trailer {
         return Some((out, &[]));
     }
-    let (framed, stop, _) = png_plan::trailer_chunks(data, start);
+    let (framed, stop, _) = crate::png::trailer_chunks(data, start);
     for (a, b, ty) in framed {
         out.push((ty, data.get(a..b)?, true));
     }
@@ -271,7 +271,7 @@ pub(super) fn verify_png(
 ) -> Result<(), Check> {
     let before = audit(input);
     let after = audit(output);
-    let carriers = png_plan::removes_carriers(spec);
+    let carriers = removes_carriers(spec);
     let is_carrier =
         |kind: RegionKind| matches!(kind, RegionKind::RawProfile | RegionKind::Carrier);
 
@@ -465,7 +465,7 @@ pub(super) fn verify_webp(
 ) -> Result<(), Check> {
     let before = audit(input);
     let after = audit(output);
-    let carriers = png_plan::removes_carriers(spec);
+    let carriers = removes_carriers(spec);
 
     // (a) Nothing the policy removes is left.
     if after.findings().iter().any(|f| spec.contains(f.category)) {

@@ -5,7 +5,22 @@
 //! [`StripSpec`], plus one honest-limit rule: a block the library cannot read
 //! that is **kept** but could hold what the policy removes is
 //! [`Disposition::KeptUnread`], not [`Disposition::Kept`]. Nothing else is
-//! consulted (not the severity, the container or the origin).
+//! consulted (not the severity or the origin), except for a PNG or WebP:
+//!
+//! * a `Carrier` or `RawProfile` region finding is [`Disposition::Removed`]
+//!   when the writer's carrier rule holds (any tag category,
+//!   `Xmp`, `Iptc` or `OtherSegment`: every preset), as the writer removes it
+//!   (DEC-021 clause 4, DEC-022 clause 4), and follows rule 2 otherwise;
+//! * a PNG's `Trailer` finding (the bytes after `IEND`) is
+//!   [`Disposition::Removed`] when the policy holds `OtherSegment` (rule 2) or
+//!   when the strip leaves no trailer byte: every byte is in a chunk framed by
+//!   the planner's own scan and the policy removes each one. Each chunk's rule
+//!   is the planner's own classification ([`crate::policy::png_chunk_rule`]),
+//!   which the audit records, and the same policy step; only an `eXIf` is
+//!   decided apart, whole when the policy holds every Exif category.
+//!
+//! DEC-020 amendment of 2026-12-03 is normative; `tests/preview_strip_parity.rs`
+//! compares these dispositions with what `strip` removed, per region kind.
 //!
 //! A container the writer refuses (GIF, HEIC, BigTIFF, an empty or unknown
 //! file; none has findings) is the exception to the lookup (DEC-020): nothing
@@ -18,13 +33,16 @@
 //!
 //! Provenance (DEC-003, class 1): net-new code over [`Category`] and DEC-009.
 
-use super::{Category, FileAudit, Severity};
-use crate::policy::{may_hold, StripPolicy, StripSpec};
+use super::{Category, ContainerKind, FileAudit, ItemKind, RegionKind, Severity, TrailerChunk};
+use crate::policy::{may_hold, removes_carriers, removes_exif_whole, StripPolicy, StripSpec};
 
 /// What a policy does to one finding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Disposition {
-    /// The finding's category is in the policy's set.
+    /// The finding's category is in the policy's set; or, for a PNG or WebP
+    /// carrier or raw profile, the strip's carrier rule holds; or, for the
+    /// bytes after a PNG's `IEND`, the strip leaves none of them (see the
+    /// module docs).
     Removed,
     /// Not removed, and nothing the policy targets can hide inside it.
     Kept,
@@ -134,6 +152,50 @@ fn disposition_of(c: Category, spec: StripSpec) -> Disposition {
     }
 }
 
+/// Whether the strip removes this chunk framed after a PNG's `IEND`: an `eXIf`
+/// whole only when the policy holds every Exif category (the planner's `mode`),
+/// any other chunk by the planner's own classification of it, recorded by the
+/// audit, and the policy step on it. A chunk with no rule is kept.
+fn trailer_chunk_removed(c: &TrailerChunk, spec: StripSpec) -> bool {
+    if &c.ty == b"eXIf" {
+        return removes_exif_whole(spec);
+    }
+    c.rule.is_some_and(|rule| rule.by.removed_by(spec))
+}
+
+/// Whether the strip leaves no byte after a PNG's `IEND`: every byte is in a
+/// framed chunk (no unframed tail, no cap stop) and the strip removes every
+/// one of them.
+fn trailer_emptied(audit: &FileAudit<'_>, spec: StripSpec) -> bool {
+    audit
+        .png_trailer()
+        .is_some_and(|t| t.fully_framed && t.chunks.iter().all(|c| trailer_chunk_removed(c, spec)))
+}
+
+/// The PNG and WebP rules that go beyond the category lookup (DEC-020
+/// amendment of 2026-12-03): the writer removes the opaque carriers and raw
+/// profiles by the shared carrier rule, and the PNG bytes after `IEND` whole
+/// when it empties them. `None` where rule 2 decides.
+fn container_rule(
+    audit: &FileAudit<'_>,
+    f: &super::Finding<'_>,
+    spec: StripSpec,
+) -> Option<Disposition> {
+    let png = audit.kind() == ContainerKind::Png;
+    if !png && audit.kind() != ContainerKind::Webp {
+        return None;
+    }
+    let ItemKind::Region { kind, .. } = f.at.kind() else {
+        return None;
+    };
+    let removed = match kind {
+        RegionKind::Carrier | RegionKind::RawProfile => removes_carriers(spec),
+        RegionKind::Trailer => png && trailer_emptied(audit, spec),
+        _ => false,
+    };
+    removed.then_some(Disposition::Removed)
+}
+
 /// Preview `policy` over `audit`. Total: never fails and never panics; work is
 /// linear in the findings.
 pub fn preview(audit: &FileAudit<'_>, policy: StripPolicy) -> Preview {
@@ -149,7 +211,7 @@ pub fn preview(audit: &FileAudit<'_>, policy: StripPolicy) -> Preview {
     for f in audit.findings() {
         // A container the writer refuses removes nothing (DEC-020).
         let d = if strippable {
-            disposition_of(f.category, spec)
+            container_rule(audit, f, spec).unwrap_or_else(|| disposition_of(f.category, spec))
         } else {
             Disposition::Kept
         };
@@ -196,7 +258,9 @@ pub fn preview(audit: &FileAudit<'_>, policy: StripPolicy) -> Preview {
 )]
 mod tests {
     use super::*;
-    use crate::audit::{audit, ContainerKind, Finding, Health, Item, ItemKind, Origin, Sniffed};
+    use crate::audit::{
+        audit, ContainerKind, Finding, Health, Item, ItemKind, Origin, RegionKind, Sniffed,
+    };
     use crate::tiff::IfdKind;
     use Category::*;
     use Disposition::{Kept, KeptUnread, Removed};
@@ -271,6 +335,7 @@ mod tests {
                 inventory_truncated: truncated,
             },
             max_severity: max,
+            png_trailer: None,
         }
     }
 
@@ -551,6 +616,113 @@ mod tests {
                 preset.name()
             );
         }
+    }
+
+    /// An audit of container `kind` holding one region finding per
+    /// `(region kind, category)`, with no real file behind it.
+    fn synthetic_regions(
+        kind: ContainerKind,
+        regions: &[(RegionKind, Category)],
+    ) -> FileAudit<'static> {
+        let origin = Origin {
+            block: None,
+            segment: None,
+            after_scan: false,
+        };
+        let findings: Vec<Finding<'static>> = regions
+            .iter()
+            .enumerate()
+            .map(|(i, (rk, c))| Finding {
+                category: *c,
+                item: None,
+                at: Item::new(
+                    origin,
+                    ItemKind::Region {
+                        kind: *rk,
+                        segment: i,
+                        len: 1,
+                    },
+                ),
+                thumbnail: None,
+                embedded: None,
+            })
+            .collect();
+        FileAudit {
+            kind,
+            items: Vec::new(),
+            findings,
+            health: Health {
+                clean: true,
+                jpeg_issues: 0,
+                exif_issues: 0,
+                failed_blocks: 0,
+                inventory_truncated: false,
+            },
+            max_severity: Some(Severity::Low),
+            png_trailer: None,
+        }
+    }
+
+    /// SPEC-046 AC1: the policies under which the strip removes opaque
+    /// carriers (DEC-021 clause 4, DEC-022 clause 4), and the ones under which
+    /// it keeps them.
+    fn carrier_policies() -> (Vec<StripPolicy>, Vec<StripPolicy>) {
+        let one = |c: Category| StripPolicy::Custom(StripSpec::none().include(c));
+        let mut removing = StripPolicy::PRESETS.to_vec();
+        removing.extend([one(OtherSegment), one(Gps), one(Xmp)]);
+        let keeping = vec![one(Icc), one(Jumbf), StripPolicy::Custom(StripSpec::none())];
+        (removing, keeping)
+    }
+
+    #[test]
+    fn png_carriers_and_raw_profiles_are_removed_where_the_strip_removes_them() {
+        let a = synthetic_regions(
+            ContainerKind::Png,
+            &[
+                (RegionKind::Carrier, OtherSegment),
+                (RegionKind::RawProfile, OtherSegment),
+            ],
+        );
+        let (removing, keeping) = carrier_policies();
+        for p in removing {
+            assert_eq!(preview(&a, p).dispositions(), &[Removed, Removed], "{p:?}");
+        }
+        for p in keeping {
+            let want = disposition_of(OtherSegment, p.spec());
+            assert_eq!(preview(&a, p).dispositions(), &[want, want], "{p:?}");
+        }
+    }
+
+    #[test]
+    fn webp_carriers_are_removed_where_the_strip_removes_them() {
+        let a = synthetic_regions(ContainerKind::Webp, &[(RegionKind::Carrier, OtherSegment)]);
+        let (removing, keeping) = carrier_policies();
+        for p in removing {
+            assert_eq!(preview(&a, p).dispositions(), &[Removed], "{p:?}");
+        }
+        for p in keeping {
+            let want = disposition_of(OtherSegment, p.spec());
+            assert_eq!(preview(&a, p).dispositions(), &[want], "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_jpeg_audit_is_unchanged_by_the_carrier_rule() {
+        let a = synthetic_regions(
+            ContainerKind::Jpeg,
+            &[
+                (RegionKind::Carrier, OtherSegment),
+                (RegionKind::RawProfile, OtherSegment),
+            ],
+        );
+        for preset in StripPolicy::PRESETS {
+            let want = disposition_of(OtherSegment, preset.spec());
+            assert_eq!(preview(&a, preset).dispositions(), &[want, want]);
+        }
+        assert_eq!(
+            preview(&a, StripPolicy::Gps).dispositions(),
+            &[KeptUnread, KeptUnread]
+        );
     }
 
     #[test]

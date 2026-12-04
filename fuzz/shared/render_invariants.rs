@@ -19,7 +19,8 @@
 #[allow(dead_code)]
 mod render_invariants {
     use super::audit_invariants::{
-        h_want, rederive, reliable_of, severity_of, Facts, What, H_PRESETS,
+        h_want, rederive, rederive_trailer, reliable_of, severity_of, Facts, TrailerF, What,
+        H_PRESETS,
     };
     use super::render_check::{naive_safe_text, parse_csv, parse_csv_quoted, parse_json, J};
     use exif_core::audit::audit;
@@ -406,6 +407,8 @@ mod render_invariants {
         pub values: bool,
         pub reason: usize,
         pub want: Facts,
+        /// The PNG trailer model beside `want` (SPEC-046); not part of `Facts`.
+        pub want_trailer: TrailerF,
         pub payloads: Vec<Option<Vec<u8>>>,
         pub removed: Vec<&'static str>,
         pub text: String,
@@ -560,6 +563,7 @@ mod render_invariants {
             values,
             reason,
             want: rederive(file),
+            want_trailer: rederive_trailer(file),
             payloads: payloads(file),
             removed: removed_names(policy, mask),
             text: render_text(&entries, &opts),
@@ -1042,7 +1046,7 @@ mod render_invariants {
             ));
         }
         // Dispositions from the DEC-009 grid, typed in `audit_invariants`.
-        let want_prev = c.policy.map(|_| h_want(w, &c.removed));
+        let want_prev = c.policy.map(|_| h_want(w, &c.want_trailer, &c.removed));
         let findings = req(a, "findings")?.as_arr().ok_or("findings")?;
         if findings.len() != w.findings.len() {
             return Err(format!(
@@ -1289,7 +1293,7 @@ mod render_invariants {
         let w = &c.want;
         let status = status_of_facts(w);
         let container = container_of(w);
-        let prev = c.policy.map(|_| h_want(w, &c.removed));
+        let prev = c.policy.map(|_| h_want(w, &c.want_trailer, &c.removed));
         // A container the writer refuses: the cell says so (DEC-020).
         let disp_of = |fi: usize| -> Option<String> {
             prev.as_ref().and_then(|p| {
@@ -1627,7 +1631,8 @@ mod render_invariants {
         // Some only with a policy AND a reliable file (the case has one
         // audited file); never a zero over no reliable file.
         let want_residual = if reliable {
-            c.policy.map(|_| h_want(w, &c.removed).residual)
+            c.policy
+                .map(|_| h_want(w, &c.want_trailer, &c.removed).residual)
         } else {
             None
         };
