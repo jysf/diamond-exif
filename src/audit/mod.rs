@@ -66,7 +66,7 @@ use std::collections::BTreeMap;
 
 use crate::jpeg::{self, Region};
 use crate::png::{self, ChunkClass, PngRegion};
-use crate::policy::StripSpec;
+use crate::policy::{png_chunk_rule, ChunkRule, StripSpec};
 use crate::tiff::{Container, Ifd, IfdKind};
 use crate::webp::{self, WebpRegion};
 
@@ -340,14 +340,14 @@ pub struct FileAudit<'a> {
     png_trailer: Option<PngTrailer>,
 }
 
-/// One chunk framed after a PNG's `IEND`: its type, and the region the reader
-/// located in it, as the audit reported it (SPEC-046).
+/// One chunk framed after a PNG's `IEND`: its type, and what decides its
+/// removal (SPEC-046).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TrailerChunk {
     pub(crate) ty: [u8; 4],
-    /// The region kind and category of the finding the chunk produced, if the
-    /// reader located a region in it.
-    pub(crate) located: Option<(RegionKind, Category)>,
+    /// The planner's own classification of the chunk, from the region the
+    /// reader located in it, if any (`None`: the writer has no rule for it).
+    pub(crate) rule: Option<ChunkRule>,
 }
 
 /// The makeup of the bytes after a PNG's `IEND`, from the framing the planner
@@ -671,7 +671,7 @@ fn audit_png(data: &[u8]) -> FileAudit<'_> {
     let trailer = meta.png().trailer();
     let mut png_trailer = None;
     if !trailer.is_empty() {
-        png_trailer = Some(png_trailer_facts(data, trailer.len(), &regions));
+        png_trailer = Some(png_trailer_facts(data, trailer.len(), meta.regions()));
         regions.push(ChunkRegion {
             offset: data.len().saturating_sub(trailer.len()),
             kind: RegionKind::Trailer,
@@ -693,14 +693,13 @@ fn audit_png(data: &[u8]) -> FileAudit<'_> {
 }
 
 /// The makeup of the `trailer_len` bytes after `IEND`, from the framing the
-/// PNG planner uses ([`png::trailer_chunks`]) and the regions already located
-/// in them (SPEC-046).
-fn png_trailer_facts(data: &[u8], trailer_len: usize, regions: &[ChunkRegion]) -> PngTrailer {
+/// PNG planner uses ([`png::trailer_chunks`]) and the planner's classification
+/// of each framed chunk, by the region the reader located at its offset
+/// (SPEC-046).
+fn png_trailer_facts(data: &[u8], trailer_len: usize, regions: &[PngRegion<'_>]) -> PngTrailer {
     let start = data.len().saturating_sub(trailer_len);
-    let located: BTreeMap<usize, (RegionKind, Category)> = regions
-        .iter()
-        .filter_map(|r| r.category.map(|c| (r.offset, (r.kind, c))))
-        .collect();
+    let by_offset: BTreeMap<usize, &PngRegion<'_>> =
+        regions.iter().map(|r| (r.offset(), r)).collect();
     let (framed, stopped_at, capped) = png::trailer_chunks(data, start);
     PngTrailer {
         fully_framed: stopped_at == data.len() && !capped,
@@ -708,7 +707,7 @@ fn png_trailer_facts(data: &[u8], trailer_len: usize, regions: &[ChunkRegion]) -
             .into_iter()
             .map(|(at, _, ty)| TrailerChunk {
                 ty,
-                located: located.get(&at).copied(),
+                rule: png_chunk_rule(ty, by_offset.get(&at).copied()),
             })
             .collect(),
     }

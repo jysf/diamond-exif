@@ -14,9 +14,10 @@
 //! * a PNG's `Trailer` finding (the bytes after `IEND`) is
 //!   [`Disposition::Removed`] when the policy holds `OtherSegment` (rule 2) or
 //!   when the strip leaves no trailer byte: every byte is in a chunk framed by
-//!   the planner's own scan and the policy removes each one by the planner's
-//!   per-chunk rules (a located region by its category or the carrier rule, an
-//!   `eXIf` whole only when the policy holds every Exif category).
+//!   the planner's own scan and the policy removes each one. Each chunk's rule
+//!   is the planner's own classification ([`crate::policy::png_chunk_rule`]),
+//!   which the audit records, and the same policy step; only an `eXIf` is
+//!   decided apart, whole when the policy holds every Exif category.
 //!
 //! DEC-020 amendment of 2026-12-03 is normative; `tests/preview_strip_parity.rs`
 //! compares these dispositions with what `strip` removed, per region kind.
@@ -33,7 +34,6 @@
 //! Provenance (DEC-003, class 1): net-new code over [`Category`] and DEC-009.
 
 use super::{Category, ContainerKind, FileAudit, ItemKind, RegionKind, Severity, TrailerChunk};
-use crate::png::{chunk_class, ChunkClass};
 use crate::policy::{may_hold, removes_carriers, removes_exif_whole, StripPolicy, StripSpec};
 
 /// What a policy does to one finding.
@@ -152,24 +152,15 @@ fn disposition_of(c: Category, spec: StripSpec) -> Disposition {
     }
 }
 
-/// Whether the strip removes this chunk framed after a PNG's `IEND`, by the
-/// planner's per-chunk rules: an `eXIf` whole only when the policy holds every
-/// Exif category, a carrier or raw profile by the carrier rule, any other
-/// located region by its category, and a text, `iCCP` or `tIME` chunk the
-/// reader could not locate by the category it would have.
+/// Whether the strip removes this chunk framed after a PNG's `IEND`: an `eXIf`
+/// whole only when the policy holds every Exif category (the planner's `mode`),
+/// any other chunk by the planner's own classification of it, recorded by the
+/// audit, and the policy step on it. A chunk with no rule is kept.
 fn trailer_chunk_removed(c: &TrailerChunk, spec: StripSpec) -> bool {
     if &c.ty == b"eXIf" {
         return removes_exif_whole(spec);
     }
-    match c.located {
-        Some((RegionKind::Carrier | RegionKind::RawProfile, _)) => removes_carriers(spec),
-        Some((_, category)) => spec.contains(category),
-        None => match &c.ty {
-            b"tEXt" | b"zTXt" | b"iTXt" => spec.contains(Category::FreeText),
-            b"iCCP" => spec.contains(Category::Icc),
-            ty => chunk_class(*ty) == Some(ChunkClass::Time) && spec.contains(Category::Timestamps),
-        },
-    }
+    c.rule.is_some_and(|rule| rule.by.removed_by(spec))
 }
 
 /// Whether the strip leaves no byte after a PNG's `IEND`: every byte is in a

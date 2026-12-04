@@ -17,12 +17,10 @@
 use core::ops::Range;
 use std::collections::{BTreeMap, HashSet};
 
-use crate::audit::{audit, text_keyword_category, Category};
+use crate::audit::{audit, Category};
 use crate::error::Error;
-use crate::png::{
-    self, chunk_class, crc32_parts, trailer_chunks, ChunkClass, PngMetadata, PngRegion,
-};
-use crate::policy::{exif10, removes_carriers, StripSpec};
+use crate::png::{self, crc32_parts, trailer_chunks, PngMetadata, PngRegion};
+use crate::policy::{exif10, png_chunk_rule, StripSpec};
 use crate::tiff::Container;
 
 use super::exif::{mode, plan_block, select, Mode};
@@ -104,7 +102,6 @@ pub(super) fn plan(data: &[u8], spec: StripSpec) -> Result<Planned, StripError> 
 
     let by_offset: BTreeMap<usize, &PngRegion<'_>> =
         meta.regions().iter().map(|r| (r.offset(), r)).collect();
-    let carriers = removes_carriers(spec);
 
     // The bytes after `IEND` are one `OtherSegment` finding, so they go whole
     // with that category. A chunk in them that the policy would otherwise keep
@@ -116,7 +113,7 @@ pub(super) fn plan(data: &[u8], spec: StripSpec) -> Result<Planned, StripError> 
                 mode(spec) == Mode::Whole
             } else {
                 let region = by_offset.get(&c.range_start).copied();
-                match classify(c.ty, region, spec, carriers) {
+                match classify(c.ty, region, spec) {
                     Some((_, _, remove)) => remove || region.is_none(),
                     None => true,
                 }
@@ -132,7 +129,7 @@ pub(super) fn plan(data: &[u8], spec: StripSpec) -> Result<Planned, StripError> 
     let mut targets: Vec<Target> = Vec::new();
     for c in chunks.iter().filter(|c| live(c)) {
         let region = by_offset.get(&c.range_start).copied();
-        let Some((category, kind, remove)) = classify(c.ty, region, spec, carriers) else {
+        let Some((category, kind, remove)) = classify(c.ty, region, spec) else {
             continue;
         };
         if remove {
@@ -218,47 +215,15 @@ fn refuse_untrusted_walk(meta: &PngMetadata<'_>) -> Result<(), StripError> {
 
 /// Rules 2 and 4 for one chunk that is not an `eXIf`: its category, the kind of
 /// removal it would be, and whether the policy removes it. `None` for a chunk
-/// the writer has no rule for (image data, structure, unknown types).
+/// the writer has no rule for. The classification is [`png_chunk_rule`], shared
+/// with the preview; the policy step is [`crate::policy::RuleBy::removed_by`].
 fn classify(
     ty: [u8; 4],
     region: Option<&PngRegion<'_>>,
     spec: StripSpec,
-    carriers: bool,
 ) -> Option<(Category, RemovalKind, bool)> {
-    let by_category =
-        |category: Category, kind: RemovalKind| Some((category, kind, spec.contains(category)));
-    // A carrier goes with the category it has in the audit (`OtherSegment`) or
-    // with any tag category, `Xmp` or `Iptc` (DEC-021 clause 4).
-    let carrier = |kind: RemovalKind| Some((Category::OtherSegment, kind, carriers));
-    match region {
-        Some(PngRegion::Xmp { .. }) => by_category(Category::Xmp, RemovalKind::Xmp),
-        Some(PngRegion::Icc { .. }) => by_category(Category::Icc, RemovalKind::Icc),
-        Some(PngRegion::Text { keyword, .. }) => {
-            by_category(text_keyword_category(keyword), RemovalKind::Text)
-        }
-        Some(PngRegion::RawProfile { .. }) => carrier(RemovalKind::RawProfile),
-        Some(PngRegion::Chunk { class, .. }) => match class {
-            ChunkClass::Time => by_category(Category::Timestamps, RemovalKind::Time),
-            ChunkClass::ExifCarrier | ChunkClass::XmlCarrier => carrier(RemovalKind::Carrier),
-            ChunkClass::Jumbf => by_category(Category::Jumbf, RemovalKind::Jumbf),
-            _ => by_category(Category::OtherSegment, RemovalKind::OtherChunk),
-        },
-        // A text or `iCCP` chunk the reader could not locate (no NUL, no method
-        // byte) has no finding; it is still text or a profile, so the policy's
-        // `FreeText` or `Icc` removes it.
-        None => match &ty {
-            b"tEXt" | b"zTXt" | b"iTXt" => by_category(Category::FreeText, RemovalKind::Text),
-            b"iCCP" => by_category(Category::Icc, RemovalKind::Icc),
-            _ => {
-                // A chunk of a carrier type with no region cannot happen (the
-                // reader locates every one); treat it as the class says.
-                match chunk_class(ty) {
-                    Some(ChunkClass::Time) => by_category(Category::Timestamps, RemovalKind::Time),
-                    _ => None,
-                }
-            }
-        },
-    }
+    let rule = png_chunk_rule(ty, region)?;
+    Some((rule.by.category(), rule.kind, rule.by.removed_by(spec)))
 }
 
 /// What the entry edits of the file's `eXIf` chunks amount to, in input

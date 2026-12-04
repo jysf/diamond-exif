@@ -12,7 +12,9 @@
 //! Provenance (DEC-003, class 1): net-new code over this crate's own
 //! [`Category`] and DEC-009. No ExifTool source is read.
 
-use crate::audit::Category;
+use crate::audit::{text_keyword_category, Category};
+use crate::png::{chunk_class, ChunkClass, PngRegion};
+use crate::write::RemovalKind;
 
 /// A set of categories, held as a bit set over [`Category::ALL`].
 ///
@@ -216,6 +218,96 @@ pub(crate) fn removes_exif_whole(spec: StripSpec) -> bool {
 pub(crate) fn removes_carriers(spec: StripSpec) -> bool {
     let reach = exif10().include(Category::Xmp).include(Category::Iptc);
     spec.intersects(reach) || spec.contains(Category::OtherSegment)
+}
+
+/// What decides whether the policy removes one PNG chunk that is not an `eXIf`
+/// (see [`png_chunk_rule`]). A fact about the chunk, not about any policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RuleBy {
+    /// The policy removes it when it holds this category.
+    Category(Category),
+    /// An opaque carrier or raw profile: removed by the carrier rule
+    /// ([`removes_carriers`]), recorded under `OtherSegment`.
+    Carrier,
+}
+
+impl RuleBy {
+    /// The category a removal by this rule is recorded under: a carrier is
+    /// `OtherSegment`, the category it has in the audit (DEC-021 clause 4).
+    pub(crate) fn category(self) -> Category {
+        match self {
+            RuleBy::Category(c) => c,
+            RuleBy::Carrier => Category::OtherSegment,
+        }
+    }
+
+    /// The policy step: whether `spec` removes a chunk this rule decides.
+    pub(crate) fn removed_by(self, spec: StripSpec) -> bool {
+        match self {
+            RuleBy::Category(c) => spec.contains(c),
+            RuleBy::Carrier => removes_carriers(spec),
+        }
+    }
+}
+
+/// The classification of one PNG chunk that is not an `eXIf`: what decides its
+/// removal, and the kind a removal is recorded as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ChunkRule {
+    pub(crate) by: RuleBy,
+    pub(crate) kind: RemovalKind,
+}
+
+/// Rules 2 and 4 of the PNG strip (DEC-021) for one chunk that is not an
+/// `eXIf`, with no policy in it: `None` for a chunk the writer has no rule for
+/// (image data, structure, unknown types). One definition, for the planner's
+/// removals and for the preview of the chunks after `IEND` (SPEC-046); it lives
+/// here, beside the policy step ([`RuleBy::removed_by`]), because both `write`
+/// and `audit` already depend on this module.
+pub(crate) fn png_chunk_rule(ty: [u8; 4], region: Option<&PngRegion<'_>>) -> Option<ChunkRule> {
+    let by_category = |category: Category, kind: RemovalKind| {
+        Some(ChunkRule {
+            by: RuleBy::Category(category),
+            kind,
+        })
+    };
+    // A carrier goes with the category it has in the audit (`OtherSegment`) or
+    // with any tag category, `Xmp` or `Iptc` (DEC-021 clause 4).
+    let carrier = |kind: RemovalKind| {
+        Some(ChunkRule {
+            by: RuleBy::Carrier,
+            kind,
+        })
+    };
+    match region {
+        Some(PngRegion::Xmp { .. }) => by_category(Category::Xmp, RemovalKind::Xmp),
+        Some(PngRegion::Icc { .. }) => by_category(Category::Icc, RemovalKind::Icc),
+        Some(PngRegion::Text { keyword, .. }) => {
+            by_category(text_keyword_category(keyword), RemovalKind::Text)
+        }
+        Some(PngRegion::RawProfile { .. }) => carrier(RemovalKind::RawProfile),
+        Some(PngRegion::Chunk { class, .. }) => match class {
+            ChunkClass::Time => by_category(Category::Timestamps, RemovalKind::Time),
+            ChunkClass::ExifCarrier | ChunkClass::XmlCarrier => carrier(RemovalKind::Carrier),
+            ChunkClass::Jumbf => by_category(Category::Jumbf, RemovalKind::Jumbf),
+            _ => by_category(Category::OtherSegment, RemovalKind::OtherChunk),
+        },
+        // A text or `iCCP` chunk the reader could not locate (no NUL, no method
+        // byte) has no finding; it is still text or a profile, so the policy's
+        // `FreeText` or `Icc` removes it.
+        None => match &ty {
+            b"tEXt" | b"zTXt" | b"iTXt" => by_category(Category::FreeText, RemovalKind::Text),
+            b"iCCP" => by_category(Category::Icc, RemovalKind::Icc),
+            _ => {
+                // A chunk of a carrier type with no region cannot happen (the
+                // reader locates every one); treat it as the class says.
+                match chunk_class(ty) {
+                    Some(ChunkClass::Time) => by_category(Category::Timestamps, RemovalKind::Time),
+                    _ => None,
+                }
+            }
+        },
+    }
 }
 
 /// The DEC-009 may-hold relation: the categories a block category can contain

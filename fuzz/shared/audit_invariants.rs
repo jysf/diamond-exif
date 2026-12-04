@@ -121,14 +121,13 @@ mod audit_invariants {
         pub findings: Vec<FindingF>,
         pub health: HealthF,
         pub max: Option<String>,
-        /// The PNG bytes after `IEND`, as the harness frames them (SPEC-046).
-        /// Model-only: the library keeps its own record crate-private, so
-        /// `facts` leaves this empty and it never takes part in a comparison.
-        pub trailer: TrailerF,
     }
 
-    /// One chunk framed after `IEND`: its type, and the `(region kind,
-    /// category)` of the region the reader located in it.
+    /// The PNG bytes after `IEND`, as the harness frames them (SPEC-046).
+    /// Model-only: the library keeps its own record crate-private, so it is
+    /// not part of [`Facts`] (which are compared with the library's) and
+    /// travels beside them, into [`h_want`]. Each chunk: its type, and the
+    /// `(region kind, category)` of the region the reader located in it.
     #[derive(Clone, Debug, Default)]
     pub struct TrailerF {
         pub fully_framed: bool,
@@ -137,12 +136,6 @@ mod audit_invariants {
 
     /// A framed chunk's type bytes and its located `(kind, category)`.
     pub type TrailerChunkF = ([u8; 4], Option<(String, String)>);
-
-    impl PartialEq for TrailerF {
-        fn eq(&self, _: &Self) -> bool {
-            true
-        }
-    }
 
     fn item_f(i: &exif_core::audit::Item<'_>) -> ItemF {
         let o = i.origin();
@@ -207,7 +200,6 @@ mod audit_invariants {
                 truncated: h.inventory_truncated,
             },
             max: a.max_severity().map(|s| format!("{s:?}")),
-            trailer: TrailerF::default(),
         }
     }
 
@@ -852,7 +844,6 @@ mod audit_invariants {
             max: None,
         };
         let (mut jpeg_issues, mut exif_issues, mut failed) = (0usize, 0usize, 0usize);
-        let mut trailer = TrailerF::default();
         match kind.as_str() {
             "Tiff" => match Container::parse(data) {
                 Err(_) => failed = 1,
@@ -937,7 +928,6 @@ mod audit_invariants {
                 Ok(meta) => {
                     jpeg_issues = meta.png_issues().len();
                     exif_issues = derive_png(&mut acc, &meta, data.len(), &mut failed);
-                    trailer = derive_trailer(&meta, data);
                 }
             },
             "Webp" => match webp::read(data) {
@@ -964,8 +954,16 @@ mod audit_invariants {
                 truncated: acc.truncated,
             },
             max: acc.max.map(str::to_string),
-            trailer,
         }
+    }
+
+    /// The expected trailer model of `data`: the harness's own framing of the
+    /// bytes after a PNG's `IEND`; empty for any other input.
+    pub fn rederive_trailer(data: &[u8]) -> TrailerF {
+        if kind_label(data) != "Png" {
+            return TrailerF::default();
+        }
+        png::read(data).map_or_else(|_| TrailerF::default(), |meta| derive_trailer(&meta, data))
     }
 
     // ── the guards ──────────────────────────────────────────────────────────
@@ -1607,7 +1605,7 @@ mod audit_invariants {
 
     /// The expected preview, from the flattened audit and the categories the
     /// policy removes.
-    pub fn h_want(f: &Facts, removed: &[&str]) -> PreviewF {
+    pub fn h_want(f: &Facts, trailer: &TrailerF, removed: &[&str]) -> PreviewF {
         let mut dispositions = Vec::new();
         let (mut r, mut k, mut u) = (0usize, 0usize, 0usize);
         let mut sev: Option<&'static str> = None;
@@ -1624,7 +1622,7 @@ mod audit_invariants {
             let by_container = strippable
                 && match (f.kind.as_str(), region) {
                     ("Png" | "Webp", Some("Carrier" | "RawProfile")) => h_removes_carriers(removed),
-                    ("Png", Some("Trailer")) => h_trailer_emptied(&f.trailer, removed),
+                    ("Png", Some("Trailer")) => h_trailer_emptied(trailer, removed),
                     _ => false,
                 };
             let d = if by_container || (strippable && removed.contains(&c)) {
@@ -1688,20 +1686,14 @@ mod audit_invariants {
         use exif_core::audit::{preview, Category};
         use exif_core::{StripPolicy, StripSpec};
         // The trailer model comes from the harness's own framing of `data`.
-        let mut f = f.clone();
-        if f.kind == "Png" {
-            if let Ok(meta) = png::read(data) {
-                f.trailer = derive_trailer(&meta, data);
-            }
-        }
-        let f = &f;
+        let trailer = rederive_trailer(data);
         let mut cases = Vec::new();
         for (i, (label, names)) in H_PRESETS.iter().enumerate() {
             let policy = StripPolicy::PRESETS[i];
             cases.push(CaseF {
                 label: label.to_string(),
                 got: preview_flat(&preview(a, policy)),
-                want: h_want(f, names),
+                want: h_want(f, &trailer, names),
             });
         }
         let names = custom_names(data);
@@ -1712,7 +1704,7 @@ mod audit_invariants {
         cases.push(CaseF {
             label: "custom".to_string(),
             got: preview_flat(&preview(a, StripPolicy::Custom(spec))),
-            want: h_want(f, &names),
+            want: h_want(f, &trailer, &names),
         });
         PreviewInput {
             findings: f.findings.iter().map(|x| x.category.clone()).collect(),
