@@ -89,10 +89,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-03
       notes: "Verify of PR #87 at c2d36ef: PUNCH LIST, 1 M and 5 L; no wrong disposition, strip output, refusal or panic found. A delegated subagent is not shown its own token count; the orchestrator recorded the harness figure (216,414)."
+    - cycle: build
+      handoff: HANDOFF-119
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 173942
+      estimated_usd: null
+      duration_minutes: 150
+      recorded_at: 2026-12-04
+      notes: "tokens_total 173,942 is the harness subagent_tokens from the agent result, recorded by the orchestrator."
   totals:
-    tokens_total: 446390
+    tokens_total: 620332
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-046: Preview parity for PNG and WebP carriers (#1): one shared carrier rule for the preview, both planners and verify; DEC-020 amendment; a preview-vs-strip test over every region kind and preset

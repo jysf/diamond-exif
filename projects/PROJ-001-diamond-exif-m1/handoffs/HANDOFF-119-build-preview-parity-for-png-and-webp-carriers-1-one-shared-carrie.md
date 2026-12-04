@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null               # the orchestrator records the harness figure; I have no count
+  tokens_total: 173942             # harness subagent_tokens, recorded by the orchestrator
   estimated_usd: null
   duration_minutes: 150
   branch: feat/spec-046-preview-carrier-parity
   pr: 87
   completed_at: 2026-12-04
-  notes: "tokens_total left null: a subagent cannot see its own harness total; the orchestrator records it from the agent result."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total 173,942 is the harness subagent_tokens from the agent result, recorded by the orchestrator."
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-119: SPEC-046 punch-list build, HANDOFF-118 items 1, 3 and 5
@@ -186,7 +186,7 @@ passes. `fuzz/seeds` untouched, `fuzz/Cargo.lock` unmodified.
 
 ### Cost self-report
 
-- **Tokens (total):** null. A subagent has no count of its own harness total; the orchestrator records it from the agent result.
+- **Tokens (total):** 173,942 (harness figure, recorded by the orchestrator).
 - **Estimated USD:** null
 - **Duration (minutes):** about 150
 - **Source of the number:** none available to the agent
