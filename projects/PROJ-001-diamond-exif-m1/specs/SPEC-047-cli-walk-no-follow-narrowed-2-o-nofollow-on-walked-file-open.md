@@ -6,7 +6,7 @@
 task:
   id: SPEC-047
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -222,7 +222,7 @@ Written into the red commit before any `src/` change. Names are binding; bodies 
   - `relative_named_paths_resolve_from_the_starting_directory_after_a_walk` (AC6). Two relative arguments; the second is a file beside the first directory.
 - **`src/bin/exif-audit/walk.rs` `#[cfg(test)] mod tests`, under the shared lock:**
   - `a_found_directory_swapped_before_entry_is_reported_changed` (AC2a)
-  - `a_level_swapped_while_in_a_child_is_reported_changed_and_not_read` (AC2b)
+  - `a_level_swapped_while_in_a_child_is_still_read_from_the_checked_directory` and `a_level_swapped_and_its_child_moved_is_reported_changed_and_not_read` (AC2b as revised; they replaced the original `a_level_swapped_while_in_a_child_is_reported_changed_and_not_read` in HANDOFF-123)
   - `an_ancestor_swapped_before_a_file_open_reads_the_checked_directory` (AC2c)
   - `a_directory_swapped_before_listing_lists_the_checked_directory` (AC2d)
   - `a_file_swapped_for_a_symlink_before_open_is_symlink_not_followed` (AC3a)
