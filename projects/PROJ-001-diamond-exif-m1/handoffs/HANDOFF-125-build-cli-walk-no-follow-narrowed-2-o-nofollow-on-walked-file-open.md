@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-04
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-047
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 40
+  branch: feat/spec-047-cli-walk-no-follow
+  pr: 89
+  completed_at: 2026-12-04               # YYYY-MM-DD
+  notes: "tokens_total left null: the orchestrator records the harness figure."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -194,43 +194,52 @@ If you cannot complete the task:
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+*Filled in by the receiving agent.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** feat/spec-047-cli-walk-no-follow, PR #89 (not merged).
+- **Completed at:** 2026-12-04
+- **All acceptance criteria met?** yes
+- **Red commit:** 700be75 (two new walker unit tests). **Green commit:** 9f1d775 (fix and README sentence). Handback commit follows (its SHA is the branch tip).
+
+**Change.** In `src/bin/exif-audit/walk.rs`, `home` is now `Result<PathBuf, ErrorKind>`: `Walker::new` stores `current_dir().map_err(kind)`, and `go_home` stores the error kind when `set_current_dir(home)` fails. `named` fails a relative argument, once the walker has moved and `home` is `Err(kind)`, with `io_failure(kind, false)`. Before any move nothing differs from before. The README swap sentence now says the entry is either reported `failed` (with those details) or has no effect, because the walk keeps reading the directory it checked, and either way no outside file is read.
+
+**Item 1 (starting directory goes mid-walk).** Test `a_relative_name_after_a_walk_is_not_found_when_the_starting_directory_goes_during_it`: scratch start directory, absolute walked directory, the `BeforeList` hook removes the start directory (no timing), then relative `x.jpg`, which also exists in the walked tree.
+- Red at 700be75 (the fix is absent there; c2a5f93 has the same `go_home`): left `[".../walked/x.jpg file", "x.jpg file"]`, right `[..., "x.jpg failed:not found"]`.
+- Green: passes.
+
+**Item 2 (starting directory mode 000).** Test `a_relative_name_after_a_walk_is_permission_denied_when_the_starting_directory_cannot_be_searched`: chmod 000 after entering, walk an absolute directory, name relative `x.jpg`; the mode is restored in a drop guard; skips loudly (and fails under `DIAMOND_EXIF_REQUIRE_CLI_FS=1`) if `read_dir(".")` still works (root).
+- Red: left `"x.jpg failed:not found"`, right `"x.jpg failed:permission denied"`.
+- Green: passes.
+- Observed on macOS: `current_dir()` fails with EACCES, so `home` is `Err(PermissionDenied)` from the start. Expected on Linux CI: `current_dir()` succeeds, then the walker's return to the directory fails with EACCES, which item 1's path records, so the same detail. Not run on Linux locally; the PR's CI covers it.
+
+**Mutant re-plants** (scratch copies under /private/tmp/claude-501/spec047-build3/m1..m3, own `CARGO_TARGET_DIR`; the bin's 39 unit tests each time):
+- m1, `go_home`'s failure ignored again: 1 failed / 38 passed, caught by `..._when_the_starting_directory_goes_during_it`.
+- m2, stored kind replaced with `NotFound` in `named`: 1 failed / 38 passed, caught by `..._permission_denied_when_the_starting_directory_cannot_be_searched`.
+- m3, the guard removed (an unknown home treated as `.`, HANDOFF-123's item 3 mutant): 3 failed / 36 passed, caught by the item 3 test (`..._is_gone`) and both new tests.
+
+**AC1.** `--json fuzz/seeds tests` against an `origin/main` binary: `cmp` identical (4,610,199 bytes, both exit 3).
+
+**Racer** (`a_directory_swapped_for_a_symlink_during_the_scan_never_reads_outside_the_tree`, `DIAMOND_EXIF_REQUIRE_CLI_FS=1`), 5 runs in a row, all passed: each 200 runs, 0 with an outside file, 0 failed file entries (runs with a failed entry: 100, 131, 109, 123, 107).
+
+**Gates** (toolchain 1.90.0): `just lint`, `lint-fuzz`, `lint-no-allow`, `forbid-unsafe`, `deny`, `deny-fuzz`, `doc`, `validate`, `cost-audit`, `cargo fmt --check` all pass. Clippy on latest stable (rustc 1.100.1 (20ddd0171 2026-11-25)) with `-D warnings`: clean. `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: 51 test binaries, 1772 passed, 0 failed, 26 ignored (pre-existing `#[ignore]`s), no SKIP lines. `fuzz/Cargo.lock` unmodified; library, `tests/golden/`, `fuzz/`, DEC-011 untouched. PR #89 CI at the tip: see the final report (checked after pushing).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records the harness figure; I have no token count.
+- **Estimated USD:** null
+- **Duration (minutes):** about 40
+- **Source of the number:** `basis: agent-result`
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none. (Item 1's test also keeps the walked tree's `x.jpg` as the file that must not be read; it asserts the label `x.jpg` fails and only the absolute `walked/x.jpg` is read.)
+- **Follow-up work identified:** none.
 
-### Reflection (3 questions, short answers)
+### Reflection
 
-1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
-2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
-3. **If you did this task again, what would you do differently?**
-   — <answer>
+1. **What was unclear?** Nothing material; the shared rule made both items one change.
+2. **Missing constraint?** None.
+3. **Do differently?** Nothing; a Linux run of item 2's test would be the one extra check, left to CI.
