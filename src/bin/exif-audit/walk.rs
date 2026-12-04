@@ -1004,4 +1004,100 @@ mod tests {
             ]
         );
     }
+
+    /// Item 1 (HANDOFF-125): the starting directory is removed during the
+    /// walk, so the walker cannot go back to it. A relative named path after
+    /// the walk must not be resolved inside the walked tree: it is `not found`
+    /// (as `origin/main` reports), and the file of that name in the tree is not
+    /// read. No timing: the hook removes the directory at a fixed point.
+    #[cfg(unix)]
+    #[test]
+    fn a_relative_name_after_a_walk_is_not_found_when_the_starting_directory_goes_during_it() {
+        struct Back(PathBuf);
+        impl Drop for Back {
+            fn drop(&mut self) {
+                let _ = std::env::set_current_dir(&self.0);
+            }
+        }
+        let _cwd = cwd_lock();
+        let tmp = Tmp::new("home-goes");
+        let t = &tmp.0;
+        fs::create_dir_all(t.join("start")).unwrap();
+        fs::create_dir_all(t.join("walked")).unwrap();
+        fs::write(t.join("walked/x.jpg"), b"x").unwrap();
+        let _back = Back(std::env::current_dir().unwrap());
+        std::env::set_current_dir(t.join("start")).unwrap();
+        let walked = t.join("walked");
+        let args = [walked.clone().into_os_string(), OsString::from("x.jpg")];
+        let mut walker = Walker::new(&args);
+        let start = t.join("start");
+        let mut gone = false;
+        walker.hook = Some(Box::new(move |point, _| {
+            if point == Point::BeforeList && !gone {
+                gone = true;
+                fs::remove_dir(&start).unwrap();
+            }
+        }));
+        let got: Vec<String> = walker
+            .map(|c| {
+                let tag = match c.item {
+                    Item::File(_) => "file".to_string(),
+                    Item::Failed(f) => format!("failed:{}", f.detail),
+                };
+                format!("{} {tag}", c.path.display())
+            })
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                format!("{}/x.jpg file", walked.display()),
+                "x.jpg failed:not found".to_string(),
+            ]
+        );
+    }
+
+    /// Item 2 (HANDOFF-125): the starting directory cannot be searched (mode
+    /// 000). A relative named path after a walk is `permission denied`, the
+    /// error `origin/main` gives for it, and not `not found`. On macOS
+    /// `current_dir()` fails with EACCES; on Linux it succeeds and the walker's
+    /// return to the directory fails with EACCES: the detail is the same.
+    #[cfg(unix)]
+    #[test]
+    fn a_relative_name_after_a_walk_is_permission_denied_when_the_starting_directory_cannot_be_searched(
+    ) {
+        use std::os::unix::fs::PermissionsExt;
+        struct Restore(PathBuf, PathBuf);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let _ = fs::set_permissions(&self.1, fs::Permissions::from_mode(0o755));
+                let _ = std::env::set_current_dir(&self.0);
+            }
+        }
+        let _cwd = cwd_lock();
+        let tmp = Tmp::new("home-eacces");
+        let t = &tmp.0;
+        fs::create_dir_all(t.join("start")).unwrap();
+        fs::create_dir_all(t.join("walked")).unwrap();
+        fs::write(t.join("walked/x.jpg"), b"x").unwrap();
+        let _restore = Restore(std::env::current_dir().unwrap(), t.join("start"));
+        std::env::set_current_dir(t.join("start")).unwrap();
+        fs::set_permissions(t.join("start"), fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read_dir(".").is_ok() {
+            println!("SKIP: the mode is bypassed (running as root)");
+            assert!(
+                std::env::var("DIAMOND_EXIF_REQUIRE_CLI_FS").as_deref() != Ok("1"),
+                "DIAMOND_EXIF_REQUIRE_CLI_FS=1 and a mode 000 directory can be searched"
+            );
+            return;
+        }
+        let walked = t.join("walked");
+        let got = labels(&[walked.clone().into_os_string(), OsString::from("x.jpg")]);
+        assert_eq!(
+            got,
+            vec![
+                format!("{}/x.jpg file", walked.display()),
+                "x.jpg failed:permission denied".to_string(),
+            ]
+        );
+    }
 }
