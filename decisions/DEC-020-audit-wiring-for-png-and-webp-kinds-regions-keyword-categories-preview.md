@@ -122,7 +122,7 @@ Clause 4's `Copyright` row moves to `Rights` (DEC-008 amendment, 2026-11-21): a 
 2. **One rule, shared.** The carrier rule ("does this policy remove opaque carriers") is one crate-private function, used by the preview, the PNG and WebP planners and both self-checks (today `write::png::removes_carriers`; it moves to `policy`). A `RawProfile` or `Carrier` region finding of a PNG or WebP is `Removed` when the rule holds, and follows rule 2 otherwise: `Custom` policies of `Icc`, `Jumbf`, `EmbeddedImage` or nothing still show it `KeptUnread` or `Kept`, as the strip keeps it.
 3. **The PNG bytes after `IEND`.** The trailer finding (`OtherSegment`) is `Removed` in either case:
    - the policy holds `OtherSegment`, the existing rule 2 behaviour: the trailer goes whole;
-   - the strip leaves no trailer bytes: the trailer is entirely framed chunks (the framing `write::png::trailer_chunks` and the reader share) and the policy removes every one of them, by the same per-chunk rules the planner applies (a located region by its category or the carrier rule; an `eXIf` by the Exif mode, whole only when the policy holds every Exif category).
+   - the strip leaves no trailer bytes: the trailer is entirely framed chunks (the framing `png::trailer_chunks` that the reader, the audit and the planner share) and the policy removes every one of them, by the same per-chunk rules the planner applies (a located region by its category or the carrier rule; an `eXIf` by the Exif mode, whole only when the policy holds every Exif category).
 
    Otherwise it follows rule 2 and is `KeptUnread`, and some of its bytes stay. Measured: 18 of the 6,379 findings, from the seeds `all-after-iend-carriers`, `all-after-iend-exif` and `all-exif-three-places`.
 4. **What does not change:**
