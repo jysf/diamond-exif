@@ -239,6 +239,14 @@ fn png_chunks(data: &[u8], trailer: bool) -> Option<PngChunks<'_>> {
     Some((out, tail))
 }
 
+/// The bytes of every PNG chunk the strip does not target, borrowed, in order.
+fn png_kept<'a, 'b>(list: &'b [([u8; 4], &'a [u8], bool)]) -> impl Iterator<Item = &'a [u8]> + 'b
+where
+    'a: 'b,
+{
+    list.iter().filter(|c| !removable_type(&c.0)).map(|c| c.1)
+}
+
 /// The self-check of a PNG strip (SPEC-037, DEC-021 clause 6). Like the JPEG
 /// one it reads the input, the output and the policy; the byte ranges the plan
 /// removed are used only to account for the bytes after `IEND`.
@@ -311,13 +319,9 @@ pub(super) fn verify_png(
     ) else {
         return Err(Check::Walk);
     };
-    let fixed = |list: &[([u8; 4], &[u8], bool)]| -> Vec<Vec<u8>> {
-        list.iter()
-            .filter(|c| !removable_type(&c.0))
-            .map(|c| c.1.to_vec())
-            .collect()
-    };
-    if fixed(&cin) != fixed(&cout) {
+    // Borrowed, in order, one pair at a time: no chunk is copied, and the two
+    // sequences must have the same length.
+    if !png_kept(&cin).eq(png_kept(&cout)) {
         return Err(Check::Scan);
     }
     // The removable chunks that are left are a subsequence of the input's.
@@ -409,6 +413,26 @@ fn count_kind(list: &[WebpChunk<'_>], kind: ChunkKind) -> usize {
     list.iter().filter(|c| c.0 == kind).count()
 }
 
+/// Whether two kept WebP chunks are the same for check (c): equal bytes, except
+/// that two `VP8X` chunks whose data holds the flag byte ignore the three bits
+/// the strip may clear. A `VP8X` without the flag byte is compared whole, and
+/// one with it never equals one without it (their frames differ in length).
+fn webp_same_chunk(a: &WebpChunk<'_>, b: &WebpChunk<'_>) -> bool {
+    let flagged = |c: &WebpChunk<'_>| c.0 == ChunkKind::Vp8x && c.3.len() >= WEBP_VP8X_FLAGS;
+    if !(flagged(a) && flagged(b)) {
+        return a.2 == b.2;
+    }
+    // The flag byte is the first byte of the data, after the 8-byte frame.
+    const FLAGS_AT: usize = 8;
+    let mask = !(webp_plan::FLAG_ICC | webp_plan::FLAG_EXIF | webp_plan::FLAG_XMP);
+    let masked = |c: &WebpChunk<'_>| c.2.get(FLAGS_AT).map(|f| f & mask);
+    a.2.len() == b.2.len()
+        && a.2.get(..FLAGS_AT) == b.2.get(..FLAGS_AT)
+        && a.2.get(FLAGS_AT + 1..) == b.2.get(FLAGS_AT + 1..)
+        && masked(a).is_some()
+        && masked(a) == masked(b)
+}
+
 /// Whether a WebP chunk is one the strip may remove or edit.
 fn webp_removable(c: &WebpChunk<'_>) -> bool {
     webp_plan::removable(c.0, c.1, c.3)
@@ -473,35 +497,23 @@ pub(super) fn verify_webp(
     else {
         return Err(Check::Walk);
     };
-    let words = |d: &[u8]| {
-        (
-            d.get(..4).map(<[u8]>::to_vec),
-            d.get(8..WEBP_HEADER).map(<[u8]>::to_vec),
-        )
-    };
-    if words(input) != words(output) {
+    if input.get(..4) != output.get(..4) || input.get(8..WEBP_HEADER) != output.get(8..WEBP_HEADER)
+    {
         return Err(Check::Scan);
     }
-    // Every `VP8X` with a flag byte ExifTool reads has its three bits compared
-    // in check (f), not here.
-    let fixed = |list: &[WebpChunk<'_>]| -> Vec<Vec<u8>> {
-        list.iter()
-            .filter(|c| !webp_removable(c))
-            .map(|c| {
-                let mut bytes = c.2.to_vec();
-                if c.0 == ChunkKind::Vp8x && c.3.len() >= WEBP_VP8X_FLAGS {
-                    // The flag byte is the first byte of the data, after the
-                    // 8-byte frame; the three bits the strip may clear are
-                    // compared in check (f).
-                    if let Some(b) = bytes.get_mut(8) {
-                        *b &= !(webp_plan::FLAG_ICC | webp_plan::FLAG_EXIF | webp_plan::FLAG_XMP);
-                    }
-                }
-                bytes
-            })
-            .collect()
-    };
-    if fixed(&cin) != fixed(&cout) || tail_in != tail_out {
+    // The chunks that are not removable, pairwise and in order, with the same
+    // count on both sides. Every `VP8X` with a flag byte ExifTool reads has its
+    // three bits compared in check (f), not here.
+    let mut kept_in = cin.iter().filter(|c| !webp_removable(c));
+    let mut kept_out = cout.iter().filter(|c| !webp_removable(c));
+    loop {
+        match (kept_in.next(), kept_out.next()) {
+            (None, None) => break,
+            (Some(a), Some(b)) if webp_same_chunk(a, b) => {}
+            _ => return Err(Check::Scan),
+        }
+    }
+    if tail_in != tail_out {
         return Err(Check::Scan);
     }
     // The removable chunks that are left are a subsequence of the input's.
