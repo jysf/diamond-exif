@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-04
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-047
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 50
+  branch: claude/spec-047-verify2
+  pr: 89
+  completed_at: 2026-12-04         # YYYY-MM-DD
+  notes: "tokens_total left null: the orchestrator records the harness figure from the task notification. Verdict PUNCH LIST at c2a5f93: 2 L (starting-directory residuals of item 3)." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -191,43 +191,154 @@ If you cannot complete the task:
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
-
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** verdict on `claude/spec-047-verify2` (from `c2a5f93`), for PR #89 (https://github.com/jysf/diamond-exif/pull/89). Not merged; nothing pushed to the feature branch.
+- **Completed at:** 2026-12-04
+- **All acceptance criteria met?** Yes for AC1 to AC8 as revised, and all four HANDOFF-122 punch items are fixed. Item 3's fix is incomplete in two pathological settings, each of which gives a wrong record (items 1 and 2 below).
+- **For `verify`:** ⚠ **PUNCH LIST** at `c2a5f93`: 2 L. The race fix, the `..` return and the mutant guards all hold.
+
+Scratch work is under `/private/tmp/claude-501/spec047-verify2/`:
+- `main`, `branch`, `prev` (`47a1e66`) and `red` (`65800a7`) are `git archive` copies. Release builds are in `t-main` and `t-branch`; the red tests are in `t-red`.
+- `mut/` holds `plant.py`, `run.sh`, the per-mutant logs and a cold `t-<mutant>` target directory for each mutant.
+- The `long/`, `i3*/` and `racer/` directories hold the reproductions; `gates/` holds the gate logs.
+
+Toolchain 1.90.0, macOS.
+
+### Punch list
+
+1. **L: item 3's fix misses a starting directory that becomes unreachable during the run.** `go_home` ignores a failed `set_current_dir(home)`. The working directory then stays in the walked tree, and `named` still trusts `home`, because it is `Some`. So a relative named argument after a walk is resolved inside the walked tree.
+   - **Evidence** (`i3d/`): from an empty `home`, run `exif-audit --csv <abs>/big x.jpg`, where `big` (about 5,600 files) also holds `x.jpg`. Remove `home` 50 ms into the run.
+     - `origin/main`: `x.jpg,failed,…,not found`.
+     - Branch: `x.jpg,issues,jpeg`. That is `big/x.jpg`, reported under the label `x.jpg`.
+     - Both runs exit 3, because of other failures in `big`. In a tree without failures the branch would give 1 or 0 where `origin/main` gives 3.
+   - It is a wrong record, not an outside file: the file read is inside the walked tree. It needs the user's own starting directory removed, renamed or made unsearchable while the run is going, so it is L.
+   - **Fix:** when `go_home`'s `set_current_dir` fails, set `self.home = None`. `moved` is already true, so the existing item-3 rule then reports the relative name `not found`. Add a unit test that removes the start directory between two arguments. The hook cannot do this, but a two-argument `labels` call under the lock, with removal after the first walk, can.
+2. **L: a still-tree record changes when the starting directory cannot be searched.** On macOS, `current_dir()` fails with `EACCES` when the starting directory, or one above it, has no search permission. `home` is then `None`, and a relative named argument after a walk is `not found`. `origin/main` reports `permission denied`.
+   - **Evidence** (`i3b/`): start directory mode 000, run `exif-audit --csv <abs>/tree x.jpg`.
+     - `origin/main`: `x.jpg,failed,…,permission denied`.
+     - Branch: `x.jpg,failed,…,not found`.
+     - Both exit 3.
+   - This is a still-tree output change that DEC-011's amendment does not list as an exception. With the parent at mode 000 instead, both binaries say `not found`.
+   - **Fix:** keep `current_dir()`'s `ErrorKind`, for example `home: Result<PathBuf, ErrorKind>`, and report that kind through `io_failure`. A deleted directory then stays `not found`, and an unsearchable one becomes `permission denied`, as on `origin/main`.
+
+### Evidence per brief item
+
+1. **Item 1 is fixed.**
+   - **The deep-path case** (`long/`) is the verifier's shape: `t/d…(200)×4/e…(190)/{s/x.jpg, z.jpg}`, with a real JPEG (`fuzz/seeds/jpeg_segments/sos-no-eoi`). The level label is **996 bytes** and its absolute path **1,041**.
+
+     | Binary | Rows | Exit |
+     |---|---|---|
+     | `origin/main` | `…/s/x.jpg` `issues jpeg`, `…/z.jpg` `issues jpeg` | **0** |
+     | Branch | the same | **0** |
+     | `47a1e66` (control) | the level `failed` | 3 |
+
+     `cmp` of the `origin/main` and branch CSV: identical.
+   - **The `Cwd` state machine.** Every assignment:
+     - `new`, `named` (before the change), `go_home`, `drop_top`, and both failure arms of `list_here` set `Elsewhere`.
+     - `list_here` on success sets `Top`, after `metadata(".")` has been compared with `expect`.
+     - `found` sets `Level` when `set_current_dir(rel)` fails: the change is atomic, so the directory has not moved. It sets `Child` transiently after the change succeeds, and `list_here` immediately overwrites that with `Top` or `Elsewhere`.
+     - `next` sets `Child` after popping an exhausted level. Names are taken only while `cwd == Top`, because `next` calls `return_to_top` first otherwise. So the popped level was the checked working directory, and it was entered by relative name from the level below.
+     - `return_to_top` sets `Top` only after a check.
+   - **Ways into a level.** Each is followed by an identity check:
+     - entering: `list_here` (`differs(expect, here)`; a named level has `expect = None` by design, and records `here`);
+     - `Top` or `Level`: `here_is(id)` on `.`;
+     - `Child`: `..`, then `here_is(id)`;
+     - otherwise, or when either check fails: the fallback `set_current_dir(dir)`, then `metadata(".")` against `id`.
+   - **`..` from the wrong directory.** I found no state where `..` is taken from a directory other than the entered child. `..` is taken only in `Child`. The only persistent `Child` is set after the pop, when the process working directory is the popped level, a checked child of the new top. If that child has been moved, `..` is wherever it now lives, and the check sends the walker to the fallback.
+   - **The new test is red at `47a1e66`'s walker.** Red `65800a7` changes only tests and the visibility of `O_NOFOLLOW` in `src/`, so its walker is `47a1e66`'s. There `a_still_tree_whose_absolute_path_exceeds_the_path_limit_is_read_in_full` fails with `2 entries are not files; the first is Some("i/o error")`. It passes at the tip.
+2. **The AC2b revision is sound.**
+   - **`..` is the checked level.** A directory's `..` is its current parent inode. Renaming `sub` aside leaves `deep`'s `..` as the same inode, and `here_is(id)` confirms it.
+   - **No outside file is read.** `a_level_swapped_while_in_a_child_is_still_read_from_the_checked_directory` reads `zz` as `ZZ`, not `OUT-ZZ`. After that level is exhausted, the walker reaches `root` by `..` from the renamed directory, or by the fallback, again checked.
+   - **Reading under the old labels is acceptable.** A label is where the walk found the entry, and the bytes are those of the directory it found and checked. It is the same as a file renamed after being listed. `origin/main` read `outside/zz` in this case.
+   - **The texts agree.** The revised AC2b, DEC-011 item 2 as clarified, and the two tests say the same thing. One wording nit: DEC-011 says "(the subdirectory was swapped)" where AC2b and the module docs say moved. It is moved, or swapped out of its parent, that sends `..` elsewhere.
+   - **The fallback test drives the fallback and its mismatch.** `a_level_swapped_and_its_child_moved_is_reported_changed_and_not_read` moves `deep` to `<tmp>/moved-deep`, so `..` is `<tmp>` and fails the check. The fallback `<tmp>/root/sub` is the symlink to `outside`, so the mismatch reports `root/sub` `changed during the scan`, with `zz` unread. The mutants confirm it: dropping only the `..` check, only the fallback check, or both turns exactly this test red.
+3. **Items 2, 3 and 4.**
+   - **Item 3, with both binaries.** Start in a removed directory and run `exif-audit --csv <abs>/tree x.jpg`. Both binaries give `x.jpg,failed,…,not found`, exit 3. The residual cases are punch items 1 and 2.
+   - **Item 2's skip.** I simulated it with the root probe forced true (`mut/skip`).
+     - Plain run: `SKIP: …`, then ok.
+     - Under `DIAMOND_EXIF_REQUIRE_CLI_FS=1`: it panics at `tests/support/cli_tree.rs:217` ("DIAMOND_EXIF_REQUIRE_CLI_FS=1 and a filesystem feature is unavailable…"), exit 101.
+     - Unforced, it runs and passes.
+   - **Item 2's wording.** The CHANGELOG ("unchanged, with one exception: a directory with read but no search permission is now one `failed` entry (`permission denied`)… exit 3, either way") and DEC-011 amendment item 1 ("One exception: … one `failed` entry, `permission denied`… the run is incomplete (3) either way") agree.
+   - **Item 4.** The AC3a test branches on `crate::read::O_NOFOLLOW != 0`. `O_NOFOLLOW` is `pub(crate)` in the private `read` module of a binary crate, so it is not public API.
+4. **Mutants.** Each mutant ran in its own copy with a cold `CARGO_TARGET_DIR`. For every mutant, `strings` on the `cli` test binary shows `CARGO_BIN_EXE` pointing at that mutant's own `t-<m>/debug/exif-audit`. Bin tests total 37 and CLI tests 35.
+
+   | Mutant | Bin tests red | CLI tests red |
+   |---|---|---|
+   | 1: entry check dropped (`expect = None`) | AC2a (1) | the racer, **by chance**: 1 of 200 runs read an outside file |
+   | 2: return check dropped (`here_is` and fallback always accept) | `a_level_swapped_and_its_child_moved…` (1) | 0 |
+   | 3: open by full path (`open_entry(&dir)`) | AC2b-still-read, AC2c, AC2d, deep path (4) | the racer (`not found` file entries) |
+   | 6: file identity check dropped | AC3b (1) | 0 |
+   | 9a: `Drop` does not restore | AC7 (1) | 0 |
+   | 9b: `go_home` after `args.next()`, so not at the end | AC7 (1) | 0 |
+   | Return: check skipped after `..` | `a_level_swapped_and_its_child_moved…` (1) | 0 |
+   | Return: check skipped after the fallback | the same (1) | 0 |
+   | Return: both skipped | the same (1) | 0 |
+   | Item 3: `home` unknown → `"."` | `a_relative_name_after_a_walk_is_not_found…` (1) | 0 |
+
+   All are caught. Mutant 2 and the three return mutants rest on a single unit test. That is enough for the fixed list, but it is a thin guard.
+5. **AC1 and the race.**
+   - **AC1:** with `exif-audit {--json, --csv, text} fuzz/seeds tests` run in the same tree, `origin/main` and branch release binaries give identical output. JSON is 4,610,199 bytes (5,602 files), CSV 1,478,068 and text 2,221,902; every run exits 3.
+   - **The racer test, 10 runs:** all passed, with 0 outside files and 0 failed file entries in each. Runs with a failed entry ranged from 109 to 121 of 200. Times were 2.69, 2.78, 2.69, 3.02, 2.69, 2.77, 2.90, 2.58, 2.61 and 2.92 s.
+   - **The design racer** (`race.py` and its `race/` tree copied to `racer/`), branch release binary:
+
+     | Case | Runs | Outside files | Runs with a failed entry | Failures by text | Time |
+     |---|---|---|---|---|---|
+     | `dir` | 3,000 | **0** | 619 | `symlink not followed` 378, `not found` 240, `i/o error` 1 | 30.5 s |
+     | `ancestor` | 3,000 | **0** | 714 | `symlink not followed` 399, `not found` 313, `changed during the scan` 2 | 25.9 s |
+     | `file` | 3,000 | **0** | 2,152 | `not found` 1,542, `symlink not followed` 618 | 29.5 s |
+
+     The control, `origin/main` in the `dir` case: **65 of 300** runs read an outside file (283 files). It also shows `i/o error` (8), so the branch's one `i/o error` under the race is not new.
+6. **Red commit `65800a7`** meets `test-before-implementation`. At red, 4 of 37 bin tests fail for the stated reasons:
+
+   | Test | Failing assertion |
+   |---|---|
+   | AC2b, still read | got `root/sub` `changed during the scan`, wanted `root/sub/zz` `File(ZZ)` |
+   | Deep path | `2 entries are not files; the first is Some("i/o error")` |
+   | AC2c | got a trailing `root/a` `changed during the scan` |
+   | Item 3 | got `x.jpg file`, wanted `x.jpg failed:not found` |
+
+   - `a_level_swapped_and_its_child_moved…` and the AC3a variant pass at red. They pin behaviour that `47a1e66` already had.
+   - Item 2's CLI test passes at red, as the brief allowed.
+7. **Scope.**
+   - `git diff --stat origin/main c2a5f93 -- src ':!src/bin/exif-audit' tests/golden fuzz Cargo.toml Cargo.lock` is empty.
+   - No added line contains `unsafe`. `#![forbid(unsafe_code)]` is present in `main.rs` and `lib.rs`.
+   - No `fs::`, `File::`, `OpenOptions`, `current_dir`, `canonicalize`, `Path::new` or `PathBuf::from` appears in the bin outside `walk.rs` and `read.rs`.
+   - `O_NOFOLLOW` is `pub(crate)` in a private module of the binary, so it is not public API.
+8. **Gates**, run in this worktree at `c2a5f93` on 1.90.0. All exit 0:
+   - `just lint`, `lint-fuzz`, `lint-no-allow`, `forbid-unsafe`, `deny` and `deny-fuzz`.
+   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: 51 binaries, **1,770 passed, 0 failed, 26 ignored**, and 0 `SKIP` lines.
+   - `just doc` and `just validate` (48 artifacts). `validate` prints an advisory: HANDOFF-123's cost session uses `basis: harness-report`, which is not in the documented set; the other sessions use `agent-result`.
+   - `just cost-audit`, and `cargo fmt --all -- --check`.
+   - `just decisions-audit --changed`: advisory only. It flags DEC-001/002/003/007/011/020/024 by path, and none is contradicted.
+   - Latest stable: `rustc 1.100.1 (20ddd0171 2026-11-25)`, and `cargo clippy --all-targets -- -D warnings` passes.
+   - `fuzz/Cargo.lock` is unchanged, and `git status` is clean.
+   - **PR #89 CI.** At the tip `c2a5f93`, every check is SUCCESS except the Linux `test (with pinned ExifTool, oracle REQUIRED)` job, which was still running when I read it at about 19:10 UTC (typical length 14 to 18 minutes). MSRV 1.90.0 passed. `c2a5f93` and `ed0dd80` change only docs: `git diff 37414b1 c2a5f93 -- src tests Cargo.* fuzz` is empty. CI at `37414b1`, run 47399615836, passed **including the Linux test job**. So the deep-path test, which sizes itself to 4,096 on Linux, is green on Linux for this code.
+
+### Notes (not punch items)
+
+- **README overstates what is reported.** The privacy paragraph says a swapped symlink's "entry is reported `failed` with `changed during the scan` (or `symlink not followed`)". In AC2b's revised case, in AC2c and in AC2d, nothing is reported: the rest is read from the checked directory. "No file outside the tree is read" is the accurate promise. Suggest "…is not followed: no file outside the tree is read, and an entry that can no longer be read as found is reported `failed`…".
+- **The spec's Failing Tests list still names `a_level_swapped_while_in_a_child_is_reported_changed_and_not_read` (AC2b).** `ed0dd80` revised the AC but not the binding names. The tests are now `…_is_still_read_from_the_checked_directory` and `a_level_swapped_and_its_child_moved_is_reported_changed_and_not_read`.
+- **Mutant list wording.** Entry 1's AC5 guard holds only by chance (1 of 200 here), as HANDOFF-122 said.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records the harness figure from the task notification.
+- **Estimated USD:** null
+- **Duration (minutes):** about 50 (estimate).
+- **Source of the number:** harness report, recorded by the orchestrator.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none by the verifier. I accept the builder's AC2b and AC2c change, as revised in `ed0dd80`. `just handback-sync` was not run: the orchestrator records the cost.
+- **Follow-up work identified:** punch items 1 and 2, which could be one small change in `Walker::new` and `go_home`. Also the README sentence and the spec's binding test names (notes).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
+   — Nothing material. The brief's item list matched the work. The `CARGO_BIN_EXE` gotcha from HANDOFF-122 was avoided by using cold target directories and checking the path with `strings`.
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
+   — "The starting directory" needs its states listed once: unknown at start, unsearchable at start, and lost during the run. Item 3 fixed only the first, and the other two gave the findings.
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would probe every failure path of `set_current_dir`, not only the walker's states, before running the mutants. That is where both findings came from.
