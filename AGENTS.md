@@ -652,6 +652,19 @@ readings compare equal: six groups compared out of all of them, `-u` left off,
 and `from_utf8_lossy` (signal `oracle-probe-filters-hide-differences`, codified
 at STAGE-007 close, N=4).
 
+**Every guard over a classification names its classes, and the design shows an
+input reaching each one.** This holds for a fuzz harness, a comparison or parity
+test over seed corpora (preview against strip, audit against the oracle), and
+any test that is meant to guard the arms of a rule (region kinds, chunk-type
+arms, carrier kinds, categories). The design lists the classes the code under
+test distinguishes; for each, a committed seed or constructed input reaches it,
+and a fault planted in that arm is shown red. A class no input reaches is
+unguarded, however many inputs pass. Three guards passed with a whole class
+unreached: no audit seed held a DeviceId or MakerNote, no seed held a tag
+character, and no PNG seed held an unlocated text, `iCCP` or `tIME` chunk after
+`IEND` (signal `fuzz-guard-needs-seeds-for-every-class`, codified at STAGE-016
+close, N=3).
+
 ### During **build** (implementer reads this)
 
 Before writing code:

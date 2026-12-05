@@ -186,14 +186,14 @@ signals:
   - id: fuzz-guard-needs-seeds-for-every-class
     type: lesson
     summary: "A fuzz guard over a classification proves nothing about classes its seeds never reach; add a seed per class or the guard is vacuous for it."
-    evidence: "SPEC-014 verify F1 (DeviceId/MakerNote not in any audit seed; a plant was not found in 181 s) and SPEC-015 verify N4 (no seed with a tag character; a harness safe_text missing that range went unnoticed by the harness). N=2."
+    evidence: "SPEC-014 verify F1 (DeviceId/MakerNote not in any audit seed; a plant was not found in 181 s) and SPEC-015 verify N4 (no seed with a tag character; a harness safe_text missing that range went unnoticed by the harness). SPEC-046 verify round 1 (2026-12-04): no seed held a PNG trailer chunk past IEND of the unlocated text, iCCP or tIME kinds, so the preview-vs-strip parity test over the seed corpora passed while the preview carried a hand copy of the planner's rule for those arms; the verifier planted a fault per arm and the test stayed green until constructed trailers were added. A comparison test rather than a fuzz harness, same outcome; jysf counted it (2026-12-04). N=3."
     bar: "N=3 same-outcome"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-11-06
-    last_touched: 2026-12-03
+    last_touched: 2026-12-04
     raised_by: claude
-    notes: "At N=2. Third occurrence codifies 'every classification guard lists its classes and the harness test asserts a seed reaches each' into the spec design checklist. Walked at STAGE-010 close (2026-11-27): no new occurrence; the PR #67 rewrite_png smoke failure was the guard working, not a class without a seed. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch."
+    notes: "At N=2. Third occurrence codifies 'every classification guard lists its classes and the harness test asserts a seed reaches each' into the spec design checklist. Walked at STAGE-010 close (2026-11-27): no new occurrence; the PR #67 rewrite_png smoke failure was the guard working, not a class without a seed. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. Codified at STAGE-016 close (2026-12-04, N=3, jysf): AGENTS.md §15 During design, every guard over a classification (fuzz harness, comparison or parity test) names its classes and shows an input reaching each, with a fault planted in that arm shown red."
 
   - id: equality-guard-plants-must-vary-in-kind
     type: lesson
@@ -203,21 +203,21 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-11-07
-    last_touched: 2026-12-03
+    last_touched: 2026-12-04
     raised_by: claude
-    notes: "At N=1. Walk at STAGE-003 close alongside the SPEC-014/015 guard lesson. Walked at STAGE-010 close (2026-11-27): no new occurrence. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch."
+    notes: "At N=1. Walk at STAGE-003 close alongside the SPEC-014/015 guard lesson. Walked at STAGE-010 close (2026-11-27): no new occurrence. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. Walked at STAGE-016 close (2026-12-04): related data point, not counted: SPEC-045's builder called the dropped PNG kept-chunk length check an equivalent mutant, but a missing IEND plus a same-length chunk reached it; closer to 'an equivalent-mutant claim needs a written argument that verify checks' than to plant variety. Stays watch at N=1."
 
   - id: check-then-open-needs-a-safe-open
     type: lesson
     summary: "A 'never open X' promise about a filesystem object needs the open itself to be safe (non-blocking, re-checked on the handle), not only a pre-check, because the path can change in between."
-    evidence: "SPEC-016 verify F1: a FIFO renamed over a scanned name between the walk's check and read_file's open hung the binary (3 of 127 races). N=1."
+    evidence: "SPEC-016 verify F1: a FIFO renamed over a scanned name between the walk's check and read_file's open hung the binary (3 of 127 races). External review #2 (2026-12-02, fixed by SPEC-047): the walk checked entries with symlink_metadata and then listed or opened them by path, so a directory or ancestor swapped for a symlink redirected the scan outside the tree (1,947 of 2,794 racing runs at triage); escaped to the review. Fixed with a directory-relative walk, identity checks and O_NOFOLLOW plus a handle check. N=2."
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-11-07
-    last_touched: 2026-12-03
+    last_touched: 2026-12-04
     raised_by: claude
-    notes: "At N=1. Walk at STAGE-003 close. Walked at STAGE-010 close (2026-11-27): no new occurrence. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch."
+    notes: "At N=1. Walk at STAGE-003 close. Walked at STAGE-010 close (2026-11-27): no new occurrence. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. Walked at STAGE-016 close (2026-12-04): second occurrence (review #2); stays watch at N=2."
 
   - id: fuzz-shared-files-outside-the-fmt-gate
     type: process-debt
@@ -289,7 +289,7 @@ signals:
     first_flagged: 2026-11-27
     last_touched: 2026-12-04
     raised_by: claude
-    notes: "Candidate codification: when a design amends a category or keyword table, its handoff lists every hand-typed mirror (grep the table's row names across src, tests and fuzz) as part of the AC, and a seed or fixture carries each new row so the mirror is exercised. Walked at STAGE-010 close (2026-11-27): stays watch at N=1. SPEC-025 ship (2026-11-27): positive data point, no recurrence; the design listed the DEC-014 omission table's mirrors and tests/exif_block.rs omission_table_mirrors_agree checks them (its Interop sweep was added at verify fix round 1). Stays watch at N=1. SPEC-041 ship (2026-11-28): no recurrence in the spec; the verifier checked the four copies of the ByteOrder table agree. Stays watch at N=1. SPEC-026 and SPEC-027 ships (2026-12-02): no recurrence; SPEC-027 typed its AC4 table by hand from DEC-009 and its verifier confirmed every cell a literal. Walked at STAGE-007 close (2026-12-02): stays watch at N=1. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. SPEC-046 ship (2026-12-04): a data point, not a miss: the preview re-typed the PNG planner's unlocated-chunk arms inside src/ (right answers, no input reached them); verify round 1 found it by planting faults per arm, and the punch round replaced the copy with one shared policy::png_chunk_rule. Stays watch at N=1."
+    notes: "Candidate codification: when a design amends a category or keyword table, its handoff lists every hand-typed mirror (grep the table's row names across src, tests and fuzz) as part of the AC, and a seed or fixture carries each new row so the mirror is exercised. Walked at STAGE-010 close (2026-11-27): stays watch at N=1. SPEC-025 ship (2026-11-27): positive data point, no recurrence; the design listed the DEC-014 omission table's mirrors and tests/exif_block.rs omission_table_mirrors_agree checks them (its Interop sweep was added at verify fix round 1). Stays watch at N=1. SPEC-041 ship (2026-11-28): no recurrence in the spec; the verifier checked the four copies of the ByteOrder table agree. Stays watch at N=1. SPEC-026 and SPEC-027 ships (2026-12-02): no recurrence; SPEC-027 typed its AC4 table by hand from DEC-009 and its verifier confirmed every cell a literal. Walked at STAGE-007 close (2026-12-02): stays watch at N=1. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. SPEC-046 ship (2026-12-04): a data point, not a miss: the preview re-typed the PNG planner's unlocated-chunk arms inside src/ (right answers, no input reached them); verify round 1 found it by planting faults per arm, and the punch round replaced the copy with one shared policy::png_chunk_rule. Stays watch at N=1. Walked at STAGE-016 close (2026-12-04): no further occurrence; stays watch at N=1."
   - id: oracle-probe-filters-hide-differences
     type: lesson
     summary: "A design probe that narrows the oracle's output (a group allow-list) or uses one payload shape can call two readings equal when they are not; a measured table built on it then has gaps the build's independent sweep finds."
@@ -320,9 +320,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-03
-    last_touched: 2026-12-03
+    last_touched: 2026-12-04
     raised_by: claude
-    notes: "Candidate rule: a design that adds a text guard over a config file names the mutant classes it must reject and the ones it deliberately accepts (with the runtime check that catches them), and verify judges against that list."
+    notes: "Candidate rule: a design that adds a text guard over a config file names the mutant classes it must reject and the ones it deliberately accepts (with the runtime check that catches them), and verify judges against that list. Walked at STAGE-016 close (2026-12-04): stays watch at N=1. SPEC-044 is a positive data point (its design named the guard set and verify found no code defect in one round); SPEC-047 had the same open-ended-rounds outcome from a different cause, recorded as design-must-tabulate-the-state-it-introduces."
   - id: design-must-tabulate-the-state-it-introduces
     type: lesson
     summary: "A design that makes code own new process state (here, the working directory) must list that state's edge cases at design, with the record the old code gives for each. A mutant list that only covers the change's own logic leaves verify to find them one round at a time."
@@ -333,15 +333,27 @@ signals:
     first_flagged: 2026-12-04
     last_touched: 2026-12-04
     raised_by: claude
-    notes: "Candidate rule: design names every new state the change introduces, tabulates its cases against origin/main's record, and the verify brief judges against that table. Related: text-guards-over-config-invite-open-ended-mutant-rounds, the same open-ended-rounds outcome from a different cause."
+    notes: "Candidate rule: design names every new state the change introduces, tabulates its cases against origin/main's record, and the verify brief judges against that table. Related: text-guards-over-config-invite-open-ended-mutant-rounds, the same open-ended-rounds outcome from a different cause. Walked at STAGE-016 close (2026-12-04): new this stage; stays watch at N=1."
   - id: fuzz-locked-text-guard-residuals
     type: process-debt
     summary: "The SPEC-043 `--locked` layout check (`fuzz_clippy_locked_problems` in tests/release_layout.rs) still accepts five wrong forms, R1-R5, recorded at HANDOFF-110 and accepted at ship as not worth a fourth round."
     evidence: "SPEC-043 verify 3 (HANDOFF-110, 2026-12-03, approved at 91a8836): R1 a comment glued to a shell operator (`--all-targets;# --locked`); R2 `--locked` inside another command (`; echo --locked`); R3 `--locked` inside a quoted value (`--features ' --locked '`); R4 a second CI fuzz clippy spelled differently (reordered arguments, `--manifest-path=`, `cd fuzz && cargo clippy`); R5 a second recipe invocation not starting with `PATH=` (`@PATH=`, no prefix, no `+stable`). All were also accepted before SPEC-043's fix rounds. cargo's own --locked failure on a stale lock remains the real protection."
     bar: null
-    status: open
+    status: dropped
     disposition_at: stage-close
     first_flagged: 2026-12-03
-    last_touched: 2026-12-03
+    last_touched: 2026-12-04
     raised_by: jysf
-    notes: "jysf (2026-12-03): carry as a cleanup note or a future spec. Cheap part: R4/R5 close by checking every line that names both clippy and fuzz (an XS patch). R1-R3 need a shell tokenizer; candidate disposition is to accept them in writing. Related: lesson text-guards-over-config-invite-open-ended-mutant-rounds. Decide at STAGE-016 close: an XS patch for R4/R5, or drop."
+    notes: "jysf (2026-12-03): carry as a cleanup note or a future spec. Cheap part: R4/R5 close by checking every line that names both clippy and fuzz (an XS patch). R1-R3 need a shell tokenizer; candidate disposition is to accept them in writing. Related: lesson text-guards-over-config-invite-open-ended-mutant-rounds. Decide at STAGE-016 close: an XS patch for R4/R5, or drop. Dropped at STAGE-016 close (2026-12-04, jysf): R1-R5 are accepted in writing, since cargo's own --locked failure on a stale lock is the real protection and the check catches the plausible mistakes. The optional XS fix for R4/R5 is noted in stage-016-cleanups, to do only if a second fuzz clippy invocation is ever added."
+
+  - id: stage-016-cleanups
+    type: process-debt
+    summary: "Small follow-ups from STAGE-016's specs, none a wrong output: do each when next editing the file it names."
+    evidence: "SPEC-045 ship: verify_webp's RIFF-header word comparison is unreachable (the walk refuses a changed RIFF or WEBP word first); remove it or keep it with a comment. SPEC-046 ship: tests/preview_strip_parity.rs has no iCCP-only constructed trailer (only the pinned table catches a fault in the iCCP arm), and its doc calls the located tXMP and tIME chunks unlocated. SPEC-047 ship (HANDOFF-128 note): each starting-directory fault is caught by a single unit test and no tests/cli.rs test covers the starting directory; mutant 1 (entry check dropped) has the deterministic AC2a test as its only reliable guard. SPEC-043 (optional): R4/R5 of the --locked text check close by checking every line that names both clippy and fuzz, only if a second fuzz clippy invocation is ever added."
+    bar: null
+    status: open
+    disposition_at: project-close
+    first_flagged: 2026-12-04
+    last_touched: 2026-12-04
+    raised_by: claude
+    notes: "Recorded at STAGE-016 close by jysf's choice (one process-debt signal rather than a patch now). Done when each item is fixed or dropped with a reason."
