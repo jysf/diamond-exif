@@ -475,6 +475,45 @@ fn exit_code_for_each_row_of_the_table() {
     }
 }
 
+/// A directory the user can list but not enter (read without search
+/// permission) is one `failed` entry for the directory, `permission denied`,
+/// not one per file: the walker must enter a directory to list it (DEC-011,
+/// amendment of 2026-12-04, item 1). Exit 3 either way.
+#[cfg(unix)]
+#[test]
+fn a_directory_with_read_but_no_search_permission_is_one_failed_entry() {
+    use std::os::unix::fs::PermissionsExt;
+    /// Gives the directory its mode back, also when an assertion fails, so the
+    /// tree can be removed.
+    struct Restore(std::path::PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+    let t = Tree::new("read-no-search");
+    t.write("dir/a.jpg", &house());
+    let second = t.write("dir/b.jpg", &house());
+    let dir = t.path("dir");
+    let _restore = Restore(dir.clone());
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o444)).expect("chmod");
+    // Root bypasses the permission: then the files can be read despite the mode.
+    if fs::File::open(&second).is_ok() {
+        skip("this user can enter a mode 444 directory (root?): the read-no-search row is not run");
+        return;
+    }
+    let (out, files) = run_json(&t, &["dir"]);
+    assert_eq!(exit_of(&out), 3, "stderr: {}", out.err_text());
+    assert_eq!(
+        files,
+        vec![(
+            "dir".into(),
+            "failed".into(),
+            Some("permission denied".into())
+        )]
+    );
+}
+
 #[test]
 fn precedence_incomplete_over_findings_and_write_failure_over_all() {
     let t = Tree::new("precedence");
@@ -845,6 +884,128 @@ fn symlink_loop_does_not_hang() {
     assert!(
         closed.contains(&files[0].2.as_deref().expect("detail")),
         "{files:?}"
+    );
+}
+
+/// SPEC-047 (review finding #2, DEC-011 amendment of 2026-12-04): directories
+/// of the walked tree are toggled between a directory and a symlink to a tree of
+/// JPEGs outside it, while the binary scans the tree. Only the outside tree has
+/// JPEGs, so one `jpeg` entry means a file outside the tree was read. At
+/// `1db2414` (a path-based walk) 763 of 3,000 such runs did; the walk now works
+/// inside each directory and checks its identity.
+///
+/// A second invariant: a file below a directory is read from the directory the
+/// walker holds, so no entry below a toggled directory can fail. A walk that
+/// opened such a file by its path would meet the outside file (or nothing) and
+/// report that entry `changed during the scan` or `not found`. Only the toggled
+/// directory's own entry may fail (`changed during the scan`, `symlink not
+/// followed`, `not found`).
+#[cfg(unix)]
+#[test]
+fn a_directory_swapped_for_a_symlink_during_the_scan_never_reads_outside_the_tree() {
+    use std::os::unix::fs::symlink;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    const RUNS: usize = 200;
+    const DIRS: usize = 16;
+    const FILES: usize = 12;
+    let t = Tree::new("race");
+    t.mkdir("hold");
+    let mut toggled = Vec::new();
+    for d in 0..DIRS {
+        for i in 0..FILES {
+            // In the tree: a stand-in for an unsupported container. Outside:
+            // JPEGs of the same names.
+            t.write(&format!("root/s{d:02}/f{i:02}"), &png());
+            t.write(&format!("outside/s{d:02}/f{i:02}"), &house());
+        }
+        toggled.push((
+            t.path(&format!("root/s{d:02}")),
+            t.path(&format!("hold/s{d:02}")),
+            t.path(&format!("outside/s{d:02}")),
+        ));
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let racer = {
+        let stop = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            // The design racer's toggle for each directory in turn: rename it
+            // away, symlink in, undo.
+            while !stop.load(Ordering::Relaxed) {
+                for (live, hold, outside) in &toggled {
+                    if fs::rename(live, hold).is_err() {
+                        continue;
+                    }
+                    let _ = symlink(outside, live);
+                    let _ = fs::remove_file(live);
+                    let _ = fs::rename(hold, live);
+                }
+            }
+        })
+    };
+    let start = std::time::Instant::now();
+    let (mut with_failed, mut outside_runs, mut file_failures) = (0, 0, Vec::new());
+    for _ in 0..RUNS {
+        let out = Cmd::new()
+            .args(["--json", "root"])
+            .cwd(&t.root)
+            .limit(Duration::from_secs(20))
+            .run();
+        let files = files_of(&json_of(&out));
+        if files.iter().any(|f| f.1 == "failed") {
+            with_failed += 1;
+        }
+        if out.text().contains("\"container\":\"jpeg\"") {
+            outside_runs += 1;
+        }
+        // `root/sNN/fNN` has three components; a toggled directory's own entry
+        // has two.
+        file_failures.extend(
+            files
+                .iter()
+                .filter(|f| f.1 == "failed" && f.0.matches('/').count() >= 2)
+                .map(|f| format!("{} ({})", f.0, f.2.as_deref().unwrap_or("?"))),
+        );
+    }
+    stop.store(true, Ordering::Relaxed);
+    racer.join().expect("the racer thread");
+    let took = start.elapsed();
+    println!(
+        "race: {RUNS} runs, {with_failed} with a failed entry, {outside_runs} with an outside file, {} failed file entries, {took:?}",
+        file_failures.len()
+    );
+    assert_eq!(
+        outside_runs, 0,
+        "{outside_runs} of {RUNS} runs read a file outside the tree"
+    );
+    assert!(
+        file_failures.is_empty(),
+        "a file below a walked directory failed: {file_failures:?}"
+    );
+    assert!(took < Duration::from_secs(30), "took {took:?}");
+}
+
+/// A relative named path is resolved from the directory the run started in,
+/// also after an earlier argument was walked (the walk works inside each
+/// directory it lists, and gives the working directory back).
+#[test]
+fn relative_named_paths_resolve_from_the_starting_directory_after_a_walk() {
+    let t = Tree::new("relative-args");
+    t.write("d/sub/x.jpg", &house());
+    t.write("d/y.png", &png());
+    t.write("top.jpg", &house());
+    let (out, files) = run_json(&t, &["d", "top.jpg", "d/sub", "d/y.png"]);
+    assert_eq!(exit_of(&out), 1, "{}", out.text());
+    let got: Vec<(&str, &str)> = files.iter().map(|f| (f.0.as_str(), f.1.as_str())).collect();
+    assert_eq!(
+        got,
+        vec![
+            ("d/sub/x.jpg", "ok"),
+            ("d/y.png", "unsupported"),
+            ("top.jpg", "ok"),
+            ("d/sub/x.jpg", "ok"),
+            ("d/y.png", "unsupported"),
+        ]
     );
 }
 

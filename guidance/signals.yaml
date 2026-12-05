@@ -323,6 +323,17 @@ signals:
     last_touched: 2026-12-03
     raised_by: claude
     notes: "Candidate rule: a design that adds a text guard over a config file names the mutant classes it must reject and the ones it deliberately accepts (with the runtime check that catches them), and verify judges against that list."
+  - id: design-must-tabulate-the-state-it-introduces
+    type: lesson
+    summary: "A design that makes code own new process state (here, the working directory) must list that state's edge cases at design, with the record the old code gives for each. A mutant list that only covers the change's own logic leaves verify to find them one round at a time."
+    evidence: "SPEC-047 (2026-12-04): the walker took over the process working directory to close the symlink-swap race. The 10-class mutant list held and the race was closed at the first build, but four verify rounds each found the next starting-directory case with a wrong record: return by full path over the limit, deleted, unsearchable, swapped after a walk, swapped before any walk. Cost 1,470,568 against a 600,000 estimate; rounds after the first verify 987,027. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-04
+    last_touched: 2026-12-04
+    raised_by: claude
+    notes: "Candidate rule: design names every new state the change introduces, tabulates its cases against origin/main's record, and the verify brief judges against that table. Related: text-guards-over-config-invite-open-ended-mutant-rounds, the same open-ended-rounds outcome from a different cause."
   - id: fuzz-locked-text-guard-residuals
     type: process-debt
     summary: "The SPEC-043 `--locked` layout check (`fuzz_clippy_locked_problems` in tests/release_layout.rs) still accepts five wrong forms, R1-R5, recorded at HANDOFF-110 and accepted at ship as not worth a fourth round."

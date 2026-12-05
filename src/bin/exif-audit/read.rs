@@ -1,5 +1,9 @@
-//! Reading one file (DEC-011 part 3 and 4). With `walk.rs`, the only
-//! `std::fs` code of the binary.
+//! Opening and reading one file (DEC-011 part 3 and 4). With `walk.rs`, the
+//! only `std::fs` code of the binary.
+//!
+//! The walker opens every file (`open_entry` for an entry found in a walk,
+//! `open_named` for a path named on the command line) and hands the open handle
+//! to `read_open`; nothing here opens a path a second time.
 //!
 //! Sniff first: the first 12 bytes are read and sniffed with the library's
 //! `sniff`. A container the library does not read is answered from those bytes
@@ -26,10 +30,11 @@ pub const SYMLINK: &str = "symlink not followed";
 pub const DEPTH: &str = "directory depth limit";
 pub const READ_ERROR: &str = "read error";
 pub const IO_ERROR: &str = "i/o error";
+pub const CHANGED: &str = "changed during the scan";
 
-/// All eight, for the tests that pin the list.
+/// All of them, for the tests that pin the list.
 #[cfg(test)]
-pub const CLOSED_LIST: [&str; 8] = [
+pub const CLOSED_LIST: [&str; 9] = [
     NOT_FOUND,
     PERMISSION_DENIED,
     TOO_LARGE,
@@ -38,6 +43,7 @@ pub const CLOSED_LIST: [&str; 8] = [
     DEPTH,
     READ_ERROR,
     IO_ERROR,
+    CHANGED,
 ];
 
 /// Bytes sniffed before anything else is read (the longest magic is 12).
@@ -129,26 +135,78 @@ const O_NONBLOCK: i32 = 0x4;
 )))]
 const O_NONBLOCK: i32 = 0;
 
-/// Open for reading without ever blocking on a FIFO.
-fn open_nonblocking(path: &Path) -> std::io::Result<File> {
+/// `O_NOFOLLOW`, typed per target for the same reason as `O_NONBLOCK`. It makes
+/// `open(2)` fail on a final symlink instead of following it, so an entry that
+/// became a symlink between the walk's check and the open is never read through
+/// it. macOS and the BSDs: 0x100. Linux: 0o400000 on x86 and RISC-V,
+/// 0o100000 on ARM and AArch64.
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+pub(crate) const O_NOFOLLOW: i32 = 0x100;
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86", target_arch = "x86_64", target_arch = "riscv64")
+))]
+pub(crate) const O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(target_os = "linux", any(target_arch = "arm", target_arch = "aarch64")))]
+pub(crate) const O_NOFOLLOW: i32 = 0o100000;
+/// Any other target: no flag (the walk's identity check alone then refuses a
+/// swapped symlink).
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly",
+    all(
+        target_os = "linux",
+        any(
+            target_arch = "x86",
+            target_arch = "x86_64",
+            target_arch = "riscv64",
+            target_arch = "arm",
+            target_arch = "aarch64"
+        )
+    )
+)))]
+pub(crate) const O_NOFOLLOW: i32 = 0;
+
+/// Open for reading without ever blocking on a FIFO. `extra` is more flags.
+fn open_with(path: &Path, extra: i32) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(O_NONBLOCK);
+        options.custom_flags(O_NONBLOCK | extra);
     }
+    #[cfg(not(unix))]
+    let _ = extra;
     options.open(path)
 }
 
-/// Read `path`, a candidate the walk found to be a regular file (or a named
-/// path that is one). The regular-file check is repeated on the open handle: a
-/// path can change between the check and the open.
-pub fn read_file(path: &Path, max_size: u64) -> Loaded {
-    let mut file = match open_nonblocking(path) {
-        Ok(f) => f,
-        Err(e) => return Loaded::Failed(io_failure(e.kind(), false)),
-    };
+/// Open an entry found in a walk, by its name relative to the working
+/// directory, never following a final symlink.
+pub fn open_entry(name: &Path) -> std::io::Result<File> {
+    open_with(name, O_NOFOLLOW)
+}
+
+/// Open a path named on the command line: followed.
+pub fn open_named(path: &Path) -> std::io::Result<File> {
+    open_with(path, 0)
+}
+
+/// Read an open file the walk found to be a regular file (or a named path
+/// that is one). The regular-file check is repeated on the open handle: a path
+/// can change between the check and the open.
+pub fn read_open(mut file: File, max_size: u64) -> Loaded {
     let len = match file.metadata() {
         Ok(m) if m.is_file() => m.len(),
         Ok(_) => return Loaded::Failed(Failure::new(FailReason::NotRegularFile, NOT_REGULAR)),
@@ -198,6 +256,25 @@ pub(crate) mod tests {
     use super::*;
     use std::fs;
     use std::path::PathBuf;
+    use std::sync::{Mutex, MutexGuard};
+
+    /// The process working directory is global, and the walker owns it while it
+    /// runs: every in-process test that constructs a `Walker` (or relies on the
+    /// working directory) holds this lock. A poisoned lock is still a lock.
+    static CWD: Mutex<()> = Mutex::new(());
+
+    pub(crate) fn cwd_lock() -> MutexGuard<'static, ()> {
+        CWD.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// What the walk does for a named path, minus the walk: open it (followed)
+    /// and read the handle.
+    pub(crate) fn read_path(path: &Path, max_size: u64) -> Loaded {
+        match open_named(path) {
+            Ok(f) => read_open(f, max_size),
+            Err(e) => Loaded::Failed(io_failure(e.kind(), false)),
+        }
+    }
 
     /// A unique temp directory, removed on drop (also when a test fails).
     pub(crate) struct Tmp(pub PathBuf);
@@ -259,27 +336,28 @@ pub(crate) mod tests {
             io_failure(ErrorKind::InvalidData, true).detail,
             "read error"
         );
-        // The list itself, typed from DEC-011 part 4, all ASCII.
-        assert_eq!(
-            CLOSED_LIST,
-            [
-                "not found",
-                "permission denied",
-                "larger than --max-size",
-                "not a regular file",
-                "symlink not followed",
-                "directory depth limit",
-                "read error",
-                "i/o error"
-            ]
-        );
+        // The list itself, typed from DEC-011 part 4 and its 2026-12-04
+        // amendment (nine texts), all ASCII.
+        let typed = [
+            "not found",
+            "permission denied",
+            "larger than --max-size",
+            "not a regular file",
+            "symlink not followed",
+            "directory depth limit",
+            "read error",
+            "i/o error",
+            "changed during the scan",
+        ];
+        assert_eq!(CLOSED_LIST.as_slice(), typed.as_slice());
+        assert!(CLOSED_LIST.iter().all(|t| t.is_ascii()));
         // A real error: the text is the list's, not the OS message (which for
         // a missing file reads "No such file or directory (os error 2)" and
         // quotes nothing, but differs by host).
         let tmp = Tmp::new("texts");
         let missing = tmp.0.join("a-name-that-must-not-leak");
         let os_message = File::open(&missing).unwrap_err().to_string();
-        match read_file(&missing, 100) {
+        match read_path(&missing, 100) {
             Loaded::Failed(f) => {
                 assert_eq!(f.detail, "not found");
                 assert_ne!(f.detail, os_message);
@@ -288,7 +366,7 @@ pub(crate) mod tests {
             other => panic!("{other:?}"),
         }
         // A directory opened as a file: not a regular file (unix opens it).
-        match read_file(&tmp.0, 100) {
+        match read_path(&tmp.0, 100) {
             Loaded::Failed(f) => {
                 assert!(CLOSED_LIST.contains(&f.detail), "{}", f.detail);
                 assert!(!f.detail.contains("os error"));
@@ -298,7 +376,7 @@ pub(crate) mod tests {
     }
 
     #[cfg(unix)]
-    fn mkfifo(path: &std::path::Path) -> bool {
+    pub(crate) fn mkfifo(path: &std::path::Path) -> bool {
         std::process::Command::new("mkfifo")
             .arg(path)
             .stderr(std::process::Stdio::null())
@@ -309,7 +387,7 @@ pub(crate) mod tests {
 
     /// DEC-011: a special file is never opened for a blocking read. The walk
     /// checks first, but a path can change between the check and the open, so
-    /// `read_file` itself must return promptly on a FIFO (F1 of the SPEC-016
+    /// the read path itself must return promptly on a FIFO (F1 of the SPEC-016
     /// verify). Called directly, bypassing the walk's check, under a hard limit.
     #[cfg(unix)]
     #[test]
@@ -327,7 +405,7 @@ pub(crate) mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         // A blocked open leaks this thread; the test fails on the timeout.
         std::thread::spawn(move || {
-            let _ = tx.send(read_file(&fifo, 1000));
+            let _ = tx.send(read_path(&fifo, 1000));
         });
         match rx.recv_timeout(std::time::Duration::from_secs(10)) {
             Ok(Loaded::Failed(f)) => {
@@ -335,7 +413,7 @@ pub(crate) mod tests {
                 assert_eq!(f.detail, "not a regular file");
             }
             Ok(other) => panic!("{other:?}"),
-            Err(_) => panic!("read_file blocked on a FIFO for 10 s: the open must not block"),
+            Err(_) => panic!("the open blocked on a FIFO for 10 s: the open must not block"),
         }
     }
 
@@ -352,9 +430,9 @@ pub(crate) mod tests {
         // Exactly the cap: read. One more: too large.
         fs::write(p("at-cap.jpg"), jpeg_of(100)).unwrap();
         fs::write(p("over-cap.jpg"), jpeg_of(101)).unwrap();
-        assert!(matches!(read_file(&p("at-cap.jpg"), 100), Loaded::Whole(v) if v.len() == 100));
+        assert!(matches!(read_path(&p("at-cap.jpg"), 100), Loaded::Whole(v) if v.len() == 100));
         assert!(matches!(
-            read_file(&p("over-cap.jpg"), 100),
+            read_path(&p("over-cap.jpg"), 100),
             Loaded::Failed(Failure {
                 reason: FailReason::TooLarge,
                 detail: "larger than --max-size"
@@ -362,26 +440,96 @@ pub(crate) mod tests {
         ));
         // A cap smaller than the head: a 5-byte JPEG at cap 4 is too large, at 5 read.
         fs::write(p("five.jpg"), jpeg_of(5)).unwrap();
-        assert!(matches!(read_file(&p("five.jpg"), 5), Loaded::Whole(v) if v.len() == 5));
+        assert!(matches!(read_path(&p("five.jpg"), 5), Loaded::Whole(v) if v.len() == 5));
         assert!(
-            matches!(read_file(&p("five.jpg"), 4), Loaded::Failed(f) if f.reason == FailReason::TooLarge)
+            matches!(read_path(&p("five.jpg"), 4), Loaded::Failed(f) if f.reason == FailReason::TooLarge)
         );
         // A non-image larger than the cap is answered from its head.
         let mut big = b"GIF89a\x00\x00".to_vec();
         big.resize(10_000, 0);
         fs::write(p("big.png"), &big).unwrap();
-        match read_file(&p("big.png"), 100) {
+        match read_path(&p("big.png"), 100) {
             Loaded::Head(h) => assert_eq!(h.len(), 12),
             other => panic!("{other:?}"),
         }
         // Empty and short files.
         fs::write(p("empty"), b"").unwrap();
-        assert!(matches!(read_file(&p("empty"), 100), Loaded::Head(h) if h.is_empty()));
+        assert!(matches!(read_path(&p("empty"), 100), Loaded::Head(h) if h.is_empty()));
         fs::write(p("short"), b"abc").unwrap();
-        assert!(matches!(read_file(&p("short"), 100), Loaded::Head(h) if h == b"abc"));
+        assert!(matches!(read_path(&p("short"), 100), Loaded::Head(h) if h == b"abc"));
         // A TIFF is read whole.
         let tiff = b"II*\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00".to_vec();
         fs::write(p("t.tif"), &tiff).unwrap();
-        assert!(matches!(read_file(&p("t.tif"), 100), Loaded::Whole(v) if v == tiff));
+        assert!(matches!(read_path(&p("t.tif"), 100), Loaded::Whole(v) if v == tiff));
+    }
+
+    // ── O_NOFOLLOW (SPEC-047, AC4) ───────────────────────────────────────────
+
+    /// A symlink to a regular file is refused and a regular file is opened.
+    #[cfg(all(
+        unix,
+        any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly",
+            all(
+                target_os = "linux",
+                any(
+                    target_arch = "x86",
+                    target_arch = "x86_64",
+                    target_arch = "arm",
+                    target_arch = "aarch64",
+                    target_arch = "riscv64"
+                )
+            )
+        )
+    ))]
+    #[test]
+    fn open_entry_refuses_a_symlink_and_opens_a_file() {
+        use std::os::unix::fs::symlink;
+        let tmp = Tmp::new("nofollow");
+        fs::write(tmp.0.join("real"), b"x").unwrap();
+        symlink(tmp.0.join("real"), tmp.0.join("link")).unwrap();
+        // Absolute paths: no working directory is involved.
+        assert!(open_entry(&tmp.0.join("real")).is_ok());
+        assert!(
+            open_entry(&tmp.0.join("link")).is_err(),
+            "O_NOFOLLOW must refuse a symlink to a regular file"
+        );
+        // A named path is followed.
+        assert!(open_named(&tmp.0.join("link")).is_ok());
+    }
+
+    /// The constants themselves, per target: a wrong value could still make a
+    /// symlink fail to open (as an unknown flag) or succeed.
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    #[test]
+    fn o_nofollow_is_0x100_on_macos_and_the_bsds() {
+        assert_eq!(O_NOFOLLOW, 0x100);
+    }
+
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "x86", target_arch = "x86_64", target_arch = "riscv64")
+    ))]
+    #[test]
+    fn o_nofollow_is_0o400000_on_linux_x86_and_riscv64() {
+        assert_eq!(O_NOFOLLOW, 0o400000);
+    }
+
+    #[cfg(all(target_os = "linux", any(target_arch = "arm", target_arch = "aarch64")))]
+    #[test]
+    fn o_nofollow_is_0o100000_on_linux_arm_and_aarch64() {
+        assert_eq!(O_NOFOLLOW, 0o100000);
     }
 }

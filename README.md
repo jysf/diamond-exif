@@ -131,7 +131,7 @@ exif-audit --json uploads/ > exif-report.json   # exit 1: findings, 3: some file
 exif-audit --csv --inventory --policy all-pii photos/ > exif-inventory.csv
 ```
 
-**Privacy default.** The report does not repeat the data it was run to find: `--values` is off by default, and when you turn it on each value excerpt is cut at 64 bytes. File names in the report are escaped, so a hostile name cannot break the JSON or CSV or smuggle control characters into a terminal. A symlink found inside a directory is reported and not followed; a FIFO or device is reported and never opened; hidden files are scanned.
+**Privacy default.** The report does not repeat the data it was run to find: `--values` is off by default, and when you turn it on each value excerpt is cut at 64 bytes. File names in the report are escaped, so a hostile name cannot break the JSON or CSV or smuggle control characters into a terminal. A symlink found inside a directory is reported and not followed; a FIFO or device is reported and never opened; hidden files are scanned. The walk works inside each directory it lists and checks that it is still the directory it found, so a symlink swapped in for a directory, or for a file, while a scan runs is either reported `failed` (with `changed during the scan` or `symlink not followed`) or has no effect, because the walk keeps reading the directory it checked. Either way no file outside the tree is read. A path you name on the command line is followed, as always.
 
 ## Exif block for another TIFF writer
 
