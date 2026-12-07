@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 25
   branch: chore/spec-049-block-self-check-planned-positions
-  pr: null
+  pr: https://github.com/jysf/diamond-exif/pull/96
   completed_at: 2026-12-07               # YYYY-MM-DD
   notes: "tokens_total left null: the orchestrator records the harness figure. estimated_usd null for the same reason."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -152,7 +152,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `chore/spec-049-block-self-check-planned-positions`; PR: PR_URL_PLACEHOLDER
+- **Branch / PR:** `chore/spec-049-block-self-check-planned-positions`; PR: https://github.com/jysf/diamond-exif/pull/96
 - **Completed at:** 2026-12-07
 - **All acceptance criteria met?** yes (AC1 to AC5)
 - **SHAs:** red `55fe4ce` (tests only, `src/write/block.rs` unchanged); green `efa975f` (the `check_block` Length loop + CHANGELOG).
