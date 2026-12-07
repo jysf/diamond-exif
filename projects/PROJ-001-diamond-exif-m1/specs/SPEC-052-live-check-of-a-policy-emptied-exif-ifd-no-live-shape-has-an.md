@@ -6,7 +6,7 @@
 task:
   id: SPEC-052
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: design                    # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: XS                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -32,13 +32,13 @@ repo:
 
 handoff:
   from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
-  created_at: null
+  to_agent: claude-sonnet-5-5      # HANDOFF-133
+  created_at: 2026-12-07
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
-  constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  decisions: [DEC-014, DEC-009]
+  constraints: [oracle-must-be-shown-red, exiftool-never-linked, test-before-implementation]
+  related_specs: [SPEC-027, SPEC-026, SPEC-025]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-014's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "ExifTool judges the Exif IFD a strip policy empties, shown red on its omissions and its structure (STAGE-014: checks that see more)."
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -67,7 +67,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 300000            # XS, test-only; SPEC-051 (XS, closed guard) took 233,212
   sessions: []
   totals:
     tokens_total: 0
@@ -77,68 +77,142 @@ cost:
 
 # SPEC-052: Live check of a policy-emptied Exif IFD: no live shape has an Exif IFD the policy empties, so only the unit tests, AC1 and the fuzz presence check see that case, not ExifTool; add one to `tests/exif_block_policy_live.rs`, plus a 2-byte `exif_block` fuzz seed (base word, no policy byte). Noted at SPEC-027 verify
 
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-052]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
-
 ## Context
 
-No live shape has an Exif IFD that the strip policy empties, so only the unit tests, SPEC-027's AC1 and the fuzz presence check see that case, never ExifTool. Noted at SPEC-027 verify.
+SPEC-027 (AC3) decided that an Exif IFD the strip policy empties is still written: it has zero entries, or holds only 0xA005 with the Interop IFD it points to also emptied, and `exif_position()` is `Some`. Unit tests, AC1 and the fuzz presence check cover that rule. ExifTool never does, because none of the shapes in `tests/exif_block_policy_live.rs` has an Exif IFD a preset empties:
+- `policy/every-category` keeps 0x829A (ExposureTime, uncategorised).
+- `policy/interop-all-categorised` keeps 0x829A too.
+- The DNG and the JPEG Exif blob keep uncategorised entries.
+
+Found at SPEC-027 verify.
+
+The `exif_block` fuzz seeds cover an empty input and a one-byte input, both shorter than the 3-byte header. They do not cover the first length that is still too short: two bytes, which is the base word with no policy byte.
+
+### Measured at design (scratch clone of `83dff13`, ExifTool 13.55, Rust 1.90.0)
+
+**The two new shapes.** Both were added to `policy_shapes()` in both orders:
+- `policy/exif-emptied`: IFD0 holds only 0x8769; the Exif IFD holds only 0xA431 BodySerialNumber (DeviceId).
+- `policy/exif-emptied-to-interop`: IFD0 holds only 0x8769; the Exif IFD holds 0xA431 and 0xA005; the Interop IFD holds only 0xA431.
+
+**What the library builds.** Each is built in its own order, placed at base 8, under each preset:
+
+| shape | `Gps` | `GpsAndDevice`, `AllPii`, `All`, `Everything` |
+|---|---|---|
+| `exif-emptied` | len 30, 0 omissions, ExifTool prints `[ExifIFD] SerialNumber` | len 6, `exif_position() == Some(0)`, Exif IFD count 0, 1 `Policy` omission |
+| `exif-emptied-to-interop` | len 76, 0 omissions | len 24, `exif_position() == Some(0)`, Exif IFD count 1 (0xA005), Interop count 0, 2 `Policy` omissions |
+
+`gps_position()` is `None` throughout, since the shapes have no GPS IFD. Both orders give the same lengths and counts.
+
+**ExifTool's reading of an emptied file** under the judge's selectors: no line and no warning (16 of 16 files).
+
+**A planted fault in an emptied Exif IFD.** The test adds to the Exif IFD's entry count, at file offset `8 + exif_position()`:
+- Adding 2 makes ExifTool warn in all 16 emptied files: `Bad ExifIFD directory` for `exif-emptied`, and `ExifIFD pointer references previous ExifIFD directory` (with an InteropIFD one) for `exif-emptied-to-interop`.
+- Adding 1 prints nothing in any of the 16. **ExifTool cannot see an off-by-one count here.** That is an accepted residual: the crate's own readback in the unit tests and in fuzz checks the structure.
+
+**The existing live test with the shapes added.**
+- `placed_policy_block_reads_as_source_less_omissions_in_exiftool` passes: `12 shapes, 120 placed files judged (64 with an entry), 120 category checks`. Before the change it was 8 shapes and 80 files.
+- Its `with_entries >= judged / 2` bound (60) still holds, with a margin of 4.
+- The two red-proof tests, (i) and (ii), filter on `policy/every-category`, so they are unchanged.
+
+**Other suites.**
+- `cargo test --test exif_block`: all pass with the shapes added. Its `policy_test_shapes()` includes `policy_shapes()`.
+- `cargo run --example fuzz_seeds`: writes 1,331 `exif_block` seeds, up from 1,302.
+  - The 29 new files are 4 shapes × 7 policy bytes = 28 seeds named `policy-policy-exif-emptied*-p{1..7}-b8`, plus `short-base-word-only` (bytes `08 00`).
+  - No other seed file in any directory changes, and `fuzz/Cargo.lock` is untouched.
+- `cargo test --test fuzz_layout`: 103 pass once its three pins move:
+  - `477 → 478` in `EXIF_BLOCK_SEEDS`;
+  - `4 * 7 → 8 * 7` in `EXIF_BLOCK_POLICY_SEEDS`;
+  - the `short` count `2 → 3` in `exif_block_seeds_are_pinned_and_parse`.
 
 ## Goal
 
-`tests/exif_block_policy_live.rs` gains a live shape whose Exif IFD the policy empties, judged by ExifTool, and the `exif_block` fuzz target gains a 2-byte seed (base word, no policy byte).
+ExifTool judges an Exif IFD that a preset empties, in both shapes the rule allows (zero entries; 0xA005 only, with the Interop IFD emptied), in both byte orders and in both build orders. The live check is shown red on such files. The fuzz seed set covers the 2-byte input.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- `tests/support/exif_block_shapes.rs`: `policy_shapes()` (line ~1438), `shape`, `ifd`, `ptr`, and `Enc::ascii`.
+- `tests/exif_block_policy_live.rs`: `run`, `live`, `Placed`, and the two red-proof tests.
+- `tests/support/exif_block_judge.rs`: `judge` (a new warning fails it), used unchanged.
+- `examples/fuzz_seeds.rs`: `exif_block_seeds()` (the `short-*` seeds, line ~3108) and its doc comment.
+- `tests/fuzz_layout.rs`: `EXIF_BLOCK_SEEDS`, `EXIF_BLOCK_POLICY_SEEDS` and their doc comments; `exif_block_seeds_are_pinned_and_parse`.
+- `src/write/block.rs` lines ~91–105: the rule (read only).
 
 ## Outputs
 
-What the implementer will produce.
+The new state, tabulated:
 
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+| what | where | value |
+|---|---|---|
+| shape `policy/exif-emptied/{le,be}` | `policy_shapes()` | IFD0 `[ptr(0x8769, 1)]`; Exif `[c.ascii(0xA431, "EXIF-SERIAL")]` |
+| shape `policy/exif-emptied-to-interop/{le,be}` | `policy_shapes()` | IFD0 `[ptr(0x8769, 1)]`; Exif `[c.ascii(0xA431, "EXIF-SERIAL"), ptr(0xA005, 2)]`; Interop `[c.ascii(0xA431, "INTEROP-SERIAL")]` |
+| `Placed.emptied: bool` | live test | the plan's Exif IFD, read from the written block at `exif_position()` in the plan's byte order, has count 0, or count 1 with tag 0xA005 |
+| `Placed.exif_count_at: Option<usize>` | live test | `Some(8 + exif_position())`, the file offset of the Exif IFD's count |
+| emptied files judged | `live` | exactly 32 (2 shapes × 2 source orders × 2 build orders × 4 presets), each passing (a) and (b) |
+| `with_entries` bound | `live` | unchanged (`>= judged / 2`); measured 64 of 120 |
+| red-proof (iii) | new live test | 16 (same build order) |
+| red-proof (iv) | new live test | 32 |
+| seed `short-base-word-only` | `exif_block_seeds()` | `vec![8, 0]` |
+| policy seeds | `exif_block_seeds()` | +28, coming from `policy_shapes()` with no code change |
+| pins | `tests/fuzz_layout.rs` | `478 +`, `8 * 7 + 5 * 3 + 2`, `short == 3` |
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] **AC1. The shapes.** `policy_shapes()` gains the two shapes in the table, in both orders and in that order, after the existing ones. Every existing shape is unchanged.
+- [ ] **AC2. The emptied case is judged.**
+  - `run` records `emptied` for each placed file, computed from the plan's written block, not from the shape's name.
+  - `live` counts the files where `emptied` is true and asserts there are exactly 32. Each of them already goes through (a) `judge` and (b) `violations`.
+  - The summary line printed by `live` gains `, {emptied} emptied Exif IFDs`.
+  - The doc comment at the top of the file names the two new shapes and the residual from AC4.
+- [ ] **AC3. Red-proof (iii), the omissions.** A new live test, `policy_judge_is_red_on_an_emptied_exif_ifd_without_the_policy_omissions`, runs on every placed file with `emptied` true and `!cross`:
+  - the control: `judge` with `p.omitted` passes;
+  - with `p.omitted_less_policy`, `judge` fails with `entries differ`;
+  - it asserts the count is 16.
+- [ ] **AC4. Red-proof (iv), the structure.** A new live test, `policy_judge_is_red_on_a_malformed_emptied_exif_ifd`:
+  - For every placed file with `emptied` true (32 files), it writes a copy with the Exif IFD's count raised by 2 at `exif_count_at`, in the plan's byte order.
+  - It runs ExifTool on the copies, with the same selectors, time limit and scratch pattern.
+  - It requires `judge` (with `p.omitted`, against the source's reading) to fail with a `new warning` on each copy, and asserts the count is 32.
+  - Its doc comment records the measured residual: raising the count by 1 prints no warning in any of the 16 measured files, so ExifTool cannot see an off-by-one count in an emptied IFD. The unit tests and the fuzz readback guard that, with the crate's own walk. The test does not try to cover it.
+  - **This is the whole guard.** It needs no further mutation classes.
+- [ ] **AC5. The 2-byte seed.**
+  - `exif_block_seeds()` pushes `("short-base-word-only", vec![8, 0])` after `short-one-byte`.
+  - Its doc comment says "an empty input, a one-byte one and a two-byte one (the base word alone)".
+  - `exif_block_seeds_are_pinned_and_parse` asserts `short == 3`.
+  - The pins and both doc comments in `tests/fuzz_layout.rs` count the new seeds: 478 plain seeds, and policy seeds `8 * 7 + 5 * 3 + 2` (eight policy shapes).
+- [ ] **AC6. Seeds regenerated.** `cargo run --example fuzz_seeds` is the only way seed files are written.
+  - `git status` afterwards shows exactly the 29 new files under `fuzz/seeds/exif_block/`, and no other seed change.
+  - `fuzz/Cargo.lock` is unmodified.
+  - `just fuzz-smoke exif_block` runs clean for 60 s.
+- [ ] **AC7. Gates.**
+  - `just lint`, `just lint-fuzz`, `cargo fmt --check`, and `cargo +stable clippy --all-targets -- -D warnings` pass.
+  - `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` passes with no `SKIP` lines.
+  - `just validate` passes.
+  - `git diff --quiet origin/main -- src/ fuzz/Cargo.lock fuzz/fuzz_targets/ fuzz/shared/ tests/oracle-fixtures/` holds.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Written first, red before the change. The red commit has the tests and pins without the shapes, the seed and the regenerated files:
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+- **`tests/exif_block_policy_live.rs`**
+  - `placed_policy_block_reads_as_source_less_omissions_in_exiftool`: red, since `emptied` counts 0, not 32.
+  - `policy_judge_is_red_on_an_emptied_exif_ifd_without_the_policy_omissions`: red, since it counts 0, not 16.
+  - `policy_judge_is_red_on_a_malformed_emptied_exif_ifd`: red, since it counts 0, not 32.
+- **`tests/fuzz_layout.rs`**
+  - `exif_block_seeds_are_pinned_and_parse`: red, since there are 1,302 seeds against a pin of 1,331, and the short count is 2, not 3.
 
 ## Non-Goals
 
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
-
-- ...
+- Any change to `src/`: the rule for an emptied IFD is SPEC-027's, unchanged.
+- An emptied Exif IFD with a GPS IFD kept: every preset holds `Gps`, and the live test runs presets only. The unit tests and fuzz (policy byte 6, which excludes `Gps`) cover it.
+- Catching an off-by-one count through ExifTool (the residual named in AC4).
+- Changing the judge, its selectors, or the existing red-proofs (i) and (ii).
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- The placed file has the block at base 8 (`place(.., 8, ..)`), so the Exif IFD's count sits at file offset `8 + exif_position()`. Read and write it in `plan.byte_order()`.
+- For `emptied`, read the count from the block bytes `write(8)` returns, at `exif_position()`. With count 1, the entry's tag is the next two bytes.
+- Run ExifTool for the malformed copies the way `run` does: one run per shape, a 60 s limit, `decode_lossless` on stdout, its own scratch label (for example `block-policy-live-iv`). The three existing tests run in parallel, so do not share a scratch directory.
+- Regenerate seeds only with `cargo run --example fuzz_seeds`, and then check `git status` (AC6).
+- ExifTool 13.55: run it, never read its source, never pass `-m`.
 
 ---
 
