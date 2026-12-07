@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                 # verify handoffs: approved | punch-list | rejected
   basis: agent-result                   # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 124425             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 30
+  duration_minutes: 19
   branch: chore/spec-049-block-self-check-planned-positions
   pr: https://github.com/jysf/diamond-exif/pull/96
   completed_at: 2026-12-07               # YYYY-MM-DD
-  notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict APPROVED at 707bbee (code at efa975f); duration is the verifier estimate."                  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict APPROVED at 707bbee (code at efa975f); tokens_total 124,425 and duration_minutes 19 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 35 tool uses, duration_ms 1,104,431, 18.4 minutes rounded up), replacing the verifier estimate of 30 minutes."                  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-136: Block self-check at planned positions (SPEC-049) (verify)

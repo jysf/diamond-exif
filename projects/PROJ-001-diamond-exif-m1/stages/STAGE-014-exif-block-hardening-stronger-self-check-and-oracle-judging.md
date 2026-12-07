@@ -76,14 +76,14 @@ Started 2026-12-07 by jysf, after STAGE-017 published STAGE-016's fixes as 0.2.0
 
 Moved from STAGE-007 at its close (2026-12-02), text unchanged.
 
-- [ ] SPEC-049 (frame) — [S] Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
+- [x] SPEC-049 (shipped on 2026-12-07) — [S] Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
 - [ ] SPEC-050 (frame) — [S] Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (16 lines in the SPEC-026 records: 4 on the `precedence` pin, 12 in `oecf-sfr-dsd`); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1
 - [x] SPEC-051 (shipped on 2026-12-07) — [XS] Lossless decode in the older sweep tests: `exif_block_sweep_live.rs` (SPEC-025) and `exif_block_order_sweep_live.rs` (SPEC-041) still read ExifTool's output with `from_utf8_lossy`, the fault SPEC-026 verify round 1 found in the block judge; move them onto `tests/support/exif_block_judge.rs`'s `decode_lossless`. Noted at SPEC-026 ship
 - [x] SPEC-052 (shipped on 2026-12-07) — [XS] Live check of a policy-emptied Exif IFD: no live shape has an Exif IFD the policy empties, so only the unit tests, AC1 and the fuzz presence check see that case, not ExifTool; add one to `tests/exif_block_policy_live.rs`, plus a 2-byte `exif_block` fuzz seed (base word, no policy byte). Noted at SPEC-027 verify
 
 - [ ] SPEC-053 (frame) — [M] Lossless decode in every oracle reader: the PNG, WebP, JPEG and TIFF oracles, the strip, I3, inventory and audit records and `tests/support/tools.rs` still use `from_utf8_lossy`; `exiftool-strip/com-over-embedded.txt` already holds U+FFFD; re-record what changes. Added at frame, 2026-12-07 (jysf chose a separate spec over widening SPEC-051)
 
-**Count:** 2 shipped / 3 active / 0 pending
+**Count:** 3 shipped / 2 active / 0 pending
 
 ## Design Notes
 

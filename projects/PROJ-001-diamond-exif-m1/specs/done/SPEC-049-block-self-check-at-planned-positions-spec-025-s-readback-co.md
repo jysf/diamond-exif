@@ -6,19 +6,19 @@
 task:
   id: SPEC-049
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: XS                   # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: XS            # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -74,15 +74,35 @@ cost:
       agent: claude-sonnet-5-5
       interface: other
       basis: agent-result
-      tokens_total: 102752
+      tokens_total: 103325
       estimated_usd: null
-      duration_minutes: 11
+      duration_minutes: 13
       recorded_at: 2026-12-07
-      notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 102,752 and duration_minutes 11 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 25 tool uses, duration_ms 623,094, 10.4 minutes rounded up), replacing the builder estimate of 25 minutes. estimated_usd null."
+      notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 103,325 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 25 tool uses, duration_ms 751,527, 12.5 minutes rounded up; the final notification, which superseded an interim one of 102,752 tokens and 623,094 ms), replacing the builder estimate of 25 minutes. estimated_usd null."
+    - cycle: verify
+      handoff: HANDOFF-136
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 124425
+      estimated_usd: null
+      duration_minutes: 19
+      recorded_at: 2026-12-07
+      notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict APPROVED at 707bbee (code at efa975f); tokens_total 124,425 and duration_minutes 19 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 35 tool uses, duration_ms 1,104,431, 18.4 minutes rounded up), replacing the verifier estimate of 30 minutes."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-07
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-014's orchestration cost at its close)."
   totals:
-    tokens_total: 102752
+    tokens_total: 227750
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-07
 ---
 
 # SPEC-049: Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
@@ -210,34 +230,17 @@ Written in design; the builder adds them to `src/write/block_tests.rs` first, se
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
-
 1. **What would I do differently next time?**
-   — <answer>
+   — Nothing material. The design measured the population first (block lengths, the 16 passing flips and where they sit, the distribution after the fix), so every number the build asserted reproduced and the verify found nothing. SPEC-052's lesson (measure what already exists, not only what you add) was applied: the sweep counted the existing sources' flips, not only the new twins source's.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No. `BlockCheck::Length`'s doc already promised the check; the code now keeps it. The verifier showed two mutants (compare only the range start; skip `None` entries) equivalent once the Entries check has passed, not gaps.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No. The other self-checks (`src/write/verify.rs`) were out of scope and have no reported gap of this kind.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — none
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, a block whose entry pointed at another entry's byte-identical value passed the write self-check (16 of 50,944 single-bit flips passed; SPEC-041's verify saw 4 of 28,304); now every one of the 50,944 fails, the 16 as `BlockCheck::Length`, so `write` returns only bytes laid out exactly as planned.

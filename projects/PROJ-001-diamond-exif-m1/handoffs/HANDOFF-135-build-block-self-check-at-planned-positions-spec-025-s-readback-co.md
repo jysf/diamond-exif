@@ -51,13 +51,13 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 102752             # REAL combined count — what cost-audit reads
+  tokens_total: 103325             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 11
+  duration_minutes: 13
   branch: chore/spec-049-block-self-check-planned-positions
   pr: https://github.com/jysf/diamond-exif/pull/96
   completed_at: 2026-12-07               # YYYY-MM-DD
-  notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 102,752 and duration_minutes 11 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 25 tool uses, duration_ms 623,094, 10.4 minutes rounded up), replacing the builder estimate of 25 minutes. estimated_usd null."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 103,325 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 25 tool uses, duration_ms 751,527, 12.5 minutes rounded up; the final notification, which superseded an interim one of 102,752 tokens and 623,094 ms), replacing the builder estimate of 25 minutes. estimated_usd null."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: 2026-12-07
 ---
 
