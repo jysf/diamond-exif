@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 164870             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 12
   branch: chore/spec-048-release-0-2-0-alpha-2
   pr: https://github.com/jysf/diamond-exif/pull/91
   completed_at: 2026-12-07          # YYYY-MM-DD
-  notes: "Phase 1 only: nothing published, tagged or logged in. tokens_total is left null because the delegated run cannot see its own spend; the orchestrator records the harness figure. Red d362c09, green 4241f23."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Phase 1 only: nothing published, tagged or logged in. tokens_total is left null because the delegated run cannot see its own spend; the orchestrator records the harness figure. Red d362c09, green 4241f23. tokens_total 164,870 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (64 tool uses); duration_minutes 12 is duration_ms 734,013 / 60,000, rounded."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-129: exif-core 0.2.0-alpha.2: release the STAGE-016 fixes (Phase 1)

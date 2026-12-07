@@ -49,11 +49,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 350000            # SPEC-042 (M, first publish, new DEC) took 728,220; this one has no DEC, no workflow change and a measured bump
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-129
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 164870
+      estimated_usd: null
+      duration_minutes: 12
+      recorded_at: 2026-12-07
+      notes: "Phase 1 only: nothing published, tagged or logged in. tokens_total is left null because the delegated run cannot see its own spend; the orchestrator records the harness figure. Red d362c09, green 4241f23. tokens_total 164,870 recorded by the orchestrator from the harness task-notification <usage> subagent_tokens (64 tool uses); duration_minutes 12 is duration_ms 734,013 / 60,000, rounded."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 164870
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-048: exif-core 0.2.0-alpha.2: release the STAGE-016 fixes
