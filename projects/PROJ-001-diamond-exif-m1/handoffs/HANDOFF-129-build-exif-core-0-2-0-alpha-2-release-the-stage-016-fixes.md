@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-06
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-048
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-048-release-0-2-0-alpha-2
+  pr: PR_URL_PLACEHOLDER
+  completed_at: 2026-12-07          # YYYY-MM-DD
+  notes: "Phase 1 only: nothing published, tagged or logged in. tokens_total is left null because the delegated run cannot see its own spend; the orchestrator records the harness figure. Red d362c09, green 4241f23."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -151,38 +151,59 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-048-release-0-2-0-alpha-2`, PR_URL_PLACEHOLDER (against `main`; not merged, no auto-merge).
+- **Completed at:** 2026-12-07 (the changelog heading keeps the handoff's `2026-12-06`; jysf changes it at the cut if the merge is on a later day, per the spec).
+- **All acceptance criteria met?** yes, AC1 to AC8.
+- **Red / green:** red `d362c09` (VERSION bump and the six `readme_problems` tests: 13 of 43 `release_layout` tests fail). Green `4241f23`.
+- **Red list (13):** the 7 the spec names (`cargo_version_and_registry_are_as_released`, `fuzz_lock_names_the_released_version`, `red_proof_cargo_version_change_is_rejected`, `red_proof_version_lock_mismatch_is_rejected`, `changelog_and_readme_carry_the_release`, `red_proof_changelog_section_must_exist_and_be_non_empty`, `red_proof_unreleased_heading_is_matched_by_line_not_prose`) plus the 6 new README red-proofs (`red_proof_readme_status_table_crate_pin_is_checked`, `..._status_table_binary_tag_is_checked`, `..._install_prose_version_is_checked`, `..._install_version_line_is_checked`, `..._what_to_expect_pin_is_checked`, `red_proof_readme_missing_install_version_line_is_rejected`). The README ones are red because the README is still at alpha.1 (their first assertion is that the real README is clean); green: 43 of 43.
+- **`readme_problems` red-proof messages** (green state, one site set back to alpha.1 each):
+  - sites 1 to 5 (status-table pin, status-table tag, Install prose, Install `VERSION=`, What-to-expect pin): `README.md names the stale version `0.2.0-alpha.1`, not 0.2.0-alpha.2`. Site 4 also gives (b) `README.md has no `VERSION=0.2.0-alpha.2` (the Install script)`. A single stale pin leaves the other pin, so (a) stays silent and (c) carries it; (a) fires only if both pins are gone.
+  - deleted `VERSION=` line: `README.md has no `VERSION=0.2.0-alpha.2` (the Install script)`.
+  - the scanner is `prerelease_versions` (hand-written, no dependency): tokens of `[A-Za-z0-9.-]`, trailing dots dropped, leading `v` dropped, then `digits.digits.digits-letters.digits`.
+- **AC4 claim check** (each entry against its spec's shipped record and the source on the branch; no wording changed in the five carried entries):
+
+| Entry | Checked against | Result |
+|---|---|---|
+| SPEC-047 Fixed (walk) | `specs/done/SPEC-047-*.md` lines 166-181 (763 and 2,374; 178 and 643; `1db2414`; 0 of 3,000 in three cases; 5,602 files byte-identical); DEC-011 amendment 2026-12-04 items 1-4 (`decisions/DEC-011-exif-audit-cli-contract.md` lines 100-135: `O_NONBLOCK`/`O_NOFOLLOW`, device and inode identity, return by `..`, `permission denied` exception, the two exit-3 setups with `permission denied` and `i/o error`); `src/bin/exif-audit/read.rs:26-33,188,198`, `walk.rs:315,383` | all figures and behaviours match; unchanged |
+| SPEC-047 Changed (`changed during the scan`) | `read.rs:33` (`CHANGED`), `read.rs:36-46` and test at `read.rs:340-352` (nine texts); `walk.rs:383-389` (symlink gives `symlink not followed`), `walk.rs:866` (FIFO gives `not a regular file`); DEC-011 items 3 and 5 (reason `unreadable`, exit 3) | match; unchanged |
+| SPEC-046 Fixed (preview) | `specs/done/SPEC-046-*.md` lines 132-145 (131 inputs, 22 policies = 5 presets + 16 single + empty Custom, 1,635 of 6,379, `gps-carrier-list-info` `reliable: true` under `Gps`) and AC text (`strip_digests` unchanged); `tests/preview_strip_parity.rs:31-48` (22 policies); carrier examples `src/audit/mod.rs:152-154`, `src/png/metadata.rs:172` (`tXMP`), `:142-162` (`zxIf`), `src/write/mod.rs:86-88` (`LIST`, `IDIT`, `ID3 `) | match; unchanged |
+| SPEC-044 Fixed (`output_offset`) | `specs/done/SPEC-044-*.md` line 144 (`patch(100,..)` on 10 bytes gave `Some(0)`); `src/write/plan.rs:304-310` (`checked(input_len)` then the map) | match; unchanged |
+| SPEC-045 Changed (borrowed compare) | `specs/done/SPEC-045-*.md` lines 140-144 (all eight peak figures and ratios 4.04, 2.04, 4.02, 2.02); `src/write/verify.rs:408-425,577-584` (flag byte only for a `VP8X` of 4 data bytes or more) | match; unchanged |
+| SPEC-044 Changed (linear bookkeeping) | `specs/done/SPEC-044-*.md` lines 116-120 and 319-322 (2,152 to 25 ms, 767 to 9.8, 1,290 to 7.6; about 15 times to 4.5-5.3 times; 7-run medians); `handoffs/HANDOFF-112-*.md` line 85 (`output_offset` 64,000 calls 1,062 ms to 10,372 ms, about 10 times) | match; unchanged |
+| SPEC-043 Fixed (new entry) | `specs/done/SPEC-043-*.md` lines 143, 196, 261-262 (finding #7, introduction no longer says PNG or WebP are not audited); `src/lib.rs:1-33` (four containers read, audited and stripped; IPTC located in JPEG and PNG raw-profile text, not WebP); the old text at `v0.2.0-alpha.1:src/lib.rs` ("the audit does not read PNG yet ... WebP yet") | written from those; documentation only |
+| First paragraph | AC4 wording; DEC-024 (pin exactly, any alpha may change the API); signatures: no public API change (`git diff v0.2.0-alpha.1 -- src/lib.rs` is doc text only; `output_offset` and the new failure text are behaviour, not signatures) | matches AC4 |
+
+- **`release.yml` line 236** (`sed -n 236p`, `VERSION=0.2.0-alpha.2`): the awk extraction gives 16 lines (the first paragraph and the `### Fixed` and `### Changed` blocks); first line empty, then `This release carries the fixes from an external review of ...`; last line the SPEC-044 `Strip bookkeeping is linear ...` entry. The section is non-empty and stops before `## [0.2.0-alpha.1]`.
+- **AC6 packaging** (clean clone of the pushed branch at `4241f23`, own `CARGO_TARGET_DIR`): `cargo package --list --locked` is 54 files: `src/` (47), `Cargo.toml`, `Cargo.toml.orig`, `Cargo.lock`, `README.md`, `LICENSE-APACHE`, `LICENSE-MIT`, `.cargo_vcs_info.json`. `cargo publish --locked --dry-run`: `Packaged 54 files, 1.2MiB (293.6KiB compressed)`, verify build passed, `aborting upload due to dry run` (the `.crate` is 300,598 bytes). The only warnings are cargo's `ignoring test ... not included in the published package`.
+- **AC7 smoke** (`gps-carrier-list-info` less its first byte):
+  - unpacked package (`path` dep on `target/package/exif-core-0.2.0-alpha.2`, 1.90.0): `kept_unread=0 reliable=true list_after_strip=false`, exit 0.
+  - `exif-core = "=0.2.0-alpha.1"` from crates.io: `kept_unread=1 reliable=true list_after_strip=false`, then the panic `preview says a block is kept that strip removes (left: 1, right: 0)`, exit 101.
+  - scratch dirs under `/private/tmp/claude-501/spec048-build/` (`smoke-pkg`, `smoke-old`).
+- **Pre-flight:** item 1 `[now]` verified (`Cargo.toml`, both locks, `VERSION` and the changelog heading say `0.2.0-alpha.2`; `release_layout` 43 of 43). Item 3 `[now]` verified (list and dry run above). Item 5 `[now]` verified (smoke above). `[cut]` and left to jysf: item 1's tag, `release.yml` check, binary version string and crates.io; items 2 and 6; items 3 and 5's crates.io and docs.rs halves. Item 4 `N/A`.
+- **Gates** (toolchain 1.90.0 unless noted): `just lint`, `lint-fuzz`, `lint-no-allow`, `forbid-unsafe`, `deny`, `deny-fuzz`, `doc` all exit 0; `cargo fmt --check` clean; `cargo +stable clippy --all-targets -- -D warnings` on 1.100.1 clean; `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test`: exit 0, 1,780 passed, 0 failed, 26 ignored (the repo's ignored tests), no `SKIP` lines; `just validate` and `just cost-audit` pass; `git diff --quiet origin/main -- .github/ src/ decisions/` holds; `fuzz/Cargo.lock` left clean after `lint-fuzz`.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The delegated run cannot see its own spend; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 120, most of it the live-oracle `just test` run.
+- **Source of the number:** none available to this agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - None in substance. The changelog date stays `2026-12-06` as the handoff states, although the PR is opened on 2026-12-07; jysf adjusts it at the cut as the spec says.
+  - `cargo update` was run with `--offline` (as measured at design); it changed exactly the one `exif-core` line in each lock.
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. The "date of the PR" against the heading date given explicitly was a small ambiguity once the day rolled over mid-run.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The `readme_problems` site contexts needed to be unique in the README; the red-proof helper asserts that, so a README edit that duplicates a site fails loudly.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the long live-oracle `just test` run first, in the background, before the packaging and smoke steps, and run those while it compiles (they use a separate target dir).
