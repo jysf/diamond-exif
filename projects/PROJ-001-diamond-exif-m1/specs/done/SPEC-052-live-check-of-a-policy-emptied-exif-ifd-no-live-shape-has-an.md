@@ -6,19 +6,19 @@
 task:
   id: SPEC-052
   type: story                      # epic | story | task | bug | chore
-  cycle: verify                    # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: XS                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: XS            # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,30 @@ cost:
       duration_minutes: 1
       recorded_at: 2026-12-07
       notes: "Fix round 1 (the same agent resumed with SendMessage after the design amendment at 376fd0d; commits 22d89b4, d260159). The harness task-notification for the resumed run reported subagent_tokens 142,580 with 4 tool uses and duration_ms 42,214. That figure reads as cumulative over the agent's whole transcript (the first run reported 134,648), so this round is recorded as the difference, 142,580 - 134,648 = 7,932. duration_minutes 1 is 42,214 / 60,000, rounded up."
+    - cycle: verify
+      handoff: HANDOFF-134
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 135204
+      estimated_usd: null
+      duration_minutes: 15
+      recorded_at: 2026-12-07
+      notes: "tokens_total is null: the orchestrator records the harness figure. Verdict approved at c576983 (code tip; this handback commit adds only the record). tokens_total 135,204 and duration_minutes 15 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 41 tool uses, duration_ms 906,288), replacing the verifier's estimate of 35 minutes."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-07
+      notes: "Main-loop, not separately metered (design, the design amendment and ship are counted in STAGE-014's orchestration cost at its close)."
   totals:
-    tokens_total: 142580
+    tokens_total: 277784
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 4
+shipped_at: 2026-12-07
 ---
 
 # SPEC-052: Live check of a policy-emptied Exif IFD: no live shape has an Exif IFD the policy empties, so only the unit tests, AC1 and the fuzz presence check see that case, not ExifTool; add one to `tests/exif_block_policy_live.rs`, plus a 2-byte `exif_block` fuzz seed (base word, no policy byte). Noted at SPEC-027 verify
@@ -238,34 +258,17 @@ Written first, red before the change. The red commit has the tests and pins with
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
-
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure every claim the Context makes, not only the new things the spec adds. I probed the two new shapes thoroughly but took "the DNG and the JPEG blob keep uncategorised entries" from the SPEC-027 verify note without running it. Under `AllPii`, `All` and `Everything` they do not: 24 placed files were already emptied. The builder found it at red, raised a non-blocking question instead of guessing, and kept the spec's numbers; a one-message fix round (7,932 tokens) moved the counts to every emptied file (56/28/56). The design's own rule, `emptied` computed from the block and not the name, was right; only the asserted counts rested on the unmeasured claim.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No DEC change. The lesson is the one on watch, `design-must-tabulate-the-state-it-introduces`, extended to the state a spec *inherits*: a design that counts things must count the existing population too, not only what it adds. One occurrence in this form; recorded here, to be weighed at the STAGE-014 close signals walk. The build handoff's "write the numbers into the Handback" instruction worked: both handbacks carried every figure.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No. Cosmetic only: four doc-comment lines from fix round 1 are wider than the files' wrap (`tests/exif_block_policy_live.rs` 470, 508, 513; `tests/fuzz_layout.rs` 9206), left as approved rather than change code after the verdict; `cargo fmt` does not wrap comments.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — build
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — none (test-only). Before: ExifTool read 24 emptied zero-entry Exif IFDs in the policy live test without any assertion, count or red-proof, and never an Exif IFD emptied to 0xA005 alone or under `GpsAndDevice`. After: 56 emptied Exif IFDs are counted and judged, shown red on their omissions (28) and on a malformed count (56); the off-by-one count ExifTool cannot see (0 of 56 warn) is a written residual; the fuzz seeds cover the 2-byte input.
