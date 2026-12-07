@@ -1,6 +1,6 @@
 [package]
 name = "exif-core"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 edition = "2021"
 # Inherited from irradiance, where it was measured; re-measured here by building
 # and testing on 1.90.0 (SPEC-001). The true floor may be lower but is unmeasured.

@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-const VERSION: &str = "0.2.0-alpha.1";
+const VERSION: &str = "0.2.0-alpha.2";
 /// The one registry the crate may be published to (DEC-024 item 4).
 const PUBLISH_LINE: &str = "publish = [\"crates-io\"]";
 const TARGETS: [&str; 3] = [
@@ -588,7 +588,6 @@ fn changelog_and_readme_carry_the_release() {
         "xattr -d com.apple.quarantine",
         "gh release download",
         "never writes",
-        "=0.2.0-alpha.1",
         "crates.io",
     ] {
         assert!(readme.contains(needle), "README.md lacks `{needle}`");
@@ -598,6 +597,67 @@ fn changelog_and_readme_carry_the_release() {
         !readme.contains("not published"),
         "README.md still says the library is not published"
     );
+    let p = readme_problems(&readme);
+    assert!(p.is_empty(), "README problems:\n{}", p.join("\n"));
+}
+
+/// Every pre-release version string in `text`: a run of `digits.digits.digits-letters.digits`
+/// (an optional leading `v` is not part of it). Scanned by hand: a token is a maximal run of
+/// ASCII letters, digits, `.` and `-`, with trailing dots (sentence ends) dropped.
+/// `0.2.0-alpha.N` has no digit after the dot and is not one.
+fn prerelease_versions(text: &str) -> Vec<String> {
+    let all_digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let mut found = Vec::new();
+    for token in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '-')) {
+        let token = token.trim_end_matches('.');
+        let token = token.strip_prefix('v').unwrap_or(token);
+        let Some((core, pre)) = token.split_once('-') else {
+            continue;
+        };
+        let core_ok = {
+            let parts: Vec<&str> = core.split('.').collect();
+            parts.len() == 3 && parts.iter().all(|p| all_digits(p))
+        };
+        let pre_ok = match pre.split_once('.') {
+            Some((word, num)) => {
+                !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphabetic()) && all_digits(num)
+            }
+            None => false,
+        };
+        if core_ok && pre_ok {
+            found.push(token.to_string());
+        }
+    }
+    found
+}
+
+/// Every problem found in the README for the release: the crate pin and the Install script
+/// name `VERSION`, and no other pre-release version string is left (a stale site).
+///
+/// Accepted residuals, by design (SPEC-048): a stable `0.2.0` and a version written in
+/// other ways (in prose, without the dashed pre-release form) are not caught.
+fn readme_problems(readme: &str) -> Vec<String> {
+    let mut p = Vec::new();
+    let pin = format!("exif-core = \"={VERSION}\"");
+    if !readme.contains(&pin) {
+        p.push(format!("README.md has no `{pin}`"));
+    }
+    let script = format!("VERSION={VERSION}");
+    if !readme.contains(&script) {
+        p.push(format!("README.md has no `{script}` (the Install script)"));
+    }
+    let mut stale: Vec<String> = prerelease_versions(readme)
+        .into_iter()
+        .filter(|v| v != VERSION)
+        .collect();
+    stale.sort();
+    stale.dedup();
+    for v in stale {
+        p.push(format!(
+            "README.md names the stale version `{v}`, not {VERSION}"
+        ));
+    }
+    p
 }
 
 // ---- Red-proofs: each mutation of the real workflow must fail its check. ----
@@ -689,6 +749,62 @@ fn red_proof_cargo_version_change_is_rejected() {
     assert!(cargo_problems(&toml, &bad_lock)
         .iter()
         .any(|m| m.contains("Cargo.lock")));
+}
+
+/// The real README with the version in one site (named by its fixed context, `{V}` standing
+/// for the version) set back to the previous release.
+fn readme_with_stale_site(context: &str) -> String {
+    let readme = read("README.md");
+    let site = context.replace("{V}", VERSION);
+    assert_eq!(
+        readme.matches(&site).count(),
+        1,
+        "red-proof site `{site}` must occur exactly once in README.md"
+    );
+    readme.replacen(&site, &context.replace("{V}", "0.2.0-alpha.1"), 1)
+}
+
+fn assert_stale_site_is_reported(context: &str) {
+    assert!(readme_problems(&read("README.md")).is_empty());
+    let p = readme_problems(&readme_with_stale_site(context));
+    assert!(
+        p.iter().any(|m| m.contains("0.2.0-alpha.1")),
+        "a stale site must be reported by its string: {p:?}"
+    );
+}
+
+#[test]
+fn red_proof_readme_status_table_crate_pin_is_checked() {
+    assert_stale_site_is_reported("(`exif-core = \"={V}\"`, see Install)");
+}
+
+#[test]
+fn red_proof_readme_status_table_binary_tag_is_checked() {
+    assert_stale_site_is_reported("(`v{V}`, see Install)");
+}
+
+#[test]
+fn red_proof_readme_install_prose_version_is_checked() {
+    assert_stale_site_is_reported("(version `{V}`;");
+}
+
+#[test]
+fn red_proof_readme_install_version_line_is_checked() {
+    assert_stale_site_is_reported("VERSION={V}\n");
+}
+
+#[test]
+fn red_proof_readme_what_to_expect_pin_is_checked() {
+    assert_stale_site_is_reported("so pin it exactly with `exif-core = \"={V}\"`");
+}
+
+#[test]
+fn red_proof_readme_missing_install_version_line_is_rejected() {
+    let readme = read("README.md");
+    let line = format!("VERSION={VERSION}\n");
+    assert!(readme.contains(&line));
+    let p = readme_problems(&readme.replacen(&line, "", 1));
+    assert!(p.iter().any(|m| m.contains("VERSION=")), "{p:?}");
 }
 
 /// The real manifest with its `publish` line replaced (or removed with `""`).

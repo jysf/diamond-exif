@@ -4,8 +4,8 @@ Panic-free, pure-Rust, zero-copy EXIF/XMP/IPTC/ICC metadata reader, writer and s
 
 | Piece | Status | License |
 |---|---|---|
-| `exif-core` | on crates.io as a pre-release (`exif-core = "=0.2.0-alpha.1"`, see Install); reader, read-only audit model and a strip writer for JPEG, TIFF, DNG, PNG and WebP (M1a to M1c; PNG and WebP are strippable in the library and previewed by `exif-audit`, which never writes a file, see below); `set` operations not yet | MIT/Apache-2.0 |
-| `exif-audit` CLI (read-only scanner) | released as a pre-release binary (`v0.2.0-alpha.1`, see Install); or `cargo build --release --bin exif-audit` | free |
+| `exif-core` | on crates.io as a pre-release (`exif-core = "=0.2.0-alpha.2"`, see Install); reader, read-only audit model and a strip writer for JPEG, TIFF, DNG, PNG and WebP (M1a to M1c; PNG and WebP are strippable in the library and previewed by `exif-audit`, which never writes a file, see below); `set` operations not yet | MIT/Apache-2.0 |
+| `exif-audit` CLI (read-only scanner) | released as a pre-release binary (`v0.2.0-alpha.2`, see Install); or `cargo build --release --bin exif-audit` | free |
 | `exif-pro` (compliance tier) | not started (planned for M2, with the workspace split) | paid |
 
 What works today:
@@ -28,12 +28,12 @@ See `CLAUDE.md` and `AGENTS.md`. First decision: DEC-001 (tolerant-walk policy).
 
 ## Install
 
-`exif-audit` is a single binary with no runtime dependencies. Download the archive for your platform from the [Releases page](https://github.com/jysf/diamond-exif/releases) (version `0.2.0-alpha.1`; Linux x86_64 (static musl), macOS Apple silicon (`aarch64-apple-darwin`) and macOS Intel (`x86_64-apple-darwin`)). It is an alpha: the CLI contract (DEC-011) is intended but not frozen.
+`exif-audit` is a single binary with no runtime dependencies. Download the archive for your platform from the [Releases page](https://github.com/jysf/diamond-exif/releases) (version `0.2.0-alpha.2`; Linux x86_64 (static musl), macOS Apple silicon (`aarch64-apple-darwin`) and macOS Intel (`x86_64-apple-darwin`)). It is an alpha: the CLI contract (DEC-011) is intended but not frozen.
 
 ```bash
 # Pick your target: x86_64-unknown-linux-musl, aarch64-apple-darwin or x86_64-apple-darwin
 TARGET=aarch64-apple-darwin
-VERSION=0.2.0-alpha.1
+VERSION=0.2.0-alpha.2
 gh release download "v${VERSION}" --repo jysf/diamond-exif --pattern "exif-audit-${VERSION}-${TARGET}.tar.gz" --pattern SHA256SUMS
 # or: curl -LO https://github.com/jysf/diamond-exif/releases/download/v${VERSION}/exif-audit-${VERSION}-${TARGET}.tar.gz  (and the same URL ending in SHA256SUMS)
 
@@ -56,7 +56,7 @@ xattr -d com.apple.quarantine ./exif-audit-bin/exif-audit
 
 **First run.** `./exif-audit-bin/exif-audit --help`, then for example `./exif-audit-bin/exif-audit path/to/photos/` (exit 1 means findings, 3 means some input could not be read; see the next section).
 
-What to expect, plainly: the CLI never writes or modifies a file. The strip writer is library-only and is not part of the CLI. The library (`exif-core`) is on crates.io as a pre-release: nothing in it is stable, any `0.2.0-alpha.N` may change the API, so pin it exactly with `exif-core = "=0.2.0-alpha.1"` (DEC-024). `cargo install exif-core` also works (the package holds the `exif-audit` bin) but is unsupported; the GitHub binaries above are the supported way to get the CLI. The binary is unsigned and there is no Windows or Linux arm64 build yet. To uninstall, delete the folder; nothing else is installed.
+What to expect, plainly: the CLI never writes or modifies a file. The strip writer is library-only and is not part of the CLI. The library (`exif-core`) is on crates.io as a pre-release: nothing in it is stable, any `0.2.0-alpha.N` may change the API, so pin it exactly with `exif-core = "=0.2.0-alpha.2"` (DEC-024). `cargo install exif-core` also works (the package holds the `exif-audit` bin) but is unsupported; the GitHub binaries above are the supported way to get the CLI. The binary is unsigned and there is no Windows or Linux arm64 build yet. To uninstall, delete the folder; nothing else is installed.
 
 ## Using exif-audit
 
