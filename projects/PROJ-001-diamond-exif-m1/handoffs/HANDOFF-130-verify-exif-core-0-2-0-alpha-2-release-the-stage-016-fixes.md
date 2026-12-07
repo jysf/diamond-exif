@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 130023             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 40
+  duration_minutes: 9
   branch: chore/spec-048-release-0-2-0-alpha-2
   pr: https://github.com/jysf/diamond-exif/pull/91
   completed_at: 2026-12-07               # YYYY-MM-DD
-  notes: "APPROVED at 6247e2e. tokens_total left null: the delegated verifier cannot see its own spend; the orchestrator records the harness figure. duration_minutes is an estimate."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "APPROVED at 6247e2e. tokens_total left null: the delegated verifier cannot see its own spend; the orchestrator records the harness figure. tokens_total 130,023 and duration_minutes 9 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 41 tool uses, duration_ms 530,612), replacing the verifier's estimate of 40 minutes."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-130: exif-core 0.2.0-alpha.2: release the STAGE-016 fixes (verify)

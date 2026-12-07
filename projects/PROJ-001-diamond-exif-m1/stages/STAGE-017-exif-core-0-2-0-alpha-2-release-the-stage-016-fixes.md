@@ -79,9 +79,9 @@ The fixes STAGE-016 put on `main` reach the people who use the published version
 
 ## Spec Backlog
 
-- [ ] SPEC-048 (design) — [S] exif-core 0.2.0-alpha.2: version bump in both manifests and both locks, the changelog section, README, a README version guard, packaged-crate smoke of the carrier fix; Phase 1 PR, then jysf's cut
+- [x] SPEC-048 (shipped on 2026-12-07, prep-complete, cut-deferred: PR #91; 294,893 tokens against 350,000) — [S] exif-core 0.2.0-alpha.2: version bump in both manifests and both locks, the changelog section, README, a README version guard, packaged-crate smoke of the carrier fix; Phase 1 PR, then jysf's cut
 
-**Count:** 0 shipped / 1 active / 0 pending
+**Count:** 1 shipped / 0 active / 0 pending
 
 ## Design Notes
 
