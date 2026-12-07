@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 250000            # XS, one check in src/ plus two unit tests; SPEC-052 (XS) took 277,784
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-135
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 102752
+      estimated_usd: null
+      duration_minutes: 11
+      recorded_at: 2026-12-07
+      notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 102,752 and duration_minutes 11 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 25 tool uses, duration_ms 623,094, 10.4 minutes rounded up), replacing the builder estimate of 25 minutes. estimated_usd null."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 102752
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-049: Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
