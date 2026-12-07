@@ -192,6 +192,16 @@ this — it transcribes it. The reflection questions are part of completion.*
    3. Added the question above (not in the handoff's file list); `guidance/questions.yaml` is the place the handoff names.
    4. Doc comments in `tests/exif_block_policy_live.rs` and `examples/fuzz_seeds.rs`/`tests/fuzz_layout.rs` updated as AC2 and AC5 say.
 
+### Fix round 1
+
+Commit `22d89b4` (`tests/exif_block_policy_live.rs` only), on the amended spec at 376fd0d.
+
+- `live`: asserts `emptied == 56` and `emptied_shapes == 32` (the name filter is now only that vacuity check). Summary line: `12 shapes, 120 placed files judged (64 with an entry), 120 category checks, 56 emptied Exif IFDs`.
+- Red-proof (iii): no name filter, `28 emptied files shown red (16 of the new shapes + 12 of the DNG and the blob)`.
+- Red-proof (iv): no name filter, `56 malformed emptied files shown red`; the residual note says the count-by-1 measurement was over the 16 new-shape files.
+- File header doc comment states the DNG and the blob are already emptied under `AllPii`, `All` and `Everything`.
+- Gates: `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --test exif_block_policy_live` all pass; `cargo fmt --check` rc 0; `cargo +stable clippy --all-targets -- -D warnings` rc 0; `just lint` rc 0.
+
 ### Cost self-report
 
 Mirror what you put in the `handback:` front-matter, and say where the number
