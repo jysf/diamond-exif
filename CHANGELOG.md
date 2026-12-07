@@ -8,7 +8,7 @@ the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
 
 ## [Unreleased]
 
-## [0.2.0-alpha.2] - 2026-12-06
+## [0.2.0-alpha.2] - 2026-12-07
 
 This release carries the fixes from an external review of `0.2.0-alpha.1` (SPEC-043 to SPEC-047). The public API has not changed. It is still an alpha: pin it exactly (`exif-core = "=0.2.0-alpha.2"`); any `0.2.0-alpha.N` may change the API (DEC-024). The `exif-audit` binaries for the same version are on the GitHub release.
 
