@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 40
   branch: chore/spec-052-live-policy-emptied-exif-ifd
-  pr: PR_URL
+  pr: https://github.com/jysf/diamond-exif/pull/95
   completed_at: 2026-12-07               # YYYY-MM-DD
   notes: "tokens_total is null: the orchestrator records the harness figure. The emptied-file counts are over the two new shapes only; see Execution notes, deviation 1."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -163,7 +163,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `chore/spec-052-live-policy-emptied-exif-ifd`, PR_URL
+- **Branch / PR:** `chore/spec-052-live-policy-emptied-exif-ifd`, https://github.com/jysf/diamond-exif/pull/95
 - **Completed at:** 2026-12-07
 - **All acceptance criteria met?** yes, with one deviation (below): the 32/16/32 counts are held over the two new shapes, because the DNG and the JPEG Exif blob are also emptied under three presets.
 - **Red SHA:** `c6bb9d6` (tests and pins only). **Green SHA:** `d523391` (shapes, the 2-byte seed, 29 regenerated seed files, one question). Handback commit follows.
