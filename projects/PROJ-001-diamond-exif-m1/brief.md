@@ -85,12 +85,12 @@ The design and porting brief are complete and carry named failure modes. The fir
 - [ ] STAGE-014 (proposed) — Exif block hardening: the self-check at planned positions, judging undecoded blobs by content, lossless decode in the older sweep tests, a live check of a policy-emptied Exif IFD; moved from STAGE-007's backlog at its close so the pre-release is not held
 - [x] STAGE-015 (shipped 2026-12-03; 1 spec, 728,220 spec tokens + 576,607 orchestration) — exif-core 0.2.0-alpha.1 on crates.io (first library publish, DEC-024) and the v0.2.0-alpha.1 exif-audit binaries from one tag; monorail-000 can pin `=0.2.0-alpha.1`
 - [x] STAGE-016 (shipped on 2026-12-04; 5 specs, 4,033,709 spec tokens + 1,684,117 orchestration) — external review hardening (baseline 46659be): preview parity for PNG/WebP carriers, the CLI walk closed against symlink swaps, linear strip bookkeeping and the output_offset contract, borrowed verify comparison, fuzz lock and crate docs; SPEC-043 to SPEC-047
-- [ ] STAGE-017 (active; framed 2026-12-06) — exif-core 0.2.0-alpha.2 and the v0.2.0-alpha.2 binaries: STAGE-016's fixes published (SPEC-048); the alpha line continues until the M1 close (jysf)
+- [x] STAGE-017 (shipped on 2026-12-07; 1 spec, 294,893 spec tokens + 313,130 orchestration) — exif-core 0.2.0-alpha.2 on crates.io and the v0.2.0-alpha.2 binaries from one tag: STAGE-016's fixes published (SPEC-048); the alpha line continues until the M1 close (jysf)
 - [x] STAGE-010 (shipped on 2026-11-27) — M1d PNG and WebP strip: tag-level inventory parity (SPEC-036), PNG strip (SPEC-037, DEC-021), WebP strip (SPEC-038, DEC-022), ExifTool write parity and audit switch-over (SPEC-039, DEC-023); 4 specs, `exif-audit` now previews PNG and WebP as strippable; `set` operations and MakerNote rules stay out
 - [ ] (not yet defined) — M1e/M1f: HEIC read, IPTC/ICC passthrough, 24 h fuzz gate, publish
 - [ ] STAGE-012 (proposed, priority low) — In-browser EXIF viewer and stripper: exif-core compiled to wasm behind a thin bindings crate, a static page that shows the audit and hands back a stripped file, Pages deploy gated on a browser smoke test checked by ExifTool; starts after SPEC-039, and its first spec is the DEC that admits it to M1 or moves it to M2 (the site is out of scope above)
 
-**Count:** 13 shipped / 1 active / 3 pending
+**Count:** 14 shipped / 0 active / 3 pending
 
 ## Dependencies
 
