@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: chore/spec-048-release-0-2-0-alpha-2
-  pr: PR_URL_PLACEHOLDER
+  pr: https://github.com/jysf/diamond-exif/pull/91
   completed_at: 2026-12-07          # YYYY-MM-DD
   notes: "Phase 1 only: nothing published, tagged or logged in. tokens_total is left null because the delegated run cannot see its own spend; the orchestrator records the harness figure. Red d362c09, green 4241f23."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -151,7 +151,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `chore/spec-048-release-0-2-0-alpha-2`, PR_URL_PLACEHOLDER (against `main`; not merged, no auto-merge).
+- **Branch / PR:** `chore/spec-048-release-0-2-0-alpha-2`, https://github.com/jysf/diamond-exif/pull/91 (against `main`; not merged, no auto-merge).
 - **Completed at:** 2026-12-07 (the changelog heading keeps the handoff's `2026-12-06`; jysf changes it at the cut if the merge is on a later day, per the spec).
 - **All acceptance criteria met?** yes, AC1 to AC8.
 - **Red / green:** red `d362c09` (VERSION bump and the six `readme_problems` tests: 13 of 43 `release_layout` tests fail). Green `4241f23`.
