@@ -7,4 +7,8 @@ Cycle prompts live in `prompts/SPEC-050-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] frame — 2026-12-07 (jysf + claude-opus-5-5): STAGE-014 framed; order SPEC-051 → 052 → 049 → 050 → 053
+- [x] design — 2026-12-07 (claude-opus-5-5): measured with ExifTool 13.55 on e539e0f: two files differing in one byte of a 10-byte 0xA40B list identically; `-j -b` gives `base64:` (or plain text for printable bytes), `-G1:4` keeps duplicates apart as `CopyN` in list order; design: a second `-j -b` run only when a listing holds a blob, its bytes written into the line as hex; 4 records, 16 lines change
+- [ ] build — HANDOFF-137 (claude-sonnet-5-5)
+- [ ] verify
+- [ ] ship
