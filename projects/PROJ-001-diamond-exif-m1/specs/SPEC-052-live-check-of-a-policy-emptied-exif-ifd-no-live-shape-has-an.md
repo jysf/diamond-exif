@@ -79,10 +79,20 @@ cost:
       duration_minutes: 12
       recorded_at: 2026-12-07
       notes: "tokens_total is null: the orchestrator records the harness figure. The emptied-file counts are over the two new shapes only; see Execution notes, deviation 1. tokens_total 134,648 and duration_minutes 12 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 41 tool uses, duration_ms 696,927), replacing the builder's estimate of 40 minutes."
+    - cycle: build
+      handoff: HANDOFF-133
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 7932
+      estimated_usd: null
+      duration_minutes: 1
+      recorded_at: 2026-12-07
+      notes: "Fix round 1 (the same agent resumed with SendMessage after the design amendment at 376fd0d; commits 22d89b4, d260159). The harness task-notification for the resumed run reported subagent_tokens 142,580 with 4 tool uses and duration_ms 42,214. That figure reads as cumulative over the agent's whole transcript (the first run reported 134,648), so this round is recorded as the difference, 142,580 - 134,648 = 7,932. duration_minutes 1 is 42,214 / 60,000, rounded up."
   totals:
-    tokens_total: 134648
+    tokens_total: 142580
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-052: Live check of a policy-emptied Exif IFD: no live shape has an Exif IFD the policy empties, so only the unit tests, AC1 and the fuzz presence check see that case, not ExifTool; add one to `tests/exif_block_policy_live.rs`, plus a 2-byte `exif_block` fuzz seed (base word, no policy byte). Noted at SPEC-027 verify
