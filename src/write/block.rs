@@ -1461,14 +1461,25 @@ fn check_block(plan: &ExifBlock<'_>, base: u32, block: &[u8]) -> Result<(), Bloc
         return Err(BlockCheck::Omissions);
     }
 
-    // Length: every out-of-line value lies inside the block.
-    let block_end = ifd0_at;
-    for ifd in &found {
-        for entry in ifd.entries() {
-            if let Some(range) = parsed.payload_range(entry) {
-                if range.start < base_at || range.end > block_end {
-                    return Err(BlockCheck::Length);
+    // Length: every out-of-line value is at the place the plan gave it (so inside the block).
+    // Comparing the whole range, not only its bounds, catches an offset redirected
+    // to another entry's byte-identical value, which the entries loop cannot see.
+    for (table, ifd) in plan.tables.iter().zip(&found) {
+        for (kept, entry) in table.kept.iter().zip(ifd.entries()) {
+            let planned = match kept.value_at {
+                Some(value_at) => {
+                    let start = base_at
+                        .checked_add(usize::try_from(value_at).map_err(|_| BlockCheck::Length)?)
+                        .ok_or(BlockCheck::Length)?;
+                    let end = start
+                        .checked_add(kept.payload.len())
+                        .ok_or(BlockCheck::Length)?;
+                    Some(start..end)
                 }
+                None => None,
+            };
+            if parsed.payload_range(entry) != planned {
+                return Err(BlockCheck::Length);
             }
         }
     }
