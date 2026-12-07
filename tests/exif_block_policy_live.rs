@@ -30,6 +30,9 @@
 //! `new warning`. Residual: a count raised by 1 prints no warning in any of the
 //! 16 measured files, so ExifTool cannot see an off-by-one count in an emptied
 //! IFD; the unit tests and the fuzz readback guard that, with the crate's own walk.
+//! The DNG and the JPEG Exif blob are already emptied under `AllPii`, `All` and
+//! `Everything` (Exif IFD count 0), so 56 placed files are emptied: 32 of the two
+//! new shapes and 24 of those two; (iii) and (iv) run on all of them.
 //!
 //! Live only: without ExifTool it prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`. ExifTool is run, never read or linked; every
@@ -165,10 +168,9 @@ struct Placed {
     bytes: Vec<u8>,
 }
 
-/// SPEC-052: the two shapes built so that a preset empties their Exif IFD. The
-/// DNG and the JPEG Exif blob are emptied too, under `AllPii`, `All` and
-/// `Everything` (measured at build: 24 files); the counts the spec pins (32, 16,
-/// 32) are over these two shapes.
+/// SPEC-052: the two shapes built so that a preset empties their Exif IFD. Used
+/// only as a vacuity check in `live`: exactly 32 emptied files come from them, so
+/// the 56 emptied files cannot all be the DNG's and the blob's.
 fn is_emptied_shape(name: &str) -> bool {
     name.starts_with("policy/exif-emptied")
 }
@@ -371,18 +373,13 @@ fn live(test: &str) {
         failures.len()
     );
     assert_eq!(judged, cases.len() * 10);
-    // SPEC-052: 2 shapes x 2 source orders x 2 build orders x 4 presets.
+    // SPEC-052: the two new shapes, 2 x 2 source orders x 2 build orders x 4
+    // presets; plus the DNG and the JPEG blob under 3 presets (24).
     assert_eq!(
         emptied_shapes, 32,
         "emptied Exif IFDs of the two new shapes"
     );
-    // The DNG and the JPEG blob, 2 shapes x 2 source orders x 2 build orders x
-    // 3 presets (`AllPii`, `All`, `Everything`), were already emptied.
-    assert_eq!(
-        emptied - emptied_shapes,
-        24,
-        "emptied Exif IFDs of the others"
-    );
+    assert_eq!(emptied, 56, "emptied Exif IFDs");
     assert!(
         with_entries >= judged / 2,
         "{with_entries} files printed an entry"
@@ -470,7 +467,7 @@ fn policy_category_check_sees_every_tag_category_in_the_source() {
 }
 
 /// SPEC-052 AC3, red-proof (iii): on every emptied placed file built in the
-/// source's order, the judge passes with the library's omissions (the control)
+/// source's order (16 of the two new shapes and 12 of the DNG and the blob), the judge passes with the library's omissions (the control)
 /// and fails with `entries differ` when given the omissions less the `Policy`
 /// ones, so the check sees the omissions of an emptied Exif IFD.
 #[test]
@@ -483,10 +480,7 @@ fn policy_judge_is_red_on_an_emptied_exif_ifd_without_the_policy_omissions() {
     let mut red = 0usize;
     for Case { n, name, placed } in &cases {
         let source = reading(&listed, &format!("{n:04}_src.tif"));
-        for p in placed
-            .iter()
-            .filter(|p| p.emptied && !p.cross && is_emptied_shape(name))
-        {
+        for p in placed.iter().filter(|p| p.emptied && !p.cross) {
             let lines = reading(&listed, &p.file);
             let section = format!("placed same {} 8", p.policy.name());
             judge(name, &section, true, &p.omitted, Some(source), lines)
@@ -507,16 +501,16 @@ fn policy_judge_is_red_on_an_emptied_exif_ifd_without_the_policy_omissions() {
             red += 1;
         }
     }
-    println!("{red} emptied files shown red (2 shapes x 2 source orders x 4 presets)");
-    assert_eq!(red, 16);
+    println!("{red} emptied files shown red (16 of the new shapes + 12 of the DNG and the blob)");
+    assert_eq!(red, 28);
 }
 
-/// SPEC-052 AC4, red-proof (iv): a copy of each emptied placed file (32) with the
+/// SPEC-052 AC4, red-proof (iv): a copy of each emptied placed file (56: 32 of the two new shapes, 24 of the DNG and the blob) with the
 /// Exif IFD's entry count raised by 2 makes ExifTool warn, so the judge, given
 /// the library's omissions, fails with a `new warning`.
 ///
 /// Residual, measured at design: raising the count by 1 printed no warning in any
-/// of 16 emptied files, so ExifTool cannot see an off-by-one count in an emptied
+/// of the 16 emptied files of the two new shapes measured, so ExifTool cannot see an off-by-one count in an emptied
 /// IFD. The unit tests and the fuzz readback guard that with the crate's own
 /// walk; this test does not try to cover it.
 #[test]
@@ -530,10 +524,7 @@ fn policy_judge_is_red_on_a_malformed_emptied_exif_ifd() {
     let selectors = selector_args();
     let mut red = 0usize;
     for Case { n, name, placed } in &cases {
-        let emptied: Vec<&Placed> = placed
-            .iter()
-            .filter(|p| p.emptied && is_emptied_shape(name))
-            .collect();
+        let emptied: Vec<&Placed> = placed.iter().filter(|p| p.emptied).collect();
         if emptied.is_empty() {
             continue;
         }
@@ -580,5 +571,5 @@ fn policy_judge_is_red_on_a_malformed_emptied_exif_ifd() {
         }
     }
     println!("{red} malformed emptied files shown red");
-    assert_eq!(red, 32);
+    assert_eq!(red, 56);
 }
