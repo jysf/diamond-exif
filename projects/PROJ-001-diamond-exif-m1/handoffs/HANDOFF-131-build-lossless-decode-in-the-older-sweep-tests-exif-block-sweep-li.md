@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 109262             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 10
   branch: chore/spec-051-lossless-sweep-decode
   pr: https://github.com/jysf/diamond-exif/pull/94
   completed_at: 2026-12-07               # YYYY-MM-DD
-  notes: "tokens_total left null: the orchestrator records the harness figure."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total left null by the builder: it cannot see its own spend. tokens_total 109,262 and duration_minutes 10 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 29 tool uses, duration_ms 599,224). Red a4e7053, green 40a3671, PR #94 at 8914cf8."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-131: Lossless decode in the two Exif block sweeps (SPEC-051)

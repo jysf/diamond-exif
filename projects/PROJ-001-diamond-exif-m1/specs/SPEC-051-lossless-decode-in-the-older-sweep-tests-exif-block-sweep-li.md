@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 300000            # XS, test-only; SPEC-043 (XS, a text guard) took 770,807 from open-ended rounds, so the text guard here is closed in writing
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-131
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 109262
+      estimated_usd: null
+      duration_minutes: 10
+      recorded_at: 2026-12-07
+      notes: "tokens_total left null by the builder: it cannot see its own spend. tokens_total 109,262 and duration_minutes 10 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 29 tool uses, duration_ms 599,224). Red a4e7053, green 40a3671, PR #94 at 8914cf8."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 109262
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-051: Lossless decode in the older sweep tests: `exif_block_sweep_live.rs` (SPEC-025) and `exif_block_order_sweep_live.rs` (SPEC-041) still read ExifTool's output with `from_utf8_lossy`, the fault SPEC-026 verify round 1 found in the block judge; move them onto `tests/support/exif_block_judge.rs`'s `decode_lossless`. Noted at SPEC-026 ship
