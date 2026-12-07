@@ -1655,6 +1655,68 @@ fn exif_block_judge_is_the_only_copy() {
     }
 }
 
+/// SPEC-051, AC4: the two older block sweeps decode ExifTool's output through
+/// the judge, never lossily. The guard's classes are the two files and three
+/// rules: no `from_utf8_lossy`, the judge included by `mod exif_block_judge;`,
+/// and no `fn decode_lossless(` of its own. Accepted residuals: an alias, a
+/// re-export or a hand-rolled replacement loop is not caught here; the
+/// behaviour of the paths that matter is guarded by `read_listing_keeps_a_non_utf8_byte`
+/// and `json_text_refuses_a_non_utf8_byte` in the sweep files themselves.
+fn sweep_decode_fault(file: &str, text: &str) -> Option<String> {
+    if text.contains("from_utf8_lossy") {
+        return Some(format!("{file} decodes with from_utf8_lossy"));
+    }
+    if !text.contains("mod exif_block_judge;") {
+        return Some(format!(
+            "{file} does not include the judge (mod exif_block_judge;)"
+        ));
+    }
+    if text.contains("fn decode_lossless(") {
+        return Some(format!("{file} holds its own fn decode_lossless("));
+    }
+    None
+}
+
+const BLOCK_SWEEP_FILES: [(&str, &str); 2] = [
+    (
+        "tests/exif_block_sweep_live.rs",
+        include_str!("exif_block_sweep_live.rs"),
+    ),
+    (
+        "tests/exif_block_order_sweep_live.rs",
+        include_str!("exif_block_order_sweep_live.rs"),
+    ),
+];
+
+#[test]
+fn block_sweeps_decode_losslessly() {
+    for (file, text) in BLOCK_SWEEP_FILES {
+        if let Some(fault) = sweep_decode_fault(file, text) {
+            panic!("{fault}");
+        }
+    }
+}
+
+/// The guard is shown red on each file: one `String::from_utf8_lossy(&x)`
+/// planted in the file's text makes the check fail, naming the file.
+#[test]
+fn block_sweeps_guard_is_red_on_a_planted_lossy_decode() {
+    for (file, text) in BLOCK_SWEEP_FILES {
+        // Start from a text that passes, so the plant is the only fault.
+        let clean = text.replace("from_utf8_lossy", "from_utf8_checked");
+        let clean = if clean.contains("mod exif_block_judge;") {
+            clean
+        } else {
+            format!("mod exif_block_judge;\n{clean}")
+        };
+        assert_eq!(sweep_decode_fault(file, &clean), None, "{file}: control");
+        let planted =
+            format!("{clean}\nfn plant(x: &[u8]) {{ let _ = String::from_utf8_lossy(&x); }}\n");
+        let fault = sweep_decode_fault(file, &planted).expect("the plant must be caught");
+        assert!(fault.contains(file), "{fault}");
+    }
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // SPEC-027: a strip policy while building (DEC-014 amendment of 2026-12-02).
 // The AC4 table is typed by hand from DEC-009 and is the one copy of the

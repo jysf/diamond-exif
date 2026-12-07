@@ -44,6 +44,8 @@
 //! ExifTool the test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
 
+#[path = "support/exif_block_judge.rs"]
+mod exif_block_judge;
 #[path = "support/exif_block_place.rs"]
 mod exif_block_place;
 #[path = "support/exif_block_shapes.rs"]
@@ -59,6 +61,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use exif_block_judge::decode_lossless;
 use exif_block_place::place;
 use exif_block_shapes::{cfa_cases, elem_size, one_entry_source, unicode_cases, Enc};
 use exif_block_sweep_tables::{byte_order_triples, NOT_SEEN_BY_THE_SWEEP};
@@ -391,14 +394,33 @@ fn exiftool_json(files: &[PathBuf], alarm: u64) -> Result<String, String> {
     let out = tools::run_tool_with_limit("perl", &args, last, Duration::from_secs(alarm + 5))
         .map_err(|e| format!("{e:?}"))?;
     // A run killed by its alarm leaves no complete array.
-    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let text = json_text(&out.stdout)?;
     if text.trim_end().ends_with(']') {
         Ok(text)
     } else {
         Err(format!(
             "no complete listing (alarm?): {}",
-            String::from_utf8_lossy(&out.stderr)
+            decode_lossless(&out.stderr)
         ))
+    }
+}
+
+/// ExifTool's JSON stdout as text, or an `Err` for a byte that is not UTF-8.
+/// Strict, not `decode_lossless`: that escapes `\` as `\\`, which would turn
+/// the `\"` inside a JSON string into `\\"` and end the string early in
+/// `skip_value`. The `Err` names the byte's offset and shows the bytes around
+/// it through `decode_lossless`, so the message itself loses nothing.
+fn json_text(stdout: &[u8]) -> Result<String, String> {
+    match std::str::from_utf8(stdout) {
+        Ok(text) => Ok(text.to_owned()),
+        Err(e) => {
+            let at = e.valid_up_to();
+            let window = &stdout[at.saturating_sub(8)..(at + 8).min(stdout.len())];
+            Err(format!(
+                "ExifTool's JSON is not UTF-8: invalid byte at offset {at}, near `{}`",
+                decode_lossless(window)
+            ))
+        }
     }
 }
 
@@ -834,4 +856,26 @@ fn tolerance_is_derived_from_the_plans_omissions() {
     let fate = fate_of((0, 0x8828, 7));
     assert_eq!(fate, Fate::Omitted(OmitReason::ByteOrder));
     assert!(!never_reaches_the_converter(&fate));
+}
+
+/// AC3: JSON that is valid UTF-8 comes back unchanged (the control).
+#[test]
+fn json_text_passes_valid_json_unchanged() {
+    let json = "[{\"SourceFile\": \"a.tif\", \"IFD0:Artist\": \"caf\u{e9} \\\"x\\\"\"}]\n";
+    assert_eq!(json_text(json.as_bytes()), Ok(json.to_string()));
+}
+
+/// AC3: a byte that is not UTF-8 is an error naming its offset, not a U+FFFD
+/// that two different readings would share.
+#[test]
+fn json_text_refuses_a_non_utf8_byte() {
+    let mut bytes = b"[{\"a\": \"ab".to_vec();
+    let offset = bytes.len();
+    bytes.push(0xFF);
+    bytes.extend_from_slice(b"cd\"}]\n");
+    let err = json_text(&bytes).expect_err("a non-UTF-8 byte must be refused");
+    assert!(
+        err.contains(&format!("offset {offset}")),
+        "the error does not name offset {offset}: {err}"
+    );
 }

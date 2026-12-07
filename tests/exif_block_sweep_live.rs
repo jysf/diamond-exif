@@ -31,6 +31,8 @@
 //! ExifTool the test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
 
+#[path = "support/exif_block_judge.rs"]
+mod exif_block_judge;
 #[path = "support/exif_block_sweep_tables.rs"]
 mod exif_block_sweep_tables;
 #[path = "support/sweep.rs"]
@@ -41,6 +43,7 @@ mod tools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use exif_block_judge::decode_lossless;
 use exif_block_sweep_tables::{
     CONSERVATIVE_EXTRAS, MAKERNOTE, POINTER_EXTRAS, SUBIFD_TAG, WRITER_MINOR_REFUSALS,
     WRITER_NO_SIZE_TAG,
@@ -230,6 +233,13 @@ fn listing(stdout: &str) -> BTreeMap<String, BTreeSet<String>> {
     out
 }
 
+/// The reader pass's listing of ExifTool's raw stdout, decoded without loss:
+/// a byte that is not UTF-8 stays in the text as `\xNN`, so two outputs that
+/// differ only in such a byte do not compare equal.
+fn read_listing(stdout: &[u8]) -> BTreeMap<String, BTreeSet<String>> {
+    listing(&decode_lossless(stdout))
+}
+
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_string()).collect()
 }
@@ -301,7 +311,7 @@ fn exiftool_offset_tags_are_all_omitted() {
         limit,
     )
     .unwrap_or_else(|e| panic!("exiftool writer pass: {e:?}"));
-    let stderr = String::from_utf8_lossy(&wrote.stderr).into_owned();
+    let stderr = decode_lossless(&wrote.stderr);
     // No `-m` (DEC-023: a `[minor]` error must stay visible), so every refusal
     // is kept with its `Error:` line and classified by it: `No size tag` is the
     // offset signal; the `[minor]` refusals are about the swept VALUE (4096) and
@@ -363,7 +373,7 @@ fn exiftool_offset_tags_are_all_omitted() {
     let read = |dir: &std::path::Path| {
         let out = tools::run_tool_with_limit("exiftool", &read_args, dir, limit)
             .unwrap_or_else(|e| panic!("exiftool reader pass: {e:?}"));
-        listing(&String::from_utf8_lossy(&out.stdout))
+        read_listing(&out.stdout)
     };
     let (before, after) = (read(&input), read(&zeroed));
     let mut moved: BTreeSet<Key> = BTreeSet::new();
@@ -482,4 +492,25 @@ fn exiftool_offset_tags_are_all_omitted() {
         omitted_extras
     );
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+// ── unit tests (no ExifTool) ────────────────────────────────────────────────
+
+/// A one-file `-a -G1 -s -n -u` output whose one value line ends in `byte`.
+fn listing_bytes(byte: u8) -> Vec<u8> {
+    let mut out =
+        b"======== dir/a.tif\n[IFD0]          Artist                          : ab".to_vec();
+    out.push(byte);
+    out.extend_from_slice(b"cd\n");
+    out
+}
+
+/// AC3: two outputs that differ only in a byte that is not UTF-8 must not
+/// compare equal, which is what a lossy decode (both become U+FFFD) did.
+#[test]
+fn read_listing_keeps_a_non_utf8_byte() {
+    let (ff, fe) = (listing_bytes(0xFF), listing_bytes(0xFE));
+    assert_ne!(read_listing(&ff), read_listing(&fe));
+    // The control: the same bytes twice give equal listings.
+    assert_eq!(read_listing(&ff), read_listing(&ff));
 }
