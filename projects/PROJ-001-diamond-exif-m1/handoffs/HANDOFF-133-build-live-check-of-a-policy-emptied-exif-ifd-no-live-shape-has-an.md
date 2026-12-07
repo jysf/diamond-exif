@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 134648             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 40
+  duration_minutes: 12
   branch: chore/spec-052-live-policy-emptied-exif-ifd
   pr: https://github.com/jysf/diamond-exif/pull/95
   completed_at: 2026-12-07               # YYYY-MM-DD
-  notes: "tokens_total is null: the orchestrator records the harness figure. The emptied-file counts are over the two new shapes only; see Execution notes, deviation 1."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total is null: the orchestrator records the harness figure. The emptied-file counts are over the two new shapes only; see Execution notes, deviation 1. tokens_total 134,648 and duration_minutes 12 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 41 tool uses, duration_ms 696,927), replacing the builder's estimate of 40 minutes."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-133: Live check of a policy-emptied Exif IFD, plus a 2-byte fuzz seed (SPEC-052)

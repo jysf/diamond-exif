@@ -1968,7 +1968,7 @@ questions:
   - id: spec-052-dng-jpeg-blob-already-emptied
     question: "SPEC-052 says no live shape has an emptied Exif IFD, but the DNG and the JPEG Exif blob are emptied under AllPii, All and Everything (24 files). Is the spec's 32/16/32 meant over the two new shapes only (as built), or over every emptied file (56/28/56)?"
     priority: low
-    status: open
+    status: resolved
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-07
     assigned_to: jysf
@@ -1983,3 +1983,9 @@ questions:
       (so 56 emptied files in total in the summary line). Not blocking; the choice is the architect's.
       Option B: count every emptied file, 56/28/56, which also puts the DNG and the JPEG blob under the
       malformed-copy red-proof.
+    resolution: |
+      Resolved by the orchestrator (claude-opus-5-5), 2026-12-07: every emptied file, 56/28/56, with the
+      32 from the two new shapes asserted apart as a vacuity check. The build's measurement is right and the
+      design's Context was wrong (re-measured: DNG and JPEG blob Exif count 0 under AllPii, All and
+      Everything; count +2 warns `Bad ExifIFD directory` in all 12 same-order files). SPEC-052's Context,
+      Outputs, AC2 to AC4 and Failing Tests are amended; the fix goes back to build.
