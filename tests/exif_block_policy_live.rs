@@ -20,6 +20,17 @@
 //! `Policy` ones, fails with `entries differ`; (ii) check (b), run on the
 //! SOURCE's reading, reports exactly the tag categories each preset holds.
 //!
+//! SPEC-052: `policy/exif-emptied` (the Exif IFD holds only a DeviceId entry) and
+//! `policy/exif-emptied-to-interop` (0xA005 and a DeviceId entry, the Interop
+//! IFD holding only a DeviceId entry) are the Exif IFD a preset empties, which
+//! SPEC-027 still writes. ExifTool prints nothing for such a file, so (a) and (b)
+//! judge that it prints no entry and no new warning. Red-proofs: (iii) the judge,
+//! given the omissions less the `Policy` ones, fails on them; (iv) a copy with the
+//! Exif IFD's count raised by 2 makes ExifTool warn, and the judge fails with
+//! `new warning`. Residual: a count raised by 1 prints no warning in any of the
+//! 16 measured files, so ExifTool cannot see an off-by-one count in an emptied
+//! IFD; the unit tests and the fuzz readback guard that, with the crate's own walk.
+//!
 //! Live only: without ExifTool it prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`. ExifTool is run, never read or linked; every
 //! run has a time limit; no source given to it holds 0x014A or a SubIFD cycle.
@@ -143,6 +154,44 @@ struct Placed {
     cross: bool,
     omitted: BTreeSet<(String, String)>,
     omitted_less_policy: BTreeSet<(String, String)>,
+    /// SPEC-052: the plan's Exif IFD, read from the written block at
+    /// `exif_position()` in the plan's byte order, has count 0, or count 1 with
+    /// tag 0xA005 (an Exif IFD the policy emptied).
+    emptied: bool,
+    /// The file offset of the Exif IFD's entry count (`8 + exif_position()`).
+    exif_count_at: Option<usize>,
+    /// The plan's byte order, and the placed file's bytes (for the mutated copies).
+    be: bool,
+    bytes: Vec<u8>,
+}
+
+/// SPEC-052: the two shapes built so that a preset empties their Exif IFD. The
+/// DNG and the JPEG Exif blob are emptied too, under `AllPii`, `All` and
+/// `Everything` (measured at build: 24 files); the counts the spec pins (32, 16,
+/// 32) are over these two shapes.
+fn is_emptied_shape(name: &str) -> bool {
+    name.starts_with("policy/exif-emptied")
+}
+
+/// SPEC-052: is the Exif IFD at `pos` in `block` one a policy emptied: no entry,
+/// or only 0xA005?
+fn is_emptied(block: &[u8], pos: Option<u32>, be: bool) -> bool {
+    let Some(pos) = pos.map(|p| p as usize) else {
+        return false;
+    };
+    let u16_at = |at: usize| -> Option<u16> {
+        let b: [u8; 2] = block.get(at..at + 2)?.try_into().ok()?;
+        Some(if be {
+            u16::from_be_bytes(b)
+        } else {
+            u16::from_le_bytes(b)
+        })
+    };
+    match u16_at(pos) {
+        Some(0) => true,
+        Some(1) => u16_at(pos + 2) == Some(0xA005),
+        _ => false,
+    }
 }
 
 fn omitted_less_policy(p: &ExifBlock<'_>) -> BTreeSet<(String, String)> {
@@ -193,14 +242,9 @@ fn run(label: &str) -> (Vec<Case>, BTreeMap<String, Vec<Line>>) {
                     if cross { "other" } else { "same" },
                     policy.name()
                 );
-                let bytes = place(
-                    plan.byte_order() == ByteOrder::Big,
-                    8,
-                    &block,
-                    plan.exif_position(),
-                    plan.gps_position(),
-                );
-                std::fs::write(scratch.0.join(&file), bytes).expect("write placed");
+                let be = plan.byte_order() == ByteOrder::Big;
+                let bytes = place(be, 8, &block, plan.exif_position(), plan.gps_position());
+                std::fs::write(scratch.0.join(&file), &bytes).expect("write placed");
                 files.push(file.clone());
                 placed.push(Placed {
                     file,
@@ -208,6 +252,10 @@ fn run(label: &str) -> (Vec<Case>, BTreeMap<String, Vec<Line>>) {
                     cross,
                     omitted: omitted_of(plan.omissions()),
                     omitted_less_policy: omitted_less_policy(&plan),
+                    emptied: is_emptied(&block, plan.exif_position(), be),
+                    exif_count_at: plan.exif_position().map(|p| 8 + p as usize),
+                    be,
+                    bytes,
                 });
             }
         }
@@ -280,12 +328,15 @@ fn live(test: &str) {
     }
     let (cases, listed) = run("block-policy-live-a");
     let (mut judged, mut with_entries, mut checked_b) = (0usize, 0usize, 0usize);
+    let (mut emptied, mut emptied_shapes) = (0usize, 0usize);
     let mut failures: Vec<String> = Vec::new();
     for Case { n, name, placed } in &cases {
         let source = reading(&listed, &format!("{n:04}_src.tif"));
         for p in placed {
             let lines = reading(&listed, &p.file);
             judged += 1;
+            emptied += usize::from(p.emptied);
+            emptied_shapes += usize::from(p.emptied && is_emptied_shape(name));
             with_entries += usize::from(lines.iter().any(|l| l.2 != "Warning"));
             let section = format!(
                 "placed {} {} 8",
@@ -311,7 +362,7 @@ fn live(test: &str) {
         }
     }
     println!(
-        "{} shapes, {judged} placed files judged ({with_entries} with an entry), {checked_b} category checks",
+        "{} shapes, {judged} placed files judged ({with_entries} with an entry), {checked_b} category checks, {emptied} emptied Exif IFDs",
         cases.len()
     );
     assert!(
@@ -320,6 +371,18 @@ fn live(test: &str) {
         failures.len()
     );
     assert_eq!(judged, cases.len() * 10);
+    // SPEC-052: 2 shapes x 2 source orders x 2 build orders x 4 presets.
+    assert_eq!(
+        emptied_shapes, 32,
+        "emptied Exif IFDs of the two new shapes"
+    );
+    // The DNG and the JPEG blob, 2 shapes x 2 source orders x 2 build orders x
+    // 3 presets (`AllPii`, `All`, `Everything`), were already emptied.
+    assert_eq!(
+        emptied - emptied_shapes,
+        24,
+        "emptied Exif IFDs of the others"
+    );
     assert!(
         with_entries >= judged / 2,
         "{with_entries} files printed an entry"
@@ -404,4 +467,118 @@ fn policy_category_check_sees_every_tag_category_in_the_source() {
         println!("{name}: categories seen per preset {by_preset:?}");
     }
     assert_eq!(seen, 2 * (1 + 2 + 6 + 8 + 8), "{seen}");
+}
+
+/// SPEC-052 AC3, red-proof (iii): on every emptied placed file built in the
+/// source's order, the judge passes with the library's omissions (the control)
+/// and fails with `entries differ` when given the omissions less the `Policy`
+/// ones, so the check sees the omissions of an emptied Exif IFD.
+#[test]
+fn policy_judge_is_red_on_an_emptied_exif_ifd_without_the_policy_omissions() {
+    let test = "policy_judge_is_red_on_an_emptied_exif_ifd_without_the_policy_omissions";
+    if !live_gate(test) {
+        return;
+    }
+    let (cases, listed) = run("block-policy-live-iii");
+    let mut red = 0usize;
+    for Case { n, name, placed } in &cases {
+        let source = reading(&listed, &format!("{n:04}_src.tif"));
+        for p in placed
+            .iter()
+            .filter(|p| p.emptied && !p.cross && is_emptied_shape(name))
+        {
+            let lines = reading(&listed, &p.file);
+            let section = format!("placed same {} 8", p.policy.name());
+            judge(name, &section, true, &p.omitted, Some(source), lines)
+                .unwrap_or_else(|e| panic!("control {name} {section}: {e:?}"));
+            let err = judge(
+                name,
+                &section,
+                true,
+                &p.omitted_less_policy,
+                Some(source),
+                lines,
+            )
+            .expect_err("the judge must fail without the Policy omissions");
+            assert!(
+                err.iter().any(|m| m.contains("entries differ")),
+                "{name} {section}: {err:?}"
+            );
+            red += 1;
+        }
+    }
+    println!("{red} emptied files shown red (2 shapes x 2 source orders x 4 presets)");
+    assert_eq!(red, 16);
+}
+
+/// SPEC-052 AC4, red-proof (iv): a copy of each emptied placed file (32) with the
+/// Exif IFD's entry count raised by 2 makes ExifTool warn, so the judge, given
+/// the library's omissions, fails with a `new warning`.
+///
+/// Residual, measured at design: raising the count by 1 printed no warning in any
+/// of 16 emptied files, so ExifTool cannot see an off-by-one count in an emptied
+/// IFD. The unit tests and the fuzz readback guard that with the crate's own
+/// walk; this test does not try to cover it.
+#[test]
+fn policy_judge_is_red_on_a_malformed_emptied_exif_ifd() {
+    let test = "policy_judge_is_red_on_a_malformed_emptied_exif_ifd";
+    if !live_gate(test) {
+        return;
+    }
+    let (cases, listed) = run("block-policy-live-iv");
+    let scratch = Scratch::new("block-policy-live-iv-copies");
+    let selectors = selector_args();
+    let mut red = 0usize;
+    for Case { n, name, placed } in &cases {
+        let emptied: Vec<&Placed> = placed
+            .iter()
+            .filter(|p| p.emptied && is_emptied_shape(name))
+            .collect();
+        if emptied.is_empty() {
+            continue;
+        }
+        let mut paths = Vec::new();
+        for p in &emptied {
+            let at = p.exif_count_at.expect("an emptied file has an Exif IFD");
+            let mut bytes = p.bytes.clone();
+            let count: [u8; 2] = bytes[at..at + 2].try_into().expect("a count");
+            let raised = if p.be {
+                u16::from_be_bytes(count) + 2
+            } else {
+                u16::from_le_bytes(count) + 2
+            };
+            bytes[at..at + 2].copy_from_slice(&if p.be {
+                raised.to_be_bytes()
+            } else {
+                raised.to_le_bytes()
+            });
+            let path = scratch.0.join(&p.file);
+            std::fs::write(&path, bytes).expect("write copy");
+            paths.push(path);
+        }
+        let (last, rest) = paths.split_last().expect("a copy");
+        let mut a = selectors.clone();
+        a.extend(rest.iter().map(|p| p.display().to_string()));
+        let out = tools::run_tool_with_limit("exiftool", &a, last, Duration::from_secs(60))
+            .unwrap_or_else(|e| panic!("shape {n} {name}: exiftool: {e:?}"));
+        let copies = listing(&decode_lossless(&out.stdout));
+        let source = reading(&listed, &format!("{n:04}_src.tif"));
+        for p in emptied {
+            let lines = reading(&copies, &p.file);
+            let section = format!(
+                "malformed {} {} 8",
+                if p.cross { "other" } else { "same" },
+                p.policy.name()
+            );
+            let err = judge(name, &section, !p.cross, &p.omitted, Some(source), lines)
+                .expect_err("the judge must fail on a malformed emptied Exif IFD");
+            assert!(
+                err.iter().any(|m| m.contains("new warning")),
+                "{name} {section}: {err:?}"
+            );
+            red += 1;
+        }
+    }
+    println!("{red} malformed emptied files shown red");
+    assert_eq!(red, 32);
 }
