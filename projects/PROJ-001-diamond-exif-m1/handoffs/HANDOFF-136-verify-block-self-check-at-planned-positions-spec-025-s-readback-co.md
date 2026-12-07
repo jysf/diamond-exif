@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-07
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-049
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                  # completed | blocked | rejected
+  agent: claude-opus-5-5                   # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                 # verify handoffs: approved | punch-list | rejected
+  basis: agent-result                   # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 30
+  branch: chore/spec-049-block-self-check-planned-positions
+  pr: https://github.com/jysf/diamond-exif/pull/96
+  completed_at: 2026-12-07               # YYYY-MM-DD
+  notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict APPROVED at 707bbee (code at efa975f); duration is the verifier estimate."                  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -176,38 +176,123 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-049-block-self-check-planned-positions`; https://github.com/jysf/diamond-exif/pull/96
+- **Completed at:** 2026-12-07
+- **All acceptance criteria met?** yes (AC1 to AC5, each checked below)
+- **For `verify`:** ✅ APPROVED at `707bbee` (code at `efa975f`; `src/` and `CHANGELOG.md` are identical at both).
+
+Toolchain: `RUSTUP_TOOLCHAIN=1.90.0`; stable is `cargo 1.100.1`. Scratch work was done in a clean clone at `/private/tmp/claude-501/spec049-verify/repo` with `CARGO_TARGET_DIR=/private/tmp/claude-501/spec049-verify/target`. Every mutant was restored with `git checkout`, and the clone's `git status` is clean.
+
+**Branch contents.** `git diff --name-only origin/main HEAD` (origin/main = `dadf812`) lists:
+- `CHANGELOG.md`;
+- `src/write/block.rs`: the "Length" loop only, +18 −7;
+- `src/write/block_tests.rs`;
+- four files under `projects/`: HANDOFF-135, HANDOFF-136, the SPEC-049 spec and its timeline.
+
+Nothing else is on the branch. `git diff --quiet origin/main -- fuzz/ tests/oracle-fixtures/ decisions/` exits 0.
+
+**1. Red then green.**
+- At `55fe4ce`, `git diff --quiet origin/main 55fe4ce -- src/write/block.rs` exits 0. The red commit touches only `block_tests.rs`, and `block_tests.rs` is unchanged from `55fe4ce` to the tip.
+- Run at `55fe4ce`, both new tests fail for the spec's reasons:
+  - `self_check_rejects_an_offset_redirected_to_an_identical_value`: `left: Ok(())`, `right: Err(Length)`.
+  - `every_single_bit_flip_fails_the_self_check`: `sweep: total 50944, passes 16, length 0`. The passing flips are all twins, at base 16 or 4096, bit 3, on bytes 10/22 (LE block) or 13/25 (BE block).
+  - `check_block_cross_order_accepts_what_it_wrote` passes.
+- At the tip, `cargo test --lib` gives 455 passed, and the sweep prints `total 50944, passes 0, length 16`.
+
+**2. AC1, the check.** The new loop compares `parsed.payload_range(entry)` with `Some(base_at + value_at .. + kept.payload.len())`, or with `None` when `value_at` is `None`. The arithmetic is checked (`checked_add`, `try_from`) with no indexing, so the five-lint set holds.
+
+Soundness:
+- **The `zip` is sound.** Parse checks `parsed.ifds().len() == plan.tables.len() + 1`. `found` gets one IFD per table, in plan order, each at its planned offset. The Entries loop checks `ifd.entries().len() == table.kept.len()` and, by index, that tag, type and count match. So both `zip`s pair like with like, and neither drops an element.
+- **`value_at` and `payload_range` agree on every block that passes Entries.**
+  - `value_at` is `Some` exactly when the planned payload is longer than 4 bytes (the interop pointer counts as 0).
+  - `payload_range` is `Some` exactly when `count × size > 4` and the range lies in the blob.
+  - Entries has already checked type and count equal, and `parsed.payload(entry) == kept.payload`. So the lengths are equal, and the range was readable.
+  - Inline values and count-0 entries are `None`/`None`. 0xA005 (LONG, count 1, 4 bytes) is `None`/`None`.
+  - A cross-order conversion keeps the length, and Entries' payload comparison already proves it.
+  - So no planned entry can be `None` on one side and `Some` on the other. The only new way to fail is a range at another place.
+- **No old check is lost.** The old loop ran over every entry of every `found` IFD. `found` holds only the block's IFDs, never the scratch IFD0. The new loop covers exactly those entries, because the counts are equal. A planned range lies in `[base_at, base_at + len)`, and len was checked first, so "inside the block" still follows.
+- **No planned block fails `write`.** `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` exits 0: 1789 passed, 0 failed, 26 ignored, 0 `SKIP` lines.
+  - `tests/exif_block.rs`: 35 passed.
+  - `exif_block_policy_live`: 15 passed, 1 ignored. It covers every policy shape.
+  - `exif_block_live`, `_oracle`, `_order_sweep_live` and `_sweep_live` are all green.
+  - `just fuzz-smoke exif_block`: `Done 32768 runs in 61 second(s)`, exit 0, no crash.
+
+**3. AC2, targeted redirects.** There are 3 pairs × 2 directions × 2 source orders × 2 build orders = 24 cases. The test asserts `cases == 24` and `Ok(())` on the unflipped block.
+- `twins_plans` pairs `plan` with `be` and `cross_plan` with `!be`. That is the byte order of the block each one writes.
+- `table_at` is `exif_position()` for the Exif pairs and `gps_position()` for the GPS pair.
+- `entry_at` `unwrap`s the tag search. A wrong order or position would therefore panic, not pass.
+
+**4. AC3, the sweep.**
+- **The total, re-derived.** A scratch test printed `write(8).len()` for every source × order × build order: sample 154, slack 56, twins 188, the same in every combination. (154 + 56 + 188) = 398 bytes; 398 × 2 × 2 × 4 bases × 8 bits = **50,944**.
+- **The layout.** The scratch print matches the spec's table:
+  - twins `exif_position` is `Some(0)` and `gps_position` is `Some(54)`;
+  - the Exif `value_at`s are 0x829A→84, 0x829D→92, 0x9003→100 and 0x9004→120, the RATIONALs 8 bytes each and the dates 20.
+- **The asserts.** The test asserts `total == 50_944`, `passes == 0` and `length == 16`.
+- **The guard** reads `value_at` of 0x829A and 0x829D from the plan's Exif table, not from literals. It asserts `x.payload == y.payload` and `(16 + vx) ^ (16 + vy) == 8`: 100 ^ 108 = 8.
+- **Red, shown independently, and mutants.** Each mutant was applied to a clean clone of the tip and checked with the full `cargo test --lib` (455 tests):
+
+| mutant | result | caught by |
+|---|---|---|
+| M0: the old "inside the block" loop restored from `dadf812` | FAILED, 453 pass / 2 fail; sweep `passes 16, length 0` | redirect test, sweep |
+| M1: compare only `range.start` | 455 pass, **survives** | none (equivalent, see below) |
+| M2: `None => continue` (skip entries with no planned place) | 455 pass, **survives** | none (equivalent, see below) |
+| M3: `value_at` without `base_at` (`start = 0`) | FAILED, 423 / 32 | redirect test, sweep, plus 30 others |
+| M4: only the first table (`.take(1)`) | FAILED, 454 / 1 | redirect test only (its GPS pair); the sweep's one-bit redirects are in the Exif table, which is first |
+| M5: end = start (`checked_add(0)`) | FAILED, 423 / 32 | redirect test, sweep, plus 30 others |
+
+- **M1 is equivalent.** Once Entries has passed, the parsed length equals `kept.payload.len()`, so the end follows from the start.
+- **M2 is equivalent.** As shown in item 2, `value_at == None` implies `payload_range == None` on every block that passes Entries.
+
+These two are not test gaps: no input can tell them apart from the real code.
+
+**5. AC4, the CHANGELOG.** There is one `[Unreleased] → ### Fixed` entry. It is accurate:
+- **What changed:** each value is now checked at its planned place.
+- **Before and after:** 16 of 50,944 passed before and 0 after, with all 16 now failing `Length`.
+- **SPEC-041's numbers:** "4 of 28,304" matches HANDOFF-095 line 480.
+- **`write` output:** "unchanged for every block the plan builds" holds. `encode` is untouched, and the check is only stricter on blocks that every suite and the fuzz smoke still accept.
+
+**6. AC5, the builder's revert.** HANDOFF-135 records the old loop restored and both outcomes: the redirect test fails at `0x829a -> 0x829d` with `Ok(())`, and the sweep prints `total 50944, passes 16, length 0`. My M0 reproduces this exactly.
+
+**7. Gates at the tip (`707bbee`).**
+
+| gate | result |
+|---|---|
+| `just lint` | exit 0 |
+| `just lint-fuzz` | exit 0; `git status` clean afterwards |
+| `cargo fmt --check` | exit 0 |
+| `cargo +stable clippy --all-targets -- -D warnings` (1.100.1) | exit 0 |
+| `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` | exit 0: 1789 passed, 0 failed, 26 ignored, 0 `SKIP` |
+| `just validate` | ok: 54 artifacts have valid front matter, 239 parse |
+| `just cost-audit` | ok |
+| `just fuzz-smoke exif_block` | 32,768 runs in 61 s, exit 0; `fuzz/Cargo.lock` unchanged |
+| `git diff --quiet origin/main -- fuzz/ tests/oracle-fixtures/ decisions/` | exit 0 |
+| `gh pr checks 96` | 28 of 28 pass on `707bbee`, including MSRV 1.90.0, `test (with pinned ExifTool, oracle REQUIRED)` and the 60 s `exif_block` fuzz smoke |
+
+PR #96 is OPEN and MERGEABLE, with head `707bbee` and auto-merge off.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 30 (estimate)
+- **Source of the number:** none available to the agent; the harness report goes through the orchestrator
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none. The builder added one test helper, `twins_plans`, which the spec did not list; it is test-only and harmless.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none. M1 and M2 survive only because they are equivalent mutants (see item 4).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The measured numbers reproduced exactly.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. A note that some suggested mutants (start-only, skip-`None`) are equivalent, given the Entries check, would have saved a soundness pass.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start `just test` in the background straight away, and script the mutants from the beginning, as I did here.
