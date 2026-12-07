@@ -88,9 +88,9 @@ The design and porting brief are complete and carry named failure modes. The fir
 - [x] STAGE-017 (shipped on 2026-12-07; 1 spec, 294,893 spec tokens + 313,130 orchestration) — exif-core 0.2.0-alpha.2 on crates.io and the v0.2.0-alpha.2 binaries from one tag: STAGE-016's fixes published (SPEC-048); the alpha line continues until the M1 close (jysf)
 - [x] STAGE-010 (shipped on 2026-11-27) — M1d PNG and WebP strip: tag-level inventory parity (SPEC-036), PNG strip (SPEC-037, DEC-021), WebP strip (SPEC-038, DEC-022), ExifTool write parity and audit switch-over (SPEC-039, DEC-023); 4 specs, `exif-audit` now previews PNG and WebP as strippable; `set` operations and MakerNote rules stay out
 - [ ] (not yet defined) — M1e/M1f: HEIC read, IPTC/ICC passthrough, 24 h fuzz gate, publish
-- [ ] STAGE-012 (proposed, priority low) — In-browser EXIF viewer and stripper: exif-core compiled to wasm behind a thin bindings crate, a static page that shows the audit and hands back a stripped file, Pages deploy gated on a browser smoke test checked by ExifTool; starts after SPEC-039, and its first spec is the DEC that admits it to M1 or moves it to M2 (the site is out of scope above)
+- [ ] STAGE-012 (active, priority low; framed 2026-12-07) — In-browser EXIF viewer and stripper: the scope DEC that admits it to M1 or moves it to M2 (SPEC-054; the site is out of scope above), a thin wasm bindings crate over exif-core (SPEC-055), a static page that shows the audit and hands back a stripped file (SPEC-056), a Pages deploy gated on a browser smoke test checked by ExifTool (SPEC-057)
 
-**Count:** 14 shipped / 1 active / 2 pending
+**Count:** 14 shipped / 2 active / 1 pending
 
 ## Dependencies
 
