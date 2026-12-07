@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-014                     # stable, zero-padded, continuous across the repo
-  status: proposed                  # proposed | active | shipped | cancelled | on_hold
+  status: active                    # proposed | active | shipped | cancelled | on_hold
   priority: medium                  # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -55,18 +55,19 @@ Follow-ups to STAGE-007's relocatable Exif block, found by its specs' verifies a
 
 ## Why Now
 
-Proposed, not scheduled. STAGE-007 shipped on 2026-12-02 with all four of its framed specs; these four items were left in its backlog. jysf chose at the STAGE-007 close to move them here rather than hold the pre-release. Order and timing against the pre-release and M1e are open.
+Started 2026-12-07 by jysf, after STAGE-017 published STAGE-016's fixes as 0.2.0-alpha.2. STAGE-007 shipped on 2026-12-02 with all four of its framed specs; these four items were left in its backlog. jysf chose at the STAGE-007 close to move them here rather than hold the pre-release. Order and timing against the pre-release and M1e are open.
 
 ## Success Criteria
 
 - The block self-check compares each value at the position the plan gave it, and the bit-flip sweep that found 4 passing flips of 28,304 finds none.
 - The block judge sees a changed byte inside a value ExifTool prints as `(Binary data N bytes)`, shown red, within the record size budget.
-- No live test decodes ExifTool's output with `from_utf8_lossy`.
+- No test that compares or records ExifTool's output decodes it with `from_utf8_lossy` (SPEC-051 for the block sweeps, SPEC-053 for the rest).
 
 ## Scope
 
 ### In scope
 - The four backlog items below, each its own spec.
+- SPEC-053, added at frame (2026-12-07, jysf): lossless decoding in every other oracle reader, which the same rule covers.
 
 ### Explicitly out of scope
 - New block features, new containers, MakerNote relocation.
@@ -75,20 +76,25 @@ Proposed, not scheduled. STAGE-007 shipped on 2026-12-02 with all four of its fr
 
 Moved from STAGE-007 at its close (2026-12-02), text unchanged.
 
-- [ ] (not yet written) — [S] Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
-- [ ] (not yet written) — [S] Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (16 lines in the SPEC-026 records: 4 on the `precedence` pin, 12 in `oecf-sfr-dsd`); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1
-- [ ] (not yet written) — [XS] Lossless decode in the older sweep tests: `exif_block_sweep_live.rs` (SPEC-025) and `exif_block_order_sweep_live.rs` (SPEC-041) still read ExifTool's output with `from_utf8_lossy`, the fault SPEC-026 verify round 1 found in the block judge; move them onto `tests/support/exif_block_judge.rs`'s `decode_lossless`. Noted at SPEC-026 ship
-- [ ] (not yet written) — [XS] Live check of a policy-emptied Exif IFD: no live shape has an Exif IFD the policy empties, so only the unit tests, AC1 and the fuzz presence check see that case, not ExifTool; add one to `tests/exif_block_policy_live.rs`, plus a 2-byte `exif_block` fuzz seed (base word, no policy byte). Noted at SPEC-027 verify
+- [ ] SPEC-049 (frame) — [S] Block self-check at planned positions: SPEC-025's readback compares each value where its offset points, not where the plan placed it, so 4 of 28,304 single-bit flips pass (an offset redirected to another entry with an identical value); found at SPEC-041 verify round 2, pre-existing
+- [ ] SPEC-050 (frame) — [S] Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (16 lines in the SPEC-026 records: 4 on the `precedence` pin, 12 in `oecf-sfr-dsd`); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1
+- [ ] SPEC-051 (frame) — [XS] Lossless decode in the older sweep tests: `exif_block_sweep_live.rs` (SPEC-025) and `exif_block_order_sweep_live.rs` (SPEC-041) still read ExifTool's output with `from_utf8_lossy`, the fault SPEC-026 verify round 1 found in the block judge; move them onto `tests/support/exif_block_judge.rs`'s `decode_lossless`. Noted at SPEC-026 ship
+- [ ] SPEC-052 (frame) — [XS] Live check of a policy-emptied Exif IFD: no live shape has an Exif IFD the policy empties, so only the unit tests, AC1 and the fuzz presence check see that case, not ExifTool; add one to `tests/exif_block_policy_live.rs`, plus a 2-byte `exif_block` fuzz seed (base word, no policy byte). Noted at SPEC-027 verify
 
-**Count:** 0 shipped / 0 active / 4 pending
+- [ ] SPEC-053 (frame) — [M] Lossless decode in every oracle reader: the PNG, WebP, JPEG and TIFF oracles, the strip, I3, inventory and audit records and `tests/support/tools.rs` still use `from_utf8_lossy`; `exiftool-strip/com-over-embedded.txt` already holds U+FFFD; re-record what changes. Added at frame, 2026-12-07 (jysf chose a separate spec over widening SPEC-051)
+
+**Count:** 0 shipped / 5 active / 0 pending
 
 ## Design Notes
 
-Cross-cutting design decisions that span multiple specs within this
-stage but aren't weighty enough for their own DEC file. Keep short.
+**Order (frame, 2026-12-07):** SPEC-051 → SPEC-052 → SPEC-049 → SPEC-050 → SPEC-053, one at a time.
+- SPEC-051 first: XS and test-only, and SPEC-050 and SPEC-053 build on the lossless decoding it puts in the sweeps.
+- SPEC-052 next: XS, independent (one live shape and one fuzz seed).
+- SPEC-049 is the stage's only `src/` change (the block self-check).
+- SPEC-050 changes the judge and the record format, so it follows the specs that read the judge.
+- SPEC-053 is the widest (about 20 readers and a re-record), so it goes last, on settled helpers.
 
-Link to `DEC-*` entries for the weighty decisions. This section is
-for glue: shared patterns, naming conventions, small tradeoffs.
+**Frame finding:** `grep -rn from_utf8_lossy tests/` lists about 20 oracle readers outside the Exif block sweeps, and `tests/oracle-fixtures/exiftool-strip/com-over-embedded.txt` holds U+FFFD on five lines (`File:Comment`), the only committed record that does. jysf chose SPEC-053 over widening SPEC-051.
 
 ## Dependencies
 
