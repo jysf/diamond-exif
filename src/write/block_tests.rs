@@ -437,6 +437,146 @@ fn slack_source(be: bool) -> Vec<u8> {
     build(be, &[ifd0, exif])
 }
 
+/// Three pairs of out-of-line entries holding byte-identical values: two
+/// RATIONALs in the Exif IFD, two ASCII dates in the Exif IFD and two
+/// RATIONAL[3] in the GPS IFD (SPEC-049). An offset redirected from one entry
+/// to its twin's value reads the same bytes, so only the planned place tells.
+fn twins_source(be: bool) -> Vec<u8> {
+    let (n, dt) = ascii("2031:02:03 04:05:06");
+    let ifd0 = vec![ptr(0x8769, 1), ptr(0x8825, 2)];
+    let exif = vec![
+        e(0x9003, ASCII, n, dt.clone()),
+        e(0x9004, ASCII, n, dt),
+        e(0x829A, RATIONAL, 1, rationals(be, &[(1, 250)])),
+        e(0x829D, RATIONAL, 1, rationals(be, &[(1, 250)])),
+    ];
+    let gps = vec![
+        e(
+            0x0002,
+            RATIONAL,
+            3,
+            rationals(be, &[(50, 1), (4, 1), (0, 1)]),
+        ),
+        e(
+            0x0004,
+            RATIONAL,
+            3,
+            rationals(be, &[(50, 1), (4, 1), (0, 1)]),
+        ),
+    ];
+    build(be, &[ifd0, exif, gps])
+}
+
+/// The two plans every SPEC-049 test checks: same order, then crossed order.
+/// Each is paired with the byte order of the block it writes.
+fn twins_plans(data: &[u8], be: bool) -> [(ExifBlock<'_>, bool); 2] {
+    [(plan(data), be), (cross_plan(data, be), !be)]
+}
+
+#[test]
+fn self_check_rejects_an_offset_redirected_to_an_identical_value() {
+    let pairs = [
+        (0x829Au16, 0x829Du16, true),
+        (0x9003, 0x9004, true),
+        (0x0002, 0x0004, false),
+    ];
+    let mut cases = 0;
+    for be in [false, true] {
+        let data = twins_source(be);
+        for (p, block_be) in twins_plans(&data, be) {
+            let block = p.write(8).unwrap();
+            assert_eq!(check_block(&p, 8, &block), Ok(()));
+            for (a, b, in_exif) in pairs {
+                let table_at = if in_exif {
+                    p.exif_position()
+                } else {
+                    p.gps_position()
+                };
+                let table_at = usize::try_from(table_at.unwrap()).unwrap();
+                for (from, to) in [(a, b), (b, a)] {
+                    let ex = entry_at(block_be, &block, table_at, from);
+                    let ey = entry_at(block_be, &block, table_at, to);
+                    let mut corrupted = block.clone();
+                    let target: [u8; 4] = block[ey + 8..ey + 12].try_into().unwrap();
+                    corrupted[ex + 8..ex + 12].copy_from_slice(&target);
+                    assert_eq!(
+                        check_block(&p, 8, &corrupted),
+                        Err(BlockCheck::Length),
+                        "be {be} block_be {block_be} {from:#06x} -> {to:#06x}"
+                    );
+                    cases += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(cases, 24);
+}
+
+#[test]
+fn every_single_bit_flip_fails_the_self_check() {
+    // The population must hold a one-bit redirect, or the sweep proves nothing
+    // about the planned place: at base 16 the two RATIONAL values of the Exif
+    // IFD differ in bit 3 of their offsets alone.
+    {
+        let data = twins_source(false);
+        let p = plan(&data);
+        let exif = p.tables.iter().find(|t| t.ifd == BlockIfd::Exif).unwrap();
+        let at = |tag: u16| exif.kept.iter().find(|k| k.tag == tag).unwrap();
+        let (x, y) = (at(0x829A), at(0x829D));
+        assert_eq!(x.payload, y.payload);
+        let (vx, vy) = (x.value_at.unwrap(), y.value_at.unwrap());
+        assert_eq!((16 + vx) ^ (16 + vy), 8);
+    }
+
+    let (mut total, mut passes, mut length) = (0usize, 0usize, 0usize);
+    let mut first_passes: Vec<String> = Vec::new();
+    for be in [false, true] {
+        let sources = [
+            ("sample", sample(be)),
+            ("slack", slack_source(be)),
+            ("twins", twins_source(be)),
+        ];
+        for (name, data) in &sources {
+            for cross in [false, true] {
+                let p = if cross {
+                    cross_plan(data, be)
+                } else {
+                    plan(data)
+                };
+                for base in [8u32, 16, 1000, 4096] {
+                    let block = p.write(base).unwrap();
+                    for byte in 0..block.len() {
+                        for bit in 0..8 {
+                            let mut flipped = block.clone();
+                            flipped[byte] ^= 1 << bit;
+                            total += 1;
+                            match check_block(&p, base, &flipped) {
+                                Ok(()) => {
+                                    passes += 1;
+                                    if first_passes.len() < 8 {
+                                        first_passes.push(format!(
+                                            "({name}, be {be}, cross {cross}, base {base}, byte {byte}, bit {bit})"
+                                        ));
+                                    }
+                                }
+                                Err(BlockCheck::Length) => length += 1,
+                                Err(_) => {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("sweep: total {total}, passes {passes}, length {length}");
+    for t in &first_passes {
+        println!("pass: {t}");
+    }
+    assert_eq!(total, 50_944);
+    assert_eq!(passes, 0, "first passing flips: {first_passes:?}");
+    assert_eq!(length, 16);
+}
+
 /// Flip bit 0 of block byte `index` through the fault hook, then write.
 fn write_with_flip(p: &ExifBlock<'_>, index: usize) -> Result<Vec<u8>, BlockError> {
     fault::FLIP.with(|f| f.set(Some(index)));
@@ -1192,7 +1332,7 @@ fn check_block_cross_order_rejects_each_corruption() {
 #[test]
 fn check_block_cross_order_accepts_what_it_wrote() {
     for src_be in [false, true] {
-        for data in [sample(src_be), slack_source(src_be)] {
+        for data in [sample(src_be), slack_source(src_be), twins_source(src_be)] {
             let p = cross_plan(&data, src_be);
             for base in [8u32, 1000] {
                 let bytes = p.write(base).unwrap();

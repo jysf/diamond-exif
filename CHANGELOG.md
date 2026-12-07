@@ -8,6 +8,10 @@ the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
 
 ## [Unreleased]
 
+### Fixed
+
+- The Exif block's self-check now checks each out-of-line value at the place the plan gave it (SPEC-049, found at SPEC-041 verify round 2, pre-existing since SPEC-025). It compared each value where its offset pointed and only that the value lay inside the block, so an offset redirected to another entry's byte-identical value (for example DateTimeOriginal and DateTimeDigitized, or two equal RATIONALs) passed. Over every single-bit flip of 3 test blocks (50,944 flips: 2 source orders, 2 build orders, 4 bases), 16 passed before and 0 pass after, all 16 now failing `BlockCheck::Length`; SPEC-041's verify had seen 4 of 28,304. `write` output is unchanged for every block the plan builds.
+
 ## [0.2.0-alpha.2] - 2026-12-07
 
 This release carries the fixes from an external review of `0.2.0-alpha.1` (SPEC-043 to SPEC-047). The public API has not changed. It is still an alpha: pin it exactly (`exif-core = "=0.2.0-alpha.2"`); any `0.2.0-alpha.N` may change the API (DEC-024). The `exif-audit` binaries for the same version are on the GitHub release.
