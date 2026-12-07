@@ -130,15 +130,15 @@ No new DEC. DEC-024 items 2 to 7 apply unchanged, read with `0.2.0-alpha.2`: one
 
 ## Release Pre-Flight
 
-*At ship (2026-12-07): `[~]` = the `[now]` part verified in build and independently in verify (manifest and both locks at `0.2.0-alpha.2`; a clean clone packs 54 files, 293.6 KiB compressed, and `cargo publish --locked --dry-run` passes; the smoke passes on the unpacked package and fails on `=0.2.0-alpha.1` from crates.io); the `[cut]` part is jysf's.*
+*At ship (2026-12-07): `[~]` = the `[now]` part verified in build and independently in verify (manifest and both locks at `0.2.0-alpha.2`; a clean clone packs 54 files, 293.6 KiB compressed, and `cargo publish --locked --dry-run` passes; the smoke passes on the unpacked package and fails on `=0.2.0-alpha.1` from crates.io); the `[cut]` part is jysf's.* *At the cut (2026-12-07): every `[cut]` part checked; see the Cut Record.*
 
 Timing: `[now]` verified in Phase 1 (build or verify) with evidence; `[cut]` only after the tag or the publish, by jysf.
 
-- [~] **1. Version / tag integrity & build provenance** `[now]` for the manifest, `[cut]` for the tag. `Cargo.toml`, `Cargo.lock`, `fuzz/Cargo.lock`, `tests/release_layout.rs` and the changelog heading say `0.2.0-alpha.2`. At the cut: one annotated tag `v0.2.0-alpha.2` on the release commit (`git ls-remote --tags origin`); `release.yml`'s check job passes; the binary prints `exif-audit 0.2.0-alpha.2 (<sha>)`; crates.io shows `0.2.0-alpha.2`.
-- [ ] **2. Artifact trust on a clean host** `[cut]`, binary only: `gh release download v0.2.0-alpha.2 ...` then `shasum -a 256 -c` (the README's Install steps). The crate: `N/A`, compiled by the consumer.
-- [~] **3. Distribution-channel trust** `[now]` and `[cut]`. `[now]`: from a clean clone of the pushed branch, `cargo package --list` shows only `src/`, `Cargo.toml`, `README.md`, the two licences and cargo's generated files; `cargo publish --locked --dry-run` passes. `[cut]`: a fresh crate with `exif-core = "=0.2.0-alpha.2"` resolves it from crates.io and builds; docs.rs builds the version.
+- [x] **1. Version / tag integrity & build provenance** `[now]` for the manifest, `[cut]` for the tag. `Cargo.toml`, `Cargo.lock`, `fuzz/Cargo.lock`, `tests/release_layout.rs` and the changelog heading say `0.2.0-alpha.2`. At the cut: one annotated tag `v0.2.0-alpha.2` on the release commit (`git ls-remote --tags origin`); `release.yml`'s check job passes; the binary prints `exif-audit 0.2.0-alpha.2 (<sha>)`; crates.io shows `0.2.0-alpha.2`.
+- [x] **2. Artifact trust on a clean host** `[cut]`, binary only: `gh release download v0.2.0-alpha.2 ...` then `shasum -a 256 -c` (the README's Install steps). The crate: `N/A`, compiled by the consumer.
+- [x] **3. Distribution-channel trust** `[now]` and `[cut]`. `[now]`: from a clean clone of the pushed branch, `cargo package --list` shows only `src/`, `Cargo.toml`, `README.md`, the two licences and cargo's generated files; `cargo publish --locked --dry-run` passes. `[cut]`: a fresh crate with `exif-core = "=0.2.0-alpha.2"` resolves it from crates.io and builds; docs.rs builds the version.
 - [x] **4. Data isolation** `N/A`: the library does no I/O; the CLI reads only the paths named (DEC-011).
-- [~] **5. Runtime smoke on a clean host** `[now]` and `[cut]`. A scratch consumer outside the repo, with `gps-carrier-list-info.webp` = `fuzz/seeds/rewrite_webp/gps-carrier-list-info` without its first byte (`tail -c +2`) copied beside it, runs:
+- [x] **5. Runtime smoke on a clean host** `[now]` and `[cut]`. A scratch consumer outside the repo, with `gps-carrier-list-info.webp` = `fuzz/seeds/rewrite_webp/gps-carrier-list-info` without its first byte (`tail -c +2`) copied beside it, runs:
   ```rust
   use exif_core::audit::{audit, preview, Disposition};
   use exif_core::{strip, StripPolicy};
@@ -154,7 +154,7 @@ Timing: `[now]` verified in Phase 1 (build or verify) with evidence; `[cut]` onl
   }
   ```
   `[now]`: against the **unpacked package** (`target/package/exif-core-0.2.0-alpha.2`, a `path` dependency), and shown red against `exif-core = "=0.2.0-alpha.1"` from crates.io. `[cut]`: the same crate with `exif-core = "=0.2.0-alpha.2"` from crates.io. The binaries: `release.yml`'s smoke runs, and `tests/cli.rs`'s racer test runs in CI on the release commit.
-- [ ] **6. Rollback / uninstall** `[cut]`. Binary: `gh release delete v0.2.0-alpha.2 --cleanup-tag --yes`. Crate: `cargo yank --version 0.2.0-alpha.2 exif-core` (no rehearsal possible; DEC-024 item 7). Consumers pinned to `=0.2.0-alpha.1` are unaffected either way.
+- [x] **6. Rollback / uninstall** `[cut]`. Binary: `gh release delete v0.2.0-alpha.2 --cleanup-tag --yes`. Crate: `cargo yank --version 0.2.0-alpha.2 exif-core` (no rehearsal possible; DEC-024 item 7). Consumers pinned to `=0.2.0-alpha.1` are unaffected either way.
 
 ## Acceptance Criteria
 
@@ -198,7 +198,19 @@ The tag and the publish (jysf, Phase 2); any change to `src/`, `.github/`, DEC-0
 
 ## Cut Record
 
-*Filled after Phase 2.*
+**Cut 2026-12-07 by jysf, in DEC-024 item 3's order; checks recorded by claude-opus-5-5.**
+- **Changelog date:** PR #91 merged on 2026-12-07 (`6f93d72`), so PR #92 moved the `[0.2.0-alpha.2]` heading from 2026-12-06 to 2026-12-07 before the tag (`d69a5d7`).
+- **Tag:** the annotated tag `v0.2.0-alpha.2` (tag object `27c991d`) points at `d69a5d7`, the merge of PR #92 and `main`'s tip. It is the only `v0.2.0-alpha.2` tag on origin.
+- **Binaries:** `release.yml` run 47784841224 succeeded: the tag check, three builds with smoke, and the checksums and release jobs (finished 2026-12-07T08:56Z).
+- **GitHub pre-release:** https://github.com/jysf/diamond-exif/releases/tag/v0.2.0-alpha.2 is marked pre-release, with three archives and `SHA256SUMS`.
+  - A `gh release download` passes `shasum -a 256 -c` for all three.
+  - The `aarch64-apple-darwin` binary prints `exif-audit 0.2.0-alpha.2 (d69a5d7)`.
+- **crates.io:** `exif-core 0.2.0-alpha.2` was published at 2026-12-07T08:58:53Z, after the release run, with checksum `fd1dc8d0…` and the repository link. Not yanked; `0.2.0-alpha.1` is unchanged.
+- **Consumer smoke:** a fresh crate with `exif-core = "=0.2.0-alpha.2"` (rustc 1.90.0, no path dependency) resolves it from the crates.io index and prints `kept_unread=0 reliable=true list_after_strip=false` on `gps-carrier-list-info`; the same crate on `=0.2.0-alpha.1` printed `kept_unread=1` and failed at design, build and verify.
+- **docs.rs:** built (`doc_status: true`); https://docs.rs/exif-core/0.2.0-alpha.2/exif_core/ answers 200.
+- **Rollback:** recorded, not exercised: `gh release delete v0.2.0-alpha.2 --cleanup-tag --yes` (flags checked against gh 2.106.0) and `cargo yank --version 0.2.0-alpha.2 exif-core` (checked against cargo 1.90.0 `--help`).
+
+**User outcome:** before, the published `exif-audit` could be made to read files outside the tree it was given by a directory swapped for a symlink mid-scan, and the published crate's preview told a user a PNG or WebP carrier was kept when strip removed it. Now `exif-core = "=0.2.0-alpha.2"` and the `v0.2.0-alpha.2` binaries carry every STAGE-016 fix; consumers pinned to `=0.2.0-alpha.1`, monorail-000 among them, are unaffected until they move.
 
 ---
 

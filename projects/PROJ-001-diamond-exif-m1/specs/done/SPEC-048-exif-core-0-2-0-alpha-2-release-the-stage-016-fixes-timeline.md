@@ -12,4 +12,4 @@ Cycle prompts live in `prompts/SPEC-048-<cycle>.md`.
 - [x] build — 2026-12-07 (claude-sonnet-5-5): HANDOFF-129, red d362c09, green 4241f23; AC1 to AC8, Phase 1 PR; 54 files, 293.6KiB compressed, dry run passes; smoke red on alpha.1, green on the package
 - [x] verify — 2026-12-07 (claude-opus-5-5, HANDOFF-130): APPROVED at 6247e2e in one round; own clean-clone package and dry run, own consumer smoke, claim-by-claim changelog check, all gates (1,780 passed); 130,023 tokens
 - [x] ship — 2026-12-07 (claude-opus-5-5): prep-complete, cut-deferred; PR #91 for jysf's merge; 294,893 spec tokens against 350,000 estimated
-- [ ] cut — jysf, DEC-024 item 3's order (change the changelog date to the merge day first)
+- [x] cut — 2026-12-07 (jysf; checks recorded by claude-opus-5-5): changelog dated by PR #92; tag v0.2.0-alpha.2 on d69a5d7; release.yml 47784841224 green; checksums and --version ok; crates.io 0.2.0-alpha.2 at 08:58Z; consumer smoke from crates.io green; docs.rs built

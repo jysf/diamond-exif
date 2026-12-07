@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-017                     # stable, zero-padded, continuous across the repo
-  status: active                    # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: diamond-exif
 
 created_at: 2026-12-06
-shipped_at: null
+shipped_at: 2026-12-07
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -41,7 +41,12 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 313130
+      estimated_usd: null
+      recorded_at: 2026-12-07
+      notes: "Measured by the orchestrator from transcript 6543613a (Opus 5.5), every main-loop message from the session start (2026-12-07T07:40Z, the takeover from the STAGE-016 orchestrator) to 2026-12-07T09:00Z (the crates.io check after the publish): 99 de-duplicated messages, each counted once with its largest output, sidechains excluded; input 226 + output 61,445 + cache_creation 251,459, cache reads (22,669,429) excluded, as at STAGE-015 and STAGE-016. Covers the takeover report, the alpha-or-stable answer, this stage's frame, SPEC-048's design and probes, two handoffs and their reconciliation, the ship, the PR #92 date fix and the cut checks, so it is a floor: the close itself after 09:00Z is not in it. The build and verify subagents are in SPEC-048's cost sessions. USD left null: no Opus rate is recorded in the repo."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -99,21 +104,18 @@ The fixes STAGE-016 put on `main` reach the people who use the published version
 
 ## Stage-Level Reflection
 
-*Filled in when status moves to shipped. Run Prompt 1c (Stage Ship) in
-FIRST_SESSION_PROMPTS.md to draft this.*
-
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m — only if this stage was
-  framed with `just frame-stage`. Counts outlines whose scope held from frame to
-  ship. A low number means framing ran ahead of what was knowable; a high one
-  means it's paying for itself.>
-- **What changed between starting and shipping?** <one sentence>
+- **Did we deliver the outcome in "What This Stage Is"?** Yes. `exif-core 0.2.0-alpha.2` is on crates.io and the `v0.2.0-alpha.2` binaries are on the GitHub pre-release, cut from one tag by DEC-024's process. Each success criterion is met:
+  - A fresh crate pinned to `=0.2.0-alpha.2` resolves it from crates.io and passes the carrier smoke, which fails on `=0.2.0-alpha.1`.
+  - The pre-release has three archives and `SHA256SUMS`; all three pass `shasum -c`, and the binary prints `exif-audit 0.2.0-alpha.2 (d69a5d7)`.
+  - The `[0.2.0-alpha.2]` changelog section covers every `src/` commit since `v0.2.0-alpha.1` (SPEC-043 to SPEC-047), each claim checked against the code by build and, independently, by verify.
+- **How many specs did it actually take?** 1 of 1 planned (SPEC-048), size S as estimated, one verify round. Spec cost 294,893 tokens against 350,000 estimated (0.84×); orchestration 313,130 (a floor), so the stage cost 608,023 in all, against STAGE-015's 1,304,827 for the first publish.
+- **How many outlines survived unchanged?** Not framed with `just frame-stage`; n/a.
+- **What changed between starting and shipping?** One step was added at the cut: PR #92 moved the changelog date to the merge day (2026-12-07) before the tag, as the spec's cut note foresaw. Nothing else.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** (Prompt 1d step 7) Every
-  `type: lesson` signal in `/guidance/signals.yaml` owned by this stage close
-  was walked — codified (at its bar), left `watch`, or dropped. No silent carry.
-  - <note what codified / what's still watch + its N>
+  - None codified. One-off, not a signal: a release guard should derive every expected version string from the version constant. SPEC-042's README needle was the literal `=0.2.0-alpha.1`, so a stale README would have passed this release; SPEC-048 replaced it with `readme_problems`.
+- **Signals dispositioned at this close?** All five stage-close lesson signals were walked; none recurred and none reached its bar:
+  - `check-then-open-needs-a-safe-open` (N=2), `equality-guard-plants-must-vary-in-kind` (N=1), `hand-typed-mirrors-of-a-decision-table-drift` (N=1): no occurrence; stay watch.
+  - `text-guards-over-config-invite-open-ended-mutant-rounds` (N=1) and `design-must-tabulate-the-state-it-introduces` (N=1): applied at SPEC-048's design, and verify approved in one round with no guard findings. Positive data points, not occurrences; stay watch.
 - **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items — record below-bar ones as `watch` signals; don't codify yet>
+  - No. SPEC-048's reflection item 1 (measure the bump in a scratch clone at design, so build is a transcription) restates AGENTS.md §12's measure-before-build rule, which already holds it.
+- **Follow-up work.** None from this stage. STAGE-014 (block hardening) is next; then framing M1e/M1f with the 24 h fuzz gate. Telling monorail-000 about `0.2.0-alpha.2` is jysf's call; its exact pin of `=0.2.0-alpha.1` keeps working.
