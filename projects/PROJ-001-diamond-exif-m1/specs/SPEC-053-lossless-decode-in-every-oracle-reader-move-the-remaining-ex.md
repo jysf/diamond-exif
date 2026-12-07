@@ -79,7 +79,7 @@ cost:
 
 ## Context
 
-About 20 oracle readers outside the Exif block sweeps still decode ExifTool's stdout with `from_utf8_lossy` (the PNG, WebP, JPEG and TIFF oracles, the strip, I3, inventory and audit records, `tests/support/tools.rs`), against AGENTS.md §15's lossless-decode rule. At least one committed record is already lossy: `tests/oracle-fixtures/exiftool-strip/com-over-embedded.txt` holds U+FFFD replacement characters (found at STAGE-014 frame, 2026-12-07). jysf chose a separate spec for this on 2026-12-07 rather than widening SPEC-051.
+About 20 oracle readers outside the Exif block sweeps still decode ExifTool's stdout with `from_utf8_lossy` (the PNG, WebP, JPEG and TIFF oracles, the strip, I3, inventory and audit records, `tests/support/tools.rs`, and `tests/support/sweep.rs`'s `exiftool_listx`, which SPEC-051 left here because the PNG and WebP strip sweeps include it), against AGENTS.md §15's lossless-decode rule. At least one committed record is already lossy: `tests/oracle-fixtures/exiftool-strip/com-over-embedded.txt` holds U+FFFD replacement characters (found at STAGE-014 frame, 2026-12-07). jysf chose a separate spec for this on 2026-12-07 rather than widening SPEC-051.
 
 ## Goal
 
