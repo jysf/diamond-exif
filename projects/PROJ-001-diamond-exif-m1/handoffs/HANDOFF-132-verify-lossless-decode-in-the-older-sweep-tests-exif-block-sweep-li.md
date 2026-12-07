@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 123950             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 40
+  duration_minutes: 11
   branch: chore/spec-051-lossless-sweep-decode
   pr: https://github.com/jysf/diamond-exif/pull/94
   completed_at: 2026-12-07
-  notes: "tokens_total null: the verifier cannot see its own spend; the orchestrator records the harness figure. Approved at 0563a8c (code unchanged since 40a3671)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total null: the verifier cannot see its own spend; the orchestrator records the harness figure. Approved at 0563a8c (code unchanged since 40a3671). tokens_total 123,950 and duration_minutes 11 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 43 tool uses, duration_ms 678,234), replacing the verifier's estimate of 40 minutes."
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-132: Lossless decode in the older sweep tests (exif_block_sweep_live, exif_block_order_sweep_live) (verify)

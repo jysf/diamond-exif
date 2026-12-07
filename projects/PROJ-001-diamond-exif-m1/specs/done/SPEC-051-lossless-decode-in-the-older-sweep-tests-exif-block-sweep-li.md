@@ -6,19 +6,19 @@
 task:
   id: SPEC-051
   type: story                      # epic | story | task | bug | chore
-  cycle: verify                     # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: XS                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: XS            # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,30 @@ cost:
       duration_minutes: 10
       recorded_at: 2026-12-07
       notes: "tokens_total left null by the builder: it cannot see its own spend. tokens_total 109,262 and duration_minutes 10 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 29 tool uses, duration_ms 599,224). Red a4e7053, green 40a3671, PR #94 at 8914cf8."
+    - cycle: verify
+      handoff: HANDOFF-132
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 123950
+      estimated_usd: null
+      duration_minutes: 11
+      recorded_at: 2026-12-07
+      notes: "tokens_total null: the verifier cannot see its own spend; the orchestrator records the harness figure. Approved at 0563a8c (code unchanged since 40a3671). tokens_total 123,950 and duration_minutes 11 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 43 tool uses, duration_ms 678,234), replacing the verifier's estimate of 40 minutes."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-07
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-014's orchestration cost at its close)."
   totals:
-    tokens_total: 109262
+    tokens_total: 233212
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-07
 ---
 
 # SPEC-051: Lossless decode in the older sweep tests: `exif_block_sweep_live.rs` (SPEC-025) and `exif_block_order_sweep_live.rs` (SPEC-041) still read ExifTool's output with `from_utf8_lossy`, the fault SPEC-026 verify round 1 found in the block judge; move them onto `tests/support/exif_block_judge.rs`'s `decode_lossless`. Noted at SPEC-026 ship
@@ -159,34 +179,17 @@ Written first, red before the change:
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
-
 1. **What would I do differently next time?**
-   — <answer>
+   — Nothing large. Probing every decode live at design (118 reads, all valid UTF-8) settled that this was preventive and found the one real hazard before the build: `decode_lossless` doubles backslashes, which would have corrupted the order sweep's JSON, so that path decodes strictly. The text guard was closed in writing at design, and verify approved in one round with no mutant requests. Next time the build handoff should say which numbers the handback must quote (red output, red-proof messages, before/after summary lines, gates); HANDOFF-131's handback left them out and the verifier recorded them instead.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No DEC changes. The closed-guard pattern (rules and files named, residuals accepted in writing, behaviour tests carrying the real protection) held: it is the counter-measure for the lesson `text-guards-over-config-invite-open-ended-mutant-rounds`, and this is one more spec where it kept verify to one round. Not a new signal.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new one. Both sweeps still read part of ExifTool's output through `tests/support/sweep.rs`'s lossy `exiftool_listx`; that is already SPEC-053's scope.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — design
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — none (test-only). Before: the two Exif-block sweeps decoded ExifTool's output with `from_utf8_lossy`, so two readings differing only in a non-UTF-8 byte compared equal. After: they decode losslessly (or refuse, for JSON), shown red against lossy stubs; the live sweep summaries are byte-identical before and after.
