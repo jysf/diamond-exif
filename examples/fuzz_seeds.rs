@@ -3060,8 +3060,8 @@ fn rewrite_webp_seeds() -> Vec<(String, Vec<u8>)> {
 /// `fuzz/shared/exif_block_invariants.rs`). Every shape of the AC10 grid, the
 /// DNG and a JPEG's Exif TIFF blob (both byte orders, the refusals too) at bases
 /// 8 and 1000; the design sample at a base inside the header (0), an odd base
-/// made even (7 reads as 6) and the largest (65534); an empty input and a
-/// one-byte one.
+/// made even (7 reads as 6) and the largest (65534); an empty input, a
+/// one-byte one and a two-byte one (the base word alone).
 fn exif_block_seeds() -> Vec<(String, Vec<u8>)> {
     let mut shapes = exif_block_shapes::grid();
     for be in [false, true] {
@@ -3107,6 +3107,9 @@ fn exif_block_seeds() -> Vec<(String, Vec<u8>)> {
     }
     out.push(("short-empty".to_string(), Vec::new()));
     out.push(("short-one-byte".to_string(), vec![8]));
+    // SPEC-052: the first length still too short for the header, the base word
+    // with no policy byte.
+    out.push(("short-base-word-only".to_string(), vec![8, 0]));
 
     // SPEC-041: bit 0 of the base word asks for the other byte order. Every
     // cross-order shape (both source orders) at base 8, and a few at base 1000.
