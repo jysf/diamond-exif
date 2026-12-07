@@ -230,6 +230,12 @@ fn listing(stdout: &str) -> BTreeMap<String, BTreeSet<String>> {
     out
 }
 
+/// The reader pass's listing of ExifTool's raw stdout. (Red-commit stub: it
+/// still decodes lossily.)
+fn read_listing(stdout: &[u8]) -> BTreeMap<String, BTreeSet<String>> {
+    listing(&String::from_utf8_lossy(stdout))
+}
+
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_string()).collect()
 }
@@ -482,4 +488,25 @@ fn exiftool_offset_tags_are_all_omitted() {
         omitted_extras
     );
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+// ── unit tests (no ExifTool) ────────────────────────────────────────────────
+
+/// A one-file `-a -G1 -s -n -u` output whose one value line ends in `byte`.
+fn listing_bytes(byte: u8) -> Vec<u8> {
+    let mut out =
+        b"======== dir/a.tif\n[IFD0]          Artist                          : ab".to_vec();
+    out.push(byte);
+    out.extend_from_slice(b"cd\n");
+    out
+}
+
+/// AC3: two outputs that differ only in a byte that is not UTF-8 must not
+/// compare equal, which is what a lossy decode (both become U+FFFD) did.
+#[test]
+fn read_listing_keeps_a_non_utf8_byte() {
+    let (ff, fe) = (listing_bytes(0xFF), listing_bytes(0xFE));
+    assert_ne!(read_listing(&ff), read_listing(&fe));
+    // The control: the same bytes twice give equal listings.
+    assert_eq!(read_listing(&ff), read_listing(&ff));
 }

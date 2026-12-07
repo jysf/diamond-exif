@@ -402,6 +402,12 @@ fn exiftool_json(files: &[PathBuf], alarm: u64) -> Result<String, String> {
     }
 }
 
+/// ExifTool's JSON stdout as text, or an `Err` for a byte that is not UTF-8.
+/// (Red-commit stub: it still decodes lossily.)
+fn json_text(stdout: &[u8]) -> Result<String, String> {
+    Ok(String::from_utf8_lossy(stdout).into_owned())
+}
+
 fn workers() -> usize {
     std::thread::available_parallelism().map_or(2, |n| n.get().min(8))
 }
@@ -834,4 +840,26 @@ fn tolerance_is_derived_from_the_plans_omissions() {
     let fate = fate_of((0, 0x8828, 7));
     assert_eq!(fate, Fate::Omitted(OmitReason::ByteOrder));
     assert!(!never_reaches_the_converter(&fate));
+}
+
+/// AC3: JSON that is valid UTF-8 comes back unchanged (the control).
+#[test]
+fn json_text_passes_valid_json_unchanged() {
+    let json = "[{\"SourceFile\": \"a.tif\", \"IFD0:Artist\": \"caf\u{e9} \\\"x\\\"\"}]\n";
+    assert_eq!(json_text(json.as_bytes()), Ok(json.to_string()));
+}
+
+/// AC3: a byte that is not UTF-8 is an error naming its offset, not a U+FFFD
+/// that two different readings would share.
+#[test]
+fn json_text_refuses_a_non_utf8_byte() {
+    let mut bytes = b"[{\"a\": \"ab".to_vec();
+    let offset = bytes.len();
+    bytes.push(0xFF);
+    bytes.extend_from_slice(b"cd\"}]\n");
+    let err = json_text(&bytes).expect_err("a non-UTF-8 byte must be refused");
+    assert!(
+        err.contains(&format!("offset {offset}")),
+        "the error does not name offset {offset}: {err}"
+    );
 }
