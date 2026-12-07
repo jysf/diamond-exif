@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-07
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-048
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                    # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 40
+  branch: chore/spec-048-release-0-2-0-alpha-2
+  pr: https://github.com/jysf/diamond-exif/pull/91
+  completed_at: 2026-12-07               # YYYY-MM-DD
+  notes: "APPROVED at 6247e2e. tokens_total left null: the delegated verifier cannot see its own spend; the orchestrator records the harness figure. duration_minutes is an estimate."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -123,38 +123,44 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-048-release-0-2-0-alpha-2`, https://github.com/jysf/diamond-exif/pull/91
+- **Completed at:** 2026-12-07
+- **All acceptance criteria met?** yes (AC1 to AC8; the changelog date is the one noted below)
+- **For `verify`:** ✅ APPROVED at `6247e2e`
+
+Evidence, by check (scratch work in `/private/tmp/claude-501/spec048-verify/`, toolchain 1.90.0 unless noted):
+
+1. **Red then green.** At `d362c09`, `cargo test --test release_layout`: 30 passed, 13 failed: the 7 the spec lists plus the 6 README proofs. With only the tip's CHANGELOG laid over `d362c09`, `changelog_and_readme_carry_the_release` fails on the README alone (no `exif-core = "=0.2.0-alpha.2"`, no `VERSION=0.2.0-alpha.2`, stale `0.2.0-alpha.1`). At the tip, from a clean clone: 43 passed, 0 failed.
+2. **Scope.** `git diff origin/main...HEAD` (merge base = `origin/main` = `a2dc147`): `Cargo.toml` version line only; `Cargo.lock` and `fuzz/Cargo.lock` one line each; `README.md` the five sites only; `CHANGELOG.md` additions only; `tests/release_layout.rs`; `projects/`. `git diff --quiet origin/main -- .github/ src/ decisions/` holds.
+3. **AC3.** Read `readme_problems` / `prerelease_versions` and the six proofs; each proof sets one site back on the real README (asserting the site occurs exactly once) and requires a message naming `0.2.0-alpha.1`. Mutation runs in a scratch clone: disabling rule (c) fails all five site proofs; disabling rule (b) fails the deleted-`VERSION=` proof. Note (no finding; AC3 asks for none): disabling rule (a) fails no proof, because both pin sites are also caught by (c); (a) is enforced only by the green test.
+4. **AC4.** The four `[Unreleased]` entries carried over are byte-unchanged (diff is additions only). Every number checked against the shipped spec: SPEC-047 (763/3,000, 2,374, 178/3,000, 643, 5,602, `1db2414`, `O_NONBLOCK | O_NOFOLLOW`), SPEC-046 (1,635 of 6,379, 131 seeds, 16 single-category policies, `tests/preview_strip_parity.rs` exists), SPEC-044 (2,152 to 25 ms, 767 to 9.8 ms, 1,290 to 7.6 ms, about 15x vs 4.5 to 5.3x, 10 s vs 1 s, `O(E log E)`, `Some(0)` for a patch at 100 of a 10-byte input), SPEC-045 (all eight peak figures). Source: `CLOSED_LIST: [&str; 9]` with `changed during the scan` (`src/bin/exif-audit/read.rs:37`); `output_offset` validates via `checked` (`src/write/plan.rs:304`); `src/write/mod.rs` no longer calls it; finding numbers #1 to #7 and DEC-011 (2026-12-04) / DEC-020 (2026-12-03) amendment dates match. New SPEC-043 entry matches `src/lib.rs`, and SPEC-043's two src commits are doc-comment only. Completeness: every `git log v0.2.0-alpha.1..HEAD -- src` commit is SPEC-043 to SPEC-047. `release.yml` line 236 with `VERSION=0.2.0-alpha.2` yields a non-empty 16-line section (Fixed x4, Changed x3, first paragraph).
+5. **AC6.** Clean clone of the pushed branch at `6247e2e`, own `CARGO_TARGET_DIR`: `cargo package --list --locked` gives 54 files (47 `src/`, `Cargo.toml`, `Cargo.toml.orig`, `Cargo.lock`, `README.md`, both licences, `.cargo_vcs_info.json`); `cargo publish --locked --dry-run` exits 0, "Packaged 54 files, 1.2MiB (293.6KiB compressed)", upload aborted for the dry run.
+6. **AC7.** My own consumer (the spec's item 5, plus a `list_in_input` print), with the seed minus its first byte: against the unpacked package, `kept_unread=0 reliable=true list_in_input=true list_after_strip=false`, exit 0; against `=0.2.0-alpha.1` from crates.io (lock shows the registry source), `kept_unread=1 reliable=true list_in_input=true list_after_strip=false` then the assertion fails (left 1, right 0), exit 101.
+7. **AC8.** All exit 0: `just lint`, `lint-fuzz`, `lint-no-allow`, `forbid-unsafe`, `deny`, `deny-fuzz`, `doc`, `cargo fmt --check`, clippy 1.100.1 `--all-targets -D warnings`, `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 just test` (1,780 passed, 0 failed, 26 ignored, 0 `SKIP` lines, ExifTool 13.55), `just validate`, `just cost-audit`. `git status` clean after `lint-fuzz`, `fuzz/Cargo.lock` included. PR #91 CI at handback: 27 pass, 1 pending (`rust / test (with pinned ExifTool, oracle REQUIRED)`), none failing; the orchestrator confirms that job before merge.
+8. **Release Notes and README.** The README diff is the five version strings; the Release Notes' claims (exit 3 for `failed`, the new detail, `removed` in the preview, about 2x from about 4x, linear bookkeeping, `output_offset`) each match the source and specs above.
+
+Note, not a punch item: the heading says `2026-12-06`; PR #91 was opened 2026-12-07 (08:05 UTC). The build handback records this, and the spec's cut note has jysf change the date before the tag.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the delegated verifier cannot see its own spend; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** 40 (estimate)
+- **Source of the number:** harness report (recorded by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
+- **Follow-up work identified:** optional: a red-proof that kills rule (a) of `readme_problems` (for example a README with both pins replaced by a non-pre-release spelling), if the guard is ever extended.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material; "the PR's date" in AC4 vs the handoff's fixed date was already noted by the build.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the full gate run and the CI watch first, then do the changelog reading while they run.
