@@ -1435,6 +1435,9 @@ fn tag_be(be: bool) -> &'static str {
 ///   would be a `ByteOrder` omission across orders.
 /// - `policy/interop-all-categorised`: an Interop IFD whose every entry a
 ///   policy takes (AC3).
+/// - `policy/exif-emptied`, `policy/exif-emptied-to-interop` (SPEC-052): an Exif
+///   IFD whose every entry a non-`Gps` preset takes, or only 0xA005 with the
+///   Interop IFD it points to emptied too.
 pub fn policy_shapes() -> Vec<Shape> {
     let mut out = Vec::new();
     for be in [false, true] {
@@ -1488,6 +1491,27 @@ pub fn policy_shapes() -> Vec<Shape> {
                     c.ascii(0x9003, "2031:02:03 04:05:06"),
                     c.ascii(0xA431, "INTEROP-SERIAL"),
                 ]),
+            ],
+            Expect::Block,
+        ));
+        // SPEC-052: the Exif IFD a preset empties (zero entries; 0xA005 only,
+        // with the Interop IFD emptied too), which SPEC-027 still writes.
+        out.push(shape(
+            "policy/exif-emptied",
+            be,
+            &[
+                ifd(vec![ptr(0x8769, 1)]),
+                ifd(vec![c.ascii(0xA431, "EXIF-SERIAL")]),
+            ],
+            Expect::Block,
+        ));
+        out.push(shape(
+            "policy/exif-emptied-to-interop",
+            be,
+            &[
+                ifd(vec![ptr(0x8769, 1)]),
+                ifd(vec![c.ascii(0xA431, "EXIF-SERIAL"), ptr(0xA005, 2)]),
+                ifd(vec![c.ascii(0xA431, "INTEROP-SERIAL")]),
             ],
             Expect::Block,
         ));

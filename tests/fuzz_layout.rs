@@ -9202,17 +9202,18 @@ include!("../fuzz/shared/exif_block_invariants.rs");
 /// The committed `exif_block` seed count, pinned: 236 shapes (the AC10 grid, a
 /// DNG and a JPEG's Exif TIFF blob, in both byte orders, the refusal shapes
 /// included) at bases 8 and 1000, the design sample at three edge bases (0, 7,
-/// 65534), an empty input and a one-byte one. Since SPEC-027 every input has a
-/// policy byte after the base (0 in these 477); the policy seeds are counted
+/// 65534), an empty input, a one-byte one and a two-byte one (the base word alone).
+/// Since SPEC-027 every input has a policy byte after the base (0 in these 478); the policy seeds are counted
 /// apart.
-const EXIF_BLOCK_SEEDS: usize = 477 + EXIF_BLOCK_ORDER_SEEDS + EXIF_BLOCK_POLICY_SEEDS;
+const EXIF_BLOCK_SEEDS: usize = 478 + EXIF_BLOCK_ORDER_SEEDS + EXIF_BLOCK_POLICY_SEEDS;
 
-/// SPEC-027: the four policy shapes (`policy/every-category` and
-/// `policy/interop-all-categorised`, both orders) under the policy bytes 1 to 7
-/// (28); five grid shapes under bytes 1, 3 and 5 (15); the two every-category
+/// SPEC-027, SPEC-052: the eight policy shapes (`policy/every-category`,
+/// `policy/interop-all-categorised`, `policy/exif-emptied` and
+/// `policy/exif-emptied-to-interop`, both orders) under the policy bytes 1 to 7
+/// (56); five grid shapes under bytes 1, 3 and 5 (15); the two every-category
 /// shapes under `AllPii` in the other order (2). The existing seeds are
 /// unchanged in count: each gained the policy byte 0.
-const EXIF_BLOCK_POLICY_SEEDS: usize = 4 * 7 + 5 * 3 + 2;
+const EXIF_BLOCK_POLICY_SEEDS: usize = 8 * 7 + 5 * 3 + 2;
 
 /// SPEC-041: `order_shapes()` (every cross-order shape of AC10 items 1 to 5, both
 /// source orders) at base word 9 (base 8, other order), plus the design sample,
@@ -9264,10 +9265,13 @@ fn exif_block_seeds_are_pinned_and_parse() {
         assert!(!name.is_empty());
     }
     // Most seeds build a block; the refusal shapes and the base inside the
-    // header are refused; the two short seeds are not an input at all.
+    // header are refused; the three short seeds are not an input at all.
     assert!(built >= 200, "{built} seeds build a block");
     assert!(refused >= 20, "{refused} seeds are refused");
-    assert_eq!(short, 2, "the empty and the one-byte seed");
+    assert_eq!(
+        short, 3,
+        "the empty, the one-byte and the base-word-only seed"
+    );
 }
 
 #[test]
