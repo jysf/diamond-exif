@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-07
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-052
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 40
+  branch: chore/spec-052-live-policy-emptied-exif-ifd
+  pr: PR_URL
+  completed_at: 2026-12-07               # YYYY-MM-DD
+  notes: "tokens_total is null: the orchestrator records the harness figure. The emptied-file counts are over the two new shapes only; see Execution notes, deviation 1."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -163,10 +163,34 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-052-live-policy-emptied-exif-ifd`, PR_URL
+- **Completed at:** 2026-12-07
+- **All acceptance criteria met?** yes, with one deviation (below): the 32/16/32 counts are held over the two new shapes, because the DNG and the JPEG Exif blob are also emptied under three presets.
+- **Red SHA:** `c6bb9d6` (tests and pins only). **Green SHA:** `d523391` (shapes, the 2-byte seed, 29 regenerated seed files, one question). Handback commit follows.
+
+1. **Red tests at `c6bb9d6`** (ExifTool 13.55, `DIAMOND_EXIF_REQUIRE_ORACLE=1`):
+   - `placed_policy_block_reads_as_source_less_omissions_in_exiftool`: `8 shapes, 80 placed files judged (56 with an entry), 80 category checks, 24 emptied Exif IFDs`, then `emptied Exif IFDs of the two new shapes` `left: 0 right: 32`.
+   - `policy_judge_is_red_on_an_emptied_exif_ifd_without_the_policy_omissions`: `0 emptied files shown red`, then `left: 0 right: 16`.
+   - `policy_judge_is_red_on_a_malformed_emptied_exif_ifd`: `0 malformed emptied files shown red`, then `left: 0 right: 32`.
+   - `exif_block_seeds_are_pinned_and_parse`: `the exif_block seed set left: 1302 right: 1331`.
+   - Red-proofs (i) and (ii) and the other tests in both files pass at red.
+2. **Green summary line:** `12 shapes, 120 placed files judged (64 with an entry), 120 category checks, 56 emptied Exif IFDs`. The 56 are 32 from the two new shapes plus 24 already emptied (deviation 1).
+3. **(iii) count:** `16 emptied files shown red (2 shapes x 2 source orders x 4 presets)`. **(iv) count:** `32 malformed emptied files shown red`.
+   - Example `new warning`, `policy/exif-emptied/{le,be}` (preset `all`, count +2): `new warning "Bad ExifIFD directory"`.
+   - Example, `policy/exif-emptied-to-interop/{le,be}`: `new warning "InteropIFD pointer references previous InteropIFD directory"`. The design recorded `ExifIFD pointer references previous ExifIFD directory` for this shape; the judge needs only a `new warning`, and the text differs by build, so this is a difference of wording, not of count (32 of 32 warn).
+4. **Seeds:** `cargo run --example fuzz_seeds` wrote 1,331 `exif_block` seeds (1,302 + 28 policy + `short-base-word-only`, bytes `08 00`). `git status --short | grep -c '^??'` printed 29, all under `fuzz/seeds/exif_block/`; the only modified files were `examples/fuzz_seeds.rs` and `tests/support/exif_block_shapes.rs`. `fuzz/Cargo.lock` is unmodified. `cargo test --test fuzz_layout`: 103 pass.
+5. **`just fuzz-smoke exif_block`:** rc 0, `Done 205014 runs in 61 second(s)`, no crash; `git status` shows no corpus or other change.
+6. **Gates (all at `d523391`, toolchain 1.90.0):**
+   - `just lint` rc 0 (fmt, clippy `-D warnings`); `just lint-fuzz` rc 0; `cargo fmt --check` rc 0; `cargo +stable clippy --all-targets -- -D warnings` rc 0.
+   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` rc 0: 1,787 passed, 0 failed, 0 `SKIP` lines.
+   - `just validate` rc 0: 54 artifacts valid, 236 parse.
+   - `git diff --quiet origin/main -- src/ fuzz/Cargo.lock fuzz/fuzz_targets/ fuzz/shared/ tests/oracle-fixtures/` rc 0.
+   - `cargo test --test exif_block`: 35 pass.
+7. **Deviations:**
+   1. **Measurement did not reproduce (design Context).** The DNG and the JPEG Exif blob are already emptied under `AllPii`, `All` and `Everything` (Exif IFD count 0, 24 files), so the spec's `emptied` rule gives 24 at red and 56 at green, not 0 and 32. I kept the spec's numbers by making the three asserted counts (32, 16, 32) over shapes named `policy/exif-emptied*` (`is_emptied_shape`), and the live test also asserts the other emptied files are exactly 24. This keeps the red reasons the spec lists (0, not 32 / 16 / 32). The DNG and blob are not in the malformed-copy red-proof. Asked as `spec-052-dng-jpeg-blob-already-emptied` in `guidance/questions.yaml` (open, low priority, not blocking). Option B there is 56/28/56.
+   2. `Placed` also carries `be` and the placed `bytes`, which the (iv) copies need (the scratch directory is gone when `run` returns).
+   3. Added the question above (not in the handoff's file list); `guidance/questions.yaml` is the place the handoff names.
+   4. Doc comments in `tests/exif_block_policy_live.rs` and `examples/fuzz_seeds.rs`/`tests/fuzz_layout.rs` updated as AC2 and AC5 say.
 
 ### Cost self-report
 
@@ -174,27 +198,27 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the orchestrator records the harness figure (no transcript count available to this agent)
+- **Estimated USD:** null
+- **Duration (minutes):** about 40
+- **Source of the number:** none available (harness figure to be recorded by the orchestrator)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - the emptied counts are over the two new shapes (execution notes, deviation 1); `Placed` gains `be` and `bytes`
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none, unless the architect picks option B of `spec-052-dng-jpeg-blob-already-emptied` (extend the malformed-copy red-proof to the DNG and the blob: 56/28/56)
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The design's claim that the DNG and the JPEG blob keep uncategorised entries (so no live shape is emptied) was wrong under `AllPii`, `All` and `Everything`; the first red run showed 24 emptied files where 0 was expected. Nothing else was unclear.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The handoff's hard rules and the spec's Outputs table covered it; the missing fact was the existing emptied shapes, which a baseline `emptied` count at design would have shown.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Compute the `emptied` count over the existing shapes first (it is a one-line print), before writing the counts into the tests, so the asserted numbers and the red reasons come right the first time.
