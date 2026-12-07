@@ -104,6 +104,46 @@ pub fn selector_args() -> Vec<String> {
     SELECTORS.iter().map(|s| (*s).to_string()).collect()
 }
 
+/// The selectors of the second run, made only when a listing holds an undecoded
+/// value (SPEC-050): JSON with `-b`, which gives each value's bytes. `-G1:4`
+/// keeps both entries of a repeated tag (`Copy1:`); there is no `-H` and no
+/// `-ec` (JSON escapes control bytes itself). `-m` is never given (DEC-023).
+pub const BLOB_SELECTORS: [&str; 11] = [
+    "-j",
+    "-b",
+    "-a",
+    "-G1:4",
+    "-s",
+    "-n",
+    "-u",
+    "-Warning",
+    "-ExifIFD:All",
+    "-GPS:All",
+    "-InteropIFD:All",
+];
+
+/// [`BLOB_SELECTORS`] as owned strings.
+pub fn blob_selector_args() -> Vec<String> {
+    BLOB_SELECTORS.iter().map(|s| (*s).to_string()).collect()
+}
+
+/// Whether any line's value is `(Binary data N bytes, use -b option to extract)`.
+pub fn has_blob(_text: &str) -> bool {
+    false
+}
+
+/// STUB (red commit).
+pub fn fill_blobs(_list: &str, _json: &str) -> Result<String, String> {
+    Err("unimplemented".to_string())
+}
+
+/// STUB (red commit): the plain decoded listing.
+pub fn read_block_text(
+    mut run: impl FnMut(&[String]) -> Result<Vec<u8>, String>,
+) -> Result<String, String> {
+    Ok(decode_lossless(&run(&selector_args())?))
+}
+
 /// Shapes whose SOURCE ExifTool is never run on, with the entries the placed
 /// file must print instead (`group`, `id`, `name`, `value`, typed from the
 /// shape). `ok-subifd-loop` has IFD0's SubIFD lead to an IFD whose SubIFD leads

@@ -41,9 +41,7 @@ mod tools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use exif_block_judge::{
-    decode_lossless, judge, listing, omitted_of, selector_args, source_not_run, Line,
-};
+use exif_block_judge::{judge, listing, omitted_of, read_block_text, source_not_run, Line};
 use exif_block_place::place;
 use exif_block_shapes::{grid, order_shapes, Expect, Shape};
 use exif_core::reader::ByteOrder;
@@ -156,33 +154,36 @@ fn live(test: &str, cross: bool) {
 
     // One ExifTool run per shape (its three files), spread over a few threads:
     // a hostile source must not be able to take the rest of the batch with it.
-    let selectors = selector_args();
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().min(8));
     let results: Vec<(usize, Result<String, String>)> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
             .map(|w| {
-                let (cases, selectors, dir) = (&cases, &selectors, &scratch.0);
+                let (cases, dir) = (&cases, &scratch.0);
                 scope.spawn(move || {
                     cases
                         .iter()
                         .skip(w)
                         .step_by(workers)
                         .map(|Case { n, files, .. }| {
-                            let mut a = selectors.clone();
                             let paths: Vec<_> =
                                 files.iter().map(|(name, _)| dir.join(name)).collect();
                             let Some((last, rest)) = paths.split_last() else {
                                 return (*n, Err("no files".to_string()));
                             };
-                            a.extend(rest.iter().map(|p| p.display().to_string()));
-                            let r = tools::run_tool_with_limit(
-                                "exiftool",
-                                &a,
-                                last,
-                                Duration::from_secs(60),
-                            )
-                            .map(|o| decode_lossless(&o.stdout))
-                            .map_err(|e| format!("{e:?}"));
+                            // The judge's selectors, and a second `-j -b` run when
+                            // the listing holds an undecoded value (SPEC-050).
+                            let r = read_block_text(|selectors| {
+                                let mut a = selectors.to_vec();
+                                a.extend(rest.iter().map(|p| p.display().to_string()));
+                                tools::run_tool_with_limit(
+                                    "exiftool",
+                                    &a,
+                                    last,
+                                    Duration::from_secs(60),
+                                )
+                                .map(|o| o.stdout)
+                                .map_err(|e| format!("{e:?}"))
+                            });
                             (*n, r)
                         })
                         .collect::<Vec<_>>()

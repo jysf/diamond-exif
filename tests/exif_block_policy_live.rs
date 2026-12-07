@@ -60,7 +60,7 @@ mod tools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use exif_block_judge::{decode_lossless, judge, listing, omitted_of, selector_args, Line};
+use exif_block_judge::{judge, listing, omitted_of, read_block_text, Line};
 use exif_block_place::place;
 use exif_block_shapes::{policy_shapes, Expect, Shape};
 use exif_core::audit::{categorize, Category};
@@ -270,12 +270,11 @@ fn run(label: &str) -> (Vec<Case>, BTreeMap<String, Vec<Line>>) {
     }
     // One ExifTool run per shape (its source and its ten placed files), on a few
     // threads, each with a time limit.
-    let selectors = selector_args();
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().min(8));
     let results: Vec<(usize, Result<String, String>)> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
             .map(|w| {
-                let (files_by_case, selectors, dir) = (&files_by_case, &selectors, &scratch.0);
+                let (files_by_case, dir) = (&files_by_case, &scratch.0);
                 scope.spawn(move || {
                     files_by_case
                         .iter()
@@ -283,20 +282,22 @@ fn run(label: &str) -> (Vec<Case>, BTreeMap<String, Vec<Line>>) {
                         .skip(w)
                         .step_by(workers)
                         .map(|(n, files)| {
-                            let mut a = selectors.clone();
                             let paths: Vec<_> = files.iter().map(|f| dir.join(f)).collect();
                             let Some((last, rest)) = paths.split_last() else {
                                 return (n, Err("no files".to_string()));
                             };
-                            a.extend(rest.iter().map(|p| p.display().to_string()));
-                            let r = tools::run_tool_with_limit(
-                                "exiftool",
-                                &a,
-                                last,
-                                Duration::from_secs(60),
-                            )
-                            .map(|o| decode_lossless(&o.stdout))
-                            .map_err(|e| format!("{e:?}"));
+                            let r = read_block_text(|selectors| {
+                                let mut a = selectors.to_vec();
+                                a.extend(rest.iter().map(|p| p.display().to_string()));
+                                tools::run_tool_with_limit(
+                                    "exiftool",
+                                    &a,
+                                    last,
+                                    Duration::from_secs(60),
+                                )
+                                .map(|o| o.stdout)
+                                .map_err(|e| format!("{e:?}"))
+                            });
                             (n, r)
                         })
                         .collect::<Vec<_>>()
@@ -521,7 +522,6 @@ fn policy_judge_is_red_on_a_malformed_emptied_exif_ifd() {
     }
     let (cases, listed) = run("block-policy-live-iv");
     let scratch = Scratch::new("block-policy-live-iv-copies");
-    let selectors = selector_args();
     let mut red = 0usize;
     for Case { n, name, placed } in &cases {
         let emptied: Vec<&Placed> = placed.iter().filter(|p| p.emptied).collect();
@@ -548,11 +548,15 @@ fn policy_judge_is_red_on_a_malformed_emptied_exif_ifd() {
             paths.push(path);
         }
         let (last, rest) = paths.split_last().expect("a copy");
-        let mut a = selectors.clone();
-        a.extend(rest.iter().map(|p| p.display().to_string()));
-        let out = tools::run_tool_with_limit("exiftool", &a, last, Duration::from_secs(60))
-            .unwrap_or_else(|e| panic!("shape {n} {name}: exiftool: {e:?}"));
-        let copies = listing(&decode_lossless(&out.stdout));
+        let text = read_block_text(|selectors| {
+            let mut a = selectors.to_vec();
+            a.extend(rest.iter().map(|p| p.display().to_string()));
+            tools::run_tool_with_limit("exiftool", &a, last, Duration::from_secs(60))
+                .map(|o| o.stdout)
+                .map_err(|e| format!("{e:?}"))
+        })
+        .unwrap_or_else(|e| panic!("shape {n} {name}: exiftool: {e}"));
+        let copies = listing(&text);
         let source = reading(&listed, &format!("{n:04}_src.tif"));
         for p in emptied {
             let lines = reading(&copies, &p.file);

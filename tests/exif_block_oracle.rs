@@ -41,7 +41,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
-use exif_block_judge::{decode_lossless, judge, listing, parse_lines, selector_args, Line};
+use exif_block_judge::{judge, listing, parse_lines, read_block_text, Line};
 use exif_block_records::{
     check_record, file_name, load_records, parse_record, plan_shape, record_all, recorded_shapes,
     Checked, Record,
@@ -90,6 +90,18 @@ fn exif_block_records_replay() {
         want.difference(&have).collect::<Vec<_>>(),
         Vec::<&String>::new(),
         "shapes in the recorded set with no record (run `just oracle-record`)"
+    );
+
+    // SPEC-050 AC4: an undecoded value is recorded by its bytes, never as the
+    // length-only line a changed byte hides behind.
+    let blind: Vec<&String> = records
+        .iter()
+        .filter(|(_, text)| text.contains("use -b option to extract"))
+        .map(|(name, _)| name)
+        .collect();
+    assert!(
+        blind.is_empty(),
+        "records that still hold `use -b option to extract`: {blind:?}"
     );
 
     let mut failures: Vec<String> = Vec::new();
@@ -369,6 +381,32 @@ fn exif_block_comparator_is_red_when_digest_changed() {
     );
 }
 
+/// SPEC-050 AC5: a record holds an undecoded value by its bytes, so one hex
+/// digit changed in a placed section is a difference the comparator must see.
+#[test]
+fn exif_block_comparator_is_red_when_blob_byte_changed() {
+    must_fail(
+        |rec| {
+            let s = section_mut(rec, SECTION);
+            let i = s
+                .lines
+                .iter()
+                .position(|l| l.contains(" 0xa40b "))
+                .expect("a 0xa40b line in the section");
+            let line = &mut s.lines[i];
+            let (head, hex) = line
+                .rsplit_once("bytes: ")
+                .unwrap_or_else(|| panic!("the line holds no hex: {line}"));
+            let hex = hex.trim_end_matches(')').to_string();
+            let first = if hex.starts_with('0') { '1' } else { '0' };
+            *line = format!("{head}bytes: {first}{})", &hex[1..]);
+        },
+        "oecf-sfr-dsd/le",
+        SECTION,
+        "entries differ",
+    );
+}
+
 // ── AC5: live re-recording ─────────────────────────────────────────────────
 
 /// ExifTool is run again over every recorded shape and each record must come
@@ -426,13 +464,17 @@ fn read_live(label: &str, files: &[(&str, &[u8])]) -> BTreeMap<String, Vec<Line>
     for (name, bytes) in files {
         std::fs::write(scratch.0.join(name), bytes).expect("write file");
     }
-    let mut args = selector_args();
     let paths: Vec<_> = files.iter().map(|(n, _)| scratch.0.join(n)).collect();
     let (last, rest) = paths.split_last().expect("files");
-    args.extend(rest.iter().map(|p| p.display().to_string()));
-    let out = tools::run_tool_with_limit("exiftool", &args, last, Duration::from_secs(60))
-        .unwrap_or_else(|e| panic!("{label}: exiftool: {e:?}"));
-    let map = listing(&decode_lossless(&out.stdout));
+    let text = read_block_text(|selectors| {
+        let mut args = selectors.to_vec();
+        args.extend(rest.iter().map(|p| p.display().to_string()));
+        tools::run_tool_with_limit("exiftool", &args, last, Duration::from_secs(60))
+            .map(|o| o.stdout)
+            .map_err(|e| format!("{e:?}"))
+    })
+    .unwrap_or_else(|e| panic!("{label}: exiftool: {e}"));
+    let map = listing(&text);
     for (name, _) in files {
         assert!(map.contains_key(*name), "{label}: no listing for {name}");
     }
@@ -622,6 +664,190 @@ fn exif_block_judge_is_red_on_control_byte() {
         assert_eq!(b[at..at + 7], SEVEN_BYTES, "0xF202 holds other bytes");
         b[at] = 0x02;
     });
+}
+
+/// SPEC-050: `oecf-sfr-dsd/le` holds three undecoded values in its Exif IFD
+/// (0x8828, 0xA20C and 0xA40B). ExifTool lists 0x8828 and 0xA40B as
+/// `(Binary data N bytes, ...)`, so a changed byte of either was invisible to
+/// the list-mode judge. Each test flips one byte of one of them; together they
+/// show that two blob lines of one file are each paired with their own bytes.
+const OECF_SFR_DSD: &str = "oecf-sfr-dsd/le";
+
+#[test]
+fn exif_block_judge_is_red_on_changed_blob_byte() {
+    let test = "exif_block_judge_is_red_on_changed_blob_byte";
+    let msgs = judge_is_red_on_shape(test, OECF_SFR_DSD, |b| {
+        // 0xA40B: `X\0`, `01 00 02 00` after two SHORTs; its last byte.
+        let at = exif_value_offset(b, 0xA40B);
+        b[at + 9] ^= 0x01;
+    });
+    if msgs.is_empty() {
+        return; // skipped without ExifTool (the gate printed it)
+    }
+    assert!(
+        msgs.iter()
+            .any(|m| m.contains("entries differ") && m.contains("DeviceSettingDescription")),
+        "{test}: {msgs:?}"
+    );
+}
+
+#[test]
+fn exif_block_judge_is_red_on_changed_oecf_byte() {
+    let test = "exif_block_judge_is_red_on_changed_oecf_byte";
+    let msgs = judge_is_red_on_shape(test, OECF_SFR_DSD, |b| {
+        // 0x8828: `02 00 02 00`, then `A\0B\0`: byte 4 is `A`.
+        let at = exif_value_offset(b, 0x8828);
+        assert_eq!(b[at + 4], b'A', "0x8828 holds other bytes");
+        b[at + 4] ^= 0x02;
+    });
+    if msgs.is_empty() {
+        return; // skipped without ExifTool (the gate printed it)
+    }
+    assert!(
+        msgs.iter()
+            .any(|m| m.contains("entries differ") && m.contains("Opto-ElectricConvFactor")),
+        "{test}: {msgs:?}"
+    );
+}
+
+// ── SPEC-050 AC1: `fill_blobs` and `has_blob`, no ExifTool ─────────────────
+
+/// ExifTool's list line for a blob of `n` bytes.
+fn blob_line(id: &str, name: &str, n: usize) -> String {
+    format!("[ExifIFD]       {id} {name:<30} : (Binary data {n} bytes, use -b option to extract)")
+}
+
+const DSD: &str = "DeviceSettingDescription";
+
+#[test]
+fn fill_blobs_writes_base64_blob_bytes_as_hex() {
+    let list = format!(
+        "======== /d/a.tif\n[ExifIFD]       0x8827 ISO                            : 100\n{}\n",
+        blob_line("0xa40b", DSD, 10)
+    );
+    // Bytes 0x0A to 0x13, as `exiftool -j -b` prints them.
+    let json = r#"[{
+  "SourceFile": "/d/a.tif",
+  "ExifIFD:ISO": 100,
+  "ExifIFD:DeviceSettingDescription": "base64:CgsMDQ4PEBESEw=="
+}]"#;
+    assert!(exif_block_judge::has_blob(&list));
+    let got = exif_block_judge::fill_blobs(&list, json).expect("fill");
+    let want = list.replace(
+        "(Binary data 10 bytes, use -b option to extract)",
+        "(Binary data 10 bytes: 0a0b0c0d0e0f10111213)",
+    );
+    assert_eq!(got, want);
+}
+
+#[test]
+fn fill_blobs_writes_text_blob_bytes_as_hex() {
+    let list = format!(
+        "======== /d/a.tif\n{}\n{}\n",
+        blob_line("0xa40b", DSD, 10),
+        blob_line("0x8828", "Opto-ElectricConvFactor", 5)
+    );
+    // A printable value comes as its own text, and one with a quote, a
+    // backslash and a non-ASCII character as an escaped JSON string
+    // (`"q\é` is 5 bytes in UTF-8).
+    let json = r#"[{
+  "SourceFile": "/d/a.tif",
+  "ExifIFD:DeviceSettingDescription": "HELLOWORLD",
+  "ExifIFD:Opto-ElectricConvFactor": "\"q\\é"
+}]"#;
+    let got = exif_block_judge::fill_blobs(&list, json).expect("fill");
+    assert!(
+        got.contains("(Binary data 10 bytes: 48454c4c4f574f524c44)"),
+        "{got}"
+    );
+    assert!(got.contains("(Binary data 5 bytes: 22715cc3a9)"), "{got}");
+    assert!(!got.contains("use -b option"), "{got}");
+}
+
+#[test]
+fn fill_blobs_pairs_copies_in_order() {
+    // Two entries of one tag in one file: the first is `Copy1:` in the JSON,
+    // the second the plain key. Another file's object holds the same tag with
+    // other bytes and must not be mixed in.
+    let list = format!(
+        "======== /d/a.tif\n{}\n{}\n======== /d/b.tif\n{}\n",
+        blob_line("0xa40b", DSD, 3),
+        blob_line("0xa40b", DSD, 4),
+        blob_line("0xa40b", DSD, 1),
+    );
+    let json = r#"[{
+  "SourceFile": "/d/a.tif",
+  "ExifIFD:Copy1:DeviceSettingDescription": "base64:AQID",
+  "ExifIFD:DeviceSettingDescription": "base64:BAUGBw=="
+},{
+  "SourceFile": "/d/b.tif",
+  "ExifIFD:DeviceSettingDescription": "base64:/w=="
+}]"#;
+    let got = exif_block_judge::fill_blobs(&list, json).expect("fill");
+    let hex: Vec<&str> = got
+        .lines()
+        .filter_map(|l| l.rsplit_once("bytes: "))
+        .map(|(_, h)| h)
+        .collect();
+    assert_eq!(hex, ["010203)", "04050607)", "ff)"]);
+}
+
+#[test]
+fn fill_blobs_refuses_a_bad_pairing() {
+    let list = |n: usize, copies: usize| {
+        let mut t = "======== /d/a.tif\n".to_string();
+        for _ in 0..copies {
+            t.push_str(&blob_line("0xa40b", DSD, n));
+            t.push('\n');
+        }
+        t
+    };
+    let obj = |keys: &str| format!("[{{\"SourceFile\": \"/d/a.tif\"{keys}}}]");
+    let key = |k: &str, v: &str| format!(",\"ExifIFD:{k}\": {v}");
+    let fails = |list: String, json: String, cause: &str| {
+        let e = exif_block_judge::fill_blobs(&list, &json).expect_err(cause);
+        assert!(
+            e.contains("/d/a.tif"),
+            "{cause}: the error names no file: {e}"
+        );
+        assert!(e.contains(DSD), "{cause}: the error names no tag: {e}");
+        assert!(e.contains(cause), "{cause}: not in the error: {e}");
+    };
+    // The control: a good pairing fills.
+    let good = obj(&key(DSD, "\"base64:AQID\""));
+    assert!(exif_block_judge::fill_blobs(&list(3, 1), &good).is_ok());
+    // A length that is not the line's N.
+    fails(list(4, 1), good.clone(), "length");
+    // No key for the tag.
+    fails(list(3, 1), obj(&key("ISO", "100")), "no key");
+    // Two lines, one key.
+    fails(list(3, 2), good.clone(), "line(s)");
+    // A value that is not a string.
+    fails(list(3, 1), obj(&key(DSD, "[1,2,3]")), "not a string");
+    // Invalid base64, and an invalid escape.
+    fails(list(3, 1), obj(&key(DSD, "\"base64:A*ID\"")), "base64");
+    fails(list(3, 1), obj(&key(DSD, "\"a\\qb\"")), "escape");
+}
+
+#[test]
+fn fill_blobs_refuses_a_blob_under_no_header_or_no_object() {
+    let line = blob_line("0xa40b", DSD, 3);
+    let json = r#"[{"SourceFile": "/d/a.tif", "ExifIFD:DeviceSettingDescription": "base64:AQID"}]"#;
+    // A blob line before any `========` header.
+    let e = exif_block_judge::fill_blobs(&format!("{line}\n"), json).expect_err("no header");
+    assert!(e.contains(DSD), "{e}");
+    // A header whose file has no object.
+    let e = exif_block_judge::fill_blobs(&format!("======== /d/other.tif\n{line}\n"), json)
+        .expect_err("no object");
+    assert!(e.contains("/d/other.tif"), "{e}");
+}
+
+#[test]
+fn fill_blobs_leaves_a_listing_without_blobs_unchanged() {
+    let list = "======== /d/a.tif\n[ExifIFD]       0x8827 ISO                            : 100\n[ExifTool]      -      Warning                        : x : (Binary data 3 bytes)\r\n\n";
+    assert!(!exif_block_judge::has_blob(list));
+    let got = exif_block_judge::fill_blobs(list, "[]").expect("no blob, no pairing");
+    assert_eq!(got, list);
 }
 
 // ── AC8: a fault the block's own self-check shares ─────────────────────────
