@@ -75,7 +75,7 @@ cost:
     session_count: 0
 ---
 
-# SPEC-059: C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; carrier rule unchanged; DEC amending DEC-006's "no detection claimed" and recording the override of design §6
+# SPEC-059: C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection
 
 > **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
 > siblings can declare `depends_on: [SPEC-059]`. Capture **scope** (Context /

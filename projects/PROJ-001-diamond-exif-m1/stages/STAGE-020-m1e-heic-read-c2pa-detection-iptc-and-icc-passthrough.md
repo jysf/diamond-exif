@@ -28,7 +28,7 @@ value_contribution:
     - "A measured, oracle-checked statement of what every preset does to an ICC profile and an IPTC block, in each writable container"
   explicitly_does_not:
     - "write or strip HEIC of any kind (design §6: M2)"
-    - "parse a C2PA manifest or keep one the presets now remove (jysf, 2026-12-08: detect, keep the carrier rule)"
+    - "parse a C2PA manifest, or change which presets keep it (jysf, 2026-12-08: detect, keep today's rule)"
     - "decode IPTC records or ICC profiles beyond locating them"
     - "the M1f release gates (STAGE-021)"
 
@@ -66,7 +66,7 @@ Framed 2026-12-08 by jysf, after STAGE-014 closed with no active work. M1e is th
 - `exif-core` reads a HEIC file's Exif (IFD0, Exif, GPS, Interop) and XMP items and its ICC profile. Read parity with ExifTool (`-T -n -s3`) holds on the fixture set, both TIFF byte orders, and is shown red by replay-and-perturb and mutated-copy red-proofs.
 - `heic_boxes` exists, runs in the 60 s CI smoke, and its seeds cover every box class the walker names.
 - `exif-audit` reports a HEIC file's findings and inventory. Its preview and the library's strip refuse HEIC, naming M1's read-only rule.
-- A JUMBF box whose description label is `c2pa` is reported as C2PA in JPEG (APP11), PNG (`caBX`) and WebP (`C2PA`), and in HEIC if the walker meets one. The presets still remove it as a carrier; a DEC records that this overrides design §6.
+- A JUMBF box whose description label is `c2pa` is reported as C2PA in JPEG (APP11), PNG (`caBX`) and WebP (`C2PA`), and in HEIC if the walker meets one. Which presets keep it does not change: every preset but `Everything` keeps it, and the preview flags what it may hold.
 - For each writable container and preset, the ICC profile's bytes and the IPTC block are kept or removed as DEC-009 says. This is checked against ExifTool's reading of the output and shown red.
 
 ## Scope
@@ -75,12 +75,12 @@ Framed 2026-12-08 by jysf, after STAGE-014 closed with no active work. M1e is th
 - An ISOBMFF walker for HEIC: `ftyp`, `meta` (full box), `hdlr`, `pinf`/`iinf`, `iloc`, `iref`, `idat`, `iprp`/`ipco`/`colr`. Size and `largesize`, a depth bound, and extents checked against the file. Its DEC follows DEC-017 and DEC-019.
 - HEIC metadata regions: the `Exif` item, with its 4-byte TIFF header offset, handed to the TIFF engine; `mime` XMP items; an ICC `colr` (`prof`/`rICC`).
 - HEIC read parity, fixtures and records, audit wiring, README rows.
-- C2PA detection in the audit across containers, and a DEC.
+- C2PA detection in the audit across containers, and a DEC-006 amendment for it.
 - The IPTC/ICC passthrough check for JPEG, TIFF, PNG and WebP.
 
 ### Explicitly out of scope
 - Any HEIC write, strip or rebuild (M2). AVIF and other ISOBMFF brands beyond what HEIC's sniff already accepts, unless the walker reads them for free.
-- C2PA manifest parsing, validation, or keeping a manifest a preset now removes.
+- C2PA manifest parsing or validation, and any change to which presets keep a manifest.
 - IPTC IIM record decoding (design §4's `iptc.rs`) and ICC profile decoding.
 - The release gates (STAGE-021).
 
@@ -88,20 +88,20 @@ Framed 2026-12-08 by jysf, after STAGE-014 closed with no active work. M1e is th
 
 Order: the two independent small specs first, then the HEIC chain, one spec at a time.
 
-- [ ] SPEC-058 (frame) — [S] IPTC and ICC passthrough check: measure what each preset does to an ICC profile and an IPTC block in JPEG, TIFF, PNG and WebP (existing strip sweeps may already cover part; measure first), and add the missing oracle-checked, red-proofed cases
-- [ ] SPEC-059 (frame) — [M] C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; carrier rule unchanged; DEC amending DEC-006's "no detection claimed" and recording the override of design §6
+- [x] SPEC-058 (shipped on 2026-12-08) — [S] IPTC and ICC passthrough check: measure what each preset does to an ICC profile and an IPTC block in JPEG, TIFF, PNG and WebP (existing strip sweeps may already cover part; measure first), and add the missing oracle-checked, red-proofed cases
+- [ ] SPEC-059 (frame) — [M] C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection
 - [ ] SPEC-060 (frame) — [M] HEIC box walker: ISOBMFF boxes, size and `largesize`, full boxes, depth bound, `iinf`/`iloc`/`iref` read, extents checked, tolerant issues, the `heic_boxes` fuzz target (DEC for the ISOBMFF walk, modelled on DEC-017 and DEC-019)
 - [ ] SPEC-061 (frame) — [M] HEIC metadata regions: `Exif` item (4-byte offset, then TIFF) to the TIFF engine, `mime` XMP, ICC `colr`; several Exif items; items in `idat` (construction method 1); refusal of construction method 2
 - [ ] SPEC-062 (frame) — [L] HEIC read parity against ExifTool: sips + ExifTool fixtures (both byte orders, GPS, XMP, ICC), records, comparator rows, replay-and-perturb and mutated-copy red-proofs (applies the SPEC-031/034 apparatus). **L: split at design if it measures over M** (for example fixtures and records, then red-proofs)
 - [ ] SPEC-063 (frame) — [M] HEIC audit wiring: `Sniffed::Heic` becomes a read kind; findings, inventory, preview and writer refusal naming M1's read-only rule; renderers, CLI, fuzz seeds, README
 
-**Count:** 0 shipped / 6 active / 0 pending
+**Count:** 1 shipped / 5 active / 0 pending
 
 ## Design Notes
 
 - **Shaped like STAGE-008.** The PNG reader took a walker (M), regions (M), parity (L) and audit wiring (L). The HEIC chain follows that shape, and each spec reuses the apparatus STAGE-008 built rather than making its own.
 - **Read-only is a contract, not a gap.** Every HEIC path through the preview and the writer must refuse, by name, and a test must show it. HEIC strip is M2's (design §6).
-- **C2PA (jysf, 2026-12-08): detect, keep removal.** A manifest can carry Exif assertions, GPS included. A preset that strips GPS but keeps the manifest would leak what it removed. So the carrier rule (DEC-009/DEC-012: `Jumbf` holds every tag category) stays, and the audit names the box. Design §6's "preserved by default" is overridden in the spec's DEC.
+- **C2PA (jysf, 2026-12-08): detect, keep today's rule.** A JUMBF box is removed only when the policy holds `Jumbf`, which only `Everything` does. Every other preset keeps it, and the preview flags it as kept but may hold every tag category (DEC-009/DEC-012 may-hold relation), since a manifest can carry Exif assertions, GPS included. That already matches design §6 ("preserved by default"), so SPEC-059 adds detection only. (At frame the orchestrator first described the rule wrongly, as removal under every preset; corrected the same day, before any spec was designed.)
 - **Measure every number the frame states** (AGENTS.md §12, codified at the STAGE-014 close). The fixture counts, the box classes and the passthrough grid are measured at each spec's design, not taken from this frame.
 - **Fixtures:** licence-clean only. Use HEIC from `sips` plus ExifTool writes, and hand-built hostile variants. No real-camera files are committed (design §8).
 
