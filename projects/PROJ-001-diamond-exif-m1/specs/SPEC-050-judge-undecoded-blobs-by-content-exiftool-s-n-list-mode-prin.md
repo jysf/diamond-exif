@@ -89,10 +89,20 @@ cost:
       duration_minutes: 20
       recorded_at: 2026-12-07
       notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict PUNCH LIST: 3 S items, all tests only; the code itself verified sound. tokens_total 178,894 and duration_minutes 20 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 62 tool uses, duration_ms 1,151,406, 19.2 minutes rounded up), replacing the verifier estimate of 45 minutes. estimated_usd null."
+    - cycle: build
+      handoff: HANDOFF-139
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 97287
+      estimated_usd: null
+      duration_minutes: 9
+      recorded_at: 2026-12-07
+      notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 97,287 and duration_minutes 9 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 19 tool uses, duration_ms 522,774, 8.7 minutes rounded up). estimated_usd null."
   totals:
-    tokens_total: 402951
+    tokens_total: 500238
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-050: Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (16 lines in the SPEC-026 records: 4 on the `precedence` pin, 12 in `oecf-sfr-dsd`); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1

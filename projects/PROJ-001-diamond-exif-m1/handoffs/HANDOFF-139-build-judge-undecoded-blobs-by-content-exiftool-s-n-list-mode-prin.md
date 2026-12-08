@@ -50,15 +50,15 @@ handback:
   agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: estimate                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 97287              # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 9
   branch: chore/spec-050-judge-binary-blobs-by-content
-  pr: 97
+  pr: https://github.com/jysf/diamond-exif/pull/97
   completed_at: 2026-12-07               # YYYY-MM-DD
-  notes: "tokens_total left null: the orchestrator records the harness figure"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 97,287 and duration_minutes 9 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 19 tool uses, duration_ms 522,774, 8.7 minutes rounded up). estimated_usd null."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-139: Judge undecoded blobs by content (SPEC-050) — fix round 1
