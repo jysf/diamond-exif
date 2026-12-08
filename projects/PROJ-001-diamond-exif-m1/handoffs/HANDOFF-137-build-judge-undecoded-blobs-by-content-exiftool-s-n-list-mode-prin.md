@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-07
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-050
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  basis: estimate                  # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: null               # no token count is exposed to this agent; the orchestrator records the harness figure
+  estimated_usd: null
+  duration_minutes: 120
+  branch: chore/spec-050-judge-binary-blobs-by-content
+  pr: null                         # filled in the PR section below
+  completed_at: 2026-12-07
+  notes: "tokens_total left null: the implementer has no access to its own token count; the orchestrator transcribes the harness figure. duration_minutes is an estimate."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -193,10 +193,52 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-050-judge-binary-blobs-by-content`; PR URL in the orchestrator's report (opened against `main`, not merged, no auto-merge).
+- **Completed at:** 2026-12-07
+- **All acceptance criteria met?** yes (AC1 to AC8), with two additions to the design that the live tests forced (see Deviations).
+- **For `verify`:** n/a (build).
+
+**1. SHAs.** Red: `13ed157` (`13ed1579059fd58db343f8bd169e9ec77cf1455b`). Green: `1845df0` (`1845df02841d705ac703b99b2257e42f76aa521e`). A third commit holds this handback.
+
+**2. Red tests and the line each printed at red** (red commit `13ed157`, stubs: `fill_blobs` returns `Err("unimplemented")`, `has_blob` returns `false`, `read_block_text` returns the plain decoded text; 28 passed, 10 failed in `exif_block_oracle`):
+
+- `fill_blobs_writes_base64_blob_bytes_as_hex`: `assertion failed: exif_block_judge::has_blob(&list)`.
+- `fill_blobs_writes_text_blob_bytes_as_hex`: `fill: "unimplemented"`.
+- `fill_blobs_pairs_copies_in_order`: `fill: "unimplemented"`.
+- `fill_blobs_refuses_a_bad_pairing`: `assertion failed: exif_block_judge::fill_blobs(&list(3, 1), &good).is_ok()` (the control).
+- `fill_blobs_refuses_a_blob_under_no_header_or_no_object`: `unimplemented`.
+- `fill_blobs_leaves_a_listing_without_blobs_unchanged`: `no blob, no pairing: "unimplemented"`.
+- `exif_block_judge_is_red_on_changed_blob_byte` (AC2): `the judge passed the corrupted file`.
+- `exif_block_judge_is_red_on_changed_oecf_byte` (AC3): `the judge passed the corrupted file`.
+- `exif_block_comparator_is_red_when_blob_byte_changed` (AC5): `the line holds no hex: [ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 10 bytes, use -b option to extract)`.
+- `exif_block_records_replay` (AC4): ``records that still hold `use -b option to extract`: ["oecf-sfr-dsd-be.txt", "oecf-sfr-dsd-le.txt", "precedence-be.txt", "precedence-le.txt"]``.
+- At red, `exif_block_live`, `exif_block_policy_live`, `exif_block_order_sweep_live`, `exif_block` all passed (35, 12, 14, 15 tests), `exif_block_records_reproduce_live` passed, clippy clean.
+
+**3. At green.**
+
+- The 16 new record lines, as 5 distinct values with counts (value, count): `0xa40b DeviceSettingDescription (Binary data 4 bytes: 00010002)` x4 (precedence le and be, 2 each); `0xa40b ... (Binary data 10 bytes: 02000100580001000200)` x3 and `0xa40b ... (Binary data 10 bytes: 00020001580001000200)` x3 (oecf-sfr-dsd le and be); `0x8828 Opto-ElectricConvFactor (Binary data 16 bytes: 02000200410042000102030405060708)` x3 and `... 00020002410042000102030405060708` x3. That is 4+3+3+3+3 = 16 lines, N unchanged in each.
+- `git diff --stat -- tests/oracle-fixtures/`: `oecf-sfr-dsd-be.txt | 12`, `oecf-sfr-dsd-le.txt | 12`, `precedence-be.txt | 4`, `precedence-le.txt | 4`; 4 files changed, 16 insertions, 16 deletions. `just oracle-record` changed no other file (`git status` showed only these 4 records, plus my source edits).
+- Records' total bytes: 807,687 (`cat tests/oracle-fixtures/exiftool-exif-block/*.txt | wc -c`), against `SIZE_LIMIT` 1,500,000.
+- AC2 red message (live): `oecf-sfr-dsd/le placed same 8: entries differ` with the placed line `("ExifIFD", "0xa40b", "DeviceSettingDescription", "(Binary data 10 bytes: 02000100580001000201)")` against the source's `...0200)`.
+- AC3 red message (live): `oecf-sfr-dsd/le placed same 8: entries differ` with the placed line `("ExifIFD", "0x8828", "Opto-ElectricConvFactor", "(Binary data 16 bytes: 02000200430042000102030405060708)")` against the source's `...0200410042...`. In each only the corrupted blob differs, so each of the two blob lines of one file is paired with its own bytes.
+
+**4. AC8.** Scratch change (not committed, reverted with `git checkout`): `read_block_text` returns the plain decoded text before the blob run (`if true || !has_blob(&list)`).
+
+- At the red commit (old records, the case AC8 describes): AC2 and AC3 `the judge passed the corrupted file`; AC5 `the line holds no hex`; the replay `records that still hold use -b option to extract`. (Recorded above under 2.)
+- On the green tree (new records, `read_block_text` skipping the blob run): AC2 and AC3 `the judge passed the corrupted file` (both FAILED); `exif_block_records_reproduce_live` FAILED (the re-recorded files no longer match the committed hex); `read_block_text_makes_the_second_run_only_for_a_blob` FAILED. AC5 and the replay still pass there, as they read the committed records, which now hold hex; they were red at the red commit, which is the case that shows their teeth.
+
+**5. Live runs that made the blob run** (temporary counters, not committed; "first" is every `read_block_text` call, "blob" is the second run): `exif_block_live` 1952 first, 26 blob; `exif_block_policy_live` 68 first, 10 blob; `exif_block_oracle` 622 first (610 recorder shapes plus the live helpers), 8 blob; `exif_block_order_sweep_live` 0 (it does not use `read_block_text`; it only imports `skip_value` and `json_text`).
+
+**6. Gates** (all on `1845df0`, ExifTool 13.55, `RUSTUP_TOOLCHAIN=1.90.0`):
+
+- `just lint`: clean (fmt, `rustfmt --check fuzz/shared`, clippy `-D warnings` on 1.90.0).
+- `just lint-fuzz`: clean (clippy 0.1.100 stable on the fuzz graph, `--locked`); `fuzz/Cargo.lock` unmodified.
+- `cargo +stable clippy --all-targets -- -D warnings`: clean.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, 1800 passed, 0 failed, 26 ignored, 0 `SKIP` lines. The 26 ignored are the `tools::tests::env_limit_child` helpers (one per test binary that includes `tools.rs`); no ignored test is in the five call-site files.
+- `just validate`: `54 artifact(s) ... valid required front-matter; 240 artifact(s) ... parse`.
+- `git diff --stat origin/main`: 14 files, 1187 insertions, 188 deletions. It includes the design commit's two docs; no `src/`, `fuzz/` or DEC file; `decisions/INDEX.md` not touched.
+
+**7. Deviations.** See Drift and new artifacts.
 
 ### Cost self-report
 
@@ -204,27 +246,32 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: this agent is not given its own token count; the orchestrator records the harness figure
+- **Estimated USD:** null
+- **Duration (minutes):** about 120 (estimate)
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - **Two cases the design did not measure, both found by the live tests and both loud before the fix** (an `Err`, never a skip). Neither changes a record or a check.
+    1. A one-entry value ExifTool holds as binary. `row-masked-{exif,interop}-{0xa40b,0x8828}/{le,be}` (shapes 292, 294, 382, 384, 678, 680, 768, 770 of `exif_block_live`) put the tag in BYTE, SBYTE, SHORT or SSHORT with count 1. The list prints `(Binary data 1 bytes, use -b option to extract)`, N being the length of the number's printed text, and `-j -b` gives the number unquoted (`1`, not a string). The spec's step 3 makes a non-string an `Err`, which failed 8 shapes. `fill_blobs` now takes a bare JSON number as its own text (so SHORT 300 is `(Binary data 3 bytes: 333030)`), and the length check holds for it; an array, object, `true` or `null` is still `not a string or a number`. Tests `fill_blobs_reads_a_number_as_its_text` (new) and `fill_blobs_refuses_a_bad_pairing` (the `[1,2,3]` case).
+    2. `-j -b` with `Group:All` leaves out `DNGPrivateData` (0xC634 in the Exif IFD, shape `policy/every-category/le`), which the list prints as `(Binary data 2 bytes, ...)`. Measured with a scratch TIFF: `-ExifIFD:All` gives no key; `-ExifIFD:DNGPrivateData` gives `"ExifIFD:DNGPrivateData": "AB"`. `read_block_text` therefore appends `-Group:Name` for each tag that has a blob line to `BLOB_SELECTORS` for the second run. Measured on a scratch TIFF with two 0xA40B entries and a 0xC634: naming the tags adds no duplicate key and keeps the order (`Copy1:` first). `BLOB_SELECTORS` itself is the spec's 11 entries. Test `read_block_text_makes_the_second_run_only_for_a_blob` (new) checks the selectors of both runs and that a listing without a blob makes one run.
+  - **The AC8 outcome differs from the spec's wording on the green tree**, as the records are data: see Execution notes 4.
+  - `skip_value` and `json_text` moved in the green commit, not the red one.
+  - One probe of mine put `-m` on an ExifTool command line (a scratch TIFF, not a test, not committed); the auto-mode classifier refused it and it did not run. No `-m` is in any committed code (`BLOB_SELECTORS` has none, `read_block_text_makes_the_second_run_only_for_a_blob` asserts it).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none from the build. The orchestrator may want a note that `-b` JSON is not a complete mirror of list mode (DNGPrivateData, one-entry numbers); the judge now names each blob tag and reads a number as text.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Step 3 of `fill_blobs` says a non-string is an `Err`, but a one-entry blob is a bare JSON number; the measured section covered only 10- and 16-byte values. Two live shapes (`row-masked-*` and `policy/every-category`) showed it.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The design-time rule "vary payload type and position" could have included a one-byte and a DNG-private blob.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the whole live set (`exif_block_live` and `exif_block_policy_live`) once with a temporary lenient `fill_blobs` that lists every unpaired tag, to find all unmeasured cases in one pass instead of one per failing run.
