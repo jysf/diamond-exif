@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-07
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-053
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: estimate                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 60
+  branch: chore/spec-053-lossless-decode-every-oracle-reader
+  pr: PR-URL-PLACEHOLDER
+  completed_at: 2026-12-07               # YYYY-MM-DD
+  notes: "tokens_total left null: the orchestrator records the harness figure. See Execution notes for deviations (guard file-count floor 80, not 100)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -185,10 +185,27 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** chore/spec-053-lossless-decode-every-oracle-reader / PR-URL-PLACEHOLDER
+- **Completed at:** 2026-12-07
+- **All acceptance criteria met?** yes (AC4's file-count floor is 80, not the spec's 100: see Deviations)
+- **Red SHA:** `3a5e7a2` (tests only). **Green SHA:** `96a586a`.
+- **Red, at `3a5e7a2`** (ExifTool 13.55, `DIAMOND_EXIF_REQUIRE_ORACLE=1`):
+  - `every_lossy_decode_is_marked`: `108 unmarked or mis-marked lossy decode(s):` = 107 unmarked `from_utf8_lossy(` lines + `tests/support/exif_block_judge.rs:78: defines decode_lossless outside tests/support/tools.rs`.
+  - `decode_lossless_has_one_definition`: `exactly one file defines decode_lossless, and it is tests/support/tools.rs` with `left: ["tests/support/exif_block_judge.rs"]`.
+  - `strip_reader_sees_a_changed_non_utf8_byte`: `assertion left != right failed: a changed invalid byte must change the line` (both lines `before-` then four U+FFFD).
+  - `exif_block_judge_is_the_only_copy`: `the judge lost pub use crate::tools::decode_lossless;`.
+  - `the_guard_is_red_on_a_planted_lossy_decode` and `the_guard_sees_every_file` pass at red (the latter after the floor change).
+- **Green, at `96a586a`:**
+  - Marked class C lines: 72 (the guard prints `scanned 87 files, 72 marked lines`). `not ExifTool output` 69: the test binary re-running itself 21; a chunk code, carrier or canary in a name or message 33; our probe child or cargo output 6; the /usr/bin/time child 2; our CLI 2; a timeout test child 1; `ps` 1; our own file bytes 1; our own fixture bytes 1; our own label bytes 1. `diagnostic only` 3: the render checker's message 2, the planted fault in `exif_block.rs` 1.
+  - Scanned files: 87 (`.rs` under `tests/` and `examples/`).
+  - `git diff --stat tests/oracle-fixtures/` after `just oracle-record` (2 min 12 s): `exiftool-strip/com-over-embedded.txt | 12 ++++++------`, 1 file, 6 insertions, 6 deletions; `git status` showed no other change; no file under `tests/oracle-fixtures/` holds U+FFFD (`grep -c` gives 0 on the re-recorded file).
+  - AC5 at green: `strip_reader_sees_a_changed_non_utf8_byte ... ok`; the original's Comment holds `\xff\xd8`, the changed copy's holds `\xff\xd9`, so the lines differ.
+- **AC8, in the committed tree then reverted with `git checkout --`, nothing committed:**
+  1. `strip_records::run_exiftool` stdout back to `String::from_utf8_lossy`: `strip_reader_sees_a_changed_non_utf8_byte` FAILED and `strip_records_replay_and_reproduce` FAILED (`tests/strip_oracle.rs:295`, the live-vs-committed comparison); `36 passed; 2 failed`.
+  2. `tests/support/sweep.rs:155` back to an unmarked `from_utf8_lossy`: `every_lossy_decode_is_marked` FAILED naming `tests/support/sweep.rs:155: lossy decode without lossy-ok:`.
+  3. A second `fn decode_lossless(` appended to `tests/support/sweep.rs`: `decode_lossless_has_one_definition` FAILED, `left: ["tests/support/sweep.rs", "tests/support/tools.rs"]`; `every_lossy_decode_is_marked` also named it.
+- **Gates (all at the green tree):** `just lint` clean; `just lint-fuzz` clean (stable clippy 0.1.100); `cargo +stable clippy --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 52 `test result: ok` lines (51 binaries and the doctests), 1903 tests passed, 0 failed, 0 `SKIP` lines; `just validate` passed (54 artifacts, 244 parse); `git diff --stat origin/main`: 43 files, 763 insertions, 124 deletions (design docs included); `src/`, `fuzz/`, `decisions/`: no change.
+- **Sites classed differently from the spec:** none. Class A: 33 converted (tools.rs 4 (175, 211, 230, 231), strip_records 2, tiff_records 2, i3_records 3, sweep 1, audit_tags 2, inventory_oracle 2, oracle_record 7, strip_png_sweep_live 1, strip_webp_sweep_live 2, strip_png_live 1, strip_webp_live 2, audit_png_webp_oracle 2, real_shapes 1, strip_png_webp_oracle 1). Class B: `jpeg_oracle.rs` (strict `from_utf8`, naming the record).
 
 ### Cost self-report
 
@@ -196,27 +213,29 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records the harness figure)
+- **Estimated USD:** null
+- **Duration (minutes):** about 60
+- **Source of the number:** none available to the implementer
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - AC4 `the_guard_sees_every_file`: the spec's floor of 100 `.rs` files does not reproduce: `tests/` plus `examples/` hold 87 at this commit (`find tests examples -name '*.rs'`). The floor is 80; the other floors (the two named files, at least 70 marked lines, here 72) are as specified.
+  - The doc comment above `block_sweeps_guard_is_red_on_a_planted_lossy_decode` in `tests/exif_block.rs` held the call shape, so it was reworded (no `(`); only the planted line carries a mark.
+  - The `exif_block.rs` crate-root `mod tools` the spec mentions was not needed: that file does not include the judge, only reads it with `include_str!`.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The spec's 100-file floor; the measured population (108 sites) was exact but the file count was not.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the guard at red before writing the spec's thresholds into it, so a floor is measured, not copied.
