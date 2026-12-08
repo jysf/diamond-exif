@@ -12,5 +12,5 @@ Cycle prompts live in `prompts/SPEC-050-<cycle>.md`.
 - [x] build — HANDOFF-137 (claude-sonnet-5-5): red 13ed157, green 1845df0; two cases the design did not measure (one-entry numbers, DNGPrivateData under `Group:All`) handled in the judge, see the handoff's Deviations
 - [x] verify round 1 — HANDOFF-138 (independent claude-opus-5-5): ⚠ punch list at 0197860, 3 S test-only items (mutants M5 path, M6 group, M7 base64 survive); code and both build deviations sound; 1,800 tests, 28/28 CI
 - [x] fix round 1 — HANDOFF-139 (claude-sonnet-5-5): a95f247; M5, M6, M7 caught
-- [ ] verify round 2 — HANDOFF-140 (independent claude-opus-5-5)
-- [ ] ship
+- [x] verify round 2 — HANDOFF-140 (independent claude-opus-5-5): ✅ approved at 8ec1117 (code at a95f247); M5, M6, M7 re-formed and red, M1, M3, M8 still red; 1,802 tests, 28/28 CI
+- [x] ship — 2026-12-07 (claude-opus-5-5): reflection; complexity_actual S; cost 616,106 tokens against 400,000 (build 224,057, verify 178,894, fix 97,287, verify 115,868); worst defect caught: verify

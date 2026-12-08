@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 115868             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 30
+  duration_minutes: 16
   branch: chore/spec-050-judge-binary-blobs-by-content
   pr: https://github.com/jysf/diamond-exif/pull/97
   completed_at: 2026-12-07         # YYYY-MM-DD
-  notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict APPROVED at 8ec1117: M5, M6, M7 (and M7 split into its three rules) now red; M1, M3, M8 still red; all gates green. duration_minutes is the verifier estimate. estimated_usd null." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict APPROVED at 8ec1117: M5, M6, M7 (and M7 split into its three rules) now red; M1, M3, M8 still red; all gates green. tokens_total 115,868 and duration_minutes 16 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 32 tool uses, duration_ms 928,368, 15.5 minutes rounded up; the final notification, which superseded interim ones of 103,670 and 107,776 tokens), replacing the verifier estimate of 30 minutes. estimated_usd null." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-140: Judge undecoded blobs by content (SPEC-050) (verify round 2)

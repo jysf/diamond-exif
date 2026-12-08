@@ -6,19 +6,19 @@
 task:
   id: SPEC-050
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,30 @@ cost:
       duration_minutes: 9
       recorded_at: 2026-12-07
       notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 97,287 and duration_minutes 9 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 19 tool uses, duration_ms 522,774, 8.7 minutes rounded up). estimated_usd null."
+    - cycle: verify
+      handoff: HANDOFF-140
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 115868
+      estimated_usd: null
+      duration_minutes: 16
+      recorded_at: 2026-12-07
+      notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict APPROVED at 8ec1117: M5, M6, M7 (and M7 split into its three rules) now red; M1, M3, M8 still red; all gates green. tokens_total 115,868 and duration_minutes 16 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 32 tool uses, duration_ms 928,368, 15.5 minutes rounded up; the final notification, which superseded interim ones of 103,670 and 107,776 tokens), replacing the verifier estimate of 30 minutes. estimated_usd null."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-07
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-014's orchestration cost at its close)."
   totals:
-    tokens_total: 500238
+    tokens_total: 616106
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 5
+shipped_at: 2026-12-07
 ---
 
 # SPEC-050: Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (16 lines in the SPEC-026 records: 4 on the `precedence` pin, 12 in `oecf-sfr-dsd`); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1
@@ -227,31 +247,17 @@ Written in design. The builder adds them first, sees them red, then implements.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure the population of call sites, not only the two shapes the records name. The design measured ExifTool's JSON on hand-made files and the 16 record lines, but the builder found two cases the design had not run: a one-entry blob that JSON gives as a bare number (8 `row-masked-*` live shapes) and DNGPrivateData, which `-j -b` drops under `Group:All` (`policy/every-category/le`). Both failed loudly and were fixed in build, and the verifier confirmed both. A design run of `read_block_text` over every live shape would have found them first. This is SPEC-052's lesson again (measure what you inherit), applied to inputs rather than counts.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No change made. The punch list (3 test-only items, mutants M5 path, M6 group, M7 base64) shows a spec that states a rule in prose ("match by the full path", "strict base64") should name a test for each rule; the design's Failing Tests listed AC-level tests but not one per stated rule. Recorded for the stage close's signals walk.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. SPEC-053 (lossless decode in every other oracle reader) is next in the stage. The SPEC-025 sweep's own `listing` and the order sweep's equal-length blob rule were non-goals and stay as designed.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, the ExifTool block judge passed a placed block whose undecoded value (DeviceSettingDescription, OECF and the like) had a changed byte of the same length, since ExifTool listed it only as `(Binary data N bytes)`; now the judge compares those values byte for byte, and a one-byte change in 0xA40B or 0x8828 of a placed file is red, live and in replay (16 record lines now carry the bytes as hex).
+
