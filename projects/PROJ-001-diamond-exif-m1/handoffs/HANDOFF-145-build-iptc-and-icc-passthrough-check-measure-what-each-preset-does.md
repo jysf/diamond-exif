@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: estimate                  # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 188464               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 12
   branch: chore/spec-058-iptc-icc-passthrough
   pr: 103
   completed_at: 2026-12-08
-  notes: "tokens_total null: a delegated implementer has no transcript or /cost figure of its own; the orchestrator records the harness figure. P1 needed a third ExifTool run (-s3 -FileTypeExtension) because ExifTool exits 0 with empty stderr on a text file named .jpg; see Deviations."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total null: a delegated implementer has no transcript or /cost figure of its own; the orchestrator records the harness figure. P1 needed a third ExifTool run (-s3 -FileTypeExtension) because ExifTool exits 0 with empty stderr on a text file named .jpg; see Deviations. tokens_total 188,464 and duration_minutes 12 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 167 tool uses, duration_ms 676,721, 11.3 minutes rounded up). estimated_usd null."
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-145: IPTC and ICC passthrough check (SPEC-058) — fix round 1

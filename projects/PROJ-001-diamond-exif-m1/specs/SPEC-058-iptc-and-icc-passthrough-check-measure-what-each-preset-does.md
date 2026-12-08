@@ -74,11 +74,11 @@ cost:
       agent: claude-sonnet-5-5
       interface: other
       basis: estimate
-      tokens_total: 203504
+      tokens_total: 205042
       estimated_usd: null
       duration_minutes: 19
       recorded_at: 2026-12-08
-      notes: "tokens_total left null: the orchestrator records the harness figure. M4 needed the JPEG self-check disabled to reach the judge; see Deviations. tokens_total 203,504 and duration_minutes 19 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 76 tool uses, duration_ms 1,135,645, 18.9 minutes rounded up), replacing the builder estimate of 75 minutes. estimated_usd null."
+      notes: "tokens_total left null: the orchestrator records the harness figure. M4 needed the JPEG self-check disabled to reach the judge; see Deviations. tokens_total 205,042 from the final harness task-notification <usage> (subagent_tokens, 76 tool uses), which superseded the interim 203,504 (1,135,645 ms). duration_minutes 19 (the interim 1,135,645 ms, 18.9 minutes rounded up, the working time): the final duration_ms of 2,226,355 includes the builder idling on its own background test run after it had reported. Replaces the builder estimate of 75 minutes. estimated_usd null."
     - cycle: verify
       handoff: HANDOFF-144
       agent: claude-opus-5-5
@@ -89,10 +89,20 @@ cost:
       duration_minutes: 15
       recorded_at: 2026-12-08
       notes: "tokens_total null: a delegated verifier has no transcript or /cost figure of its own; the orchestrator records the harness figure. Verdict PUNCH LIST, 2 items, both S, test-only. tokens_total 170,637 and duration_minutes 15 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 52 tool uses, duration_ms 896,308, 14.9 minutes rounded up). estimated_usd null."
+    - cycle: build
+      handoff: HANDOFF-145
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: estimate
+      tokens_total: 188464
+      estimated_usd: null
+      duration_minutes: 12
+      recorded_at: 2026-12-08
+      notes: "tokens_total null: a delegated implementer has no transcript or /cost figure of its own; the orchestrator records the harness figure. P1 needed a third ExifTool run (-s3 -FileTypeExtension) because ExifTool exits 0 with empty stderr on a text file named .jpg; see Deviations. tokens_total 188,464 and duration_minutes 12 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 167 tool uses, duration_ms 676,721, 11.3 minutes rounded up). estimated_usd null."
   totals:
-    tokens_total: 374141
+    tokens_total: 564143
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-058: IPTC and ICC passthrough check: measure what each preset does to an ICC profile and an IPTC block in JPEG, TIFF, PNG and WebP (existing strip sweeps may already cover part; measure first), and add the missing oracle-checked, red-proofed cases
