@@ -12,3 +12,4 @@ Cycle prompts live in `prompts/SPEC-058-<cycle>.md`.
 - [x] build — 2026-12-08 HANDOFF-143 (claude-sonnet-5-5): red `1477e58`, green `b9d5711`; all 20 cells match DEC-009/021/022, no library change; 4 records, 9 tests, 7 red-proofs, mutants M1-M4 shown (M4 needs the JPEG self-check off to name a rule)
 - [x] verify round 1 — HANDOFF-144 (independent claude-opus-5-5): ⚠ punch list at 9225558, 2 S test-only items (P1: a failed or empty ExifTool run reads as removed; P2: 4 judge sub-checks never shown red); library right in all 20 cells; 1,929 tests
 - [ ] ship
+- [x] fix round 1 — HANDOFF-145 (claude-sonnet-5-5): 3e5a8c6; P1 and P2 closed
