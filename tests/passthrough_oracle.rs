@@ -167,6 +167,33 @@ fn passthrough_records_replay() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+#[test]
+fn a_non_image_reads_as_an_error() {
+    if !live_gate("a_non_image_reads_as_an_error") {
+        return;
+    }
+    let junk = tools::temp_file_with_ext("not_an_image", "jpg", b"not an image at all")
+        .expect("temp file");
+    let result = passthrough_shapes::read_file(&junk);
+    let _ = std::fs::remove_file(&junk);
+    let err = result.expect_err("a non-image must not read as an empty reading");
+    println!("{err}");
+    assert!(err.contains("not_an_image"), "{err}");
+
+    // A truncated WebP: ExifTool exits 0 with a warning on stderr.
+    let webp = passthrough_shapes::fixtures()
+        .into_iter()
+        .find(|(n, _)| *n == "webp")
+        .expect("webp fixture")
+        .1;
+    let cut =
+        tools::temp_file_with_ext("truncated", "webp", &webp[..webp.len() / 2]).expect("temp file");
+    let result = passthrough_shapes::read_file(&cut);
+    let _ = std::fs::remove_file(&cut);
+    let err = result.expect_err("a truncated WebP must not read as an empty reading");
+    println!("{err}");
+}
+
 // ── AC5: shown red, one test per rule ───────────────────────────────────────
 
 /// The lines of one section of a record (not the `## name` line).
@@ -322,6 +349,76 @@ fn red_r6_gps_kept() {
         edit(text, "gps_and_device", |mut lines| {
             lines.insert(0, gps);
             lines
+        })
+    });
+}
+
+#[test]
+fn red_r3_byline_lost() {
+    red("jpeg", "all_pii", "R3", |text| {
+        edit(text, "all_pii", |mut lines| {
+            lines.retain(|l| !l.contains("\tBy-line\t"));
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_r4_byline_only_kept() {
+    red("tiff", "all", "R4", |text| {
+        let byline = source_lines(text, "IPTC")
+            .into_iter()
+            .find(|l| l.contains("\tBy-line\t"))
+            .expect("source By-line");
+        edit(text, "all", |mut lines| {
+            lines.insert(0, byline);
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_r2_icc_bytes_only() {
+    red("webp", "everything", "R2", |text| {
+        let icc_hex = section_lines(text, "source")
+            .into_iter()
+            .find(|l| l.starts_with("icc-hex"))
+            .expect("source icc-hex");
+        edit(text, "everything", |mut lines| {
+            lines.retain(|l| !l.starts_with("icc-hex"));
+            lines.push(icc_hex);
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_r2_icc_line_only() {
+    red("webp", "everything", "R2", |text| {
+        let icc_lines = source_lines(text, "ICC_Profile");
+        edit(text, "everything", |mut lines| {
+            lines.retain(|l| !l.starts_with("icc-hex"));
+            lines.extend(icc_lines);
+            lines.push("icc-hex\t".to_string());
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_r1_description_changed() {
+    red("png", "gps", "R1", |text| {
+        edit(text, "gps", |lines| {
+            lines
+                .into_iter()
+                .map(|l| {
+                    if l.starts_with("ICC_Profile\tProfileDescription\t") {
+                        "ICC_Profile\tProfileDescription\tchanged".to_string()
+                    } else {
+                        l
+                    }
+                })
+                .collect()
         })
     });
 }

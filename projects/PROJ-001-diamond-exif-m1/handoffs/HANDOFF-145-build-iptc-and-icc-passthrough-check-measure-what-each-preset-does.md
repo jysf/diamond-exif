@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-08
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-058
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: estimate                  # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-058-iptc-icc-passthrough
+  pr: 103
+  completed_at: 2026-12-08
+  notes: "tokens_total null: a delegated implementer has no transcript or /cost figure of its own; the orchestrator records the harness figure. P1 needed a third ExifTool run (-s3 -FileTypeExtension) because ExifTool exits 0 with empty stderr on a text file named .jpg; see Deviations."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -167,10 +167,22 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-058-iptc-icc-passthrough`, PR #103
+- **Completed at:** 2026-12-08
+- **All acceptance criteria met?** yes: P1 and P2 closed; no change to `src/`, `fuzz/`, DECs, fixtures or record content.
+- **Commit SHA:** see the spec timeline line for this round (the commit that carries this handback).
+- **`read_file` change (P1):** `tests/support/passthrough_shapes.rs::read_file` now returns `Err` naming the file, the run (1, 2 or 3), the exit status and the stderr text (through `decode_lossless`) when a run exits non-zero or writes to stderr. It also runs a third command, `exiftool -s3 -FileTypeExtension <file>` (not part of the records), and returns `Err` unless the answer equals the file's extension.
+- **New tests:** `a_non_image_reads_as_an_error` (live, honours `DIAMOND_EXIF_REQUIRE_ORACLE`: a `.jpg` of `not an image at all` is `Err`, and so is a WebP cut to half its length); `red_r3_byline_lost` (jpeg all_pii), `red_r4_byline_only_kept` (tiff all), `red_r2_icc_bytes_only` (webp everything), `red_r2_icc_line_only` (webp everything), `red_r1_description_changed` (png gps), each with the existing `red` control.
+- **Replay path:** `oracle_record` and the live tests go through `read_file`, so a recording that fails or reads as the wrong type is now an error at record time. A committed record can still have an empty section only if it was recorded before this fix; `just oracle-record` after the fix changed nothing, so none of the four does.
+- **Mutants** (scratch copy under `/private/tmp/claude-501/spec058-fix1/`, deleted after, never committed; each applied to `passthrough_shapes.rs`, then `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --test passthrough_oracle`; each run had exactly one failure):
+  - `read_file` ignores exit status, stderr and file type: `a_non_image_reads_as_an_error` red, printed `a non-image must not read as an empty reading: Reading { lines: [], icc: [] }`.
+  - R3 ignores `By-line`: `red_r3_byline_lost` red, printed `the judge accepted the edited record: ()`.
+  - R4 checks only `Keywords`: `red_r4_byline_only_kept` red, same line.
+  - R2 checks only the bytes: `red_r2_icc_line_only` red, same line.
+  - R2 checks only the line: `red_r2_icc_bytes_only` red, same line.
+  - R1 skips `ProfileDescription`: `red_r1_description_changed` red, same line.
+  - Live evidence for the real P1 fix (unmutated): `.../not_an_image.jpg: exiftool reads the file as extension "txt", not "jpg"`; truncated WebP: `exiftool run 1 exited exit status: 0 with stderr "Warning: Error reading RIFF file (corrupted?) - ..."`.
+- **Gates:** `just lint` clean; `cargo fmt --check` clean; `cargo +stable clippy --all-targets -- -D warnings` clean; `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 1,935 passed, 0 failed, 0 SKIP (was 1,929; +6: 1 live test and 5 red-proofs); `just validate` OK (60 artifacts); `just oracle-record` then `git status`: no record changed.
 
 ### Cost self-report
 
@@ -178,27 +190,27 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: no transcript or `/cost` figure is available to a delegated implementer; the orchestrator records the harness figure
+- **Estimated USD:** null
+- **Duration (minutes):** not measured
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - The handoff predicted that the stderr rule catches a non-image. Measured: ExifTool 13.55 exits 0 with empty stderr on a text file named `.jpg` (it reads it as TXT, and `-Error` prints nothing for it), so the exit-status and stderr rule alone left the headline case green. Added a third run, `-s3 -FileTypeExtension`, which must equal the file's extension. The stderr rule does catch the truncated WebP (a `Warning:` line). The records and their commands are unchanged.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `tests/support/tools.rs` still ignores exit status for every other judge (already noted by the verifier).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The handoff said ExifTool's stderr would flag a non-image; it does not for a text file named .jpg, which I only found by running it.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Nothing missing; the Out of Scope list was clear.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the non-image case by hand against ExifTool before choosing the check, since it fixed the design.

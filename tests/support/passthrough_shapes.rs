@@ -244,10 +244,44 @@ impl Reading {
     }
 }
 
-/// Run both ExifTool commands on the file at `path`.
+/// Run both ExifTool commands on the file at `path`. A run that exits non-zero
+/// or writes anything to stderr is an error: an empty stdout is what a removed
+/// profile and removed IPTC look like, so a failed run must not read as "removed".
+/// Measured (ExifTool 13.55): a `.jpg` of plain text exits 0 with empty stderr
+/// and is read as `txt`, so a third run, `-s3 -FileTypeExtension` (not part of the
+/// records), must name the type the extension says.
 pub fn read_file(path: &std::path::Path) -> Result<Reading, String> {
     let out1 = tools::run_tool("exiftool", &run1_args(), path).map_err(|e| e.to_string())?;
     let out2 = tools::run_tool("exiftool", &run2_args(), path).map_err(|e| e.to_string())?;
+    let out3 = tools::run_tool(
+        "exiftool",
+        &["-s3".to_string(), "-FileTypeExtension".to_string()],
+        path,
+    )
+    .map_err(|e| e.to_string())?;
+    let want_type = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_string();
+    let got_type = tools::decode_lossless(&out3.stdout);
+    if got_type.trim() != want_type {
+        return Err(format!(
+            "{}: exiftool reads the file as extension {:?}, not {want_type:?}",
+            path.display(),
+            got_type.trim()
+        ));
+    }
+    for (run, out) in [(1, &out1), (2, &out2), (3, &out3)] {
+        if !out.status.success() || !out.stderr.is_empty() {
+            return Err(format!(
+                "{}: exiftool run {run} exited {} with stderr {:?}",
+                path.display(),
+                out.status,
+                tools::decode_lossless(&out.stderr)
+            ));
+        }
+    }
     let text = tools::decode_lossless(&out1.stdout);
     Ok(Reading {
         lines: text
