@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-08
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-058
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: estimate                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 75
+  branch: chore/spec-058-iptc-icc-passthrough
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-08               # YYYY-MM-DD
+  notes: "tokens_total left null: the orchestrator records the harness figure. M4 needed the JPEG self-check disabled to reach the judge; see Deviations."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -194,10 +194,61 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-058-iptc-icc-passthrough`; PR URL in the orchestrator's reply (opened after this commit).
+- **Completed at:** 2026-12-08
+- **All acceptance criteria met?** yes (AC1 to AC8), with one deviation on AC6 M4 (below).
+- **SHAs:** red `1477e5879b7ee571615ea87d47d3366673c49281`; green `b9d57111da1d5665069e2e35e8cdd683cf4807d4`.
+
+**Red (`1477e58`, judge a stub returning `Ok(())`, no records committed).**
+`cargo test --test passthrough_oracle`: 17 passed, 9 failed. `passthrough_grid_live` and `fixtures_read_as_intended` pass at red (the stub accepts every output; the source check is real).
+
+| test | printed line at red (no records) |
+|---|---|
+| `passthrough_records_replay` | `cannot read .../tests/oracle-fixtures/exiftool-passthrough/jpeg.txt: No such file or directory (os error 2) (run `just oracle-record`)` |
+| `committed_records_match_live` | same, `jpeg.txt` |
+| `red_r1_icc_byte_changed` | same, `png.txt` |
+| `red_r2_icc_kept_under_everything` | same, `webp.txt` |
+| `red_r3_iptc_lost_under_all_pii` | same, `jpeg.txt` |
+| `red_r4a_tiff_iptc_kept_under_all` | same, `tiff.txt` |
+| `red_r4b_png_iptc_kept_under_gps` | same, `png.txt` |
+| `red_r5_webp_iptc_appears` | same, `webp.txt` |
+| `red_r6_gps_kept` | same, `jpeg.txt` |
+
+With no records the seven `red_*` tests fail on the missing file, which is weaker than "the stub accepts the edited text". So I also ran the red state with the four records present (recorded by `just oracle-record` with the stub in place; the records do not depend on `judge`) and kept them out of the red commit. Result: 19 passed, 7 failed; each of the seven `red_*` failed with `the judge accepted the edited record: ()`, and the replay and live-match tests passed.
+
+**Green.**
+- AC1, source readings (live, run-1 lines, tab-separated, and the ICC length from `-b -ICC_Profile`):
+  - jpeg: `ICC_Profile ProfileDescription abcd | IPTC Keywords kwd | IPTC By-line byme | GPS GPSLatitude 10`, ICC 161 bytes
+  - tiff: the same four lines, ICC 161 bytes
+  - png: the same four lines, ICC 161 bytes
+  - webp: `ICC_Profile ProfileDescription abcd | GPS GPSLatitude 10`, ICC 161 bytes, no IPTC line
+  - All four read as AC1 says on the first run; no design gap.
+- The 20-cell outcome, read from the committed records (GPS gone in all 20):
+
+| container | gps | gps_and_device | all_pii | all | everything |
+|---|---|---|---|---|---|
+| jpeg | ICC = / IPTC kept | ICC = / IPTC kept | ICC = / IPTC kept | ICC = / IPTC gone | ICC gone / IPTC gone |
+| tiff | ICC = / IPTC kept | ICC = / IPTC kept | ICC = / IPTC kept | ICC = / IPTC gone | ICC gone / IPTC gone |
+| png | ICC = / IPTC gone | ICC = / IPTC gone | ICC = / IPTC gone | ICC = / IPTC gone | ICC gone / IPTC gone |
+| webp | ICC = / no IPTC | ICC = / no IPTC | ICC = / no IPTC | ICC = / no IPTC | ICC gone / no IPTC |
+
+  "ICC =" is byte equality of `-b -ICC_Profile` with the source's (and `ProfileDescription` `abcd`). This matches the spec's measured table in every cell.
+- The seven red-proof failures at green (first line each): `png gps: R1 ICC kept: -b -ICC_Profile is 161 bytes (1000...`, `webp everything: R2 ICC removed: an ICC_Profile line or profile bytes remain (161 bytes)`, `jpeg all_pii: R3 IPTC kept: Keywords is None, the source's is Some("kwd")`, `tiff all: R4 IPTC removed: an IPTC line remains`, `png gps: R4 IPTC removed: an IPTC line remains`, `webp gps: R5 no IPTC: an IPTC line appears`, `jpeg gps_and_device: R6 GPS removed: a GPS line remains`. Each test also runs the unedited record through `judge_record` and requires `Ok`.
+- `git diff --stat` of `tests/oracle-fixtures/` (the four new files; nothing else changed): `exiftool-passthrough/jpeg.txt` 30 lines, `png.txt` 24, `tiff.txt` 30, `webp.txt` 22; 4 files, 106 insertions.
+- `just oracle-record`: `oracle-record: wrote 4 passthrough records`. Run twice: the second run changed nothing, and `git status` showed nothing outside `tests/oracle-fixtures/exiftool-passthrough/`.
+
+**AC6, four mutants** (scratch copy of the tree under the session scratchpad, deleted afterwards; `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --test passthrough_oracle passthrough_grid_live`; first failure line of each):
+- M1 (`All` also removes `Icc`): `jpeg all: R1 ICC kept: -b -ICC_Profile is 0 bytes (), the source's is 161 bytes (...`; the same for tiff, png and webp under `all`.
+- M2 (`All` drops `Iptc`): `jpeg all: R4 IPTC removed: an IPTC line remains` (and `tiff all`).
+- M3 (`removes_carriers` false for the `Gps` spec): `png gps: R4 IPTC removed: an IPTC line remains`.
+- M4 (JPEG planner removes `Icc` under every policy): as literally specified the library's own self-check refuses the output, so the grid fails before it reaches the judge: `jpeg: jpeg gps: strip: the output failed its own audit (Kept)`. That is a failure of `passthrough_grid_live` but it names no rule. With the JPEG self-check also disabled in the scratch copy (`Format::Jpeg => Ok(())` in `finish`), the grid names the rule: `jpeg gps: R1 ICC kept: -b -ICC_Profile is 0 bytes (), the source's is 161 bytes (...`, and the same for the other three JPEG presets that keep the profile.
+
+**Gates.**
+- `just lint`, `just lint-fuzz`, `cargo +stable clippy --all-targets -- -D warnings`, `cargo fmt --all -- --check`: clean (stable clippy 1.100).
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0; 1929 passed, 0 failed, 27 ignored; 0 `SKIP` lines. The new file: 26 passed, 1 ignored (the ignored one is not one of the new tests; the file's own 12 tests all pass).
+- `tests/lossless_decode.rs`: 4 passed (the new files decode through `decode_lossless`).
+- `just validate`: `60 artifact(s) ... valid`, `254 artifact(s) ... parse`.
+- `git diff --stat origin/main -- src fuzz`: empty. `tests/oracle-fixtures`: only the four new files.
 
 ### Cost self-report
 
@@ -205,27 +256,30 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A delegated agent has no transcript or `/cost` figure of its own; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 75 (including the 25-minute `just test` and two 3-minute `just oracle-record` runs)
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
   - `DEC-NNN` — <title> (if any)
 - **Deviations from spec:**
-  - [list]
+  - AC6 M4: the library's JPEG self-check catches the mutant, so the grid fails on the strip error and not on a named rule; named only with the JPEG self-check also disabled in the scratch copy (above).
+  - Red: with no committed records the seven `red_*` tests fail on the missing record file; the stronger "judge accepted the edited record" red was measured locally with records present (above).
+  - One extra test, `committed_records_match_live` (live): the committed records must equal a fresh recording, so a record cannot go stale unseen.
+  - `is_multiple_of` (stable since 1.90) is used where clippy asked.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - None. The cells all matched DEC-009, DEC-021 and DEC-022; no library finding.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The red state: the handoff says the `red_*` tests fail because the stub accepts the edited text, and also that the records are absent at red. Both cannot hold; I committed no records and measured the stronger red locally.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That the JPEG planner has its own self-check, which makes AC6 M4 fail on a strip error before the judge runs.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Build the judge and the records first with the stub, commit red with the records present, so the red is the one the spec describes.
