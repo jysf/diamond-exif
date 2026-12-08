@@ -68,6 +68,8 @@ mod oracle_png;
 mod oracle_tiff;
 #[path = "../tests/support/oracle_webp.rs"]
 mod oracle_webp;
+#[path = "../tests/support/passthrough_shapes.rs"]
+mod passthrough_shapes;
 #[path = "../tests/support/png_shapes.rs"]
 mod png_shapes;
 #[path = "../tests/support/real_shapes.rs"]
@@ -242,6 +244,37 @@ fn main() {
     record_strip_tiff(&root, &version);
     record_strip_png_webp(&root, &version);
     record_exif_block(&root, &version);
+    record_passthrough(&root, &version);
+}
+
+/// SPEC-058: what each preset does to an ICC profile and an IPTC block. One
+/// record per container (JPEG, TIFF, PNG, WebP) in
+/// `tests/oracle-fixtures/exiftool-passthrough/<container>.txt`: the source and
+/// the library's output under each of the five presets, each read by ExifTool
+/// twice (`-a -G1 -s -n -u -t` of four selectors, and `-b -ICC_Profile`).
+fn record_passthrough(root: &std::path::Path, version: &str) {
+    let dir = root.join("tests/oracle-fixtures/exiftool-passthrough");
+    fs::create_dir_all(&dir).expect("create passthrough record dir");
+    let texts: Vec<(&str, String)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = passthrough_shapes::fixtures()
+            .into_iter()
+            .map(|(name, bytes)| {
+                scope.spawn(move || {
+                    let text = passthrough_shapes::record_text(name, &bytes, version)
+                        .unwrap_or_else(|e| panic!("{name}: {e}"));
+                    (name, text)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("thread"))
+            .collect()
+    });
+    for (name, text) in &texts {
+        fs::write(dir.join(format!("{name}.txt")), text).expect("write passthrough record");
+    }
+    println!("oracle-record: wrote {} passthrough records", texts.len());
 }
 
 /// SPEC-026: ExifTool's reading of the placed Exif block. For every shape of
