@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 350000            # S, test-only: one test file, one recorder section, 4 records; repo S median 353,313
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-143
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: estimate
+      tokens_total: 203504
+      estimated_usd: null
+      duration_minutes: 19
+      recorded_at: 2026-12-08
+      notes: "tokens_total left null: the orchestrator records the harness figure. M4 needed the JPEG self-check disabled to reach the judge; see Deviations. tokens_total 203,504 and duration_minutes 19 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 76 tool uses, duration_ms 1,135,645, 18.9 minutes rounded up), replacing the builder estimate of 75 minutes. estimated_usd null."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 203504
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-058: IPTC and ICC passthrough check: measure what each preset does to an ICC profile and an IPTC block in JPEG, TIFF, PNG and WebP (existing strip sweeps may already cover part; measure first), and add the missing oracle-checked, red-proofed cases
