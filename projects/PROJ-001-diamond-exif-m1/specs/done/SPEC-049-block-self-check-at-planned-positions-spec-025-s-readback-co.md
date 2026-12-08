@@ -74,11 +74,11 @@ cost:
       agent: claude-sonnet-5-5
       interface: other
       basis: agent-result
-      tokens_total: 103325
+      tokens_total: 104517
       estimated_usd: null
       duration_minutes: 13
       recorded_at: 2026-12-07
-      notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 103,325 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 25 tool uses, duration_ms 751,527, 12.5 minutes rounded up; the final notification, which superseded an interim one of 102,752 tokens and 623,094 ms), replacing the builder estimate of 25 minutes. estimated_usd null."
+      notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 104,517 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens) of a later notification that arrived after ship and superseded the 103,325 (751,527 ms) and 102,752 (623,094 ms) figures; corrected at the STAGE-014 close (2026-12-07). duration_minutes stays 13 (751,527 ms, 12.5 minutes rounded up, the builder's working time): the later notification's duration_ms of 23,798,397 (397 minutes) counts idle wall-clock time after the build ended. Replaces the builder estimate of 25 minutes. estimated_usd null."
     - cycle: verify
       handoff: HANDOFF-136
       agent: claude-opus-5-5
@@ -99,7 +99,7 @@ cost:
       recorded_at: 2026-12-07
       notes: "Main-loop, not separately metered (design and ship are counted in STAGE-014's orchestration cost at its close)."
   totals:
-    tokens_total: 227750
+    tokens_total: 228942
     estimated_usd: 0.00
     session_count: 3
 shipped_at: 2026-12-07
