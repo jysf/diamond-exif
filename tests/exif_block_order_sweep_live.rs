@@ -61,7 +61,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use exif_block_judge::decode_lossless;
+use exif_block_judge::{decode_lossless, json_text, skip_value};
 use exif_block_place::place;
 use exif_block_shapes::{cfa_cases, elem_size, one_entry_source, unicode_cases, Enc};
 use exif_block_sweep_tables::{byte_order_triples, NOT_SEEN_BY_THE_SWEEP};
@@ -232,56 +232,6 @@ fn table_ids(xml: &str, table: &str) -> BTreeSet<u16> {
 
 // ── reading `exiftool -j` ───────────────────────────────────────────────────
 
-/// The end of the JSON value that starts at `i` (after whitespace).
-fn skip_value(b: &[u8], mut i: usize) -> usize {
-    while b.get(i).is_some_and(|c| c.is_ascii_whitespace()) {
-        i += 1;
-    }
-    match b.get(i) {
-        Some(b'"') => {
-            i += 1;
-            while let Some(c) = b.get(i) {
-                match c {
-                    b'\\' => i += 2,
-                    b'"' => return i + 1,
-                    _ => i += 1,
-                }
-            }
-            i
-        }
-        Some(b'[' | b'{') => {
-            let mut depth = 0usize;
-            while let Some(c) = b.get(i) {
-                match c {
-                    b'"' => {
-                        i = skip_value(b, i);
-                        continue;
-                    }
-                    b'[' | b'{' => depth += 1,
-                    b']' | b'}' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            return i + 1;
-                        }
-                    }
-                    _ => {}
-                }
-                i += 1;
-            }
-            i
-        }
-        _ => {
-            while b
-                .get(i)
-                .is_some_and(|c| !matches!(c, b',' | b'}' | b']') && !c.is_ascii_whitespace())
-            {
-                i += 1;
-            }
-            i
-        }
-    }
-}
-
 /// `exiftool -j` output as one map per file: its name (the part of
 /// `SourceFile` after the last `/`) and its `Group:Tag` keys with each value's
 /// raw JSON text. `System`, `File` and `SourceFile` are dropped: directory
@@ -402,25 +352,6 @@ fn exiftool_json(files: &[PathBuf], alarm: u64) -> Result<String, String> {
             "no complete listing (alarm?): {}",
             decode_lossless(&out.stderr)
         ))
-    }
-}
-
-/// ExifTool's JSON stdout as text, or an `Err` for a byte that is not UTF-8.
-/// Strict, not `decode_lossless`: that escapes `\` as `\\`, which would turn
-/// the `\"` inside a JSON string into `\\"` and end the string early in
-/// `skip_value`. The `Err` names the byte's offset and shows the bytes around
-/// it through `decode_lossless`, so the message itself loses nothing.
-fn json_text(stdout: &[u8]) -> Result<String, String> {
-    match std::str::from_utf8(stdout) {
-        Ok(text) => Ok(text.to_owned()),
-        Err(e) => {
-            let at = e.valid_up_to();
-            let window = &stdout[at.saturating_sub(8)..(at + 8).min(stdout.len())];
-            Err(format!(
-                "ExifTool's JSON is not UTF-8: invalid byte at offset {at}, near `{}`",
-                decode_lossless(window)
-            ))
-        }
     }
 }
 

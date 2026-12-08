@@ -8,6 +8,10 @@ the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
 
 ## [Unreleased]
 
+### Changed
+
+- Test harness: the ExifTool block judge now compares a value ExifTool does not decode by its bytes (SPEC-050, found at SPEC-026 verify round 1). List mode prints such a value only as `(Binary data N bytes, use -b option to extract)`, so a changed byte of the same length passed. When a listing holds such a line, a second run (`-j -b -G1:4`) supplies the bytes and the line becomes `(Binary data N bytes: <hex>)`; a pairing it cannot make is an error, never a skip. 16 lines in 4 records (`precedence-{le,be}` and `oecf-sfr-dsd-{le,be}`) were re-recorded; no `src/` change.
+
 ### Fixed
 
 - The Exif block's self-check now checks each out-of-line value at the place the plan gave it (SPEC-049, found at SPEC-041 verify round 2, pre-existing since SPEC-025). It compared each value where its offset pointed and only that the value lay inside the block, so an offset redirected to another entry's byte-identical value (for example DateTimeOriginal and DateTimeDigitized, or two equal RATIONALs) passed. Over every single-bit flip of 3 test blocks (50,944 flips: 2 source orders, 2 build orders, 4 bases), 16 passed before and 0 pass after, all 16 now failing `BlockCheck::Length`; SPEC-041's verify had seen 4 of 28,304. `write` output is unchanged for every block the plan builds.

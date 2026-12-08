@@ -40,8 +40,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::exif_block_judge::{
-    decode_lossless, judge, omitted_of, parse_lines, selector_args, source_not_run, Line,
-    NOT_RUN_REASON, SELECTORS,
+    judge, omitted_of, parse_lines, read_block_text, source_not_run, Line, NOT_RUN_REASON,
+    SELECTORS,
 };
 use crate::exif_block_place::place;
 use crate::exif_block_shapes::{grid, order_shapes, Expect, Shape};
@@ -610,7 +610,6 @@ pub fn record_shape(
     for (name, bytes) in &files {
         std::fs::write(dir.join(name), bytes).map_err(|e| format!("write {name}: {e}"))?;
     }
-    let mut args = selector_args();
     let paths: Vec<_> = files.iter().map(|(n, _)| dir.join(n)).collect();
     let (last, rest) = paths.split_last().ok_or("no files")?;
     // ExifTool prints no `========` header for a single file, so there must be
@@ -618,12 +617,20 @@ pub fn record_shape(
     if rest.is_empty() {
         return Err(format!("{}: only one file to read", shape.name));
     }
-    args.extend(rest.iter().map(|p| p.display().to_string()));
-    let run = tools::run_tool_with_limit("exiftool", &args, last, RUN_LIMIT);
+    // The judge's selectors, then a second `-j -b` run when the listing holds an
+    // undecoded value (SPEC-050). Both runs read the files, so they are removed
+    // only after `read_block_text` returns.
+    let text = read_block_text(|selectors| {
+        let mut args = selectors.to_vec();
+        args.extend(rest.iter().map(|p| p.display().to_string()));
+        tools::run_tool_with_limit("exiftool", &args, last, RUN_LIMIT)
+            .map(|o| o.stdout)
+            .map_err(|e| format!("{e:?}"))
+    });
     for (name, _) in &files {
         let _ = std::fs::remove_file(dir.join(name));
     }
-    let stdout = decode_lossless(&run.map_err(|e| format!("{}: {e:?}", shape.name))?.stdout);
+    let stdout = text.map_err(|e| format!("{}: {e}", shape.name))?;
     let mut by_file = split_files(&stdout);
     let mut take = |name: &str| -> Result<Vec<String>, String> {
         by_file

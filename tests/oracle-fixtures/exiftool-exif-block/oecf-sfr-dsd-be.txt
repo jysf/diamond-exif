@@ -3,22 +3,22 @@
 # shape: oecf-sfr-dsd/be
 ## source
 # input: 118 140407dbe24275ae
-[ExifIFD]       0x8828 Opto-ElectricConvFactor         : (Binary data 16 bytes, use -b option to extract)
+[ExifIFD]       0x8828 Opto-ElectricConvFactor         : (Binary data 16 bytes: 00020002410042000102030405060708)
 [ExifIFD]       0xa20c SpatialFrequencyResponse        : \\x00\\x01\\x00\\x03F\\x00\\t\\n\\x0b\\x0c\\r\\x0e
-[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 10 bytes, use -b option to extract)
+[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 10 bytes: 00020001580001000200)
 [ExifIFD]       0x8827 ISO                             : 100
 ## placed same 8
 # output: 118 915a6ab2c46c70c2
 [ExifIFD]       0x8827 ISO                             : 100
-[ExifIFD]       0x8828 Opto-ElectricConvFactor         : (Binary data 16 bytes, use -b option to extract)
+[ExifIFD]       0x8828 Opto-ElectricConvFactor         : (Binary data 16 bytes: 00020002410042000102030405060708)
 [ExifIFD]       0xa20c SpatialFrequencyResponse        : \\x00\\x01\\x00\\x03F\\x00\\t\\n\\x0b\\x0c\\r\\x0e
-[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 10 bytes, use -b option to extract)
+[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 10 bytes: 00020001580001000200)
 ## placed same 1000
 # output: 1110 427cedb29f849ee9
 [ExifIFD]       0x8827 ISO                             : 100
-[ExifIFD]       0x8828 Opto-ElectricConvFactor         : (Binary data 16 bytes, use -b option to extract)
+[ExifIFD]       0x8828 Opto-ElectricConvFactor         : (Binary data 16 bytes: 00020002410042000102030405060708)
 [ExifIFD]       0xa20c SpatialFrequencyResponse        : \\x00\\x01\\x00\\x03F\\x00\\t\\n\\x0b\\x0c\\r\\x0e
-[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 10 bytes, use -b option to extract)
+[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 10 bytes: 00020001580001000200)
 ## placed other 8
 # output: 44 2ef3957756e3a41b
 [ExifIFD]       0x8827 ISO                             : 100
