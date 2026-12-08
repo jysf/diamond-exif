@@ -58,7 +58,7 @@ fn photoshop_resource() -> Vec<u8> {
     v.extend_from_slice(&[0, 0]);
     v.extend_from_slice(&u32::try_from(data.len()).expect("short").to_be_bytes());
     v.extend_from_slice(&data);
-    if data.len() % 2 == 1 {
+    if !data.len().is_multiple_of(2) {
         v.push(0);
     }
     v
@@ -171,12 +171,7 @@ pub struct Expect {
 ///
 /// `container` is one of [`CONTAINERS`]; a `Custom` policy has no row.
 pub fn expect(container: &str, preset: StripPolicy) -> Expect {
-    let icc_kept = match preset {
-        StripPolicy::Gps | StripPolicy::GpsAndDevice | StripPolicy::AllPii | StripPolicy::All => {
-            true
-        }
-        _ => false,
-    };
+    let icc_kept = !matches!(preset, StripPolicy::Everything);
     let iptc_kept = match (container, preset) {
         ("webp", _) => None,
         ("png", _) => Some(false),
@@ -280,7 +275,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn unhex(text: &str) -> Result<Vec<u8>, String> {
-    if text.len() % 2 != 0 || !text.is_ascii() {
+    if !text.len().is_multiple_of(2) || !text.is_ascii() {
         return Err(format!("icc-hex is not whole hex bytes: {text}"));
     }
     (0..text.len())
@@ -411,9 +406,81 @@ pub fn judge(
     got: &Reading,
     source: &Reading,
 ) -> Result<(), String> {
-    // Red stub (SPEC-058): accepts everything until the rules are written.
-    let _ = (container, preset, got, source);
-    Ok(())
+    let exp = expect(container, preset);
+    let name = preset.name();
+    let mut bad: Vec<String> = Vec::new();
+    let mut fail =
+        |rule: &str, what: String| bad.push(format!("{container} {name}: {rule}: {what}"));
+
+    // R1: the ICC profile is kept byte for byte, and reads the same.
+    if exp.icc_kept {
+        if got.icc != source.icc {
+            fail(
+                "R1 ICC kept",
+                format!(
+                    "-b -ICC_Profile is {} bytes ({}), the source's is {} bytes ({})",
+                    got.icc.len(),
+                    hex(&got.icc),
+                    source.icc.len(),
+                    hex(&source.icc)
+                ),
+            );
+        }
+        let want = source.value("ICC_Profile", "ProfileDescription");
+        let have = got.value("ICC_Profile", "ProfileDescription");
+        if want.is_none() || have != want {
+            fail(
+                "R1 ICC kept",
+                format!("ProfileDescription is {have:?}, the source's is {want:?}"),
+            );
+        }
+    }
+    // R2: under `Everything` the profile is gone.
+    if !exp.icc_kept && (got.has_group("ICC_Profile") || !got.icc.is_empty()) {
+        fail(
+            "R2 ICC removed",
+            format!(
+                "an ICC_Profile line or profile bytes remain ({} bytes)",
+                got.icc.len()
+            ),
+        );
+    }
+    match exp.iptc_kept {
+        // R3: the IPTC values are kept.
+        Some(true) => {
+            for tag in ["Keywords", "By-line"] {
+                let want = source.value("IPTC", tag);
+                let have = got.value("IPTC", tag);
+                if want.is_none() || have != want {
+                    fail(
+                        "R3 IPTC kept",
+                        format!("{tag} is {have:?}, the source's is {want:?}"),
+                    );
+                }
+            }
+        }
+        // R4: no IPTC line at all.
+        Some(false) => {
+            if got.has_group("IPTC") {
+                fail("R4 IPTC removed", "an IPTC line remains".to_string());
+            }
+        }
+        // R5: the container has no IPTC, in the source or the output.
+        None => {
+            if got.has_group("IPTC") || source.has_group("IPTC") {
+                fail("R5 no IPTC", "an IPTC line appears".to_string());
+            }
+        }
+    }
+    // R6: the control, GPS is gone, so the preset acted.
+    if got.has_group("GPS") {
+        fail("R6 GPS removed", "a GPS line remains".to_string());
+    }
+    if bad.is_empty() {
+        Ok(())
+    } else {
+        Err(bad.join("\n"))
+    }
 }
 
 /// Judge a whole record: the source reads as intended and every preset section

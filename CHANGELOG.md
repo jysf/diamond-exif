@@ -8,6 +8,10 @@ the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
 
 ## [Unreleased]
 
+### Added
+
+- Test harness: an ExifTool-judged test now pins what each preset does to the ICC profile and the IPTC block in JPEG, TIFF, PNG and WebP (SPEC-058, DEC-009, DEC-021, DEC-022). Four code-built fixtures, each with one ICC profile, IPTC and GPS, are stripped under the five presets (20 outputs); ExifTool reads the kept profile byte for byte, and the IPTC values as the decisions say: kept by `Gps`, `GpsAndDevice` and `AllPii` in JPEG and TIFF, removed by `All` and `Everything`, and in PNG removed by every preset, because a `Raw profile type iptc` chunk is an opaque carrier (DEC-021 clause 4). WebP has no IPTC. Each rule is shown red against an edited record, and the four records are in `tests/oracle-fixtures/exiftool-passthrough/`. No library change.
+
 ### Changed
 
 - Test harness: every ExifTool reader in the tests now decodes losslessly (SPEC-053, DEC-023). The one `decode_lossless` moved from the block judge to `tests/support/tools.rs`, and the 33 places that compared or recorded ExifTool's output with `String::from_utf8_lossy` use it (bytes that are not UTF-8 become `\xNN`, never U+FFFD, so two outputs that differ only in such a byte no longer compare equal); a committed record is read strictly. One record, `exiftool-strip/com-over-embedded.txt` (6 lines), was re-recorded and no longer holds U+FFFD; no other record changed. Every remaining lossy decode is marked `lossy-ok:` with its reason (not ExifTool output, or diagnostic only), and `tests/lossless_decode.rs` enforces the marks. No `src/` change.
