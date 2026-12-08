@@ -7,4 +7,8 @@ Cycle prompts live in `prompts/SPEC-058-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] frame — 2026-12-08 (jysf + claude-opus-5-5): STAGE-020 frame; outline promoted by `just frame-stage`
+- [x] design — 2026-12-08 (claude-opus-5-5): measured on 6b23b09 with ExifTool 13.55: 4 containers × 5 presets (20 outputs) stripped from ExifTool-written files carrying the repo's hand-built ICC, IPTC and GPS; every cell matches DEC-009 and DEC-021 (ICC byte-identical until Everything; JPEG and TIFF IPTC kept until All; PNG raw-profile IPTC removed by every preset; WebP has no IPTC); a coverage survey found 4 gaps (no ICC byte identity, JPEG GpsAndDevice and TIFF All unrecorded, PNG raw IPTC never read by ExifTool, no IPTC red-proof). Test-only spec
+- [ ] build — HANDOFF-143 (claude-sonnet-5-5)
+- [ ] verify
+- [ ] ship
