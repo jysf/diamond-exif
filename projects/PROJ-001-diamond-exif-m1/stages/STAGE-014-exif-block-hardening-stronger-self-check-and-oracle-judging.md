@@ -81,9 +81,9 @@ Moved from STAGE-007 at its close (2026-12-02), text unchanged.
 - [x] SPEC-051 (shipped on 2026-12-07) — [XS] Lossless decode in the older sweep tests: `exif_block_sweep_live.rs` (SPEC-025) and `exif_block_order_sweep_live.rs` (SPEC-041) still read ExifTool's output with `from_utf8_lossy`, the fault SPEC-026 verify round 1 found in the block judge; move them onto `tests/support/exif_block_judge.rs`'s `decode_lossless`. Noted at SPEC-026 ship
 - [x] SPEC-052 (shipped on 2026-12-07) — [XS] Live check of a policy-emptied Exif IFD: no live shape has an Exif IFD the policy empties, so only the unit tests, AC1 and the fuzz presence check see that case, not ExifTool; add one to `tests/exif_block_policy_live.rs`, plus a 2-byte `exif_block` fuzz seed (base word, no policy byte). Noted at SPEC-027 verify
 
-- [ ] SPEC-053 (frame) — [M] Lossless decode in every oracle reader: the PNG, WebP, JPEG and TIFF oracles, the strip, I3, inventory and audit records and `tests/support/tools.rs` still use `from_utf8_lossy`; `exiftool-strip/com-over-embedded.txt` already holds U+FFFD; re-record what changes. Added at frame, 2026-12-07 (jysf chose a separate spec over widening SPEC-051)
+- [x] SPEC-053 (shipped on 2026-12-07) — [M] Lossless decode in every oracle reader: the PNG, WebP, JPEG and TIFF oracles, the strip, I3, inventory and audit records and `tests/support/tools.rs` still use `from_utf8_lossy`; `exiftool-strip/com-over-embedded.txt` already holds U+FFFD; re-record what changes. Added at frame, 2026-12-07 (jysf chose a separate spec over widening SPEC-051)
 
-**Count:** 4 shipped / 1 active / 0 pending
+**Count:** 5 shipped / 0 active / 0 pending
 
 ## Design Notes
 
