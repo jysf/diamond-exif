@@ -841,6 +841,71 @@ fn fill_blobs_refuses_a_bad_pairing() {
     // Invalid base64, and an invalid escape.
     fails(list(3, 1), obj(&key(DSD, "\"base64:A*ID\"")), "base64");
     fails(list(3, 1), obj(&key(DSD, "\"a\\qb\"")), "escape");
+    // A lone surrogate escape.
+    fails(list(3, 1), obj(&key(DSD, "\"\\ud83d\"")), "escape");
+    // Strict base64, each against a line whose N is what a lax decode would
+    // give, so only the strictness can refuse it: unused bits not zero
+    // (`AQJ=` is 01 02 lax), a length that is not a multiple of 4 (`AQI` is
+    // 01 02 lax), and padding before the last group (`AQ==AQID` is 01 01 02 03
+    // lax).
+    fails(list(2, 1), obj(&key(DSD, "\"base64:AQJ=\"")), "base64");
+    fails(list(2, 1), obj(&key(DSD, "\"base64:AQI\"")), "base64");
+    fails(list(4, 1), obj(&key(DSD, "\"base64:AQ==AQID\"")), "base64");
+    // The controls: the strict forms of the same bytes fill.
+    assert!(exif_block_judge::fill_blobs(&list(2, 1), &obj(&key(DSD, "\"base64:AQI=\""))).is_ok());
+}
+
+#[test]
+fn fill_blobs_pairs_each_group_with_its_own_key() {
+    // The same tag name in two groups of one file: each line takes the bytes
+    // of its own group's key, wherever the keys sit in the object. The Interop
+    // key comes first, so an in-order pairing that ignores the group fails.
+    let list = "======== /d/a.tif\n\
+[ExifIFD]       0xa40b DeviceSettingDescription       : (Binary data 2 bytes, use -b option to extract)\n\
+[InteropIFD]    0xa40b DeviceSettingDescription       : (Binary data 3 bytes, use -b option to extract)\n";
+    let json = r#"[{
+  "SourceFile": "/d/a.tif",
+  "InteropIFD:Copy1:DeviceSettingDescription": "base64:BAUG",
+  "ExifIFD:DeviceSettingDescription": "base64:AQI="
+}]"#;
+    let got = exif_block_judge::fill_blobs(list, json).expect("fill");
+    let want = list
+        .replacen(
+            "(Binary data 2 bytes, use -b option to extract)",
+            "(Binary data 2 bytes: 0102)",
+            1,
+        )
+        .replacen(
+            "(Binary data 3 bytes, use -b option to extract)",
+            "(Binary data 3 bytes: 040506)",
+            1,
+        );
+    assert_eq!(got, want);
+}
+
+#[test]
+fn fill_blobs_matches_each_file_by_its_full_path() {
+    // Two files with one last path component: each section takes the object
+    // of its own full path, whatever the order of the objects.
+    let list = format!(
+        "======== /d1/a.tif\n{}\n======== /d2/a.tif\n{}\n",
+        blob_line("0xa40b", DSD, 1),
+        blob_line("0xa40b", DSD, 1),
+    );
+    let json = r#"[{
+  "SourceFile": "/d2/a.tif",
+  "ExifIFD:DeviceSettingDescription": "base64:Ag=="
+},{
+  "SourceFile": "/d1/a.tif",
+  "ExifIFD:DeviceSettingDescription": "base64:AQ=="
+}]"#;
+    let got = exif_block_judge::fill_blobs(&list, json).expect("fill");
+    let hex: Vec<&str> = got
+        .lines()
+        .filter_map(|l| l.rsplit_once("bytes: "))
+        .map(|(_, h)| h)
+        .collect();
+    assert_eq!(hex, ["01)", "02)"]);
 }
 
 #[test]
