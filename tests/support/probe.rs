@@ -488,6 +488,7 @@ pub fn build_probe_with_limit(dir: &Path, limit: Duration) -> Result<PathBuf, St
             "cargo build failed ({}) in {}:\n{}",
             build.status,
             dir.display(),
+            // lossy-ok: not ExifTool output (our probe child or cargo output)
             String::from_utf8_lossy(&build.stderr)
         ));
     }
@@ -515,6 +516,7 @@ pub fn run_probe_with_limit(
             "probe failed ({}) on {}:\n{}",
             run.status,
             file.display(),
+            // lossy-ok: not ExifTool output (our probe child or cargo output)
             String::from_utf8_lossy(&run.stderr)
         ));
     }
@@ -535,6 +537,7 @@ pub fn run_probe_inventory(bin: &Path, file: &Path) -> Result<String, String> {
             "probe --inventory failed ({}) on {}:\n{}",
             run.status,
             file.display(),
+            // lossy-ok: not ExifTool output (our probe child or cargo output)
             String::from_utf8_lossy(&run.stderr)
         ));
     }
@@ -552,6 +555,7 @@ pub fn run_probe_theirs(bin: &Path, record: &Path, section: &str) -> Result<Stri
         return Err(format!(
             "probe --theirs failed ({}) on {section}:\n{}",
             run.status,
+            // lossy-ok: not ExifTool output (our probe child or cargo output)
             String::from_utf8_lossy(&run.stderr)
         ));
     }
@@ -579,6 +583,7 @@ pub fn run_probe_strip(bin: &Path, file: &Path, policy: &str) -> Result<StripRun
             "probe --strip failed ({}) on {}:\n{}",
             run.status,
             file.display(),
+            // lossy-ok: not ExifTool output (our probe child or cargo output)
             String::from_utf8_lossy(&run.stderr)
         ));
     }
@@ -616,6 +621,7 @@ pub fn run_probe_block(bin: &Path, file: &Path, base: u32) -> Result<Vec<u8>, St
             "probe --block failed ({}) on {}:\n{}",
             run.status,
             file.display(),
+            // lossy-ok: not ExifTool output (our probe child or cargo output)
             String::from_utf8_lossy(&run.stderr)
         ));
     }
@@ -783,6 +789,7 @@ mod tests {
         let staged = std::fs::read_to_string(dir.path().join("src/reader.rs")).expect("read");
         assert!(staged.contains(MARKER));
         assert_eq!(read_all(), before, "the repo's files were not modified");
+        // lossy-ok: not ExifTool output (our own file bytes)
         assert!(!String::from_utf8_lossy(&before[1]).contains(MARKER));
         assert!(dir.path().join("Cargo.toml").is_file());
         assert!(dir.path().join("src/bin/probe/main.rs").is_file());

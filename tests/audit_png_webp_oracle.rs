@@ -764,7 +764,7 @@ fn live_keyword_names_match_the_committed_record() {
     let run = tools::run_tool("exiftool", &args, &path);
     let _ = std::fs::remove_file(&path);
     let out = run.expect("run exiftool");
-    let live = String::from_utf8_lossy(&out.stdout).into_owned();
+    let live = tools::decode_lossless(&out.stdout);
     // The live names agree with the committed ones, keyword by keyword.
     assert_eq!(keyword_names(&live), keyword_names(&keyword_record_text()));
     // And the audit agrees with the live names, except the recorded keywords.
@@ -851,7 +851,7 @@ fn a_raw_profile_with_gps_is_decoded_by_exiftool_and_unreadable_to_the_audit() {
             .collect();
         let run = tools::run_tool("exiftool", &args, &path);
         let _ = std::fs::remove_file(&path);
-        let live = String::from_utf8_lossy(&run.expect("run exiftool").stdout).into_owned();
+        let live = tools::decode_lossless(&run.expect("run exiftool").stdout);
         assert!(
             live.contains("[Composite]") && live.contains("GPSLatitude"),
             "{name}: ExifTool printed no GPS (the oracle must see what the audit cannot):\n{live}"

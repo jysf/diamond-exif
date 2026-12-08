@@ -108,6 +108,7 @@ fn every_shape_under_every_policy_keeps_the_image_data_and_the_length() {
                     contains(&out, canary),
                     !spec.contains(*cat),
                     "{ctx}: canary {} ({cat:?})",
+                    // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                     String::from_utf8_lossy(canary)
                 );
             }
@@ -445,6 +446,7 @@ fn dng_identity_tags_go_under_everything_and_all_pii_stay_under_gps_and_device()
                     !contains(&out, c),
                     "{} {p:?}: {}",
                     s.name,
+                    // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                     String::from_utf8_lossy(c)
                 );
             }

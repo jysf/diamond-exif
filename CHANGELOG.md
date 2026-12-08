@@ -10,6 +10,7 @@ the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
 
 ### Changed
 
+- Test harness: every ExifTool reader in the tests now decodes losslessly (SPEC-053, DEC-023). The one `decode_lossless` moved from the block judge to `tests/support/tools.rs`, and the 33 places that compared or recorded ExifTool's output with `String::from_utf8_lossy` use it (bytes that are not UTF-8 become `\xNN`, never U+FFFD, so two outputs that differ only in such a byte no longer compare equal); a committed record is read strictly. One record, `exiftool-strip/com-over-embedded.txt` (6 lines), was re-recorded and no longer holds U+FFFD; no other record changed. Every remaining lossy decode is marked `lossy-ok:` with its reason (not ExifTool output, or diagnostic only), and `tests/lossless_decode.rs` enforces the marks. No `src/` change.
 - Test harness: the ExifTool block judge now compares a value ExifTool does not decode by its bytes (SPEC-050, found at SPEC-026 verify round 1). List mode prints such a value only as `(Binary data N bytes, use -b option to extract)`, so a changed byte of the same length passed. When a listing holds such a line, a second run (`-j -b -G1:4`) supplies the bytes and the line becomes `(Binary data N bytes: <hex>)`; a pairing it cannot make is an error, never a skip. 16 lines in 4 records (`precedence-{le,be}` and `oecf-sfr-dsd-{le,be}`) were re-recorded; no `src/` change.
 
 ### Fixed

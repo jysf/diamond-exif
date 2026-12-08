@@ -390,7 +390,7 @@ fn record_png(root: &std::path::Path, out_dir: &std::path::Path, version: &str) 
         let _ = fs::remove_file(&path);
         let out = run.expect("run exiftool");
         text.push_str(&format!("## {name}\n"));
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
+        for line in tools::decode_lossless(&out.stdout).lines() {
             text.push_str(line.trim_end());
             text.push('\n');
         }
@@ -416,7 +416,7 @@ fn record_png(root: &std::path::Path, out_dir: &std::path::Path, version: &str) 
          # source: fixture {}\n",
         oracle_png::TEXT_KEYWORDS_NAME
     );
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
+    for line in tools::decode_lossless(&out.stdout).lines() {
         if line.starts_with("[PNG] ") {
             text.push_str(line.trim_end());
             text.push('\n');
@@ -498,7 +498,7 @@ fn record_webp(root: &std::path::Path, out_dir: &std::path::Path, version: &str)
         let _ = fs::remove_file(&path);
         let out = run.expect("run exiftool");
         text.push_str(&format!("## {name}\n"));
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
+        for line in tools::decode_lossless(&out.stdout).lines() {
             text.push_str(line.trim_end());
             text.push('\n');
         }
@@ -616,8 +616,8 @@ fn record_inventory(root: &std::path::Path, version: &str) {
         let run = tools::run_tool("exiftool", &args, &path);
         let _ = fs::remove_file(&path);
         let out = run.unwrap_or_else(|e| panic!("exiftool on {}: {e}", input.key()));
-        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        let stdout = tools::decode_lossless(&out.stdout);
+        let stderr = tools::decode_lossless(&out.stderr);
         let lines =
             inventory::parse_stdout(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
         let warnings = tools::warning_lines(&stderr, &path);
@@ -662,8 +662,8 @@ fn record_inventory(root: &std::path::Path, version: &str) {
             let run = tools::run_tool("exiftool", &args, &path);
             let _ = fs::remove_file(&path);
             let out = run.unwrap_or_else(|e| panic!("exiftool on {}: {e}", input.key()));
-            let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-            let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+            let stdout = tools::decode_lossless(&out.stdout);
+            let stderr = tools::decode_lossless(&out.stderr);
             let lines =
                 inventory::parse_stdout(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
             let warnings = tools::warning_lines(&stderr, &path);

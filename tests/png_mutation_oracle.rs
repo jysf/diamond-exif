@@ -850,6 +850,7 @@ fn the_live_variants_skip_loudly_and_required_mode_fails() {
         "byte_mutation_truncation_between_ihdr_and_idat_is_named",
     ] {
         let out = run_self_without_exiftool(test, false);
+        // lossy-ok: not ExifTool output (the test binary re-running itself)
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(
             out.status.success(),
@@ -862,7 +863,9 @@ fn the_live_variants_skip_loudly_and_required_mode_fails() {
         let out = run_self_without_exiftool(test, true);
         let both = format!(
             "{}{}",
+            // lossy-ok: not ExifTool output (the test binary re-running itself)
             String::from_utf8_lossy(&out.stdout),
+            // lossy-ok: not ExifTool output (the test binary re-running itself)
             String::from_utf8_lossy(&out.stderr)
         );
         assert!(

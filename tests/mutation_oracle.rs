@@ -1537,6 +1537,7 @@ fn run_self_without_exiftool(test: &str, require: bool) -> std::process::Output 
 fn the_gps_live_variant_skips_loudly_and_required_mode_fails() {
     let test = "corrupting_the_gps_pointer_is_reported_and_isolated";
     let out = run_self_without_exiftool(test, false);
+    // lossy-ok: not ExifTool output (the test binary re-running itself)
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),
@@ -1551,7 +1552,9 @@ fn the_gps_live_variant_skips_loudly_and_required_mode_fails() {
     let out = run_self_without_exiftool(test, true);
     let both = format!(
         "{}{}",
+        // lossy-ok: not ExifTool output (the test binary re-running itself)
         String::from_utf8_lossy(&out.stdout),
+        // lossy-ok: not ExifTool output (the test binary re-running itself)
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(

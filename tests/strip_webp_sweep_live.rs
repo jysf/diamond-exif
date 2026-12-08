@@ -159,7 +159,7 @@ fn every_code_exiftool_knows_is_in_the_table_or_prints_nothing() {
         .collect();
     let out = tools::run_tool_with_limit("exiftool", &args, &scratch.0, Duration::from_secs(240))
         .unwrap_or_else(|e| panic!("exiftool over the sweep: {e:?}"));
-    let listing = parse_listing(&String::from_utf8_lossy(&out.stdout));
+    let listing = parse_listing(&tools::decode_lossless(&out.stdout));
     let bare = listing.get("bare.webp").cloned().expect("the bare file");
     assert!(!bare.is_empty(), "the bare file printed nothing");
 
@@ -182,6 +182,7 @@ fn every_code_exiftool_knows_is_in_the_table_or_prints_nothing() {
                 failures.push(format!(
                     "{:?} ({shape}): ExifTool prints {why}, and the code is neither in the measured \
                      table nor pinned as structure",
+                    // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                     String::from_utf8_lossy(code)
                 ));
             }
@@ -201,6 +202,7 @@ fn every_code_exiftool_knows_is_in_the_table_or_prints_nothing() {
         assert!(
             printing.contains(&row.code),
             "{:?} printed nothing in any shape, so the sweep proves nothing for it",
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             String::from_utf8_lossy(&row.code)
         );
     }
@@ -243,7 +245,7 @@ fn the_nested_riff_file_prints_a_tag_the_bare_file_does_not() {
         let out = tools::run_tool_with_limit("exiftool", &args, &path, Duration::from_secs(8))
             .unwrap_or_else(|e| panic!("exiftool: {e:?}"));
         let _ = std::fs::remove_file(&path);
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let text = tools::decode_lossless(&out.stdout);
         let named = format!("======== x.webp\n{text}");
         parse_listing(&named).remove("x.webp").unwrap_or_default()
     };

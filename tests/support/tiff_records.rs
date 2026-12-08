@@ -88,8 +88,8 @@ pub fn run_exiftool(label: &str, bytes: &[u8]) -> Result<(Vec<Line>, Vec<String>
     let run = tools::run_tool("exiftool", &args, &path);
     let _ = std::fs::remove_file(&path);
     let out = run.map_err(|e| e.to_string())?;
-    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    let stdout = tools::decode_lossless(&out.stdout);
+    let stderr = tools::decode_lossless(&out.stderr);
     Ok((
         parse_stdout(&stdout),
         tools::warning_lines(&stderr, Path::new(&path)),

@@ -166,7 +166,7 @@ fn run(path: &Path) -> Vec<Tag> {
     let args: Vec<String> = ARGS.iter().map(|s| (*s).to_string()).collect();
     let out = tools::run_tool_with_limit("exiftool", &args, path, Duration::from_secs(8))
         .unwrap_or_else(|e| panic!("exiftool on {}: {e:?}", path.display()));
-    parse(&String::from_utf8_lossy(&out.stdout))
+    parse(&tools::decode_lossless(&out.stdout))
 }
 
 fn keys(tags: &[Tag]) -> BTreeSet<String> {
@@ -496,6 +496,7 @@ fn positions(chunk: &[u8]) -> Vec<(&'static str, Vec<u8>, Vec<u8>)> {
 fn carrier_cases() -> Vec<Case> {
     let mut out = Vec::new();
     for row in webp_carriers::ROWS {
+        // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
         let code = String::from_utf8_lossy(&row.code).into_owned();
         for (pos, input, baseline) in positions(&carrier(&row.code, row)) {
             out.push(Case {
@@ -557,7 +558,9 @@ fn case_grid_cases() -> Vec<Case> {
             }
             let input = webp_shapes::riff(&[webp_shapes::vp8l(), carrier(&s, row)]);
             out.push(Case {
+                // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                 name: format!("spelling-{}-of-{}", String::from_utf8_lossy(&s), {
+                    // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                     String::from_utf8_lossy(&row.code)
                 }),
                 input,
@@ -937,7 +940,7 @@ fn no_vp8x_prints_a_flag_for_a_chunk_the_strip_removed() {
         let out = tools::run_tool_with_limit("exiftool", &args, &path, Duration::from_secs(8))
             .expect("exiftool");
         let _ = std::fs::remove_file(&path);
-        String::from_utf8_lossy(&out.stdout)
+        tools::decode_lossless(&out.stdout)
             .lines()
             .filter_map(|l| l.trim().parse().ok())
             .collect()

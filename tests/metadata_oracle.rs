@@ -620,6 +620,7 @@ fn live_skip_is_loud_and_required_mode_fails() {
     for test in live_tests {
         // Hidden ExifTool: a loud SKIP line, and the test passes.
         let out = run_self_without_exiftool(test, false);
+        // lossy-ok: not ExifTool output (the test binary re-running itself)
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(
             out.status.success(),
@@ -632,7 +633,9 @@ fn live_skip_is_loud_and_required_mode_fails() {
 
         // Required mode: the same hidden ExifTool is a failure.
         let out = run_self_without_exiftool(test, true);
+        // lossy-ok: not ExifTool output (the test binary re-running itself)
         let stdout = String::from_utf8_lossy(&out.stdout);
+        // lossy-ok: not ExifTool output (the test binary re-running itself)
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
             !out.status.success(),

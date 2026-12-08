@@ -152,5 +152,5 @@ pub fn exiftool_listx() -> String {
         .stdin(std::process::Stdio::null())
         .output()
         .expect("exiftool -listx");
-    String::from_utf8_lossy(&out.stdout).into_owned()
+    tools::decode_lossless(&out.stdout)
 }

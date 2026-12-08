@@ -1169,6 +1169,7 @@ fn removed_canaries_are_gone_and_kept_canaries_remain() {
             assert!(
                 !contains(out.bytes(), c),
                 "{name}: {} survived",
+                // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                 String::from_utf8_lossy(c)
             );
         }
@@ -1186,6 +1187,7 @@ fn removed_canaries_are_gone_and_kept_canaries_remain() {
         assert!(
             contains(all.bytes(), c),
             "All lost {}",
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             String::from_utf8_lossy(c)
         );
     }
@@ -1194,6 +1196,7 @@ fn removed_canaries_are_gone_and_kept_canaries_remain() {
         assert!(
             !contains(ev.bytes(), c),
             "Everything kept {}",
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             String::from_utf8_lossy(c)
         );
     }
@@ -1202,6 +1205,7 @@ fn removed_canaries_are_gone_and_kept_canaries_remain() {
         assert!(
             contains(&s.bytes, c),
             "fixture lacks {}",
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             String::from_utf8_lossy(c)
         );
     }
@@ -1429,6 +1433,7 @@ fn gps_and_device_removes_the_four_device_ids_too() {
         exif_layout::K_CAMSERIAL,
         exif_layout::K_GPSAREA,
     ] {
+        // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
         assert!(!contains(out.bytes(), c), "{}", String::from_utf8_lossy(c));
     }
     for c in [
@@ -1440,6 +1445,7 @@ fn gps_and_device_removes_the_four_device_ids_too() {
         exif_layout::K_NOTE,
         exif_layout::K_THUMB,
     ] {
+        // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
         assert!(contains(out.bytes(), c), "{}", String::from_utf8_lossy(c));
     }
     assert_eq!(
@@ -1705,6 +1711,7 @@ fn custom_timestamps_and_gps() {
         exif_layout::K_DTO,
         exif_layout::K_GPSAREA,
     ] {
+        // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
         assert!(!contains(out.bytes(), c), "{}", String::from_utf8_lossy(c));
     }
     assert!(contains(out.bytes(), exif_layout::K_MAKE));
@@ -2803,6 +2810,7 @@ fn repeated_tags_are_all_deleted_or_refused_never_the_first_only() {
         exif_layout::K_NOTE,
         exif_layout::K_ARTIST,
     ] {
+        // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
         assert!(!contains(out.bytes(), c), "{}", String::from_utf8_lossy(c));
     }
     // A repeated pointer tag is refused (the walk follows the first only).
