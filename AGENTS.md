@@ -518,7 +518,12 @@ spec. DECs are stable repo-level records; specs come and go.
   API/tool** — don't trust the model's prior; the pinned version's signature may
   differ (a wrong assumed call is then caught at design, not mid-build); (2)
   **measure the baseline now** so the target and the change are grounded in
-  numbers, not guesses. When you do, build collapses to a near bit-for-bit
+  numbers, not guesses. Measure every number the spec states and every
+  population it acts on (call sites, live shapes, existing files and records),
+  including what it inherits from earlier specs and any threshold a guard
+  asserts; a number not measured is marked as an estimate in the spec and the
+  handoff (signal `design-must-measure-every-number-it-states`, codified at the
+  STAGE-014 close). When you do, build collapses to a near bit-for-bit
   *transcription* instead of a discovery loop — the strongest efficiency lesson
   from the dogfood (recurring across projects, highest single-lesson frequency).
   Complementary verify move — **adversarial mutation:** revert the change and
