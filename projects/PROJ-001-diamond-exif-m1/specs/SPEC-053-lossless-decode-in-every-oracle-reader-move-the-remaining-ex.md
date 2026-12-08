@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 600000            # M: ~34 call sites, a guard, one record; repo M median 571,222
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-141
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 148981
+      estimated_usd: null
+      duration_minutes: 16
+      recorded_at: 2026-12-07
+      notes: "tokens_total left null: the orchestrator records the harness figure. See Execution notes for deviations (guard file-count floor 80, not 100). tokens_total 148,981 and duration_minutes 16 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 51 tool uses, duration_ms 901,239, 15.0 minutes rounded up), replacing the builder estimate of 60 minutes. estimated_usd null."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 148981
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-053: Lossless decode in every oracle reader: move the remaining ExifTool readers off from_utf8_lossy and re-record what changes

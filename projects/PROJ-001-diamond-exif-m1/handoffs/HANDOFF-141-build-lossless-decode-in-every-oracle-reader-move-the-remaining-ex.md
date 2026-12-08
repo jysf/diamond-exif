@@ -50,15 +50,15 @@ handback:
   agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: estimate                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 148981             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 60
+  duration_minutes: 16
   branch: chore/spec-053-lossless-decode-every-oracle-reader
   pr: https://github.com/jysf/diamond-exif/pull/99
   completed_at: 2026-12-07               # YYYY-MM-DD
-  notes: "tokens_total left null: the orchestrator records the harness figure. See Execution notes for deviations (guard file-count floor 80, not 100)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total left null: the orchestrator records the harness figure. See Execution notes for deviations (guard file-count floor 80, not 100). tokens_total 148,981 and duration_minutes 16 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 51 tool uses, duration_ms 901,239, 15.0 minutes rounded up), replacing the builder estimate of 60 minutes. estimated_usd null."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-141: Lossless decode in every oracle reader (SPEC-053)
