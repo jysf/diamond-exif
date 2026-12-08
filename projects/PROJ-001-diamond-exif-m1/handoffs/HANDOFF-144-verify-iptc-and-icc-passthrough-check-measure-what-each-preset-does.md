@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 170637               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 60
+  duration_minutes: 15
   branch: chore/spec-058-iptc-icc-passthrough
   pr: 103
   completed_at: 2026-12-08               # YYYY-MM-DD
-  notes: "tokens_total null: a delegated verifier has no transcript or /cost figure of its own; the orchestrator records the harness figure. Verdict PUNCH LIST, 2 items, both S, test-only."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total null: a delegated verifier has no transcript or /cost figure of its own; the orchestrator records the harness figure. Verdict PUNCH LIST, 2 items, both S, test-only. tokens_total 170,637 and duration_minutes 15 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 52 tool uses, duration_ms 896,308, 14.9 minutes rounded up). estimated_usd null."
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-144: IPTC and ICC passthrough check (SPEC-058) (verify)
