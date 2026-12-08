@@ -6,19 +6,19 @@
 task:
   id: SPEC-050
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 26
       recorded_at: 2026-12-07
       notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 224,057 and duration_minutes 26 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 65 tool uses, duration_ms 1,559,729, 25.99 minutes rounded up), replacing the builder estimate of 120 minutes. estimated_usd null."
+    - cycle: verify
+      handoff: HANDOFF-138
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 178894
+      estimated_usd: null
+      duration_minutes: 20
+      recorded_at: 2026-12-07
+      notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict PUNCH LIST: 3 S items, all tests only; the code itself verified sound. tokens_total 178,894 and duration_minutes 20 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 62 tool uses, duration_ms 1,151,406, 19.2 minutes rounded up), replacing the verifier estimate of 45 minutes. estimated_usd null."
   totals:
-    tokens_total: 224057
+    tokens_total: 402951
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-050: Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (16 lines in the SPEC-026 records: 4 on the `precedence` pin, 12 in `oecf-sfr-dsd`); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1
