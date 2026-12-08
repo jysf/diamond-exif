@@ -304,6 +304,52 @@ fn strip_records_replay_and_reproduce() {
     }
 }
 
+/// SPEC-053 AC5: the strip reader sees a changed invalid byte. The
+/// `com-over-embedded` COM holds `before-` then the raw marker bytes
+/// `FF D8 FF E1`; the copy changes the `D8` to `D9`. Read lossily, both are the
+/// same U+FFFD line; read losslessly, the lines differ and the original's holds
+/// `\xff\xd8`.
+#[test]
+fn strip_reader_sees_a_changed_non_utf8_byte() {
+    if !live_gate("strip_reader_sees_a_changed_non_utf8_byte") {
+        return;
+    }
+    let shape = strip_shapes::all()
+        .into_iter()
+        .find(|s| s.name == "com-over-embedded")
+        .expect("the com-over-embedded shape");
+    let needle = b"before-";
+    let at = shape
+        .bytes
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .expect("the COM payload starts with before-")
+        + needle.len();
+    assert_eq!(
+        &shape.bytes[at..at + 2],
+        &[0xff, 0xd8],
+        "the byte after before-\\xff is 0xd8"
+    );
+    let mut changed = shape.bytes.clone();
+    changed[at + 1] = 0xd9;
+    let comment = |label: &str, bytes: &[u8]| -> String {
+        let (lines, _) = strip_records::run_exiftool(label, bytes).expect("exiftool run");
+        let found: Vec<&Line> = lines.iter().filter(|l| l.tag == "Comment").collect();
+        assert_eq!(found.len(), 1, "{label}: one Comment line, got {found:?}");
+        found[0].value.clone()
+    };
+    let original = comment("strip-reader-original", &shape.bytes);
+    let other = comment("strip-reader-changed", &changed);
+    assert_ne!(
+        original, other,
+        "a changed invalid byte must change the line"
+    );
+    assert!(
+        original.contains("\\xff\\xd8"),
+        "the original's Comment holds the escaped bytes: {original}"
+    );
+}
+
 // ── SPEC-021: Exif entry edits at tag level ─────────────────────────────────
 
 fn exif_record_path(name: &str) -> PathBuf {
