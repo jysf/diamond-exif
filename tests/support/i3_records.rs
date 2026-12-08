@@ -241,8 +241,8 @@ pub fn read_path(path: &Path) -> Result<(Vec<Line>, Vec<String>), String> {
     let args: Vec<String> = ARGS.iter().map(|s| s.to_string()).collect();
     let out = tools::run_tool("exiftool", &args, path).map_err(|e| e.to_string())?;
     Ok((
-        parse_stdout(&String::from_utf8_lossy(&out.stdout)),
-        tools::warning_lines(&String::from_utf8_lossy(&out.stderr), path),
+        parse_stdout(&tools::decode_lossless(&out.stdout)),
+        tools::warning_lines(&tools::decode_lossless(&out.stderr), path),
     ))
 }
 
@@ -304,7 +304,7 @@ pub fn exiftool_write(label: &str, ext: &str, op: &str, bytes: &[u8]) -> WriteRe
         Err(e) => return WriteResult::ToolError(e.to_string()),
     };
     // Machine paths out of the error line: the temporary input and output.
-    let stderr = String::from_utf8_lossy(&run.stderr)
+    let stderr = tools::decode_lossless(&run.stderr)
         .replace(&out.display().to_string(), "<out>")
         .replace(&input.display().to_string(), "<file>");
     let stderr = tools::strip_perl_lib_dir(&stderr);

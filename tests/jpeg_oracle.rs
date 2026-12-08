@@ -456,7 +456,8 @@ fn tiff_records_are_byte_identical_to_the_committed_set() {
     for (name, hash) in TIFF_RECORD_HASHES {
         let bytes = std::fs::read(record_path(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(fnv1a_64(&bytes), hash, "{name}: the TIFF record changed");
-        let text = String::from_utf8_lossy(&bytes);
+        // Records are written from a `String`, so a committed record is UTF-8.
+        let text = std::str::from_utf8(&bytes).unwrap_or_else(|e| panic!("{name}: not UTF-8: {e}"));
         assert!(
             !text.contains("# stderr:"),
             "{name}: a TIFF record has stderr lines"
@@ -1442,6 +1443,7 @@ fn live_jpeg_skip_is_loud_and_required_mode_fails() {
         "live_jpeg_parity_on_the_jpeg_fuzz_seeds",
     ] {
         let out = run_self_without_exiftool(test, false);
+        // lossy-ok: not ExifTool output (the test binary re-running itself)
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(
             out.status.success(),
@@ -1454,7 +1456,9 @@ fn live_jpeg_skip_is_loud_and_required_mode_fails() {
         let out = run_self_without_exiftool(test, true);
         let both = format!(
             "{}{}",
+            // lossy-ok: not ExifTool output (the test binary re-running itself)
             String::from_utf8_lossy(&out.stdout),
+            // lossy-ok: not ExifTool output (the test binary re-running itself)
             String::from_utf8_lossy(&out.stderr)
         );
         assert!(

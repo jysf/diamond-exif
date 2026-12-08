@@ -3703,6 +3703,7 @@ fn audit_render_seeds_are_committed_and_have_the_shapes_they_claim() {
         assert!(text.contains(c), "{c:?}");
     }
     assert!(by("label-invisible-characters").values);
+    // lossy-ok: not ExifTool output (our own label bytes)
     assert!(String::from_utf8_lossy(&label("label-right-to-left-override")).contains('\u{202E}'));
     assert_eq!(label("label-formula-equals"), b"=cmd|' /C calc'!A0");
     assert_eq!(label("label-formula-at"), b"@SUM(1)");

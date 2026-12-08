@@ -5,7 +5,7 @@
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
-File	Comment	before-����.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>��ICC_PROFILE..�..mntrRGB XYZ acsp��...?.4��-after
+File	Comment	before-\xff\xd8\xff\xe1.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>\xff\xe2\x94ICC_PROFILE..\x84..mntrRGB XYZ acsp\xff\xda...?.4\xff\xd9-after
 JFIF	JFIFVersion	1 1
 JFIF	ResolutionUnit	0
 JFIF	XResolution	1
@@ -39,7 +39,7 @@ JFIF	YResolution	1
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
-File	Comment	before-����.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>��ICC_PROFILE..�..mntrRGB XYZ acsp��...?.4��-after
+File	Comment	before-\xff\xd8\xff\xe1.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>\xff\xe2\x94ICC_PROFILE..\x84..mntrRGB XYZ acsp\xff\xda...?.4\xff\xd9-after
 JFIF	JFIFVersion	1 1
 JFIF	ResolutionUnit	0
 JFIF	XResolution	1
@@ -65,7 +65,7 @@ MPImage2	MPImage2	(Binary data 529 bytes, use -b option to extract)
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
-File	Comment	before-����.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>��ICC_PROFILE..�..mntrRGB XYZ acsp��...?.4��-after
+File	Comment	before-\xff\xd8\xff\xe1.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>\xff\xe2\x94ICC_PROFILE..\x84..mntrRGB XYZ acsp\xff\xda...?.4\xff\xd9-after
 JFIF	JFIFVersion	1 1
 JFIF	ResolutionUnit	0
 JFIF	XResolution	1
@@ -91,7 +91,7 @@ MPImage2	MPImage2	(Binary data 529 bytes, use -b option to extract)
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
-File	Comment	before-����.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>��ICC_PROFILE..�..mntrRGB XYZ acsp��...?.4��-after
+File	Comment	before-\xff\xd8\xff\xe1.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>\xff\xe2\x94ICC_PROFILE..\x84..mntrRGB XYZ acsp\xff\xda...?.4\xff\xd9-after
 JFIF	JFIFVersion	1 1
 JFIF	ResolutionUnit	0
 JFIF	XResolution	1
@@ -117,7 +117,7 @@ MPImage2	MPImage2	(Binary data 529 bytes, use -b option to extract)
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
-File	Comment	before-����.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>��ICC_PROFILE..�..mntrRGB XYZ acsp��...?.4��-after
+File	Comment	before-\xff\xd8\xff\xe1.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>\xff\xe2\x94ICC_PROFILE..\x84..mntrRGB XYZ acsp\xff\xda...?.4\xff\xd9-after
 JFIF	JFIFVersion	1 1
 JFIF	ResolutionUnit	0
 JFIF	XResolution	1
@@ -143,7 +143,7 @@ MPImage2	MPImage2	(Binary data 529 bytes, use -b option to extract)
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
-File	Comment	before-����.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>��ICC_PROFILE..�..mntrRGB XYZ acsp��...?.4��-after
+File	Comment	before-\xff\xd8\xff\xe1.ihttp://ns.adobe.com/xap/1.0/<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>.<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:CreatorTool>ShapeTool</xmp:CreatorTool></rdf:Description></rdf:RDF></x:xmpmeta>.<?xpacket end="w"?>\xff\xe2\x94ICC_PROFILE..\x84..mntrRGB XYZ acsp\xff\xda...?.4\xff\xd9-after
 JFIF	JFIFVersion	1 1
 JFIF	ResolutionUnit	0
 JFIF	XResolution	1

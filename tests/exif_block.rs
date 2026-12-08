@@ -1703,8 +1703,8 @@ fn block_sweeps_decode_losslessly() {
     }
 }
 
-/// The guard is shown red on each file: one `String::from_utf8_lossy(&x)`
-/// planted in the file's text makes the check fail, naming the file.
+/// The guard is shown red on each file: one planted `String::from_utf8_lossy`
+/// call in the file's text makes the check fail, naming the file.
 #[test]
 fn block_sweeps_guard_is_red_on_a_planted_lossy_decode() {
     for (file, text) in BLOCK_SWEEP_FILES {

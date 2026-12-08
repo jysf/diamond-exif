@@ -15,6 +15,7 @@ fn json_bad(text: &[u8], why: &str) {
     assert!(
         parse_json(text).is_err(),
         "the JSON checker accepted {why}: {:?}",
+        // lossy-ok: diagnostic only (the checker message)
         String::from_utf8_lossy(text)
     );
 }
@@ -97,6 +98,7 @@ fn csv_bad(text: &[u8], why: &str) {
     assert!(
         parse_csv(text).is_err(),
         "the CSV checker accepted {why}: {:?}",
+        // lossy-ok: diagnostic only (the checker message)
         String::from_utf8_lossy(text)
     );
 }

@@ -69,43 +69,9 @@ pub const SELECTORS: [&str; 11] = [
     "-InteropIFD:All",
 ];
 
-/// ExifTool's output as text, without loss. Valid UTF-8 passes through; each
-/// byte of an invalid sequence becomes `\xNN` (two lower-case hex digits); and
-/// a literal backslash becomes `\\`, so a `\xNN` in the result is always one of
-/// ours and the mapping from bytes to text is one to one. (`-ec` makes ExifTool
-/// itself print control characters as `\x01` and a backslash as `\\`; those come
-/// out here as `\\x01` and `\\\\`, still distinct from an escaped byte.)
-pub fn decode_lossless(bytes: &[u8]) -> String {
-    fn push(out: &mut String, text: &str) {
-        for c in text.chars() {
-            if c == '\\' {
-                out.push_str("\\\\");
-            } else {
-                out.push(c);
-            }
-        }
-    }
-    let mut out = String::with_capacity(bytes.len());
-    let mut rest = bytes;
-    loop {
-        match std::str::from_utf8(rest) {
-            Ok(text) => {
-                push(&mut out, text);
-                return out;
-            }
-            Err(e) => {
-                let (good, bad) = rest.split_at(e.valid_up_to());
-                push(&mut out, &String::from_utf8_lossy(good));
-                // `None`: the input ends inside a sequence; every byte left is bad.
-                let n = e.error_len().unwrap_or(bad.len());
-                for b in &bad[..n] {
-                    out.push_str(&format!("\\x{b:02x}"));
-                }
-                rest = &bad[n..];
-            }
-        }
-    }
-}
+/// The one decoder of ExifTool's output lives in `tests/support/tools.rs`
+/// (SPEC-053); the judge re-exports it for the files that reach it through here.
+pub use crate::tools::decode_lossless;
 
 /// [`SELECTORS`] as owned strings, for `run_tool_with_limit`.
 pub fn selector_args() -> Vec<String> {

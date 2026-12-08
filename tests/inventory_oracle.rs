@@ -167,8 +167,8 @@ fn live_lines(input: &Input) -> (Vec<String>, Vec<Line>) {
     let run = tools::run_tool("exiftool", &args, &path);
     let _ = std::fs::remove_file(&path);
     let out = run.unwrap_or_else(|e| panic!("exiftool on {}: {e}", input.key()));
-    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    let stdout = tools::decode_lossless(&out.stdout);
+    let stderr = tools::decode_lossless(&out.stderr);
     let lines = parse_stdout(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
     (tools::warning_lines(&stderr, &path), lines)
 }

@@ -120,7 +120,9 @@ fn peak_is_about_twice_the_input(kind: &str) {
         .env(KIND_VAR, kind)
         .output()
         .expect("spawn the child under /usr/bin/time");
+    // lossy-ok: not ExifTool output (the /usr/bin/time child running our binary)
     let stdout = String::from_utf8_lossy(&out.stdout);
+    // lossy-ok: not ExifTool output (the /usr/bin/time child running our binary)
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "child failed:\n{stdout}\n{stderr}");
     let input_len: u64 = stdout
