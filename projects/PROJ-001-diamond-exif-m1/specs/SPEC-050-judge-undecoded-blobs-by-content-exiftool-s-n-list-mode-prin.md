@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 400000            # S: judge helpers, five call sites, four records; SPEC-049 (XS) took 227,750
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-137
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 224057
+      estimated_usd: null
+      duration_minutes: 26
+      recorded_at: 2026-12-07
+      notes: "tokens_total left null by the builder: the orchestrator records the harness figure. tokens_total 224,057 and duration_minutes 26 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 65 tool uses, duration_ms 1,559,729, 25.99 minutes rounded up), replacing the builder estimate of 120 minutes. estimated_usd null."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 224057
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-050: Judge undecoded blobs by content: ExifTool's `-n` list mode prints an undecoded UNDEFINED or BYTE value only as `(Binary data N bytes)`, so the block judge cannot see a changed byte of the same length (16 lines in the SPEC-026 records: 4 on the `precedence` pin, 12 in `oecf-sfr-dsd`); `-b` sees it but replaces the `-H` listing. Found at SPEC-026 verify round 1
