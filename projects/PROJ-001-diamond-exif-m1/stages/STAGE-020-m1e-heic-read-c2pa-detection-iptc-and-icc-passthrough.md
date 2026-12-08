@@ -88,14 +88,14 @@ Framed 2026-12-08 by jysf, after STAGE-014 closed with no active work. M1e is th
 
 Order: the two independent small specs first, then the HEIC chain, one spec at a time.
 
-- [ ] SPEC-058 (frame) — [S] IPTC and ICC passthrough check: measure what each preset does to an ICC profile and an IPTC block in JPEG, TIFF, PNG and WebP (existing strip sweeps may already cover part; measure first), and add the missing oracle-checked, red-proofed cases
+- [x] SPEC-058 (shipped on 2026-12-08) — [S] IPTC and ICC passthrough check: measure what each preset does to an ICC profile and an IPTC block in JPEG, TIFF, PNG and WebP (existing strip sweeps may already cover part; measure first), and add the missing oracle-checked, red-proofed cases
 - [ ] SPEC-059 (frame) — [M] C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection
 - [ ] SPEC-060 (frame) — [M] HEIC box walker: ISOBMFF boxes, size and `largesize`, full boxes, depth bound, `iinf`/`iloc`/`iref` read, extents checked, tolerant issues, the `heic_boxes` fuzz target (DEC for the ISOBMFF walk, modelled on DEC-017 and DEC-019)
 - [ ] SPEC-061 (frame) — [M] HEIC metadata regions: `Exif` item (4-byte offset, then TIFF) to the TIFF engine, `mime` XMP, ICC `colr`; several Exif items; items in `idat` (construction method 1); refusal of construction method 2
 - [ ] SPEC-062 (frame) — [L] HEIC read parity against ExifTool: sips + ExifTool fixtures (both byte orders, GPS, XMP, ICC), records, comparator rows, replay-and-perturb and mutated-copy red-proofs (applies the SPEC-031/034 apparatus). **L: split at design if it measures over M** (for example fixtures and records, then red-proofs)
 - [ ] SPEC-063 (frame) — [M] HEIC audit wiring: `Sniffed::Heic` becomes a read kind; findings, inventory, preview and writer refusal naming M1's read-only rule; renderers, CLI, fuzz seeds, README
 
-**Count:** 0 shipped / 6 active / 0 pending
+**Count:** 1 shipped / 5 active / 0 pending
 
 ## Design Notes
 

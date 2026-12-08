@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                 # verify handoffs: approved | punch-list | rejected
   basis: agent-result        # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 136119               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 70
+  duration_minutes: 14
   branch: chore/spec-058-iptc-icc-passthrough
   pr: 103
   completed_at: 2026-12-08         # YYYY-MM-DD
-  notes: "Approved at 78d218f (code tip 68faadb). tokens_total is null: a delegated verifier has no transcript or cost figure; the orchestrator records the harness figure."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Approved at 78d218f (code tip 68faadb). tokens_total is null: a delegated verifier has no transcript or cost figure; the orchestrator records the harness figure. tokens_total 136,119 and duration_minutes 14 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 40 tool uses, duration_ms 819,047, 13.7 minutes rounded up; it superseded an interim 124,848), replacing the verifier estimate of about 70 minutes. estimated_usd null."
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-146: IPTC and ICC passthrough check (SPEC-058) — verify round 2

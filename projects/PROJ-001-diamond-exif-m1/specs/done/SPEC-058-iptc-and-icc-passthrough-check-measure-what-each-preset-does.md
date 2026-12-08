@@ -6,19 +6,19 @@
 task:
   id: SPEC-058
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,30 @@ cost:
       duration_minutes: 12
       recorded_at: 2026-12-08
       notes: "tokens_total null: a delegated implementer has no transcript or /cost figure of its own; the orchestrator records the harness figure. P1 needed a third ExifTool run (-s3 -FileTypeExtension) because ExifTool exits 0 with empty stderr on a text file named .jpg; see Deviations. tokens_total 188,464 and duration_minutes 12 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 167 tool uses, duration_ms 676,721, 11.3 minutes rounded up). estimated_usd null."
+    - cycle: verify
+      handoff: HANDOFF-146
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 136119
+      estimated_usd: null
+      duration_minutes: 14
+      recorded_at: 2026-12-08
+      notes: "Approved at 78d218f (code tip 68faadb). tokens_total is null: a delegated verifier has no transcript or cost figure; the orchestrator records the harness figure. tokens_total 136,119 and duration_minutes 14 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 40 tool uses, duration_ms 819,047, 13.7 minutes rounded up; it superseded an interim 124,848), replacing the verifier estimate of about 70 minutes. estimated_usd null."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-08
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-020's orchestration cost at its close)."
   totals:
-    tokens_total: 564143
+    tokens_total: 700262
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 5
+shipped_at: 2026-12-08
 ---
 
 # SPEC-058: IPTC and ICC passthrough check: measure what each preset does to an ICC profile and an IPTC block in JPEG, TIFF, PNG and WebP (existing strip sweeps may already cover part; measure first), and add the missing oracle-checked, red-proofed cases
@@ -229,31 +249,18 @@ Written first. Red before the fixtures and judge exist: the file does not compil
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure how the oracle fails, not only what it reads. The design measured all 20 cells and the coverage gaps, but it never ran ExifTool on a file it cannot read. A rule that judges "removed" from an empty reading must first prove the reading succeeded. The verifier found that a garbage output passed every "removed" cell (P1). My fix brief then assumed exit status and stderr would catch it. They do not: ExifTool exits 0, silent, on a text file named `.jpg`. The builder measured that and added a file-type check. Second, the design gave one red-proof per rule, but R2 and R3 each check two things, and four sub-check mutants passed (P2). "One test per rule" has to mean one per check the rule makes.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No DEC change: the library matched DEC-009 and DEC-021 in all 20 cells. For the STAGE-020 close's signals walk:
+   - `a-rule-stated-in-prose-needs-its-own-test` gets its second occurrence, in the sub-check form (N=2).
+   - A new candidate: an oracle judge that reads absence as "removed" must prove the reading succeeded (exit status, stderr, and the file type the oracle reports). N=1.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — A candidate, not written: the shared `tests/support/tools.rs` helpers ignore ExifTool's exit status. Any other judge that reads an empty ExifTool reading as "removed" has the P1 blind spot. A spec would audit those judges and add the success check. Size S to M, to be measured. Offered to jysf at ship.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — none (test-only). Before, ExifTool never checked the kept ICC profile byte for byte. The JPEG records had no `GpsAndDevice` section and the TIFF records no `All` section. PNG's raw-profile IPTC was never read by ExifTool after a strip, and no IPTC rule was shown red. After, all 20 container × preset cells are pinned by ExifTool, live and from 4 committed records. Each of R1 to R6, and each of their sub-checks, is shown red by 12 red-proofs. A failed or wrong-type ExifTool reading is an error, not a pass.
