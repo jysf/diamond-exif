@@ -6,7 +6,7 @@
 task:
   id: SPEC-059
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -32,13 +32,13 @@ repo:
 
 handoff:
   from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
+  to_agent: claude-sonnet-5-5      # HANDOFF-147; filled when HANDOFF is created (any agent — see docs/porting.md)
   created_at: null
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
-  constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  decisions: [DEC-006, DEC-008, DEC-009, DEC-010, DEC-020, DEC-023]
+  constraints: [oracle-must-be-shown-red, exiftool-never-linked, test-before-implementation]
+  related_specs: [SPEC-010, SPEC-012, SPEC-032, SPEC-058]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-020's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "exif-audit names a C2PA manifest store as c2pa, in JPEG, PNG and WebP, checked against ExifTool (STAGE-020 success criterion 4)."
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -67,7 +67,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 550000            # M: a src detector, one RegionKind, the report name, an oracle test with records; M median 493,799, SPEC-058 took 700,262 with one fix round
   sessions: []
   totals:
     tokens_total: 0
@@ -77,72 +77,190 @@ cost:
 
 # SPEC-059: C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection
 
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-059]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
 
 ## Context
 
-Why does this spec exist? What problem does it solve? Link to:
-- The parent `STAGE-020` and this spec's place in its backlog
-- The project `PROJ-001`
-- Any related discussions, issues, or prior decisions
+STAGE-020's second spec. Design §6 says a C2PA manifest is "detected … preserved by default". Today it is preserved: a JUMBF box is removed only when the policy holds `Jumbf`, which only `Everything` does, and the preview flags it as kept but able to hold every tag category. It is not detected: DEC-006 says "No C2PA detection is claimed", and the audit names every JUMBF box `jumbf`.
+
+jysf chose on 2026-12-08 to add detection and keep today's keep-or-remove rule. The rule is written as a proposed DEC-006 amendment (2026-12-08, SPEC-059) in this design commit. It also extends DEC-020 clauses 3 and 2 and DEC-010's region names.
+
+### Measured at design (2026-12-08, `7b10c2e`, ExifTool 13.55)
+
+In a scratch directory I built JUMBF boxes by hand and put them in a 16×16 JPEG (APP11, `JP` + `En` + `Z`), a PNG (`caBX`) and a WebP (`VP8X` + `VP8 ` + `C2PA`). The C2PA store is a `jumb` superbox whose first child is a `jumd` box (type UUID `63327061-0011-0010-8000-00AA00389B71`, toggles 3, label `c2pa`), followed by a manifest `jumb` (`c2ma` UUID) holding a `json` box. I ran `exiftool -a -G1 -s -u -JUMBF:all -Warning` on each file:
+
+| shape | ExifTool's first `JUMDType` | exit | the rule (DEC-006 amendment) |
+|---|---|---|---|
+| JPEG, C2PA store | `(c2pa)-0011-0010-800000aa00389b71` | 0 | c2pa |
+| PNG `caBX`, the same box | `(c2pa)-…` | 0 | c2pa |
+| WebP `C2PA`, the same box | `(c2pa)-…` | 0 | c2pa |
+| JPEG, store split over two APP11 (`En` 1, `Z` 1 and 2, each repeating `LBox`/`TBox`) | `(c2pa)-…` (reassembled) | 0 | c2pa, both segments |
+| JPEG, `jumb` with a `json`-type `jumd` | `(json)-…` | 0 | jumbf |
+| JPEG, C2PA UUID, label `xyz` | `(c2pa)-…` | 0 | c2pa (the type decides) |
+| JPEG, zero UUID, label `c2pa` | `00000000-…` | 0 | jumbf |
+| JPEG, `jumd` cut to 10 bytes of UUID | none; warnings `Truncated JUMD directory`, `Unrecognized JUMBFDescr box` | 0 | jumbf |
+| JPEG, `LBox` 0 | none; warnings `Invalid JUMBF segment`, `Invalid JUMBF size or missing JUMBF chunk` | 0 | jumbf |
+| JPEG, `XLBox` (`LBox` 1) | ExifTool dies: `Can't use string … as a SCALAR ref` | **255** | jumbf (no oracle) |
+| JPEG, `jumd` not the first child | `(c2pa)-…` | 0 | jumbf (**recorded difference**) |
+| JPEG, the store inside another `jumb` | `(c2pa)-…` | 0 | jumbf (**recorded difference**) |
+
+**Not measured at design** (AGENTS.md §12: these are estimates until the build reads them):
+- a split store whose type is not C2PA;
+- PNG and WebP with a `json`-type `jumd`.
+
+The build's first live run records them. If any reads differently from the Expect column below, stop and report.
+
+**Today's audit** (`exif-audit --json`, built at `7b10c2e`):
+- Every one of these files reports `"region":"jumbf"`, category `jumbf`, severity `medium`, disposition `kept_unread`.
+- The split JPEG reports two `jumbf` regions, at segments 0 and 1.
 
 ## Goal
 
-1–2 sentences. Unambiguous. If you can't write the goal in two
-sentences, split the spec.
+The audit names a JUMBF box `c2pa` when it is a C2PA manifest store by the DEC-006 amendment's rule, in JPEG (including split stores), PNG and WebP, and `jumbf` otherwise. Every other behaviour is unchanged. The naming is checked against ExifTool and shown red.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- The DEC-006 amendment (2026-12-08, SPEC-059) at the end of `decisions/DEC-006-jpeg-segment-walk-and-issue-channel.md`. It is the rule.
+- `src/jpeg/metadata.rs`: `Region::Jumbf { segment, en, z, data }` (~182) and how it is built (~816).
+- `src/png/metadata.rs` (`ChunkClass::Jumbf`, ~150–173) and `src/webp/metadata.rs` (~111–155).
+- `src/audit/mod.rs`:
+  - `RegionKind` (`#[non_exhaustive]`, ~120);
+  - where `Jumbf` regions are made: JPEG ~496, PNG ~645, WebP ~770.
+- `src/audit/category.rs`: `region_category` (~215).
+- `src/report/mod.rs`: `region_name` (~433), and `src/report/render_tests.rs` (~29–80).
+- `src/audit/preview.rs` and `src/write/*.rs`: every `match` on `RegionKind`. They must treat `C2pa` exactly as `Jumbf`.
+- The SPEC-058 oracle pattern:
+  - `tests/passthrough_oracle.rs` and `tests/support/passthrough_shapes.rs` (`read_file`'s success checks, records, replay, `committed_records_match_live`, red-proofs);
+  - `examples/oracle_record.rs`.
+- `examples/fuzz_seeds.rs` (`audit_seeds`, ~1261).
 
 ## Outputs
 
-What the implementer will produce.
+| what | where |
+|---|---|
+| detector | `pub fn is_c2pa_store(jumbf: &[u8]) -> bool` in a new `src/audit/c2pa.rs` (re-exported from `audit`). It takes the bytes starting at the `jumb` box header and implements rule 1 exactly. Panic-free and bounds-checked under the five-lint deny set; any short or malformed input is `false`. The C2PA UUID is a named `const`. |
+| region kind | `RegionKind::C2pa`. `region_category(C2pa) = Jumbf`, and `region_name(C2pa) = "c2pa"`. Every in-crate `match` on `RegionKind` handles `C2pa` as it handles `Jumbf`. |
+| wiring | JPEG: a `Jumbf` region with `z == 1` whose `data` passes the detector, and every later `Jumbf` region with the same `en` and `z > 1`, become `C2pa`. PNG `caBX` and WebP `C2PA`: `C2pa` when the chunk data passes. The library's `jpeg::Region`, `png` and `webp` types are unchanged; the decision is made in the audit. |
+| docs | Doc comments: `Region::Jumbf`'s "No C2PA detection is claimed (DEC-006)" becomes a pointer to the amendment. `RegionKind::C2pa` and `is_c2pa_store` cite the rule. Add one README line where the audit's region kinds or JUMBF are described. |
+| oracle test | `tests/c2pa_oracle.rs` plus `tests/support/c2pa_shapes.rs`: 15 code-built fixtures (table below), a hand-typed `expect`, a judge, live and replay. |
+| records | `tests/oracle-fixtures/exiftool-c2pa/records.txt`: a header (command lines, ExifTool version), then one `## <fixture>` section per fixture, holding `exiftool -a -G1 -s -u -JUMBF:JUMDType -Warning <file>` lines. Written by a new `oracle_record` section. |
+| fuzz seeds | The `audit` target gets one C2PA seed per container and the split JPEG, through `examples/fuzz_seeds.rs`. |
+| CHANGELOG | `[Unreleased] → Added`: C2PA detection. One sentence on the rule, and that the region is reported as `c2pa` while what the presets keep or remove is unchanged. |
 
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+**Fixtures and expectations.** The fixtures are code-built, and the boxes mirror the measured shapes. `ours` lists the audit's region names in segment or chunk order. `exiftool` is the class of the first `JUMDType` line: `c2pa`, `other` or `none`.
+
+| fixture | ours | exiftool | relation |
+|---|---|---|---|
+| `jpeg-c2pa` | `[c2pa]` | c2pa | agree |
+| `jpeg-other` | `[jumbf]` | other | agree |
+| `jpeg-uuid-only` | `[c2pa]` | c2pa | agree |
+| `jpeg-label-only` | `[jumbf]` | other | agree |
+| `jpeg-split` | `[c2pa, c2pa]` | c2pa | agree |
+| `jpeg-split-other` | `[jumbf, jumbf]` | other | agree (not measured) |
+| `jpeg-two-stores` (`En` 1 C2PA, `En` 2 json) | `[c2pa, jumbf]` | c2pa | first agrees |
+| `jpeg-short-jumd` | `[jumbf]` | none (warnings) | agree |
+| `jpeg-lbox0` | `[jumbf]` | none (warnings) | agree |
+| `jpeg-not-first` | `[jumbf]` | c2pa | **difference** |
+| `jpeg-nested` | `[jumbf]` | c2pa | **difference** |
+| `png-c2pa` / `png-other` | `[c2pa]` / `[jumbf]` | c2pa / other | agree (`png-other` not measured) |
+| `webp-c2pa` / `webp-other` | `[c2pa]` / `[jumbf]` | c2pa / other | agree (`webp-other` not measured) |
+
+`jpeg-two-stores` was not measured either. Its row says ExifTool's **first** `JUMDType` is the C2PA one. The judge compares only the first line.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
+- [ ] **AC1. The detector** (unit tests in `src/audit/c2pa.rs`).
+  - **True for:** the store, and the UUID-only store.
+  - **False for:**
+    - zero UUID with label `c2pa`;
+    - `json` type;
+    - `jumd` not first;
+    - nested store;
+    - `jumd` shorter than 8 + 16;
+    - `jumb` `LBox` 0;
+    - `LBox` 1 (`XLBox`);
+    - `LBox` < 8;
+    - `LBox` beyond the data;
+    - `jumd` `LBox` beyond its parent;
+    - empty input;
+    - a `TBox` other than `jumb`.
+  - A UUID differing in its last byte is false.
+- [ ] **AC2. Wiring** (unit tests in `src/audit`).
+  - Each container's fixture gives the region names in the table.
+  - The split store names both segments.
+  - A continuation segment whose `En` has no C2PA `Z` = 1 stays `jumbf`.
+  - A `Z` = 2 segment that comes before its `Z` = 1 segment: name it `jumbf`, and say so in a doc comment. ExifTool's ordering behaviour there is not measured.
+- [ ] **AC3. Nothing else changes.**
+  - For each C2PA fixture, `audit` gives the same category (`Jumbf`), severity and disposition as before.
+  - Under every preset, `strip` treats each C2PA fixture exactly as the `json`-type fixture of the same container. It removes the box only under `Everything`, and records the removal as `RemovalKind::Jumbf`, category `Jumbf`.
+  - The preview's counts are equal.
+  - A test asserts this over the five presets and the C2PA fixtures `jpeg-c2pa`, `jpeg-split`, `png-c2pa` and `webp-c2pa`.
+- [ ] **AC4. Reports.**
+  - JSON, text and CSV render `c2pa` for a `C2pa` region.
+  - `render_tests.rs`'s region list includes it.
+  - The JSON schema test, if one pins region names, is updated and still passes.
+- [ ] **AC5. Oracle.**
+  - `c2pa_oracle_live` (honours `DIAMOND_EXIF_REQUIRE_ORACLE`) reads all 15 fixtures. `read_file` follows SPEC-058's success rule: exit 0, empty stderr, and `-s3 -FileTypeExtension` equal to the file's extension. Any failure is an `Err`.
+  - The judge checks, per fixture:
+    - (J1) our names equal `ours`;
+    - (J2) ExifTool's first `JUMDType` class equals `exiftool`;
+    - (J3) for every "agree" row, `ours[0] == c2pa` ⇔ class `c2pa`;
+    - (J4) for every "difference" row, ours is `jumbf` and the class is `c2pa`.
+  - Warnings are recorded, not judged.
+  - `c2pa_records_replay` judges the committed record with no ExifTool.
+  - `committed_records_match_live` requires the record to equal a fresh recording.
+  - `just oracle-record` reports `wrote the c2pa record`, a second run changes nothing, and no other record changes.
+- [ ] **AC6. Shown red, one test per check**, each editing a copy of the record text in memory, each with its control:
+  - J2: `jpeg-c2pa`'s type changed to `(json)…`;
+  - J2: `jpeg-other`'s changed to `(c2pa)…`;
+  - J4: `jpeg-not-first`'s changed to `(json)…`;
+  - J2: a `JUMDType` added to `jpeg-short-jumd`.
 
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+  J1 and J3 are shown red by unit tests that hand the judge a wrong `ours` list.
+- [ ] **AC7. Library mutants, in the handback.** In a scratch copy, not committed, each of these must make a named test fail:
+  - **M1:** detect by label `c2pa`, not UUID;
+  - **M2:** compare only the UUID's first 4 bytes;
+  - **M3:** search every child, not only the first;
+  - **M4:** search nested superboxes;
+  - **M5:** do not carry the name to `Z` > 1 segments;
+  - **M6:** carry it to every `Z` > 1 segment whatever its `En`;
+  - **M7:** accept `LBox` 0.
+
+  Quote each failure's first line.
+- [ ] **AC8. Gates.**
+  - `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` (0 `SKIP` lines);
+  - `just lint`, `just lint-fuzz`, stable clippy, `cargo fmt --check`;
+  - the 60 s smoke of `audit` and `jpeg_segments` with the new seeds;
+  - `just validate`.
+
+  `fuzz/Cargo.lock` is unchanged. No existing record changes.
+- [ ] **AC9. DEC and CHANGELOG.** The DEC-006 amendment is as written at design. Any wording change goes in the handback, for jysf. There is one CHANGELOG entry.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
-
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+Written first:
+- **`src/audit/c2pa.rs` unit tests:** AC1. Red with a stub returning `false`: the true cases fail.
+- **`src/audit` wiring tests:** AC2. Red: everything is `jumbf`.
+- **`tests/c2pa_oracle.rs`:**
+  - `c2pa_oracle_live` and `c2pa_records_replay` (red: our names are all `jumbf`);
+  - `committed_records_match_live`;
+  - the AC6 red-proofs;
+  - `nothing_else_changes` (AC3, green from the start; it is the guard).
+- **`src/report/render_tests.rs`:** `c2pa` in the region list (red until `region_name` has it).
 
 ## Non-Goals
 
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
-
-- ...
+- Parsing, validating or extracting a manifest. Detection inside Exif (0xCD41) or XMP. HEIC (the walker is SPEC-060; a HEIC C2PA item can follow there).
+- Changing which presets keep a store, its severity, or the may-hold relation.
+- Supporting `LBox` 0 or `XLBox` stores (no oracle).
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- Box header: `LBox` (u32 BE), `TBox` (4 bytes). The `jumd` payload starts with the 16-byte type UUID. Read nothing past the UUID.
+- JPEG XT split: every APP11 segment of a box repeats `LBox` and `TBox` after `JP`/`En`/`Z`. Only `Z` = 1 is examined. `Region::Jumbf::data` already starts after the 6-byte `En`/`Z` header.
+- The same box bytes can be used in all three containers; `oracle_png` and `oracle_webp` have chunk builders.
+- ExifTool exits 0 on the short-`jumd` and `LBox` 0 fixtures, with warnings on stdout (`-Warning`). That is a successful read with no `JUMDType`. Do not add an `XLBox` fixture to the oracle test: ExifTool exits 255 on it.
+- A fixture ExifTool reads differently from its row: stop and report. Do not change the row to match.
+- Never pass `-m` to ExifTool; ExifTool is run, never read.
 
 ---
 
