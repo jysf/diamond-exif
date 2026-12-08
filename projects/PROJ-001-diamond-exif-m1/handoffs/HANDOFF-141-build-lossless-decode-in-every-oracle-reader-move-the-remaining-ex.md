@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 60
   branch: chore/spec-053-lossless-decode-every-oracle-reader
-  pr: PR-URL-PLACEHOLDER
+  pr: https://github.com/jysf/diamond-exif/pull/99
   completed_at: 2026-12-07               # YYYY-MM-DD
   notes: "tokens_total left null: the orchestrator records the harness figure. See Execution notes for deviations (guard file-count floor 80, not 100)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -185,7 +185,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** chore/spec-053-lossless-decode-every-oracle-reader / PR-URL-PLACEHOLDER
+- **Branch / PR:** chore/spec-053-lossless-decode-every-oracle-reader / https://github.com/jysf/diamond-exif/pull/99
 - **Completed at:** 2026-12-07
 - **All acceptance criteria met?** yes (AC4's file-count floor is 80, not the spec's 100: see Deviations)
 - **Red SHA:** `3a5e7a2` (tests only). **Green SHA:** `96a586a`.
