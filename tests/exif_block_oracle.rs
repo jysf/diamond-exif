@@ -765,6 +765,20 @@ fn fill_blobs_writes_text_blob_bytes_as_hex() {
 }
 
 #[test]
+fn fill_blobs_reads_a_number_as_its_text() {
+    // A one-entry value ExifTool holds as binary: the list says N = the length
+    // of the number's text, and `-j -b` gives the number unquoted.
+    let list = format!("======== /d/a.tif\n{}\n", blob_line("0xa40b", DSD, 3));
+    let json = r#"[{"SourceFile": "/d/a.tif", "ExifIFD:DeviceSettingDescription": 300}]"#;
+    let got = exif_block_judge::fill_blobs(&list, json).expect("fill");
+    assert!(got.contains("(Binary data 3 bytes: 333030)"), "{got}");
+    // The length check holds for a number too.
+    let json = r#"[{"SourceFile": "/d/a.tif", "ExifIFD:DeviceSettingDescription": 30}]"#;
+    let e = exif_block_judge::fill_blobs(&list, json).expect_err("length");
+    assert!(e.contains("length"), "{e}");
+}
+
+#[test]
 fn fill_blobs_pairs_copies_in_order() {
     // Two entries of one tag in one file: the first is `Copy1:` in the JSON,
     // the second the plain key. Another file's object holds the same tag with
@@ -848,6 +862,54 @@ fn fill_blobs_leaves_a_listing_without_blobs_unchanged() {
     assert!(!exif_block_judge::has_blob(list));
     let got = exif_block_judge::fill_blobs(list, "[]").expect("no blob, no pairing");
     assert_eq!(got, list);
+}
+
+/// The second run is made only for a listing with a blob line, with the blob
+/// selectors and a `-Group:Name` for each such tag; a listing without one is
+/// returned as read after one run.
+#[test]
+fn read_block_text_makes_the_second_run_only_for_a_blob() {
+    let selectors = exif_block_judge::selector_args();
+    let blob_selectors = exif_block_judge::blob_selector_args();
+    assert!(!blob_selectors.iter().any(|a| a == "-m" || a == "-H"));
+
+    let plain = "======== /d/a.tif\n[ExifIFD]       0x8827 ISO                            : 100\n";
+    let mut calls: Vec<Vec<String>> = Vec::new();
+    let got = exif_block_judge::read_block_text(|args| {
+        calls.push(args.to_vec());
+        Ok(plain.as_bytes().to_vec())
+    });
+    assert_eq!(got.as_deref(), Ok(plain));
+    assert_eq!(calls.len(), 1, "one run for a listing with no blob");
+    assert_eq!(calls[0], selectors);
+
+    let list = format!("======== /d/a.tif\n{}\n", blob_line("0xa40b", DSD, 3));
+    let json = r#"[{"SourceFile": "/d/a.tif", "ExifIFD:DeviceSettingDescription": "base64:AQID"}]"#;
+    let mut calls: Vec<Vec<String>> = Vec::new();
+    let got = exif_block_judge::read_block_text(|args| {
+        calls.push(args.to_vec());
+        Ok(if calls.len() == 1 { &list } else { json }
+            .as_bytes()
+            .to_vec())
+    })
+    .expect("read");
+    assert!(got.contains("(Binary data 3 bytes: 010203)"), "{got}");
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0], selectors);
+    let mut want = blob_selectors;
+    want.push(format!("-ExifIFD:{DSD}"));
+    assert_eq!(calls[1], want);
+
+    // A run that fails, or JSON that is not UTF-8, is an `Err`, never a skip.
+    let e = exif_block_judge::read_block_text(|args| {
+        if args == selectors.as_slice() {
+            Ok(list.as_bytes().to_vec())
+        } else {
+            Ok(vec![b'[', 0xff])
+        }
+    })
+    .expect_err("not UTF-8");
+    assert!(e.contains("not UTF-8"), "{e}");
 }
 
 // ── AC8: a fault the block's own self-check shares ─────────────────────────
