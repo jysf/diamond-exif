@@ -50,15 +50,15 @@ handback:
   agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: estimate                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: agent-result                  # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 160814             # REAL combined count — recorded by the orchestrator from the harness
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 40
+  duration_minutes: 13
   branch: chore/spec-060-heic-box-walker
   pr: 105
   completed_at: 2026-12-08               # YYYY-MM-DD
-  notes: "tokens_total is null: a delegated implementer has no token meter; the orchestrator records it from the harness task notification."                     # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total is null: a delegated implementer has no token meter; the orchestrator records it from the harness task notification. tokens_total 160,814 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 39 tool uses, duration_ms 753,886, 12.6 minutes rounded up; the agent had written 40)."                     # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-155: HEIC box walker (SPEC-060) (build, fix round 1)

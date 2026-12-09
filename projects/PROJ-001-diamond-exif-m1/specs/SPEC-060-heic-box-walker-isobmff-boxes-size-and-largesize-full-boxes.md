@@ -89,10 +89,20 @@ cost:
       duration_minutes: 13
       recorded_at: 2026-12-08
       notes: "tokens_total is null: a delegated verifier run has no token meter, so the orchestrator records it from the harness task-notification usage. Verdict: punch list of 3 (1 M, 2 S) at d7782fcd. tokens_total 261,985 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 64 tool uses, duration_ms 772,710, 12.9 minutes rounded up; the agent had written 60)."
+    - cycle: build
+      handoff: HANDOFF-155
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 160814
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-08
+      notes: "tokens_total is null: a delegated implementer has no token meter; the orchestrator records it from the harness task notification. tokens_total 160,814 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 39 tool uses, duration_ms 753,886, 12.6 minutes rounded up; the agent had written 40)."
   totals:
-    tokens_total: 376662
+    tokens_total: 537476
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-060: HEIC box walker: ISOBMFF boxes, size and `largesize`, full boxes, depth bound, `iinf`/`iloc`/`iref` read, extents checked, tolerant issues, the `heic_boxes` fuzz target (DEC for the ISOBMFF walk, modelled on DEC-017 and DEC-019)
