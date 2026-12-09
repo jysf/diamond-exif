@@ -1634,6 +1634,34 @@ fn a_halt_stops_recording_in_every_table_loop() {
         Some(Error::TooManyIssues { .. })
     ));
     assert_eq!(meta0(&h).items().len(), MAX_HEIC_ISSUES + 1);
+
+    // The same in an `iref`: an `iloc` of 65,535 unique items (and no `iinf`),
+    // then an `iref` of three children. The first child is the 65,536th item,
+    // the second halts on the item cap, and neither it nor the third is kept.
+    let items: Vec<s::LocItem> = (1..=65_535)
+        .map(|id| s::LocItem {
+            id,
+            method: 0,
+            dref: 0,
+            base: 0,
+            extents: Vec::new(),
+        })
+        .collect();
+    let mut p = s::Parts::new();
+    p.iinf = Vec::new();
+    p.iref = Vec::new();
+    p.iloc = Box::new(move |_| s::iloc(0, s::Sizes::new(0, 0, 0, 0), &items));
+    p.extra = vec![s::iref(
+        0,
+        &[(b"cdsc", 1, &[2]), (b"cdsc", 3, &[2]), (b"cdsc", 4, &[2])],
+    )];
+    let d = p.build();
+    let h = walk(&d);
+    assert!(matches!(
+        h.issues().last().map(|i| i.error()),
+        Some(Error::TooManyItems { .. })
+    ));
+    assert_eq!(meta0(&h).references().len(), 1);
 }
 
 // ── AC9: panic-free and linear ────────────────────────────────────────────

@@ -192,7 +192,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 - **Item 1**, `headers_that_do_not_fit_or_are_too_small` at `tests/heic_walk.rs:393:9`: `size 8: [HeicIssue { error: BadBoxSize { box_type: [117, 117, 105, 100], size: 8, at: 24 }, offset: 24 }]`.
 - **Item 2**, `pitm_hdlr_and_idat_are_read` at `tests/heic_walk.rs:1081:5`: `left: Some([97, 98, 99, 100, 101, 102])` (the first, `abcdef`), `right: Some([115, 101, 99, 111, 110, 100])` (the last, `second`).
-- **Item 3**, `a_halt_stops_recording_in_every_table_loop` at `tests/heic_walk.rs:1614:5`: `left: 65531`, `right: 1025` (locations recorded against the count before the halting entry; 65,535 declared, minus the 4 that the item cap took first from the default `iinf` and `iref`).
+- **Item 3**, `a_halt_stops_recording_in_every_table_loop` at `tests/heic_walk.rs:1614:5`: `left: 65531`, `right: 1025` (locations recorded against the count before the halting entry; 65,535 declared, minus the 4 that the item cap took first from the default `iinf` and `iref`). *Corrected in round 2 (HANDOFF-156/157): the 65,531 is the item cap 65,536 minus the 5 records read before the `iloc`, 3 `infe` plus 2 `iref` children; the count above was right for the wrong reason.*
 - **Seed**, `tests/fuzz_layout.rs`: `heic_boxes_seeds_are_the_builders_byte_for_byte` fails at `:9704` (`the heic_boxes seed set`: the pinned 58 names against 57 files on disk), and `heic_model_agrees_with_the_walker_on_every_seed` (`:9763`) and `heic_harness_holds_on_every_seed_prefix_and_flip` (`:9737`) fail on the missing `uuid-size-16-before-meta` file.
 
 #### What changed
