@@ -13,6 +13,6 @@ Cycle prompts live in `prompts/SPEC-059-<cycle>.md`.
 - [x] verify — HANDOFF-148 (claude-opus-5-5): ⚠ PUNCH LIST at b3ecb3c, 5 S items (rule 2 vs code on split continuations; M9/M10 survive; three measured split differences unrecorded; judge accepts a container warning on the no-JUMDType fixtures). jysf: code follows the reworded rule 2; seeds go to a follow-up spec
 - [x] build (fix round 1) — HANDOFF-149 (claude-sonnet-5-5): red c7822fb8, green 6708a18b; rule 2 in code (in-order run of header-repeating segments), M9/M10 killed, six split fixtures measured (one new difference recorded), J5 warnings judge with red-proofs; 1,990 tests, 0 SKIP
 - [x] verify (round 2) — HANDOFF-150 (claude-opus-5-5): ⚠ PUNCH LIST at 7462c9c, 2 S items (O3/O4 run-termination mutants survive; two measured split differences S1/S8 unrecorded); rule 2 kept, differences added to rule 4
-- [ ] build (fix round 2) — HANDOFF-151 (claude-sonnet-5-5)
+- [x] build (fix round 2) — HANDOFF-151 (claude-sonnet-5-5): red 11047176, green 32d36bd3; O3/O4 killed by two new unit cases, S1/S8 recorded as fixtures `jpeg-split-duplicate-early` and `jpeg-split-z-out-of-order` (ExifTool reads both as c2pa), 23 fixtures, three wording nits fixed
 - [ ] verify (round 3)
 - [ ] ship

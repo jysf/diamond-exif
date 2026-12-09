@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-08
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-059
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-059-c2pa-detection
+  pr: 104
+  completed_at: 2026-12-08               # YYYY-MM-DD
+  notes: "tokens_total and estimated_usd left null: the agent cannot read its own usage, the orchestrator records the harness figure."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -168,10 +168,20 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-059-c2pa-detection`, PR #104.
+- **Completed at:** 2026-12-08
+- **All acceptance criteria met?** yes (items 1 and 2, and the three wording nits).
+- **SHAs:** red `11047176` (fixtures, records, unit cases), green `32d36bd3` (docs, counts, nits); handback commit follows.
+- **Red evidence:** the new unit cases and fixtures pass on current code (O3/O4 are mutants; the two fixtures are differences ours already produces). The mutant runs are the red. On a scratch edit of `src/audit/mod.rs` (reverted, never committed; `git status` showed only intended files):
+  - O3 (skip a no-header segment: `continue` on the short-data and header-mismatch exits, `break` only on a Z mismatch): `a_segment_without_the_header_ends_the_run` FAILED at `src/audit/c2pa.rs:583:9`, `left: [C2pa, Jumbf, C2pa]`, `right: [Jumbf, Jumbf, Jumbf]` (the new case). `a_new_z_1_of_the_same_en_ends_the_run` also failed.
+  - O4 (skip a gap: `continue` when `z != next_z`): `a_gap_in_z_ends_the_run` FAILED at `src/audit/c2pa.rs:545:9`, `left: [C2pa, Jumbf, C2pa]`, `right: [Jumbf, Jumbf, Jumbf]` (the new case). `a_duplicate_z_ends_the_run` and `a_new_z_1_of_the_same_en_ends_the_run` also failed.
+- **ExifTool 13.55 readings (via `just oracle-record`):**
+  - `jpeg-split-duplicate-early` (Z 1, 2, 2, 3): first JUMDType `(c2pa)`, then `(c2ma)`, plus `Warning: Duplicate JUMBF sequence number`. Class c2pa, as expected.
+  - `jpeg-split-z-out-of-order` (Z 1, 3, 2): `(c2pa)` then `(c2ma)`, no warning. Class c2pa, as expected.
+- **Records:** `git diff --stat tests/oracle-fixtures/`: `exiftool-c2pa/records.txt | 7 +++++++`, additions only. `fuzz/Cargo.lock` unmodified.
+- **Gates:** `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` pass (1990 passed, 0 failed, 28 ignored, 0 `SKIP`); `just lint` pass; `just lint-fuzz` pass; `cargo +stable clippy --all-targets` clean; `cargo fmt --check` clean; `just validate` pass (60 artifacts). No fuzz smoke (src changed only in doc comments).
+- **Nits:** CHANGELOG comma splice split into two sentences (and "21 fixtures with three recorded differences" is now "23 fixtures with five"); `RegionKind::C2pa` doc says "every segment of the store's run (rule 2)"; the spec's `jpeg-split-other`, `png-other`, `webp-other` rows now say measured at the SPEC-059 build.
+- **Deviation:** none. The `c2pa_regions` doc comment now cites all three split differences (the handoff said "three"; the third is the original out-of-order one).
 
 ### Cost self-report
 
@@ -179,27 +189,27 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the agent cannot read its own usage; the orchestrator records it
+- **Estimated USD:** null
+- **Duration (minutes):** about 25
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Build the mutants first to size the unit cases; the handoff's case recipe worked as written.
