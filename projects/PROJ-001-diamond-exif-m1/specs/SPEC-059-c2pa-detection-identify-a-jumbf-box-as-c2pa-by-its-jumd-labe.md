@@ -89,10 +89,20 @@ cost:
       duration_minutes: 17
       recorded_at: 2026-12-08
       notes: "Verified at b3ecb3c. tokens_total null: the orchestrator records the harness figure. Punch list of 5 S items. tokens_total 185,765 and duration_minutes 17 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 60 tool uses, duration_ms 964,497, 16.1 minutes rounded up; the agent had written 75)."
+    - cycle: build
+      handoff: HANDOFF-149
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 168388
+      estimated_usd: null
+      duration_minutes: 22
+      recorded_at: 2026-12-08
+      notes: "tokens_total and estimated_usd left null: the agent cannot read its own usage, the orchestrator records the harness figure. Red c7822fb8, green 6708a18b. tokens_total 168,388 and duration_minutes 22 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 49 tool uses, duration_ms 1,273,534, 21.2 minutes rounded up)."
   totals:
-    tokens_total: 488771
+    tokens_total: 657159
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-059: C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection
