@@ -139,13 +139,15 @@ impl<'a> IsoBox<'a> {
         self.box_type
     }
 
-    /// The 16-byte user type of a `uuid` box, borrowed.
+    /// The 16-byte user type of a `uuid` box, borrowed. `None` for any other
+    /// box, and for a `uuid` box that declares too few bytes to hold one
+    /// (`size` 8 to 23, `largesize` 16 to 31).
     pub fn usertype(&self) -> Option<&'a [u8; 16]> {
         self.usertype
     }
 
     /// The header's length: 8, 16 with a `largesize`, plus 16 for a `uuid`
-    /// box's user type.
+    /// box's user type (when it has one).
     pub fn header_len(&self) -> usize {
         self.header_len
     }
@@ -388,7 +390,8 @@ pub struct Meta<'a> {
 }
 
 impl<'a> Meta<'a> {
-    /// The `meta` box's version (parsed as 0 whatever it is).
+    /// The `meta` box's version, as declared. A version other than 0 is an
+    /// issue, and the box is parsed as if it were 0.
     pub fn version(&self) -> u8 {
         self.version
     }
@@ -423,7 +426,8 @@ impl<'a> Meta<'a> {
         &self.references
     }
 
-    /// The payload of the first `idat` box, borrowed.
+    /// The payload of the last `idat` box in this `meta`, borrowed (ExifTool
+    /// resolves construction-method-1 extents against the last one).
     pub fn idat(&self) -> Option<&'a [u8]> {
         self.idat
     }

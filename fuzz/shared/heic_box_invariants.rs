@@ -14,7 +14,8 @@
 // number of out-of-range extents. The model keeps its own counters for the
 // box, item and extent caps so the halts line up. The one thing it does not
 // predict is the ordinary-issue cap, so when the library reports
-// `TooManyIssues` the box list is only required to be a prefix of the model's.
+// `TooManyIssues` the box list, and the last `meta`'s items and locations, are
+// only required to be prefixes of the model's.
 
 mod heic_box_invariants {
     use exif_core::heic::{
@@ -81,7 +82,10 @@ mod heic_box_invariants {
             total = be(d, p + 8, 8).unwrap_or(0);
             hlen = 16;
         }
-        if &ty == b"uuid" {
+        // A `uuid` box needs 16 more header bytes for its user type, unless it
+        // declares fewer bytes than that: then it is just a small box, and
+        // the size rules below see its base header only.
+        if &ty == b"uuid" && !(size != 0 && total < (hlen + 16) as u64) {
             hlen += 16;
             if rem < hlen {
                 return Hdr::Stop;
@@ -180,9 +184,8 @@ mod heic_box_invariants {
                     }
                     (Ctx::Meta, b"iloc") => self.iloc(payload, ms),
                     (Ctx::Meta, b"idat") => {
-                        if ms.idat.is_none() {
-                            ms.idat = Some(payload.len());
-                        }
+                        // The last `idat` wins.
+                        ms.idat = Some(payload.len());
                     }
                     (Ctx::Iprp, b"ipco") => {
                         self.container(Ctx::Ipco, inner, next, depth + 1, ms);
@@ -458,8 +461,18 @@ mod heic_box_invariants {
         });
         if issue_cap {
             // The model does not predict the ordinary-issue cap: the walker's
-            // boxes must be a prefix of the model's.
-            return want.boxes.starts_with(&seen.boxes);
+            // boxes must be a prefix of the model's, and what it recorded
+            // must be a prefix too (nothing after the halt, nothing invented
+            // before it): every `meta` but the last equals the model's, the
+            // last has a prefix of the model's items and locations.
+            let n = seen.metas.len();
+            let metas_ok = n <= want.metas.len()
+                && seen.metas[..n.saturating_sub(1)] == want.metas[..n.saturating_sub(1)]
+                && seen.metas.last().is_none_or(|last| {
+                    let w = &want.metas[n - 1];
+                    w.item_ids.starts_with(&last.item_ids) && w.locs.starts_with(&last.locs)
+                });
+            return want.boxes.starts_with(&seen.boxes) && metas_ok;
         }
         if seen.boxes != want.boxes || seen.metas != want.metas {
             return false;

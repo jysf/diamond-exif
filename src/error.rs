@@ -430,8 +430,9 @@ pub enum Error {
         at: usize,
     },
 
-    /// An item ID listed twice in one `iinf` or one `iloc`. Both entries are
-    /// recorded, in order.
+    /// An item ID listed twice in one `iinf` box or one `iloc` box. Both
+    /// entries are recorded, in order. The check is per box: the same ID in two
+    /// `iloc` boxes (or two `iinf` boxes) of one `meta` raises nothing.
     DuplicateItem {
         /// The repeated item ID.
         item_id: u32,
@@ -444,7 +445,9 @@ pub enum Error {
     /// An `iloc` extent that does not lie inside the data it points into: the
     /// input (construction method 0), or the `meta`'s `idat` payload (method
     /// 1, where no `idat` fails every extent), or whose `base + offset +
-    /// length` overflows 64 bits. The extent is kept.
+    /// length` overflows 64 bits (method 0 and 1 only: a method 2 extent, or
+    /// one with a nonzero data reference index, is recorded and not checked,
+    /// overflow included). The extent is kept.
     ExtentOutOfRange {
         /// The item the extent belongs to.
         item_id: u32,

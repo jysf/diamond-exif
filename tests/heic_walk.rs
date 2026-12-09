@@ -769,8 +769,10 @@ fn short_infe_is_skipped() {
     assert_eq!(bad.range().len(), 10);
     assert!(matches!(errors(&h).as_slice(), [Error::Truncated { .. }]));
     assert_eq!(h.issues().first().map(|i| i.offset()), Some(bad.offset()));
-    // The item is skipped; the iinf goes on; the declared count of 3 does not
-    // disagree because three `infe` boxes were found.
+    // In this clean 10-byte shape the item is skipped and the iinf goes on;
+    // the declared count of 3 does not disagree because three `infe` boxes
+    // were found. (Patching `size` 10 into a real file would misframe the
+    // next box too, which ends the `iinf`; this shape does not.)
     assert_eq!(ids_of(meta0(&h)), [1, 3]);
     assert_eq!(meta0(&h).locations().len(), 3);
 }
@@ -1669,7 +1671,9 @@ fn every_prefix_and_every_byte_flip_is_panic_free() {
 }
 
 /// A guard against quadratic behaviour, not a benchmark: hostile megabyte
-/// inputs must parse in well under a second even in a debug build.
+/// inputs must parse in well under a second. It runs in whichever profile
+/// the suite runs in, the debug profile by default, which is stricter than a
+/// release-only test would be.
 #[test]
 fn linear_time_guard() {
     let mib = 1 << 20;

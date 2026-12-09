@@ -188,11 +188,21 @@ fn frame(data: &[u8], p: usize, end: usize) -> Framed<'_> {
         declared = large;
         header_len = 16;
     }
+    // A `uuid` box declaring fewer bytes than its 16-byte user type needs
+    // (`size` 8 to 23, `largesize` 16 to 31) is framed at its declared size
+    // with no user type; ExifTool reads on past it (DEC-025 clarification 2).
+    // `size` 0 is excluded: it declares nothing and runs to the end.
     let is_uuid = &ty == b"uuid";
+    let mut has_usertype = is_uuid;
     if is_uuid {
-        header_len = header_len.saturating_add(16);
-        if remaining < header_len {
-            return Framed::TooShort { need: header_len };
+        let full = header_len.saturating_add(16);
+        if size != 0 && declared < u64_of(full) {
+            has_usertype = false;
+        } else {
+            header_len = full;
+            if remaining < header_len {
+                return Framed::TooShort { need: header_len };
+            }
         }
     }
     let total = if size == 0 {
@@ -212,7 +222,7 @@ fn frame(data: &[u8], p: usize, end: usize) -> Framed<'_> {
     let total = usize::try_from(total).unwrap_or(remaining);
     let payload_start = p.saturating_add(header_len);
     let payload_end = p.saturating_add(total);
-    let usertype = if is_uuid {
+    let usertype = if has_usertype {
         let from = p.saturating_add(header_len.saturating_sub(16));
         data.get(from..payload_start)
             .and_then(|u| <&[u8; 16]>::try_from(u).ok())
@@ -485,9 +495,8 @@ impl<'a> Walk<'a> {
             (Ctx::Meta, BoxKind::Pitm) => self.read_pitm(raw),
             (Ctx::Meta, BoxKind::Idat) => {
                 if let Some(meta) = self.cur.as_mut() {
-                    if meta.idat.is_none() {
-                        meta.idat = Some(raw.payload);
-                    }
+                    // The last one wins, as in ExifTool.
+                    meta.idat = Some(raw.payload);
                 }
             }
             (Ctx::Meta, BoxKind::Iloc) => self.read_iloc(raw),
@@ -715,6 +724,9 @@ impl<'a> Walk<'a> {
                 raw.offset,
             );
         }
+        if self.halted {
+            return;
+        }
         if let Some(meta) = self.cur.as_mut() {
             meta.items.push(item);
         }
@@ -887,6 +899,10 @@ impl<'a> Walk<'a> {
                     },
                     entry_offset,
                 );
+                // A halting issue stops all recording, this entry included.
+                if self.halted {
+                    return;
+                }
             }
             if let Some(meta) = self.cur.as_mut() {
                 meta.locations.push(location);
