@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 261985             # REAL combined count — recorded by the orchestrator from the harness
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 60
+  duration_minutes: 13
   branch: chore/spec-060-heic-box-walker
   pr: 105
   completed_at: 2026-12-08         # YYYY-MM-DD
-  notes: "tokens_total is null: a delegated verifier run has no token meter, so the orchestrator records it from the harness task-notification usage. Verdict: punch list of 3 (1 M, 2 S) at d7782fcd."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total is null: a delegated verifier run has no token meter, so the orchestrator records it from the harness task-notification usage. Verdict: punch list of 3 (1 M, 2 S) at d7782fcd. tokens_total 261,985 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 64 tool uses, duration_ms 772,710, 12.9 minutes rounded up; the agent had written 60)."
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-154: HEIC box walker (SPEC-060) (verify)

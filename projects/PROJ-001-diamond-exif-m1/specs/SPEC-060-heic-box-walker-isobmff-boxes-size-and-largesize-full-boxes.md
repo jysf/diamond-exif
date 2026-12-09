@@ -6,19 +6,19 @@
 task:
   id: SPEC-060
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 38
       recorded_at: 2026-12-08
       notes: "tokens_total is null: a delegated implementer run has no token meter, so the orchestrator records it from the transcript (docs/cost-tracking.md). Nothing is invented here. tokens_total 114,677 and duration_minutes 38 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 111 tool uses, duration_ms 2,279,168, 38.0 minutes rounded up)."
+    - cycle: verify
+      handoff: HANDOFF-154
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 261985
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-08
+      notes: "tokens_total is null: a delegated verifier run has no token meter, so the orchestrator records it from the harness task-notification usage. Verdict: punch list of 3 (1 M, 2 S) at d7782fcd. tokens_total 261,985 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 64 tool uses, duration_ms 772,710, 12.9 minutes rounded up; the agent had written 60)."
   totals:
-    tokens_total: 114677
+    tokens_total: 376662
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-060: HEIC box walker: ISOBMFF boxes, size and `largesize`, full boxes, depth bound, `iinf`/`iloc`/`iref` read, extents checked, tolerant issues, the `heic_boxes` fuzz target (DEC for the ISOBMFF walk, modelled on DEC-017 and DEC-019)
