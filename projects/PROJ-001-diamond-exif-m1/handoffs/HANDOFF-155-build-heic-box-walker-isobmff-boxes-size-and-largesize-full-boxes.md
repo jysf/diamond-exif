@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-08
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                  # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-060
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: estimate                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 40
+  branch: chore/spec-060-heic-box-walker
+  pr: 105
+  completed_at: 2026-12-08               # YYYY-MM-DD
+  notes: "tokens_total is null: a delegated implementer has no token meter; the orchestrator records it from the harness task notification."                     # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -183,38 +183,66 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-060-heic-box-walker`, PR #105 (https://github.com/jysf/diamond-exif/pull/105). Not merged, no auto-merge.
+- **Completed at:** 2026-12-08
+- **All acceptance criteria met?** yes. The three punch items and the five nits are done.
+- **Red SHA:** `4054b699` (`test(spec-060): red: small uuid before meta, last idat wins, halt stops recording`). **Green SHA:** `13cc3b1f` (`feat(spec-060): green: small uuid framed at its size, last idat wins, a halt stops recording`). The commit that records this section comes after them.
+
+#### Red: each failure with its printed line (at `4054b699`, release profile)
+
+- **Item 1**, `headers_that_do_not_fit_or_are_too_small` at `tests/heic_walk.rs:393:9`: `size 8: [HeicIssue { error: BadBoxSize { box_type: [117, 117, 105, 100], size: 8, at: 24 }, offset: 24 }]`.
+- **Item 2**, `pitm_hdlr_and_idat_are_read` at `tests/heic_walk.rs:1081:5`: `left: Some([97, 98, 99, 100, 101, 102])` (the first, `abcdef`), `right: Some([115, 101, 99, 111, 110, 100])` (the last, `second`).
+- **Item 3**, `a_halt_stops_recording_in_every_table_loop` at `tests/heic_walk.rs:1614:5`: `left: 65531`, `right: 1025` (locations recorded against the count before the halting entry; 65,535 declared, minus the 4 that the item cap took first from the default `iinf` and `iref`).
+- **Seed**, `tests/fuzz_layout.rs`: `heic_boxes_seeds_are_the_builders_byte_for_byte` fails at `:9704` (`the heic_boxes seed set`: the pinned 58 names against 57 files on disk), and `heic_model_agrees_with_the_walker_on_every_seed` (`:9763`) and `heic_harness_holds_on_every_seed_prefix_and_flip` (`:9737`) fail on the missing `uuid-size-16-before-meta` file.
+
+#### What changed
+
+1. **Small `uuid`** (`src/heic/walk.rs` `frame()`): a `uuid` box with `size` 8 to 23, or `largesize` 16 to 31, is framed at its declared size with `header_len` 8 or 16, `usertype() == None` and no issue. `size` 0 is unchanged (it declares nothing). `size` 2 to 7 and `largesize` below 16 stay `BadBoxSize`. The model's `header()` has the same rule, written separately. The test case is moved before `meta` and asserts the `meta`, its three items and its three locations (sizes 8, 12, 16, 23; `largesize` 16, 24, 31; size 24 reads the user type; sizes 2 and 7 and `largesize` 15 are `BadBoxSize` with no `meta`). New builder `uuid_small_before_meta` and seed `uuid-size-16-before-meta` (seed count 57 to 58).
+2. **Last `idat` wins** (`walk.rs` dispatch, the model, the `Meta::idat()` doc). `pitm_hdlr_and_idat_are_read` now expects `second`, plus a three-`idat` case (`three`, three `idat` boxes recorded) and a check that `hdlr` and `pitm` stay first-wins.
+3. **A halt stops recording**: `read_iloc` returns after `DuplicateItem` when the walk halted, so the halting entry is not recorded; `read_infe` does the same. The other loops already stop: `bump_item` returns `false` on a halt in `iloc` entries and `iref` children, `read_loc_entry` returns `None` on an extent-cap halt, and `run` stops at `halted`. New test `a_halt_stops_recording_in_every_table_loop`: an `iloc` of 65,535 same-ID entries ends with `TooManyIssues` last, `locations().len() == MAX_HEIC_ISSUES + 1` (1,025, the entries recorded before the halting one), and all of them start before the halting issue's offset. The same holds for an `iinf` of repeated `infe` (items 1,025). The model agrees: when the walker reports `TooManyIssues`, the last `meta`'s item IDs and locations must be a prefix of the model's, and every earlier `meta` must be equal.
+4. **Nits:** `DuplicateItem` doc says per box; `ExtentOutOfRange` doc says method 2 and a nonzero data reference are not checked, overflow included; `Meta::version()` doc says it returns the declared version; `linear_time_guard` doc says it runs in the suite's profile (debug by default), stricter than release-only; the `short_infe_is_skipped` comment says the skip holds for the clean 10-byte shape, and that patching `size` 10 into a real file misframes the next box. Also reworded the `usertype()` and `header_len()` docs for the small `uuid`.
+
+#### Mutants (scratch clone, not committed, `cargo test --release --test heic_walk`)
+
+| mutant | first failure line |
+|---|---|
+| the old `uuid` rule (the small-box branch never taken) | `thread 'headers_that_do_not_fit_or_are_too_small' panicked at tests/heic_walk.rs:393:9:` then `size 8: [HeicIssue { error: BadBoxSize { box_type: [117, 117, 105, 100], size: 8, at: 24 }, offset: 24 }]` |
+| first `idat` wins | `thread 'pitm_hdlr_and_idat_are_read' panicked at tests/heic_walk.rs:1083:5:` `left: Some([97, 98, 99, 100, 101, 102])` |
+| no halt check in the `iloc` loop | `thread 'a_halt_stops_recording_in_every_table_loop' panicked at tests/heic_walk.rs:1616:5:` `left: 65531` |
+
+Each fails exactly one test (`45 passed; 1 failed`).
+
+#### Gates at the green commit (1.90.0, `~/.cargo/bin` first)
+
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, **2,042 passed, 0 failed, 28 ignored** (summed over every `test result` line), **0 `SKIP`** lines.
+- `just lint`: exit 0. `just lint-fuzz`: exit 0. `cargo fmt --all -- --check`: exit 0. `cargo +stable clippy --all-targets -- -D warnings`: exit 0.
+- `just validate`: exit 0 (60 artifacts valid, 267 parse).
+- Smoke: `just fuzz-smoke heic_boxes`: `Done 116580 runs in 61 second(s)`, no crash.
+- `git status --short fuzz/seeds`: empty after the commit (one new file, `uuid-size-16-before-meta`, committed in green). `fuzz/Cargo.lock` unmodified. `decisions/INDEX.md` not touched. No other seed, record, or the audit was changed.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A delegated implementer has no token meter; the orchestrator records it from the harness task notification.
+- **Estimated USD:** null
+- **Duration (minutes):** about 40, estimated
+- **Source of the number:** none available in-session
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The handoff says the green commit holds the seed bytes and the red commit the new seed name. The builder function `uuid_small_before_meta` and its entry in `seeds()` are in the red commit (it is test-support code the red tests call); the seed file is in green.
+  - A small `uuid` with `size` 0 stays on the old path (full 24-byte header, `TooShort` when it does not fit). The handoff names only `size` 8 to 23 and `largesize` 16 to 31.
+- **DEC-025 wording proposed:** none. The clarifications 2, 5 and 10 as the orchestrator reworded them match the code. One detail to carry into 2: "size 0" is not part of the small-`uuid` rule.
+- **Follow-up work identified:** none beyond the verify's (SPEC-061 last `idat` and later `iloc` entry; SPEC-062 parity fixtures; SPEC-063 not gating on `hdlr == pict`).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   - Little. "The model agrees" on the halt had no obvious meaning, since the model does not predict the issue cap; I made it a prefix check on the last `meta`.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   - What a `uuid` with `size` 0 does when it is shorter than its user type.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   - Nothing material. I would put the halt test's arithmetic (the item cap also takes the default `iinf` and `iref` entries) in a comment from the start.
