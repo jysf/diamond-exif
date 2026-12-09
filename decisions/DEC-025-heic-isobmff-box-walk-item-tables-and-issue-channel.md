@@ -173,3 +173,17 @@ Every file exited 0. The findings that set the policy are below; the spec's meas
 - Related specs: SPEC-060 (this walker), SPEC-061 (regions), SPEC-062 (parity), SPEC-063 (audit)
 - Related decisions: DEC-001 (tolerant walk), DEC-002 (borrowed slices), DEC-006, DEC-017 (PNG walk), DEC-019 (WebP walk)
 - External: ISO/IEC 14496-12 (ISOBMFF), ISO/IEC 23008-12 (HEIF items); design §6 (HEIC read-only in M1)
+
+## Clarifications from the SPEC-060 build (2026-12-08)
+
+These were decided in the build, where the text above was silent. Each has a test in `tests/heic_walk.rs`, and they are part of this proposed decision.
+
+1. **`MissingMeta` follows only a clean end.** A top-level walk that ended on an issue (`Truncated`, `BadBoxSize`, a header that does not fit) does not also add `MissingMeta`. So a `meta` past end of file is one `Truncated`.
+2. **A `size` below the box's own header length is `BadBoxSize`.** That covers a `uuid` box with `size` 8 to 23, and a `uuid` box with `largesize` below 32, as well as `size` 2 to 7.
+3. **A truncated `iloc` entry is dropped whole.** An `iloc` entry that runs out of bytes is not kept; the entries before it are, and the box gets `Truncated`.
+4. **`ItemCountMismatch` is checked only when `iinf` ended cleanly.** "Found" counts every `infe` child seen, skipped ones included.
+5. **First wins for single-use boxes inside one `meta`.** The first `hdlr`, `pitm`, `idat` and `ipma` win, and later ones are recorded as boxes. A second `iloc` adds its locations to the first's.
+6. **A `meta` with fewer than 4 payload bytes** counts as a top-level `meta`, so there is no `MissingMeta`. It gets `Truncated` and yields no `Meta`.
+7. **The extent cap halts with `TooManyItems`,** carrying the extent limit in its field.
+8. **When records count toward the caps.** Items count once a record is fully read, so a truncated record is not counted. Extents count as they are read, so a dropped entry's extents still count.
+9. **`infe` strings after the name.** When the item type is `mime` and bytes remain, the `infe` gets a content type and an optional encoding. Versions 0 and 1 read the strings after the name the same way. Nothing else about the `infe` v1 extension is read.

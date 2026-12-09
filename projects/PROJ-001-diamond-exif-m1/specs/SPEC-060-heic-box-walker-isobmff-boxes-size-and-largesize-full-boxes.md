@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 650000            # M, large: a walker plus three table parsers and a fuzz target; SPEC-028 (PNG walker) took 394,662; SPEC-059 ran 1.9x its estimate
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-153
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 114677
+      estimated_usd: null
+      duration_minutes: 38
+      recorded_at: 2026-12-08
+      notes: "tokens_total is null: a delegated implementer run has no token meter, so the orchestrator records it from the transcript (docs/cost-tracking.md). Nothing is invented here. tokens_total 114,677 and duration_minutes 38 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 111 tool uses, duration_ms 2,279,168, 38.0 minutes rounded up)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 114677
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-060: HEIC box walker: ISOBMFF boxes, size and `largesize`, full boxes, depth bound, `iinf`/`iloc`/`iref` read, extents checked, tolerant issues, the `heic_boxes` fuzz target (DEC for the ISOBMFF walk, modelled on DEC-017 and DEC-019)

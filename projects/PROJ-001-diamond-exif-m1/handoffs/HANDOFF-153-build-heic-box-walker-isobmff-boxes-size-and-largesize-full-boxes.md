@@ -50,15 +50,15 @@ handback:
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: estimate                  # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # not measured by this delegated run; the orchestrator records it
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 114677             # REAL combined count — recorded by the orchestrator from the harness
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 38
   branch: chore/spec-060-heic-box-walker
   pr: null                         # filled in the Execution notes once the PR is open
   completed_at: 2026-12-08
-  notes: "tokens_total is null: a delegated implementer run has no token meter, so the orchestrator records it from the transcript (docs/cost-tracking.md). Nothing is invented here."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total is null: a delegated implementer run has no token meter, so the orchestrator records it from the transcript (docs/cost-tracking.md). Nothing is invented here. tokens_total 114,677 and duration_minutes 38 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 111 tool uses, duration_ms 2,279,168, 38.0 minutes rounded up)."
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-153: HEIC box walker (SPEC-060) (build)
