@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-08
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-059
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-059-c2pa-detection
+  pr: 104
+  completed_at: 2026-12-08               # YYYY-MM-DD
+  notes: "tokens_total and estimated_usd left null: the agent cannot read its own usage, the orchestrator records the harness figure. Red c7822fb8, green 6708a18b."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -208,10 +208,72 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-059-c2pa-detection`, https://github.com/jysf/diamond-exif/pull/104
+- **Completed at:** 2026-12-08
+- **All acceptance criteria met?** yes. P1 to P5 are met.
+- **SHAs:** red `c7822fb8`, green `6708a18b` (the handback commit follows).
+
+#### P1 (rule 2 in code)
+
+`src/audit/mod.rs`: `is_split_c2pa_store` and the `c2pa_ens` carry are replaced by `c2pa_regions(regions) -> Vec<bool>`. A `Z` = 1 segment starts a run; later same-`En` segments continue it while `Z` = 2, 3, ... in order and the 8 header bytes repeat; any other same-`En` segment ends it (other `En` values are skipped). The box is the first segment plus each continuation without its header, judged by rule 1 (`c2pa::is_store`, still only a 32-byte prefix and a length). Only the run's segments are `c2pa`. The fuzz harness model (`fuzz/shared/audit_invariants.rs`: `model_c2pa_regions`, typed again) follows the same rule and `the_audit_fuzz_harness_agrees_on_every_fixture` covers all 21 fixtures.
+
+Red tests (`cargo test --lib audit::c2pa` at `c7822fb8`: 19 passed, 5 failed):
+
+| test | printed line |
+|---|---|
+| `a_continuation_follows_only_a_c2pa_first_part_with_its_own_en` (changed: the `Z` = 2 without a header is now `jumbf`) | `left: [C2pa, Jumbf, C2pa]` / `right: [C2pa, Jumbf, Jumbf]` |
+| `a_gap_in_z_ends_the_run` | `left: [C2pa, C2pa, C2pa]` / `right: [C2pa, C2pa, Jumbf]` |
+| `a_duplicate_z_ends_the_run` | `left: [C2pa, C2pa, C2pa]` / `right: [C2pa, C2pa, Jumbf]` |
+| `a_segment_without_the_header_ends_the_run` | `left: [C2pa, C2pa, C2pa]` / `right: [C2pa, C2pa, Jumbf]` |
+| `a_new_z_1_of_the_same_en_ends_the_run` | `left: [C2pa, Jumbf, C2pa]` / `right: [Jumbf, Jumbf, Jumbf]` |
+
+Passing at red, by design (controls): `a_run_is_c2pa_when_every_part_follows_in_order`, `a_segment_of_another_en_does_not_end_the_run`, `a_continuation_before_its_first_part_is_jumbf`, the gap test's `Z` = 1, 3 case.
+
+At red, also failing: `c2pa_records_replay` and `c2pa_oracle_live` (J1 on `jpeg-split-gap`, `jpeg-two-first-parts`, `jpeg-split-duplicate-z`; J3 on the gap), and `the_audit_fuzz_harness_agrees_on_every_fixture` (the library names `jpeg-split-gap`'s segment `C2pa`, the model `Jumbf`). All green at `6708a18b`.
+
+#### P2 (M9 and M10)
+
+New cases: in `a_split_store_needs_every_part_to_repeat_the_header`, a continuation with 8 `0xAA` bytes where the header goes; new test `a_split_store_is_judged_on_the_data_without_the_repeated_headers` (`LBox` 1, 4 and 8 beyond, in both segments; control with the right `LBox`). Mutants run on the new code (`c2pa_regions`) with `cargo test --no-fail-fast --lib --test c2pa_oracle --test webp_carriers --test strip_webp`:
+
+| mutant | first failure |
+|---|---|
+| M9: drop the header-repeat check (`header != Some(repeated)` removed) | `a_split_store_needs_every_part_to_repeat_the_header` at `c2pa.rs:473`: `left: [C2pa, C2pa]` / `right: [Jumbf, Jumbf]` (also `a_segment_without_the_header_ends_the_run`) |
+| M10: `total` counts the repeated header (`body.len()` to `data.len()`) | `a_split_store_is_judged_on_the_data_without_the_repeated_headers` at `c2pa.rs:493`: `left: [C2pa, C2pa]` / `right: [Jumbf, Jumbf]` (the only failure) |
+| M5: no carry to `Z` > 1 (the run's later members are not named) | 8 failures, first `a_split_store_is_judged_on_the_data_without_the_repeated_headers` (also `a_run_is_c2pa_when_every_part_follows_in_order`, `a_split_store_names_both_segments`, the gap, duplicate and new-`Z` = 1 tests) |
+| M6: carry whatever `En` (the `En` filter removed) | `a_segment_of_another_en_does_not_end_the_run`: `left: [Jumbf x5]` / `right: [C2pa, Jumbf, C2pa, Jumbf, C2pa]`; also `a_split_store_needs_every_part_to_repeat_the_header` at `c2pa.rs:464` |
+
+`src/audit/mod.rs` was restored from a backup after each (cmp clean).
+
+#### P3 (split shapes against ExifTool 13.55)
+
+Measured live (`just oracle-record`; only `tests/oracle-fixtures/exiftool-c2pa/records.txt` changed, +20 lines, nothing removed). Every fixture read as rule 2 predicts; no question was needed.
+
+| fixture | ExifTool class and warning | ours | relation |
+|---|---|---|---|
+| `jpeg-split-gap` (`Z` 1, 3) | none; `Invalid JUMBF size or missing JUMBF chunk` | `[jumbf, jumbf]` | agree (old code: `c2pa, c2pa`) |
+| `jpeg-two-first-parts` (`En` 1: store, then a split json box) | c2pa, c2ma, json, c2ma | `[c2pa, jumbf, jumbf]` | first agrees (old code: `c2pa, jumbf, c2pa`) |
+| `jpeg-split-out-of-order` (`Z` 2, then `Z` 1) | c2pa, c2ma | `[jumbf, jumbf]` | **difference** (rule 4) |
+| `jpeg-split-no-header` | none; `Invalid JUMBF size or missing JUMBF chunk` | `[jumbf, jumbf]` | agree |
+| `jpeg-split-duplicate-z` (`Z` 1, 2, 2) | c2pa, c2ma; `Invalid JUMBF size or missing JUMBF chunk` | `[c2pa, c2pa, jumbf]` | first agrees (old code: `c2pa x3`) |
+| `jpeg-split-other-en-between` (`En` 2 box between `Z` 1 and 2) | c2pa, c2ma; `Duplicate JUMBF sequence number` | `[c2pa, jumbf, c2pa]` | first agrees |
+
+The last one is an optional shape added. The fixture count is now 21 (15 + 6): the spec's table and counts, `CHANGELOG.md` ("21 fixtures with three recorded differences") and the doc comments in `tests/c2pa_oracle.rs`, `tests/support/c2pa_shapes.rs` and `examples/oracle_record.rs` say so.
+
+#### P4 (comments)
+
+The "not measured" comments are gone: the `mod.rs` comment is replaced by the `c2pa_regions` doc, which cites rule 4's recorded difference and fixture `jpeg-split-out-of-order`; the `c2pa.rs` test doc says the same.
+
+#### P5 (judge gap)
+
+`judge` has a fifth check, J5: any `Warning` containing a `CONTAINER_WARNINGS` entry (`JPEG format error`, `Corrupted PNG image`, `Error reading RIFF file`) fails on every fixture, and a row whose class is `none` needs a `JUMBF_WARNINGS` entry (`Truncated JUMD directory`, `Unrecognized JUMBFDescr box`, `Invalid JUMBF segment`, `Invalid JUMBF size or missing JUMBF chunk`). Both lists are documented; the container list is to be extended. Red-proofs (control judges Ok, edit judges Err naming `J5`): `red_j5_a_container_warning_instead_of_the_jumbf_one` (`jpeg-short-jumd` and `jpeg-lbox0` warnings swapped for `JPEG format error`), `red_j5_no_warning_on_a_row_of_class_none`, `red_j5_a_container_warning_on_a_row_that_reads` (jpeg, png, webp). With the J5 code disabled, all three fail with `the judge accepted the edited section: ()`.
+
+#### Gates (at `6708a18b`)
+
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, **1,990 passed, 0 failed, 28 ignored, 0 `SKIP`** (was 1,980).
+- `just lint` exit 0; `just lint-fuzz` exit 0; `cargo +stable clippy --all-targets -- -D warnings` exit 0; `cargo fmt --check` exit 0.
+- `just fuzz-smoke audit`: `Done 146598 runs in 61 second(s)`; `just fuzz-smoke jpeg_segments`: `Done 156303 runs in 61 second(s)`; both exit 0.
+- `just validate`: exit 0 (60 artifacts valid).
+- `git diff --stat c7822fb8~1 HEAD -- tests/oracle-fixtures/`: `records.txt | 20 +++` (1 file, 20 insertions). `fuzz/Cargo.lock` and `decisions/INDEX.md` unchanged.
 
 ### Cost self-report
 
@@ -219,27 +281,27 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The agent cannot read its own usage; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** about 50
+- **Source of the number:** none available (harness report to be recorded by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `rustfmt` for `fuzz/shared/*.rs` is checked by `just lint` but not by `cargo fmt`, so the red commit holds `audit_invariants.rs` unformatted; the green commit carries the formatting. Both commits are pushed.
+  - One optional extra fixture (`jpeg-split-other-en-between`); the count is 21, not 20.
+  - The first `just oracle-record` ran without `RUSTUP_TOOLCHAIN=1.90.0` set (a shell chaining slip); it only runs ExifTool and writes the record, which the later runs under 1.90.0 compared equal.
+- **Follow-up work identified:** the `audit` fuzz seeds (already routed to a follow-up spec).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. That `just lint` formats `fuzz/shared` separately from `cargo fmt` cost one extra pass.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Whether a continuation shorter than 8 bytes ends the run. I read it as "no header", so it does.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run `just lint` before the red commit, so the fuzz harness is formatted there.
