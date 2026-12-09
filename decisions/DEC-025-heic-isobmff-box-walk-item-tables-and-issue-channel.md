@@ -1,0 +1,175 @@
+---
+insight:
+  id: DEC-025
+  type: decision
+  confidence: 0.75
+  audience:
+    - developer
+    - agent
+agent:
+  id: claude-opus-5-5
+  session_id: null
+project:
+  id: PROJ-001
+repo:
+  id: diamond-exif
+created_at: 2026-12-08
+supersedes: null
+superseded_by: null
+status: proposed
+deciders: [jysf, claude]
+affected_scope:
+  - "src/heic/**"
+  - "src/error.rs"
+  - "fuzz/**"
+tags:
+  - parser
+  - heic
+  - isobmff
+  - error-handling
+  - policy
+---
+# DEC-025: HEIC ISOBMFF box walk, item tables and a per-layer issue channel
+
+**Status: proposed (SPEC-060 design, 2026-12-08). Accepted when SPEC-060 merges.**
+
+## Decision
+
+A HEIC parse is fatal (`Err`) only when the input is not ISOBMFF: fewer than 8 bytes (`Truncated`), or bytes 4..8 are not `ftyp` (`NotIsobmff`). This is the same test `audit::sniff` uses for `Sniffed::Heic`. Every other problem is a **`HeicIssue`** on the returned `Heic`, and the walk continues where it safely can.
+
+The walker:
+- records top-level boxes;
+- descends a fixed set of containers, with no recursion;
+- parses `ftyp`, every top-level `meta` and, inside each `meta`, `hdlr`, `pitm`, `iinf`/`infe`, `iloc` and `iref`;
+- records `idat`, `iprp`/`ipco` children (including `colr`) and `ipma` as borrowed boxes, without decoding them.
+
+The walker does not read item data. SPEC-061 resolves an item to bytes.
+
+## Context
+
+HEIC is an ISOBMFF file (ISO/IEC 14496-12, with the item model of ISO/IEC 23008-12). Metadata are items: `iinf` names each item and its type (`Exif`, or `mime` with a content type such as `application/rdf+xml`); `iloc` says where its bytes are (extents, by construction method); `iref` links them to the primary image (`cdsc`).
+
+The SPEC-060 design measured ExifTool 13.55 (`-a -G1 -s -n -Warning`) on:
+- a `sips` HEIC with Exif (GPS, Artist) and XMP written by ExifTool, 3,638 bytes;
+- 10 code-built variants of `infe`, `iloc` and `iref` versions and field sizes;
+- 38 hostile variants.
+
+Every file exited 0. The findings that set the policy are below; the spec's measured table holds them all.
+
+## Policy detail
+
+- **Fatal:** fewer than 8 bytes; bytes 4..8 not `ftyp`. ExifTool does not read a file with no `ftyp` as HEIC at all; it scans it as "TIFF-like data after unknown header".
+- **Box header:**
+  - `size` (u32 BE) and `type`.
+  - `size` 1 means a u64 `largesize` follows (the header is 16 bytes).
+  - `size` 0 means the box runs to the end of its parent (to end of file at top level).
+  - Type `uuid` adds a 16-byte user type to the header.
+  - Measured: a `largesize` `meta` and a `size`-0 `mdat` both read normally in ExifTool.
+- **Issue, the container's walk ends:**
+  - a header that does not fit (`Truncated`; at top level, see "Trailer");
+  - a `size` from 2 to 7, or a `largesize` below 16 (`BadBoxSize`; ExifTool: "Invalid atom size");
+  - a box that runs past its parent's end (`Truncated`; the box is **omitted**, as DEC-017).
+
+  Measured:
+  - `meta` past end of file: ExifTool reads no metadata.
+  - `ipco` past the end of `iprp`: the properties are lost, but Exif and XMP are still read.
+  - `mdat` past end of file: everything before it is read.
+
+  These are the same outcomes.
+- **Trailer:** at top level, 1 to 7 bytes left after the last box are `trailer()`, borrowed, not an issue. Inside a container, 1 to 7 bytes left are skipped, not an issue. ExifTool is silent on both (measured: 3 bytes at end of file, 3 bytes at the end of `ipco`).
+- **The containers the walker descends** (a fixed tree, depth at most 4, no recursion):
+  - top level;
+  - `meta` (full box);
+  - inside `meta`: `iinf` (full box, then `infe` children), `iref` (full box, then reference boxes) and `iprp`, then `ipco`.
+
+  Every other box is recorded and not entered: `mdat`, `free`, `skip`, `uuid`, `dinf`, `moov`, and unknown types. A `meta` inside another box is not entered. Measured: ExifTool reads nothing from a `meta` wrapped in `free`.
+- **`ftyp`:**
+  - Records the major brand, minor version and compatible brands (a borrowed slice).
+  - The brand is **not judged**: `avif` and `mif1` walk like `heic`. Whether a brand is read is the audit's call (SPEC-063). ExifTool reads Exif and XMP from an `avif`-branded copy.
+  - An `ftyp` shorter than 8 bytes of payload is `BadFtyp`, and the walk continues. Measured: ExifTool reads metadata after an empty `ftyp`.
+- **`meta`:**
+  - Every top-level `meta` is parsed, in order. The second and later give `ExtraMeta`.
+  - Measured: ExifTool reads both of two top-level `meta` boxes (warning "XMP pointer references previous XMP directory"). A privacy audit must not read less than the oracle.
+  - A `meta` placed after `mdat` is read (measured).
+  - No top-level `meta` at a clean end gives `MissingMeta`.
+  - A `meta` version other than 0 gives `UnsupportedBoxVersion`, and the box is still parsed as version 0. Measured: ExifTool reads a version-1 `meta`.
+- **`pitm`:** v0 u16 or v1 u32 item ID.
+- **`hdlr`:** the handler type (`pict`) is recorded.
+- **`iinf` and `infe`:**
+  - `iinf` v0 has a u16 entry count; v1 and later have a u32.
+  - Every `infe` child is read whatever the count says. A count that differs from the number found gives `ItemCountMismatch`. Measured: ExifTool reads all three items with the count set to 1 and to 5.
+  - **`infe` v2/v3:**
+    - item ID: u16 for v2, u32 for v3;
+    - protection index u16;
+    - item type (4 bytes);
+    - item name (NUL-terminated, bounded by the box);
+    - for `mime`: content type, and an optional content encoding.
+  - **`infe` v0/v1:**
+    - item ID u16;
+    - protection index;
+    - name, content type and encoding strings;
+    - **no item type**.
+
+    Measured: ExifTool does not read an `Exif` item described by a v1 `infe`.
+  - An `infe` above v3 gives `UnsupportedBoxVersion`, and the item is skipped.
+  - A child that is not `infe` is skipped, not an issue (measured: ExifTool silent).
+  - An `infe` too short for its fields gives `Truncated` at that box, and the item is skipped. Measured: ExifTool then reads no metadata at all ("Invalid atom size"), so we may read more. The SPEC-062 comparator records any difference.
+- **`iloc`:**
+  - Versions 0, 1 and 2. Anything else gives `UnsupportedBoxVersion`, and no location is read. Measured: "No Extents" in ExifTool for v3.
+  - `offset_size`, `length_size` and `base_offset_size` are each 0, 4 or 8. `index_size` (v1/v2 only) is 0, 4 or 8. Any other value gives `BadIlocField`, and no location is read.
+  - The item count is u16 (v0/v1) or u32 (v2).
+  - **Per item:**
+    - item ID: u16, or u32 for v2;
+    - construction method: the low 4 bits of a u16, v1/v2 only, otherwise 0;
+    - data reference index;
+    - base offset;
+    - extent count (u16);
+    - each extent: (index), offset, length.
+  - Running out of bytes mid-table gives `Truncated`, and the items read so far are kept. Measured: a count of 65,535 over three items reads the three silently.
+  - Each extent is recorded as `u64` offset and length, with `base + offset` computed by checked arithmetic. Overflow gives `ExtentOutOfRange`.
+  - All 10 field-size variants were read correctly by ExifTool: v0/v1/v2, 8-byte offsets and lengths, `index_size` 4, base 4, two extents, Exif in `idat`, `infe` v3, `iref` v1.
+- **Extents checked** (records, not resolution):
+  - **Construction method 0:** an extent whose `base + offset + length` runs past the end of the input gives `ExtentOutOfRange` (the extent is kept).
+  - **Construction method 1:** the extent is checked against that `meta`'s `idat` payload. No `idat` gives `ExtentOutOfRange`.
+  - **Method 2 and a nonzero data reference index** are recorded, not checked. SPEC-061 refuses them.
+  - Measured, for SPEC-061 to settle:
+    - an Exif extent longer than the file: ExifTool still reads the Exif;
+    - an extent straddling the end of file: "Invalid EXIF header";
+    - an extent of length 0: ExifTool reads no Exif (ISO says "to the end").
+- **Duplicates:** an item ID listed twice in one `iloc` (or one `iinf`) gives `DuplicateItem`, and both entries are recorded in order. Measured: ExifTool uses the **later** `iloc` entry. That is SPEC-061's resolution rule to take or record.
+- **`iref`:**
+  - v0 u16 IDs, v1 u32 IDs.
+  - Each child: reference type (`cdsc`, `thmb`, `dimg`, …), from-ID, a u16 count, to-IDs. The to-IDs are a borrowed slice with an iterator.
+  - A child too short for its count gives `Truncated`; the rest of `iref` ends.
+- **Unknown item IDs** are not the walker's problem: an `iloc` entry with no `infe` is recorded. Measured: ExifTool warns "No Extents" for the item that lost its entry.
+- **Resource guards:**
+  - `MAX_HEIC_BOXES = 65_536` recorded boxes (all depths);
+  - `MAX_HEIC_ITEMS = 65_536` item records (`infe` plus `iloc` entries plus `iref` children, over all `meta`s);
+  - `MAX_HEIC_EXTENTS = 65_536` extents;
+  - `MAX_HEIC_ISSUES = 1024` ordinary issues.
+
+  Each cap is exceeded once by a terminal halting issue (`TooManyBoxes`, `TooManyItems`, the existing `TooManyIssues`), as DEC-017 does.
+
+  These are design bounds, not measurements. A 48 MP grid HEIC has on the order of 50 to 100 items. Every count is still bounded by the input length divided by the smallest record.
+- **Progress:** every loop advances by at least 8 bytes (a box) or by the record size (a table entry), or ends. Work is linear in the input.
+- **Zero-copy:** every payload, string and ID list is a subslice of the input (DEC-002). Structural records (`Vec`s of items and extents) are bounded by the caps.
+
+## Alternatives considered
+
+- **Recursive generic box tree** (descend every box that parses as boxes). Rejected: unbounded guessing, and ExifTool does not read a `meta` that is not top level.
+- **Fatal on a bad `iloc` version or field size.** Rejected (DEC-001): `iinf` and `iref` are still useful to the audit, and ExifTool still names the items.
+- **Read only the first `meta`.** Rejected: ExifTool reads both, and the second can hide personal data.
+- **Resolve duplicates in the walker** (later wins). Rejected for the walker: the walker records and SPEC-061 decides against the oracle.
+- **A brand allow-list in the walker.** Rejected: the audit decides. The walker reading `avif` costs nothing.
+
+## Consequences
+
+- **Positive:** a fifth container with the same tolerant discipline; every measured hostile shape is test data; memory and counts are bounded by constants.
+- **Negative:** a fifth issue list; item records allocate (bounded).
+- **Neutral:** `Error` gains variants (additive on a `#[non_exhaustive]` enum): `NotIsobmff`, `BadBoxSize`, `BadFtyp`, `UnsupportedBoxVersion`, `BadIlocField`, `ItemCountMismatch`, `DuplicateItem`, `ExtentOutOfRange`, `ExtraMeta`, `MissingMeta`, `TooManyBoxes` and `TooManyItems`. The spec fixes their fields.
+
+## References
+
+- Related specs: SPEC-060 (this walker), SPEC-061 (regions), SPEC-062 (parity), SPEC-063 (audit)
+- Related decisions: DEC-001 (tolerant walk), DEC-002 (borrowed slices), DEC-006, DEC-017 (PNG walk), DEC-019 (WebP walk)
+- External: ISO/IEC 14496-12 (ISOBMFF), ISO/IEC 23008-12 (HEIF items); design §6 (HEIC read-only in M1)
