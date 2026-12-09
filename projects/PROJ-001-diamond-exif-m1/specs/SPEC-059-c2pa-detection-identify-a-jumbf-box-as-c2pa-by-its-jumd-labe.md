@@ -109,10 +109,20 @@ cost:
       duration_minutes: 18
       recorded_at: 2026-12-08
       notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict PUNCH LIST at 7462c9c: P1 to P5 closed, all gates green; 2 S items (two run-termination mutants survive; two measured split differences from ExifTool unrecorded). tokens_total 176,231 and duration_minutes 18 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 65 tool uses, duration_ms 1,040,198, 17.3 minutes rounded up; the agent had written 60)."
+    - cycle: build
+      handoff: HANDOFF-151
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 105538
+      estimated_usd: null
+      duration_minutes: 12
+      recorded_at: 2026-12-08
+      notes: "tokens_total and estimated_usd left null: the agent cannot read its own usage, the orchestrator records the harness figure. tokens_total 105,538 and duration_minutes 12 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 24 tool uses, duration_ms 719,534, 12.0 minutes rounded up)."
   totals:
-    tokens_total: 833390
+    tokens_total: 938928
     estimated_usd: 0.00
-    session_count: 4
+    session_count: 5
 ---
 
 # SPEC-059: C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection

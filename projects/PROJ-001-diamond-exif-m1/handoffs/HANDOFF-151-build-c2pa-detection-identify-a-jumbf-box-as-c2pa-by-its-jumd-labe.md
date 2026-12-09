@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 105538             # REAL combined count — recorded by the orchestrator from the harness
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 12
   branch: chore/spec-059-c2pa-detection
   pr: 104
   completed_at: 2026-12-08               # YYYY-MM-DD
-  notes: "tokens_total and estimated_usd left null: the agent cannot read its own usage, the orchestrator records the harness figure."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total and estimated_usd left null: the agent cannot read its own usage, the orchestrator records the harness figure. tokens_total 105,538 and duration_minutes 12 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 24 tool uses, duration_ms 719,534, 12.0 minutes rounded up)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-151: C2PA detection (SPEC-059) (build, fix round 2)
