@@ -537,6 +537,12 @@ mod tests {
         // Z = 1, 2 and 4 with the box cut short at Z = 2: nothing is named.
         let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &b), app11(1, 4, &c)]);
         assert_eq!(region_kinds(&file), [Jumbf, Jumbf, Jumbf]);
+        // Z = 1, 3 and 2: the run ends at the gap, so the whole Z = 2 segment
+        // after it does not complete the box. (Skipping the Z = 3 segment
+        // instead of ending the run would name all three `c2pa`.)
+        let rest = [&whole[..8], &whole[20..]].concat();
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 3, &c), app11(1, 2, &rest)]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf, Jumbf]);
     }
 
     #[test]
@@ -570,6 +576,11 @@ mod tests {
         let rest = [&whole[..8], &whole[20..]].concat();
         let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &rest), app11(1, 3, &bare)]);
         assert_eq!(region_kinds(&file), [C2pa, C2pa, Jumbf]);
+        // A Z = 2 segment without the header, then a whole Z = 2 segment: the
+        // run ends at the first, so the second does not complete the box.
+        // (Skipping the headerless segment would name all three `c2pa`.)
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &bare), app11(1, 2, &rest)]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf, Jumbf]);
         // The control: the same Z = 3 segment with its header.
         let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &b), app11(1, 3, &c)]);
         assert_eq!(region_kinds(&file), [C2pa, C2pa, C2pa]);

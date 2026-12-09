@@ -66,3 +66,10 @@
 [JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
 [JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
 [ExifTool]      Warning                         : Duplicate JUMBF sequence number
+## jpeg-split-duplicate-early
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[ExifTool]      Warning                         : Duplicate JUMBF sequence number
+## jpeg-split-z-out-of-order
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71

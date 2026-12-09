@@ -1,8 +1,8 @@
 //! SPEC-059, DEC-006 amendment of 2026-12-08: how the audit names a JUMBF box
 //! (`c2pa` or `jumbf`), judged against ExifTool.
 //!
-//! Twenty-one fixtures built in code (the spec's fifteen, then six split-store
-//! shapes added at the SPEC-059 verify), each a JUMBF box of one measured shape
+//! Twenty-three fixtures built in code (the spec's fifteen, then eight split-store
+//! shapes added at the SPEC-059 verify rounds), each a JUMBF box of one measured shape
 //! in a JPEG, a PNG or a WebP. A hand-typed expectation table ([`FIXTURES`]), ExifTool's
 //! first `JUMDType` per fixture ([`Reading`], class [`Class`]), a judge
 //! ([`judge`], the checks J1 to J5) and the record format that
@@ -109,6 +109,16 @@ fn parts(whole: &[u8], cut: usize) -> (Vec<u8>, Vec<u8>) {
     (first.to_vec(), [&whole[..8], rest].concat())
 }
 
+/// The box in three `Z` parts, each continuation repeating the header.
+fn three_parts(whole: &[u8]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    let head = &whole[..8];
+    (
+        whole[..20].to_vec(),
+        [head, &whole[20..50]].concat(),
+        [head, &whole[50..]].concat(),
+    )
+}
+
 fn jpeg(segs: &[Vec<u8>]) -> Vec<u8> {
     j::clean_for_tests(segs)
 }
@@ -183,9 +193,9 @@ const fn row(
 use Class::{C2pa, Other};
 use Relation::{Agree, Difference};
 
-/// The fixtures, in record order (SPEC-059's table; the last six are the split
-/// shapes of the verify round, DEC-006 amendment rules 2 and 4).
-pub const FIXTURES: [Row; 21] = [
+/// The fixtures, in record order (SPEC-059's table; the last eight are the split
+/// shapes of the verify rounds, DEC-006 amendment rules 2 and 4).
+pub const FIXTURES: [Row; 23] = [
     row("jpeg-c2pa", "jpg", &["c2pa"], C2pa, Agree),
     row("jpeg-other", "jpg", &["jumbf"], Other, Agree),
     row("jpeg-uuid-only", "jpg", &["c2pa"], C2pa, Agree),
@@ -248,6 +258,23 @@ pub const FIXTURES: [Row; 21] = [
         &["c2pa", "jumbf", "c2pa"],
         C2pa,
         Agree,
+    ),
+    // `Z` 1, 2, 2, 3: the duplicate comes before the box is whole. Ours ends
+    // the run at it; ExifTool joins the parts (DEC-006 rule 4).
+    row(
+        "jpeg-split-duplicate-early",
+        "jpg",
+        &["jumbf", "jumbf", "jumbf", "jumbf"],
+        C2pa,
+        Difference,
+    ),
+    // `Z` 1, 3, 2: ours ends the run at the gap; ExifTool joins the parts.
+    row(
+        "jpeg-split-z-out-of-order",
+        "jpg",
+        &["jumbf", "jumbf", "jumbf"],
+        C2pa,
+        Difference,
     ),
 ];
 
@@ -319,6 +346,19 @@ pub fn fixture(name: &str) -> Vec<u8> {
         "jpeg-split-other-en-between" => {
             let (a, b) = parts(&store(), 20);
             jpeg(&[app11(1, 1, &a), app11(2, 1, &other()), app11(1, 2, &b)])
+        }
+        "jpeg-split-duplicate-early" => {
+            let (a, b, c) = three_parts(&store());
+            jpeg(&[
+                app11(1, 1, &a),
+                app11(1, 2, &b),
+                app11(1, 2, &b),
+                app11(1, 3, &c),
+            ])
+        }
+        "jpeg-split-z-out-of-order" => {
+            let (a, b, c) = three_parts(&store());
+            jpeg(&[app11(1, 1, &a), app11(1, 3, &c), app11(1, 2, &b)])
         }
         _ => panic!("no C2PA fixture named {name}"),
     }
