@@ -54,10 +54,12 @@
 //! Provenance (DEC-003, class 1): net-new code over this crate's own readers
 //! and the DEC-008 table. No ExifTool source is read.
 
+mod c2pa;
 mod category;
 mod preview;
 mod sniff;
 
+pub use c2pa::{is_c2pa_store, C2PA_STORE_UUID};
 pub use category::{categorize, region_category, text_keyword_category, Category, Severity};
 pub use preview::{preview, Counts, Disposition, Preview};
 pub use sniff::{sniff, Sniffed};
@@ -126,8 +128,17 @@ pub enum RegionKind {
     Iptc,
     /// One ICC profile chunk.
     Icc,
-    /// A JUMBF segment.
+    /// A JUMBF box (a JPEG APP11 segment, a PNG `caBX` or a WebP `C2PA`
+    /// chunk) that is not a C2PA manifest store by the DEC-006 amendment of
+    /// 2026-12-08 ([`is_c2pa_store`]).
     Jumbf,
+    /// A JUMBF box that is a C2PA manifest store by the rule of the DEC-006
+    /// amendment of 2026-12-08 (SPEC-059): a `jumb` superbox whose first child
+    /// is a `jumd` box of the C2PA type UUID ([`is_c2pa_store`]). Reported as
+    /// `c2pa`. Its category is [`Category::Jumbf`] and every preset treats it
+    /// as it treats [`RegionKind::Jumbf`]; no manifest is parsed. A JPEG store
+    /// split over several APP11 segments is `C2pa` in every segment.
+    C2pa,
     /// A Multi-Picture Format image other than the primary (DEC-012).
     EmbeddedImage,
     /// The uncompressed thumbnail of a JFIF APP0 segment (DEC-012 amendment of
@@ -487,13 +498,38 @@ fn audit_jpeg(data: &[u8], embedded: bool) -> FileAudit<'_> {
             Err(_) => failed = failed.saturating_add(1),
         }
     }
+    // The `En` of every C2PA store seen so far (DEC-006 amendment of
+    // 2026-12-08, rule 2): a later segment of the same `En` with `Z` > 1 is
+    // part of it. A `Z` > 1 segment that comes before its `Z` = 1 segment is
+    // `Jumbf`: ExifTool's behaviour for that order is not measured (SPEC-059).
+    let mut c2pa_ens: Vec<u16> = Vec::new();
     for region in meta.regions() {
         let (kind, segment) = match *region {
             Region::Xmp { segment, .. } => (RegionKind::Xmp, segment),
             Region::ExtendedXmp { segment, .. } => (RegionKind::ExtendedXmp, segment),
             Region::Icc { segment, .. } => (RegionKind::Icc, segment),
             Region::Iptc { segment, .. } => (RegionKind::Iptc, segment),
-            Region::Jumbf { segment, .. } => (RegionKind::Jumbf, segment),
+            Region::Jumbf {
+                segment,
+                en,
+                z,
+                data,
+            } => {
+                let c2pa = if z == 1 {
+                    is_c2pa_store(data)
+                } else {
+                    z > 1 && c2pa_ens.contains(&en)
+                };
+                if c2pa && z == 1 && !c2pa_ens.contains(&en) {
+                    c2pa_ens.push(en);
+                }
+                let kind = if c2pa {
+                    RegionKind::C2pa
+                } else {
+                    RegionKind::Jumbf
+                };
+                (kind, segment)
+            }
             Region::EmbeddedImage { segment, .. } => (RegionKind::EmbeddedImage, segment),
             Region::JfifThumbnail { segment, .. } => (RegionKind::JfifThumbnail, segment),
             Region::Comment { segment, .. } => (RegionKind::Comment, segment),
@@ -642,6 +678,7 @@ fn audit_png(data: &[u8]) -> FileAudit<'_> {
                 let kind = match class {
                     ChunkClass::Time => RegionKind::Time,
                     ChunkClass::ExifCarrier | ChunkClass::XmlCarrier => RegionKind::Carrier,
+                    ChunkClass::Jumbf if is_c2pa_store(region.data()) => RegionKind::C2pa,
                     ChunkClass::Jumbf => RegionKind::Jumbf,
                     _ => RegionKind::OtherChunk,
                 };
@@ -767,6 +804,7 @@ fn audit_webp(data: &[u8]) -> FileAudit<'_> {
                     failed = failed.saturating_add(1);
                 }
                 let kind = match class {
+                    webp::ChunkClass::Jumbf if is_c2pa_store(data) => RegionKind::C2pa,
                     webp::ChunkClass::Jumbf => RegionKind::Jumbf,
                     webp::ChunkClass::Other => RegionKind::OtherChunk,
                     _ => RegionKind::Carrier,

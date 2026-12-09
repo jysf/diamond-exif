@@ -214,7 +214,7 @@ pub fn region_category(kind: RegionKind) -> Category {
         RegionKind::Xmp | RegionKind::ExtendedXmp => Category::Xmp,
         RegionKind::Iptc => Category::Iptc,
         RegionKind::Icc => Category::Icc,
-        RegionKind::Jumbf => Category::Jumbf,
+        RegionKind::Jumbf | RegionKind::C2pa => Category::Jumbf,
         RegionKind::EmbeddedImage => Category::EmbeddedImage,
         RegionKind::Comment => Category::FreeText,
         RegionKind::JfifThumbnail => Category::Thumbnail,
@@ -572,6 +572,7 @@ mod tests {
         assert_eq!(region_category(RegionKind::Iptc), Category::Iptc);
         assert_eq!(region_category(RegionKind::Icc), Category::Icc);
         assert_eq!(region_category(RegionKind::Jumbf), Category::Jumbf);
+        assert_eq!(region_category(RegionKind::C2pa), Category::Jumbf);
     }
 
     #[test]
