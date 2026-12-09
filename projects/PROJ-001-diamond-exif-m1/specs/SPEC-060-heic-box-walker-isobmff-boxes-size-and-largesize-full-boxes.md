@@ -109,10 +109,20 @@ cost:
       duration_minutes: 14
       recorded_at: 2026-12-08
       notes: "Round 2 verified at cdc0815: punch list, 1 item (S), the iref halt is untested. tokens_total null: the orchestrator records it from the harness task notification. tokens_total 148,915 and duration_minutes 14 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 45 tool uses, duration_ms 837,483, 14.0 minutes rounded up; the agent had written 45)."
+    - cycle: build
+      handoff: HANDOFF-157
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 94719
+      estimated_usd: null
+      duration_minutes: 17
+      recorded_at: 2026-12-08
+      notes: "tokens_total null: the orchestrator records it from the harness. Test-only round; src/ unchanged. tokens_total 94,719 and duration_minutes 17 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 26 tool uses, duration_ms 962,081, 16.0 minutes rounded up to 17)."
   totals:
-    tokens_total: 686391
+    tokens_total: 781110
     estimated_usd: 0.00
-    session_count: 4
+    session_count: 5
 ---
 
 # SPEC-060: HEIC box walker: ISOBMFF boxes, size and `largesize`, full boxes, depth bound, `iinf`/`iloc`/`iref` read, extents checked, tolerant issues, the `heic_boxes` fuzz target (DEC for the ISOBMFF walk, modelled on DEC-017 and DEC-019)
