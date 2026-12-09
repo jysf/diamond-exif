@@ -412,7 +412,9 @@ mod tests {
             app11(2, 2, b"tail"),
             app11(1, 2, b"tail"),
         ]);
-        assert_eq!(region_kinds(&file), [C2pa, Jumbf, C2pa]);
+        // The `En` 1 `Z` = 2 segment does not repeat the header, so the run
+        // ends at the store (DEC-006 amendment, rule 2): it is `jumbf`.
+        assert_eq!(region_kinds(&file), [C2pa, Jumbf, Jumbf]);
         // A `Z` = 1 other box, then its continuation.
         let file = jpeg(&[app11(1, 1, &other()), app11(1, 2, b"tail")]);
         assert_eq!(region_kinds(&file), [Jumbf, Jumbf]);
@@ -462,5 +464,151 @@ mod tests {
         // The right part, in the right instance, completes it.
         let file = jpeg(&[app11(1, 1, first), app11(1, 2, &second)]);
         assert_eq!(region_kinds(&file), [C2pa, C2pa]);
+        // A second part with 8 other bytes where the header should be: it is
+        // not a continuation, even though its length would complete the box
+        // (kills the mutant that drops the header check).
+        let junk = [&[0xAA; 8][..], rest].concat();
+        let file = jpeg(&[app11(1, 1, first), app11(1, 2, &junk)]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf]);
+    }
+
+    /// The repeated header is not part of the box: a box whose `LBox` is 1 to
+    /// 8 bytes beyond the data it has is cut short (kills the mutant that
+    /// counts the repeated header into the length).
+    #[test]
+    fn a_split_store_is_judged_on_the_data_without_the_repeated_headers() {
+        use RegionKind::{C2pa, Jumbf};
+        let mut whole = store();
+        let (first, rest) = whole.split_at(20);
+        let (first, rest) = (first.to_vec(), rest.to_vec());
+        let right = u32::from_be_bytes([whole[0], whole[1], whole[2], whole[3]]);
+        for beyond in [1u32, 4, 8] {
+            let long = (right + beyond).to_be_bytes();
+            whole[..4].copy_from_slice(&long);
+            let (mut a, mut b) = (first.clone(), [&whole[..8], &rest[..]].concat());
+            a[..4].copy_from_slice(&long);
+            b[..4].copy_from_slice(&long);
+            let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &b)]);
+            assert_eq!(region_kinds(&file), [Jumbf, Jumbf], "{beyond} beyond");
+        }
+        // The control: the right `LBox`.
+        let (a, b) = (first, [&store()[..8], &rest[..]].concat());
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &b)]);
+        assert_eq!(region_kinds(&file), [C2pa, C2pa]);
+    }
+
+    /// The three parts of a store, each continuation repeating the header:
+    /// `(whole, [Z = 1 data, Z = 2 data, Z = 3 data])`.
+    fn three_parts() -> (Vec<u8>, [Vec<u8>; 3]) {
+        let whole = store();
+        let head = whole[..8].to_vec();
+        let parts = [
+            whole[..20].to_vec(),
+            [&head[..], &whole[20..50]].concat(),
+            [&head[..], &whole[50..]].concat(),
+        ];
+        (whole, parts)
+    }
+
+    // The five ways a run of segments ends or does not (DEC-006 amendment,
+    // rule 2). Each test has a control in which the run is whole.
+
+    #[test]
+    fn a_run_is_c2pa_when_every_part_follows_in_order() {
+        use RegionKind::C2pa;
+        let (_, [a, b, c]) = three_parts();
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &b), app11(1, 3, &c)]);
+        assert_eq!(region_kinds(&file), [C2pa, C2pa, C2pa]);
+    }
+
+    #[test]
+    fn a_gap_in_z_ends_the_run() {
+        use RegionKind::{C2pa, Jumbf};
+        let (whole, [a, b, c]) = three_parts();
+        // Z = 1 and 3: the box is cut short.
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 3, &b)]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf]);
+        // Z = 1, 2 and 4: the box is whole at Z = 2, and the Z = 4 segment is
+        // not part of the run.
+        let rest = [&whole[..8], &whole[20..]].concat();
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &rest), app11(1, 4, &c)]);
+        assert_eq!(region_kinds(&file), [C2pa, C2pa, Jumbf]);
+        // Z = 1, 2 and 4 with the box cut short at Z = 2: nothing is named.
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &b), app11(1, 4, &c)]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf, Jumbf]);
+    }
+
+    #[test]
+    fn a_duplicate_z_ends_the_run() {
+        use RegionKind::{C2pa, Jumbf};
+        let (whole, [a, b, c]) = three_parts();
+        let rest = [&whole[..8], &whole[20..]].concat();
+        // The box is whole at the first Z = 2; the second is not in the run.
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &rest), app11(1, 2, &rest)]);
+        assert_eq!(region_kinds(&file), [C2pa, C2pa, Jumbf]);
+        // A duplicate before the box is whole: the run ends, the box is cut
+        // short, and the Z = 3 segment does not rescue it.
+        let file = jpeg(&[
+            app11(1, 1, &a),
+            app11(1, 2, &b),
+            app11(1, 2, &b),
+            app11(1, 3, &c),
+        ]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf, Jumbf, Jumbf]);
+    }
+
+    #[test]
+    fn a_segment_without_the_header_ends_the_run() {
+        use RegionKind::{C2pa, Jumbf};
+        let (whole, [a, b, c]) = three_parts();
+        let bare = whole[50..].to_vec();
+        // The Z = 3 segment lacks the header, so the box stays cut short.
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &b), app11(1, 3, &bare)]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf, Jumbf]);
+        // The box is whole at Z = 2; the bare Z = 3 segment is not in the run.
+        let rest = [&whole[..8], &whole[20..]].concat();
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &rest), app11(1, 3, &bare)]);
+        assert_eq!(region_kinds(&file), [C2pa, C2pa, Jumbf]);
+        // The control: the same Z = 3 segment with its header.
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 2, &b), app11(1, 3, &c)]);
+        assert_eq!(region_kinds(&file), [C2pa, C2pa, C2pa]);
+    }
+
+    #[test]
+    fn a_new_z_1_of_the_same_en_ends_the_run() {
+        use RegionKind::{C2pa, Jumbf};
+        let (whole, [a, _, _]) = three_parts();
+        let rest = [&whole[..8], &whole[20..]].concat();
+        // A second box starts before the first is whole: the first is cut
+        // short, and its continuation belongs to nobody who is C2PA.
+        let file = jpeg(&[app11(1, 1, &a), app11(1, 1, &other()), app11(1, 2, &rest)]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf, Jumbf]);
+        // A whole store, then another box with its own continuation: the
+        // continuation of the second box is not C2PA.
+        let tail = [&other()[..8], b"tail"].concat();
+        let file = jpeg(&[
+            app11(1, 1, &a),
+            app11(1, 2, &rest),
+            app11(1, 1, &other()),
+            app11(1, 2, &tail),
+        ]);
+        assert_eq!(region_kinds(&file), [C2pa, C2pa, Jumbf, Jumbf]);
+        // A whole store, then a second whole store of the same `En`.
+        let file = jpeg(&[app11(1, 1, &store()), app11(1, 1, &store())]);
+        assert_eq!(region_kinds(&file), [C2pa, C2pa]);
+    }
+
+    #[test]
+    fn a_segment_of_another_en_does_not_end_the_run() {
+        use RegionKind::{C2pa, Jumbf};
+        let (_, [a, b, c]) = three_parts();
+        let file = jpeg(&[
+            app11(1, 1, &a),
+            app11(2, 1, &other()),
+            app11(1, 2, &b),
+            app11(2, 2, b"tail"),
+            app11(1, 3, &c),
+        ]);
+        assert_eq!(region_kinds(&file), [C2pa, Jumbf, C2pa, Jumbf, C2pa]);
     }
 }

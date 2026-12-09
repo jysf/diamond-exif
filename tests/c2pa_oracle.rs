@@ -2,10 +2,10 @@
 //! `c2pa` when it is a C2PA manifest store, in JPEG, PNG and WebP, and `jumbf`
 //! otherwise; judged against ExifTool.
 //!
-//! Fifteen fixtures (`tests/support/c2pa_shapes.rs`) are read by ExifTool
+//! Twenty-one fixtures (`tests/support/c2pa_shapes.rs`) are read by ExifTool
 //! (`-a -G1 -s -u -JUMBF:JUMDType -Warning`) and by the audit. The judge checks
-//! J1 (our names), J2 (the class of ExifTool's first `JUMDType`), J3 (agreement)
-//! and J4 (the two recorded differences) against a hand-typed table. The record
+//! J1 (our names), J2 (the class of ExifTool's first `JUMDType`), J3 (agreement),
+//! J4 (the recorded differences) and J5 (the warnings) against a hand-typed table. The record
 //! (`tests/oracle-fixtures/exiftool-c2pa/records.txt`) is replayed by default and
 //! re-recorded by `just oracle-record`; the live tests re-run ExifTool and print
 //! `SKIP` without it (`DIAMOND_EXIF_REQUIRE_ORACLE=1` makes that a failure).
@@ -60,7 +60,7 @@ fn committed() -> String {
     })
 }
 
-/// A fresh record of the fifteen fixtures, made once per process.
+/// A fresh record of the fixtures, made once per process.
 fn live_record() -> &'static String {
     static LIVE: OnceLock<String> = OnceLock::new();
     LIVE.get_or_init(|| {
@@ -78,7 +78,7 @@ fn c2pa_oracle_live() {
     }
     let text = live_record();
     let sections = c2pa_shapes::parse_record(text).expect("parse");
-    assert_eq!(sections.len(), FIXTURES.len(), "fifteen fixtures");
+    assert_eq!(sections.len(), FIXTURES.len(), "the fixtures");
     for (row, (_, got)) in FIXTURES.iter().zip(&sections) {
         let ours = c2pa_shapes::our_names(&c2pa_shapes::fixture(row.name));
         println!(
@@ -249,6 +249,63 @@ fn red_j2_a_jumd_type_appears_on_an_unreadable_box() {
             lines
         })
     });
+}
+
+/// `lines` with the value of each `Warning` line replaced by `value`.
+fn rewarn(lines: &[String], value: &str) -> Vec<String> {
+    lines
+        .iter()
+        .map(|l| match l.split_once(':') {
+            Some((left, _)) if left.trim_end().ends_with("Warning") => format!("{left}: {value}"),
+            _ => l.clone(),
+        })
+        .collect()
+}
+
+#[test]
+fn red_j5_a_container_warning_instead_of_the_jumbf_one() {
+    // The file was cut short and ExifTool never reached the box: no `JUMDType`
+    // and a container warning. Class `none` alone would judge it Ok.
+    red("jpeg-short-jumd", "J5", |text| {
+        edit(text, "jpeg-short-jumd", |lines| {
+            rewarn(&lines, "JPEG format error")
+        })
+    });
+    red("jpeg-lbox0", "J5", |text| {
+        edit(text, "jpeg-lbox0", |lines| {
+            rewarn(&lines, "JPEG format error")
+        })
+    });
+}
+
+#[test]
+fn red_j5_no_warning_on_a_row_of_class_none() {
+    red("jpeg-short-jumd", "J5", |text| {
+        edit(text, "jpeg-short-jumd", |lines| {
+            lines
+                .into_iter()
+                .filter(|l| !l.contains("Warning"))
+                .collect()
+        })
+    });
+}
+
+#[test]
+fn red_j5_a_container_warning_on_a_row_that_reads() {
+    for (fixture, warning) in [
+        ("jpeg-c2pa", "JPEG format error"),
+        ("png-c2pa", "Corrupted PNG image"),
+        ("webp-c2pa", "Error reading RIFF file (corrupted?)"),
+    ] {
+        red(fixture, "J5", |text| {
+            edit(text, fixture, |mut lines| {
+                lines.push(format!(
+                    "[ExifTool]      Warning                         : {warning}"
+                ));
+                lines
+            })
+        });
+    }
 }
 
 /// A reading whose first `JUMDType` has `value`.

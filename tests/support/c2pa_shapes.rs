@@ -1,10 +1,11 @@
 //! SPEC-059, DEC-006 amendment of 2026-12-08: how the audit names a JUMBF box
 //! (`c2pa` or `jumbf`), judged against ExifTool.
 //!
-//! Fifteen fixtures built in code, each a JUMBF box of one measured shape in a
-//! JPEG, a PNG or a WebP. A hand-typed expectation table ([`FIXTURES`]), ExifTool's
+//! Twenty-one fixtures built in code (the spec's fifteen, then six split-store
+//! shapes added at the SPEC-059 verify), each a JUMBF box of one measured shape
+//! in a JPEG, a PNG or a WebP. A hand-typed expectation table ([`FIXTURES`]), ExifTool's
 //! first `JUMDType` per fixture ([`Reading`], class [`Class`]), a judge
-//! ([`judge`], the checks J1 to J4) and the record format that
+//! ([`judge`], the checks J1 to J5) and the record format that
 //! `examples/oracle_record.rs` writes and `tests/c2pa_oracle.rs` replays.
 //!
 //! Shared by `tests/c2pa_oracle.rs` and `examples/oracle_record.rs`. ExifTool is
@@ -101,6 +102,13 @@ fn split(whole: &[u8]) -> Vec<Vec<u8>> {
     ]
 }
 
+/// The box cut into a `Z` = 1 part (`cut` bytes of it) and the rest, which a
+/// continuation carries behind a repeat of the box's `LBox` and `TBox`.
+fn parts(whole: &[u8], cut: usize) -> (Vec<u8>, Vec<u8>) {
+    let (first, rest) = whole.split_at(cut);
+    (first.to_vec(), [&whole[..8], rest].concat())
+}
+
 fn jpeg(segs: &[Vec<u8>]) -> Vec<u8> {
     j::clean_for_tests(segs)
 }
@@ -175,8 +183,9 @@ const fn row(
 use Class::{C2pa, Other};
 use Relation::{Agree, Difference};
 
-/// The fifteen fixtures, in record order (SPEC-059's table).
-pub const FIXTURES: [Row; 15] = [
+/// The fixtures, in record order (SPEC-059's table; the last six are the split
+/// shapes of the verify round, DEC-006 amendment rules 2 and 4).
+pub const FIXTURES: [Row; 21] = [
     row("jpeg-c2pa", "jpg", &["c2pa"], C2pa, Agree),
     row("jpeg-other", "jpg", &["jumbf"], Other, Agree),
     row("jpeg-uuid-only", "jpg", &["c2pa"], C2pa, Agree),
@@ -192,6 +201,54 @@ pub const FIXTURES: [Row; 15] = [
     row("png-other", "png", &["jumbf"], Other, Agree),
     row("webp-c2pa", "webp", &["c2pa"], C2pa, Agree),
     row("webp-other", "webp", &["jumbf"], Other, Agree),
+    // A `Z` gap (1, 3): the run ends at the gap, the box is cut short.
+    row(
+        "jpeg-split-gap",
+        "jpg",
+        &["jumbf", "jumbf"],
+        Class::None,
+        Agree,
+    ),
+    // Two `Z` = 1 boxes of one `En`: the C2PA store, then a split `json` box.
+    row(
+        "jpeg-two-first-parts",
+        "jpg",
+        &["c2pa", "jumbf", "jumbf"],
+        C2pa,
+        Agree,
+    ),
+    // `Z` = 2 before `Z` = 1: ours does not join them; ExifTool does.
+    row(
+        "jpeg-split-out-of-order",
+        "jpg",
+        &["jumbf", "jumbf"],
+        C2pa,
+        Difference,
+    ),
+    // A continuation that does not repeat the header.
+    row(
+        "jpeg-split-no-header",
+        "jpg",
+        &["jumbf", "jumbf"],
+        Class::None,
+        Agree,
+    ),
+    // The same `Z` = 2 twice: the run ends at the duplicate.
+    row(
+        "jpeg-split-duplicate-z",
+        "jpg",
+        &["c2pa", "c2pa", "jumbf"],
+        C2pa,
+        Agree,
+    ),
+    // A box of another `En` between the parts does not end the run.
+    row(
+        "jpeg-split-other-en-between",
+        "jpg",
+        &["c2pa", "jumbf", "c2pa"],
+        C2pa,
+        Agree,
+    ),
 ];
 
 /// The row of a fixture name.
@@ -237,6 +294,32 @@ pub fn fixture(name: &str) -> Vec<u8> {
         "png-other" => png(&other()),
         "webp-c2pa" => webp(&store()),
         "webp-other" => webp(&other()),
+        "jpeg-split-gap" => {
+            let (a, b) = parts(&store(), 20);
+            jpeg(&[app11(1, 1, &a), app11(1, 3, &b)])
+        }
+        "jpeg-two-first-parts" => {
+            // `En` 1: the C2PA store whole, then a split `json` box, so the
+            // second `Z` = 1 segment of the `En` comes after a store.
+            let (a, b) = parts(&other(), 20);
+            jpeg(&[app11(1, 1, &store()), app11(1, 1, &a), app11(1, 2, &b)])
+        }
+        "jpeg-split-out-of-order" => {
+            let (a, b) = parts(&store(), 20);
+            jpeg(&[app11(1, 2, &b), app11(1, 1, &a)])
+        }
+        "jpeg-split-no-header" => {
+            let whole = store();
+            jpeg(&[app11(1, 1, &whole[..20]), app11(1, 2, &whole[20..])])
+        }
+        "jpeg-split-duplicate-z" => {
+            let (a, b) = parts(&store(), 20);
+            jpeg(&[app11(1, 1, &a), app11(1, 2, &b), app11(1, 2, &b)])
+        }
+        "jpeg-split-other-en-between" => {
+            let (a, b) = parts(&store(), 20);
+            jpeg(&[app11(1, 1, &a), app11(2, 1, &other()), app11(1, 2, &b)])
+        }
         _ => panic!("no C2PA fixture named {name}"),
     }
 }
@@ -310,6 +393,17 @@ impl Reading {
             let tag = left.split_whitespace().last()?;
             (tag == "JUMDType").then(|| value.trim())
         })
+    }
+
+    /// The values of the `Warning` lines.
+    pub fn warnings(&self) -> Vec<&str> {
+        self.lines
+            .iter()
+            .filter_map(|l| {
+                let (left, value) = l.split_once(':')?;
+                (left.split_whitespace().last()? == "Warning").then(|| value.trim())
+            })
+            .collect()
     }
 
     /// The class of the first `JUMDType`.
@@ -424,6 +518,30 @@ pub fn record_path() -> std::path::PathBuf {
         .join("tests/oracle-fixtures/exiftool-c2pa/records.txt")
 }
 
+// ── the warnings ────────────────────────────────────────────────────────────
+
+/// Warnings that say ExifTool read the JUMBF box and found it unreadable
+/// (recorded, 13.55): the strings of the shapes whose class is `none`. A
+/// fixture of that class must show at least one of them, so the empty class
+/// means "ExifTool parsed the box and gave up", not "ExifTool never got there".
+pub const JUMBF_WARNINGS: [&str; 4] = [
+    "Truncated JUMD directory",
+    "Unrecognized JUMBFDescr box",
+    "Invalid JUMBF segment",
+    "Invalid JUMBF size or missing JUMBF chunk",
+];
+
+/// Warnings of the container reader (recorded when a truncated file was
+/// measured, 13.55). Any of them on any fixture means ExifTool did not parse
+/// the file as built, so a reading without a `JUMDType` proves nothing. This is
+/// a list to extend, not a complete one: add the container warning of any new
+/// container, and re-record.
+pub const CONTAINER_WARNINGS: [&str; 3] = [
+    "JPEG format error",
+    "Corrupted PNG image",
+    "Error reading RIFF file",
+];
+
 // ── the judge ───────────────────────────────────────────────────────────────
 
 /// The checks of one fixture (SPEC-059 AC5), every failure naming the fixture
@@ -432,9 +550,12 @@ pub fn record_path() -> std::path::PathBuf {
 /// * J1: `ours` equals the row's `ours`;
 /// * J2: the class of ExifTool's first `JUMDType` equals the row's;
 /// * J3: for an "agree" row, `ours[0] == c2pa` exactly when the class is `c2pa`;
-/// * J4: for a "difference" row, ours is `jumbf` and the class is `c2pa`.
+/// * J4: for a "difference" row, ours is `jumbf` and the class is `c2pa`;
+/// * J5: no warning is a container warning ([`CONTAINER_WARNINGS`]), and a row
+///   whose class is `none` shows at least one JUMBF warning
+///   ([`JUMBF_WARNINGS`]).
 ///
-/// Warnings are recorded, not judged.
+/// Other warnings are recorded, not judged.
 pub fn judge(row: &Row, ours: &[String], got: &Reading) -> Result<(), String> {
     let mut bad: Vec<String> = Vec::new();
     let name = row.name;
@@ -471,6 +592,23 @@ pub fn judge(row: &Row, ours: &[String], got: &Reading) -> Result<(), String> {
                 ));
             }
         }
+    }
+    let warnings = got.warnings();
+    for w in &warnings {
+        if CONTAINER_WARNINGS.iter().any(|c| w.contains(c)) {
+            bad.push(format!(
+                "{name}: J5 container warning: {w:?}, so ExifTool did not read the file as built"
+            ));
+        }
+    }
+    if row.exiftool == Class::None
+        && !warnings
+            .iter()
+            .any(|w| JUMBF_WARNINGS.iter().any(|j| w.contains(j)))
+    {
+        bad.push(format!(
+            "{name}: J5 no JUMBF warning: class none needs one of {JUMBF_WARNINGS:?}, have {warnings:?}"
+        ));
     }
     if bad.is_empty() {
         Ok(())

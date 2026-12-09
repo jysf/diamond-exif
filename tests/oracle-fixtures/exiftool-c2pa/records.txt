@@ -46,3 +46,23 @@
 ## webp-other
 [JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
 [JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-split-gap
+[ExifTool]      Warning                         : Invalid JUMBF size or missing JUMBF chunk
+## jpeg-two-first-parts
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-split-out-of-order
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-split-no-header
+[ExifTool]      Warning                         : Invalid JUMBF size or missing JUMBF chunk
+## jpeg-split-duplicate-z
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[ExifTool]      Warning                         : Invalid JUMBF size or missing JUMBF chunk
+## jpeg-split-other-en-between
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[ExifTool]      Warning                         : Duplicate JUMBF sequence number

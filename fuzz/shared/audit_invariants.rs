@@ -568,25 +568,50 @@ mod audit_invariants {
         outer >= 8 && outer <= b.len() && inner >= 24 && inner <= outer - 8 && b[16..32] == UUID
     }
 
-    /// The bytes of a JPEG JUMBF box that starts in `first` (the head of
-    /// `rest`, instance `en`): `first`, then the bytes after the 8 repeated
-    /// header bytes of each later `Z` > 1 segment of the same `En` that
-    /// repeats them.
-    fn join_split(rest: &[Region<'_>], en: u16, first: &[u8]) -> Vec<u8> {
-        let mut out = first.to_vec();
-        for r in rest {
-            if let Region::Jumbf { en: e, z, data, .. } = r {
-                if *e == en
-                    && *z > 1
-                    && first.len() >= 8
-                    && data.len() >= 8
-                    && data[..8] == first[..8]
-                {
-                    out.extend_from_slice(&data[8..]);
+    /// Which JUMBF regions of a JPEG are named `c2pa`, typed again from the
+    /// DEC-006 amendment of 2026-12-08, rule 2. A `Z` = 1 segment starts a run:
+    /// the later segments of the same `En` with `Z` = 2, 3, ... in order and
+    /// each beginning with the first segment's 8 header bytes. The run ends at
+    /// the first same-`En` segment that is not the next in it; other `En`
+    /// values in between are skipped. The run is joined (the first segment,
+    /// then each continuation without its repeated header); if that box is a
+    /// store, the whole run is `c2pa`.
+    fn model_c2pa_regions(regions: &[Region<'_>]) -> Vec<bool> {
+        let mut named = vec![false; regions.len()];
+        for (start, r) in regions.iter().enumerate() {
+            let Region::Jumbf {
+                en, z: 1, data: first, ..
+            } = r
+            else {
+                continue;
+            };
+            let mut joined = first.to_vec();
+            let mut members = vec![start];
+            let mut next_z = 2u32;
+            for (at, later) in regions.iter().enumerate().skip(start + 1) {
+                let Region::Jumbf {
+                    en: e, z, data, ..
+                } = later
+                else {
+                    continue;
+                };
+                if e != en {
+                    continue;
+                }
+                if *z != next_z || first.len() < 8 || data.len() < 8 || data[..8] != first[..8] {
+                    break;
+                }
+                joined.extend_from_slice(&data[8..]);
+                members.push(at);
+                next_z += 1;
+            }
+            if model_is_c2pa(&joined) {
+                for m in members {
+                    named[m] = true;
                 }
             }
         }
-        out
+        named
     }
 
     /// The region kind and category of a located PNG region, typed again from
@@ -914,24 +939,17 @@ mod audit_invariants {
                             }
                         }
                     }
-                    // The `En` of each C2PA store seen so far, typed again from
-                    // the DEC-006 amendment of 2026-12-08, rule 2.
-                    let mut c2pa_ens: Vec<u16> = Vec::new();
+                    // Which JUMBF regions are `c2pa`, typed again from the DEC-006
+                    // amendment of 2026-12-08, rule 2.
+                    let c2pa_regions = model_c2pa_regions(meta.regions());
                     for (ri, r) in meta.regions().iter().enumerate() {
                         let (name, category) = match r {
                             Region::Xmp { .. } => ("Xmp", "Xmp"),
                             Region::ExtendedXmp { .. } => ("ExtendedXmp", "Xmp"),
                             Region::Icc { .. } => ("Icc", "Icc"),
                             Region::Iptc { .. } => ("Iptc", "Iptc"),
-                            Region::Jumbf { en, z, data, .. } => {
-                                let hit = if *z == 1 {
-                                    model_is_c2pa(&join_split(&meta.regions()[ri..], *en, data))
-                                } else {
-                                    *z > 1 && c2pa_ens.contains(en)
-                                };
-                                if hit && *z == 1 {
-                                    c2pa_ens.push(*en);
-                                }
+                            Region::Jumbf { .. } => {
+                                let hit = c2pa_regions[ri];
                                 if hit {
                                     ("C2pa", "Jumbf")
                                 } else {

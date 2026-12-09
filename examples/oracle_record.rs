@@ -250,7 +250,7 @@ fn main() {
     record_c2pa(&root, &version);
 }
 
-/// SPEC-059: ExifTool's first `JUMDType` for each of the fifteen C2PA fixtures
+/// SPEC-059: ExifTool's first `JUMDType` for each of the C2PA fixtures
 /// (`tests/support/c2pa_shapes.rs`), one `## <fixture>` section each, in
 /// `tests/oracle-fixtures/exiftool-c2pa/records.txt` (`-a -G1 -s -u
 /// -JUMBF:JUMDType -Warning`; `-m` is never passed).
