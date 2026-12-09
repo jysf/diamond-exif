@@ -14,6 +14,11 @@
 //! a raw-profile text chunk, in PNG, but not in WebP; in TIFF such blocks are
 //! ordinary IFD entries.
 //!
+//! HEIC ([`heic`], DEC-025) is walked tolerantly too, box by box, read-only: the
+//! boxes, `ftyp` and the item tables (`iinf`, `iloc`, `iref`) of every `meta`.
+//! Its regions, parity with ExifTool and the audit follow in later specs; the
+//! audit still reports a HEIC as unsupported.
+//!
 //! # Auditing
 //!
 //! [`audit::audit`] sniffs the container and builds a read-only privacy audit of
@@ -43,6 +48,7 @@
 
 pub mod audit;
 pub mod error;
+pub mod heic;
 pub mod jpeg;
 pub mod png;
 pub mod policy;

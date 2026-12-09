@@ -368,6 +368,125 @@ pub enum Error {
         /// Input offset of the chunk.
         at: usize,
     },
+
+    /// Bytes 4..8 are not `ftyp`, so this is not an ISO base media file (HEIC).
+    /// Fatal (DEC-025).
+    NotIsobmff {
+        /// The four bytes found where `ftyp` should be.
+        mark: [u8; 4],
+    },
+
+    /// A box declares a size that cannot hold its own header: a `size` from 2
+    /// to 7, a `largesize` below 16, or a size below the header of a `uuid`
+    /// box. The container's walk ends there.
+    BadBoxSize {
+        /// The box type.
+        box_type: [u8; 4],
+        /// The size the box declared (the `largesize` when it has one).
+        size: u64,
+        /// Input offset of the box.
+        at: usize,
+    },
+
+    /// An `ftyp` box whose payload is shorter than the 8 bytes (major brand
+    /// and minor version) it needs. The walk continues.
+    BadFtyp {
+        /// The payload length found.
+        length: usize,
+        /// Input offset of the box.
+        at: usize,
+    },
+
+    /// A full box with a version this reader does not know. The box is skipped,
+    /// or (a `meta`) parsed as version 0.
+    UnsupportedBoxVersion {
+        /// The box type.
+        box_type: [u8; 4],
+        /// The version found.
+        version: u8,
+        /// Input offset of the box.
+        at: usize,
+    },
+
+    /// An `iloc` field size other than 0, 4 or 8. No location is read.
+    BadIlocField {
+        /// Which field: `"offset_size"`, `"length_size"`, `"base_offset_size"`
+        /// or `"index_size"`.
+        field: &'static str,
+        /// The size found.
+        size: u8,
+        /// Input offset of the `iloc` box.
+        at: usize,
+    },
+
+    /// An `iinf` declares a different number of entries from the `infe`
+    /// children it holds. Every child is read whatever the count says.
+    ItemCountMismatch {
+        /// The entry count the `iinf` declared.
+        declared: u32,
+        /// The number of `infe` children found.
+        found: usize,
+        /// Input offset of the `iinf` box.
+        at: usize,
+    },
+
+    /// An item ID listed twice in one `iinf` box or one `iloc` box. Both
+    /// entries are recorded, in order. The check is per box: the same ID in two
+    /// `iloc` boxes (or two `iinf` boxes) of one `meta` raises nothing.
+    DuplicateItem {
+        /// The repeated item ID.
+        item_id: u32,
+        /// `infe` or `iloc`: which table repeats it.
+        box_type: [u8; 4],
+        /// Input offset of the second entry.
+        at: usize,
+    },
+
+    /// An `iloc` extent that does not lie inside the data it points into: the
+    /// input (construction method 0), or the `meta`'s `idat` payload (method
+    /// 1, where no `idat` fails every extent), or whose `base + offset +
+    /// length` overflows 64 bits (method 0 and 1 only: a method 2 extent, or
+    /// one with a nonzero data reference index, is recorded and not checked,
+    /// overflow included). The extent is kept.
+    ExtentOutOfRange {
+        /// The item the extent belongs to.
+        item_id: u32,
+        /// The item's construction method.
+        construction_method: u8,
+        /// The item's base offset.
+        base_offset: u64,
+        /// The extent's offset, before the base.
+        offset: u64,
+        /// The extent's length.
+        length: u64,
+        /// The size of the data the extent was checked against.
+        limit: u64,
+        /// Input offset of the item's `iloc` entry.
+        at: usize,
+    },
+
+    /// A second or later top-level `meta` box. Every one is parsed.
+    ExtraMeta {
+        /// Input offset of the box.
+        at: usize,
+    },
+
+    /// The walk ended cleanly without finding a top-level `meta` box.
+    MissingMeta,
+
+    /// The walk reached [`crate::heic::MAX_HEIC_BOXES`] boxes and another
+    /// followed.
+    TooManyBoxes {
+        /// The box-count limit that was reached.
+        limit: usize,
+    },
+
+    /// The walk reached [`crate::heic::MAX_HEIC_ITEMS`] item records, or
+    /// [`crate::heic::MAX_HEIC_EXTENTS`] extents, and another followed.
+    TooManyItems {
+        /// The limit that was reached.
+        limit: usize,
+    },
 }
 
 impl fmt::Display for Error {
@@ -582,8 +701,103 @@ impl fmt::Display for Error {
                     "chunk at offset {at} has code {chunk_id:02x?}, read as metadata though not canonical"
                 )
             }
+            Error::NotIsobmff { mark } => {
+                write!(f, "not an ISO base media file: bytes 4 to 8 are")?;
+                for b in mark {
+                    write!(f, " {b:02x}")?;
+                }
+                write!(f, ", expected ftyp")
+            }
+            Error::BadBoxSize { box_type, size, at } => {
+                write!(
+                    f,
+                    "box {} at offset {at} declares size {size}, too small for its header",
+                    fourcc(box_type)
+                )
+            }
+            Error::BadFtyp { length, at } => {
+                write!(
+                    f,
+                    "ftyp box at offset {at} has {length} payload bytes, expected at least 8"
+                )
+            }
+            Error::UnsupportedBoxVersion {
+                box_type,
+                version,
+                at,
+            } => {
+                write!(
+                    f,
+                    "box {} at offset {at} has unsupported version {version}",
+                    fourcc(box_type)
+                )
+            }
+            Error::BadIlocField { field, size, at } => {
+                write!(
+                    f,
+                    "iloc box at offset {at} declares {field} {size}, expected 0, 4 or 8"
+                )
+            }
+            Error::ItemCountMismatch {
+                declared,
+                found,
+                at,
+            } => {
+                write!(
+                    f,
+                    "iinf box at offset {at} declares {declared} entries, found {found}"
+                )
+            }
+            Error::DuplicateItem {
+                item_id,
+                box_type,
+                at,
+            } => {
+                write!(
+                    f,
+                    "item {item_id} is listed twice in {} (second entry at offset {at})",
+                    fourcc(box_type)
+                )
+            }
+            Error::ExtentOutOfRange {
+                item_id,
+                construction_method,
+                base_offset,
+                offset,
+                length,
+                limit,
+                at,
+            } => {
+                write!(
+                    f,
+                    "item {item_id} (entry at offset {at}, construction method {construction_method}) has an extent of base {base_offset} + offset {offset}, length {length}, outside its {limit} bytes"
+                )
+            }
+            Error::ExtraMeta { at } => {
+                write!(f, "extra top-level meta box at offset {at}")
+            }
+            Error::MissingMeta => write!(f, "no top-level meta box found"),
+            Error::TooManyBoxes { limit } => {
+                write!(f, "HEIC walk reached the limit of {limit} boxes")
+            }
+            Error::TooManyItems { limit } => {
+                write!(f, "HEIC walk reached the limit of {limit} items or extents")
+            }
         }
     }
+}
+
+/// A box type for a message: printable ASCII as is, anything else as `.`.
+fn fourcc(code: &[u8; 4]) -> String {
+    code.iter()
+        .map(|&b| {
+            if (0x20..0x7f).contains(&b) {
+                char::from(b)
+            } else {
+                '.'
+            }
+        })
+        .collect()
 }
 
 impl core::error::Error for Error {}

@@ -1848,6 +1848,18 @@ mod tests {
                 Error::ChunkFlagMismatch { .. } => 44,
                 Error::MetadataWithoutVp8x => 45,
                 Error::NonCanonicalChunkId { .. } => 46,
+                Error::NotIsobmff { .. } => 47,
+                Error::BadBoxSize { .. } => 48,
+                Error::BadFtyp { .. } => 49,
+                Error::UnsupportedBoxVersion { .. } => 50,
+                Error::BadIlocField { .. } => 51,
+                Error::ItemCountMismatch { .. } => 52,
+                Error::DuplicateItem { .. } => 53,
+                Error::ExtentOutOfRange { .. } => 54,
+                Error::ExtraMeta { .. } => 55,
+                Error::MissingMeta => 56,
+                Error::TooManyBoxes { .. } => 57,
+                Error::TooManyItems { .. } => 58,
             }
         }
         let indices: Vec<usize> = errors.iter().map(index).collect();
