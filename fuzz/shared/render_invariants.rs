@@ -81,12 +81,13 @@ mod render_invariants {
     pub const IFDS: [&str; 8] = [
         "ifd0", "ifd1", "chain", "sub", "exif", "gps", "interop", "other",
     ];
-    pub const REGIONS: [&str; 15] = [
+    pub const REGIONS: [&str; 16] = [
         "xmp",
         "extended_xmp",
         "iptc",
         "icc",
         "jumbf",
+        "c2pa",
         "embedded_image",
         "jfif_thumbnail",
         "comment",
@@ -110,6 +111,7 @@ mod render_invariants {
             "Iptc" => "iptc",
             "Icc" => "icc",
             "Jumbf" => "jumbf",
+            "C2pa" => "c2pa",
             "EmbeddedImage" => "embedded_image",
             "JfifThumbnail" => "jfif_thumbnail",
             "Comment" => "comment",

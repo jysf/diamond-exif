@@ -360,7 +360,7 @@ pub fn ours_png(a: &FileAudit<'_>, first_ok_block: Option<usize>) -> Inventory {
                     LibRegionKind::Xmp | LibRegionKind::ExtendedXmp => RegionKind::Xmp,
                     LibRegionKind::Iptc => RegionKind::Iptc,
                     LibRegionKind::Icc => RegionKind::Icc,
-                    LibRegionKind::Jumbf => RegionKind::Jumbf,
+                    LibRegionKind::Jumbf | LibRegionKind::C2pa => RegionKind::Jumbf,
                     LibRegionKind::JfifThumbnail => RegionKind::JfifThumbnail,
                     other => panic!("a RegionKind the inventory model does not know: {other:?}"),
                 };

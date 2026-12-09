@@ -25,6 +25,11 @@ mod oracle_webp;
 #[path = "support/tools.rs"]
 mod tools;
 
+// The audit fuzz harness's independent model, run over the fixtures. The
+// `audit` seed directory is pinned by the inventory and budget records, which
+// SPEC-059 must not change, so the C2PA shapes are checked here, not as seeds.
+include!("../fuzz/shared/audit_invariants.rs");
+
 use std::sync::OnceLock;
 
 use c2pa_shapes::{judge, judge_record, row_of, Class, Reading, FIXTURES};
@@ -395,5 +400,15 @@ fn nothing_else_changes() {
                 "{c2pa} {name}: the manifest's bytes"
             );
         }
+    }
+}
+
+/// The fuzz harness re-derives the audit (its own copy of the rule, typed
+/// again) and compares it with the library: every fixture, every container.
+#[test]
+fn the_audit_fuzz_harness_agrees_on_every_fixture() {
+    for (name, bytes) in c2pa_shapes::fixtures() {
+        audit_invariants::check(&bytes);
+        println!("{name}: harness agrees");
     }
 }

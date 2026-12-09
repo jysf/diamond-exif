@@ -18,6 +18,7 @@ fn kind_of(name: &str) -> RegionKind {
     match name {
         "carrier" => RegionKind::Carrier,
         "jumbf" => RegionKind::Jumbf,
+        "c2pa" => RegionKind::C2pa,
         "other_chunk" => RegionKind::OtherChunk,
         other => panic!("unknown region name {other}"),
     }

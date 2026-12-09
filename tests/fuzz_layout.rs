@@ -8513,7 +8513,7 @@ fn the_rewrite_webp_carrier_table_is_the_measured_table() {
     let want = |region: &str| match region {
         "carrier" => Class::Carrier,
         "other_chunk" => Class::Other,
-        "jumbf" => Class::Jumbf,
+        "jumbf" | "c2pa" => Class::Jumbf,
         other => panic!("region {other}"),
     };
     let mut seen = 0usize;

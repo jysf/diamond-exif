@@ -76,6 +76,9 @@ use crate::webp::{self, WebpRegion};
 /// Exceeding either sets [`Health::inventory_truncated`].
 pub const MAX_INVENTORY_ITEMS: usize = 1 << 16;
 
+/// The `LBox` and `TBox` that every APP11 segment of a split JUMBF box repeats.
+const JUMBF_REPEATED_HEADER: usize = 8;
+
 /// IFD1 `JPEGInterchangeFormat` (the thumbnail's offset).
 const TAG_JPEG_OFFSET: u16 = 0x0201;
 /// IFD1 `JPEGInterchangeFormatLength` (the thumbnail's length).
@@ -503,7 +506,7 @@ fn audit_jpeg(data: &[u8], embedded: bool) -> FileAudit<'_> {
     // part of it. A `Z` > 1 segment that comes before its `Z` = 1 segment is
     // `Jumbf`: ExifTool's behaviour for that order is not measured (SPEC-059).
     let mut c2pa_ens: Vec<u16> = Vec::new();
-    for region in meta.regions() {
+    for (index, region) in meta.regions().iter().enumerate() {
         let (kind, segment) = match *region {
             Region::Xmp { segment, .. } => (RegionKind::Xmp, segment),
             Region::ExtendedXmp { segment, .. } => (RegionKind::ExtendedXmp, segment),
@@ -516,7 +519,7 @@ fn audit_jpeg(data: &[u8], embedded: bool) -> FileAudit<'_> {
                 data,
             } => {
                 let c2pa = if z == 1 {
-                    is_c2pa_store(data)
+                    is_split_c2pa_store(meta.regions().get(index..).unwrap_or_default(), en, data)
                 } else {
                     z > 1 && c2pa_ens.contains(&en)
                 };
@@ -570,6 +573,45 @@ fn audit_jpeg(data: &[u8], embedded: bool) -> FileAudit<'_> {
         exif_issues,
         failed,
     )
+}
+
+/// Whether the JUMBF box that starts in `first` (a `Z` = 1 segment of instance
+/// `en`, the head of `rest`) is a C2PA manifest store. A box too long for one
+/// segment is split: each later segment of the same `En` with `Z` > 1 repeats
+/// the box's `LBox` and `TBox` (JPEG XT) and carries the next bytes, so the box
+/// is `first` followed by those bytes. A later segment that does not repeat
+/// the first segment's `LBox` and `TBox` adds nothing. The rule reads only the
+/// first 32 bytes of the box and its length, so nothing is copied beyond them.
+fn is_split_c2pa_store(rest: &[Region<'_>], en: u16, first: &[u8]) -> bool {
+    let mut total = first.len();
+    let mut prefix: Vec<u8> = first.iter().copied().take(c2pa::PREFIX_LEN).collect();
+    let repeated = first.get(..JUMBF_REPEATED_HEADER);
+    for region in rest {
+        let Region::Jumbf {
+            en: next_en,
+            z,
+            data,
+            ..
+        } = *region
+        else {
+            continue;
+        };
+        if next_en != en || z < 2 {
+            continue;
+        }
+        let (Some(repeated), Some((header, body))) =
+            (repeated, data.split_at_checked(JUMBF_REPEATED_HEADER))
+        else {
+            continue;
+        };
+        if header != repeated {
+            continue;
+        }
+        total = total.saturating_add(body.len());
+        let room = c2pa::PREFIX_LEN.saturating_sub(prefix.len());
+        prefix.extend(body.iter().copied().take(room));
+    }
+    c2pa::is_store(&prefix, total)
 }
 
 /// One located PNG or WebP region, before it becomes an item.

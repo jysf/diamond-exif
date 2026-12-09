@@ -217,7 +217,8 @@ pub const ROWS: &[Row] = &[
     Row {
         code: *b"C2PA",
         payload: Payload::Jumbf,
-        region: "jumbf",
+        // A C2PA store by the DEC-006 amendment of 2026-12-08 (SPEC-059).
+        region: "c2pa",
         category: "jumbf",
         prints: "JSON:Exif_GPSLatitude",
     },

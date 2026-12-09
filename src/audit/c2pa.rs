@@ -24,16 +24,71 @@ pub const C2PA_STORE_UUID: [u8; 16] = [
 /// The size of a box header: `LBox` (4 bytes) and `TBox` (4 bytes).
 const BOX_HEADER: usize = 8;
 
+/// The end of the type UUID in a `jumd` box: its header, then 16 bytes.
+const JUMD_TYPE_END: usize = BOX_HEADER + C2PA_STORE_UUID.len();
+
+/// How many leading bytes the rule reads: the `jumb` header, the `jumd` header
+/// and the 16-byte type.
+pub(super) const PREFIX_LEN: usize = BOX_HEADER + JUMD_TYPE_END;
+
 /// Whether `jumbf`, the bytes starting at a `jumb` box header, is a C2PA
 /// manifest store by the DEC-006 amendment's rule (the module documentation).
 /// Any short or malformed input is `false`; nothing is read past the first
 /// child's 16-byte type.
 pub fn is_c2pa_store(jumbf: &[u8]) -> bool {
-    let _ = (jumbf, BOX_HEADER);
-    false
+    is_store(jumbf.get(..PREFIX_LEN).unwrap_or(jumbf), jumbf.len())
+}
+
+/// The rule over a box whose bytes are `total` long and whose first bytes are
+/// `prefix` (at least [`PREFIX_LEN`] of them when `total` has that many). The
+/// audit uses it for a JPEG store split over several APP11 segments, where the
+/// whole box is never one slice.
+pub(super) fn is_store(prefix: &[u8], total: usize) -> bool {
+    // The `jumb` header: a 32-bit `LBox` of at least 8 (so 0 and 1 are out) and
+    // within the data, then `TBox`.
+    let Some((lbox, tbox)) = box_header(prefix) else {
+        return false;
+    };
+    if tbox != *b"jumb" || lbox < BOX_HEADER || lbox > total {
+        return false;
+    }
+    // The children are the bytes after the header, up to `LBox`.
+    let Some(children) = prefix.get(BOX_HEADER..) else {
+        return false;
+    };
+    let children_len = lbox.saturating_sub(BOX_HEADER);
+    // The first child must be a `jumd` with room for its 16-byte type, and its
+    // `LBox` must fit its parent.
+    let Some((dbox, dtype)) = box_header(children) else {
+        return false;
+    };
+    if dtype != *b"jumd" || dbox < JUMD_TYPE_END || dbox > children_len {
+        return false;
+    }
+    // Only the 16-byte type is read: not the toggles, the label or any later
+    // child.
+    children
+        .get(BOX_HEADER..JUMD_TYPE_END)
+        .is_some_and(|uuid| uuid == C2PA_STORE_UUID)
+}
+
+/// A box's `LBox` (as a length) and `TBox`, from its first 8 bytes.
+fn box_header(bytes: &[u8]) -> Option<(usize, [u8; 4])> {
+    let &[l0, l1, l2, l3, t0, t1, t2, t3] = bytes.get(..BOX_HEADER)? else {
+        return None;
+    };
+    let lbox = usize::try_from(u32::from_be_bytes([l0, l1, l2, l3])).ok()?;
+    Some((lbox, [t0, t1, t2, t3]))
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::arithmetic_side_effects
+)]
 mod tests {
     use super::*;
 
@@ -388,5 +443,24 @@ mod tests {
             assert_eq!(a.max_severity(), Some(Severity::Medium));
             assert!(a.health().clean, "{:?}", a.health());
         }
+    }
+
+    #[test]
+    fn a_split_store_needs_every_part_to_repeat_the_header() {
+        use RegionKind::{C2pa, Jumbf};
+        let whole = store();
+        let (first, rest) = whole.split_at(20);
+        // The second part is missing: the box is longer than its data.
+        assert_eq!(region_kinds(&jpeg(&[app11(1, 1, first)])), [Jumbf]);
+        // The second part does not repeat `LBox` and `TBox`: it adds nothing.
+        let file = jpeg(&[app11(1, 1, first), app11(1, 2, rest)]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf]);
+        // A second part of another instance adds nothing either.
+        let second = [&whole[..8], rest].concat();
+        let file = jpeg(&[app11(1, 1, first), app11(2, 2, &second)]);
+        assert_eq!(region_kinds(&file), [Jumbf, Jumbf]);
+        // The right part, in the right instance, completes it.
+        let file = jpeg(&[app11(1, 1, first), app11(1, 2, &second)]);
+        assert_eq!(region_kinds(&file), [C2pa, C2pa]);
     }
 }
