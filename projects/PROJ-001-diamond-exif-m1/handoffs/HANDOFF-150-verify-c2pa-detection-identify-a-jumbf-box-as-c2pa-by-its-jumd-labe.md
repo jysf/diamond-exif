@@ -233,7 +233,7 @@ ExifTool 13.55 behaves as if it keeps the first segment of each `Z` (it warns on
 
 | plant | where | result |
 |---|---|---|
-| L1: another `En` ends the run (`continue` → `break`) | library `mod.rs:604` | FAILED: `items[0]: got ... kind: "Jumbf" ..., want ... kind: "C2pa"` (fixture `jpeg-split-other-en-between`) |
+| L1: another `En` ends the run (`continue` → `break`) | library `mod.rs:609` | FAILED: `items[0]: got ... kind: "Jumbf" ..., want ... kind: "C2pa"` (fixture `jpeg-split-other-en-between`) |
 | F1: same fault | model | FAILED: `got ... "C2pa" ..., want ... "Jumbf"` |
 | L2: a gap continues (`z != next_z` → `z < next_z`) | library `mod.rs:617` | FAILED: `got ... "C2pa", want ... "Jumbf"` (fixture `jpeg-split-gap`) |
 | F2: same fault | model | FAILED: `got ... "Jumbf", want ... "C2pa"` |
