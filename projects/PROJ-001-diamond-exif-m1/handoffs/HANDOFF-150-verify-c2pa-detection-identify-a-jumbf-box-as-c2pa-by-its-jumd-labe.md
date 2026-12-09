@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list                # verify handoffs: approved | punch-list | rejected
   basis: agent-result                  # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 176231             # REAL combined count — recorded by the orchestrator from the harness
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 60
+  duration_minutes: 18
   branch: chore/spec-059-c2pa-detection
   pr: 104
   completed_at: 2026-12-08           # YYYY-MM-DD
-  notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict PUNCH LIST at 7462c9c: P1 to P5 closed, all gates green; 2 S items (two run-termination mutants survive; two measured split differences from ExifTool unrecorded)."                  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict PUNCH LIST at 7462c9c: P1 to P5 closed, all gates green; 2 S items (two run-termination mutants survive; two measured split differences from ExifTool unrecorded). tokens_total 176,231 and duration_minutes 18 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 65 tool uses, duration_ms 1,040,198, 17.3 minutes rounded up; the agent had written 60)."                  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-150: C2PA detection (SPEC-059) (verify, round 2)

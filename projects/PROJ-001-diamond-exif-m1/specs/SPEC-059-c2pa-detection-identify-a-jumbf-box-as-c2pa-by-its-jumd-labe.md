@@ -6,7 +6,7 @@
 task:
   id: SPEC-059
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,20 @@ cost:
       duration_minutes: 22
       recorded_at: 2026-12-08
       notes: "tokens_total and estimated_usd left null: the agent cannot read its own usage, the orchestrator records the harness figure. Red c7822fb8, green 6708a18b. tokens_total 168,388 and duration_minutes 22 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 49 tool uses, duration_ms 1,273,534, 21.2 minutes rounded up)."
+    - cycle: verify
+      handoff: HANDOFF-150
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 176231
+      estimated_usd: null
+      duration_minutes: 18
+      recorded_at: 2026-12-08
+      notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict PUNCH LIST at 7462c9c: P1 to P5 closed, all gates green; 2 S items (two run-termination mutants survive; two measured split differences from ExifTool unrecorded). tokens_total 176,231 and duration_minutes 18 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 65 tool uses, duration_ms 1,040,198, 17.3 minutes rounded up; the agent had written 60)."
   totals:
-    tokens_total: 657159
+    tokens_total: 833390
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-059: C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection
