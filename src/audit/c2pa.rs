@@ -424,7 +424,8 @@ mod tests {
     }
 
     /// A `Z` = 2 segment that comes before its `Z` = 1 segment is `Jumbf`.
-    /// ExifTool's behaviour for that order is not measured (SPEC-059).
+    /// ExifTool 13.55 joins them and reads the store (DEC-006 rule 4, a recorded
+    /// difference; fixture `jpeg-split-out-of-order`).
     #[test]
     fn a_continuation_before_its_first_part_is_jumbf() {
         use RegionKind::{C2pa, Jumbf};

@@ -580,7 +580,10 @@ mod audit_invariants {
         let mut named = vec![false; regions.len()];
         for (start, r) in regions.iter().enumerate() {
             let Region::Jumbf {
-                en, z: 1, data: first, ..
+                en,
+                z: 1,
+                data: first,
+                ..
             } = r
             else {
                 continue;
@@ -589,10 +592,7 @@ mod audit_invariants {
             let mut members = vec![start];
             let mut next_z = 2u32;
             for (at, later) in regions.iter().enumerate().skip(start + 1) {
-                let Region::Jumbf {
-                    en: e, z, data, ..
-                } = later
-                else {
+                let Region::Jumbf { en: e, z, data, .. } = later else {
                     continue;
                 };
                 if e != en {

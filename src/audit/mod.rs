@@ -501,32 +501,17 @@ fn audit_jpeg(data: &[u8], embedded: bool) -> FileAudit<'_> {
             Err(_) => failed = failed.saturating_add(1),
         }
     }
-    // The `En` of every C2PA store seen so far (DEC-006 amendment of
-    // 2026-12-08, rule 2): a later segment of the same `En` with `Z` > 1 is
-    // part of it. A `Z` > 1 segment that comes before its `Z` = 1 segment is
-    // `Jumbf`: ExifTool's behaviour for that order is not measured (SPEC-059).
-    let mut c2pa_ens: Vec<u16> = Vec::new();
+    // Which JUMBF regions belong to a C2PA store: a `Z` = 1 segment and its
+    // run of continuations (DEC-006 amendment of 2026-12-08, rule 2).
+    let c2pa_regions = c2pa_regions(meta.regions());
     for (index, region) in meta.regions().iter().enumerate() {
         let (kind, segment) = match *region {
             Region::Xmp { segment, .. } => (RegionKind::Xmp, segment),
             Region::ExtendedXmp { segment, .. } => (RegionKind::ExtendedXmp, segment),
             Region::Icc { segment, .. } => (RegionKind::Icc, segment),
             Region::Iptc { segment, .. } => (RegionKind::Iptc, segment),
-            Region::Jumbf {
-                segment,
-                en,
-                z,
-                data,
-            } => {
-                let c2pa = if z == 1 {
-                    is_split_c2pa_store(meta.regions().get(index..).unwrap_or_default(), en, data)
-                } else {
-                    z > 1 && c2pa_ens.contains(&en)
-                };
-                if c2pa && z == 1 && !c2pa_ens.contains(&en) {
-                    c2pa_ens.push(en);
-                }
-                let kind = if c2pa {
+            Region::Jumbf { segment, .. } => {
+                let kind = if c2pa_regions.get(index).copied().unwrap_or(false) {
                     RegionKind::C2pa
                 } else {
                     RegionKind::Jumbf
@@ -575,43 +560,78 @@ fn audit_jpeg(data: &[u8], embedded: bool) -> FileAudit<'_> {
     )
 }
 
-/// Whether the JUMBF box that starts in `first` (a `Z` = 1 segment of instance
-/// `en`, the head of `rest`) is a C2PA manifest store. A box too long for one
-/// segment is split: each later segment of the same `En` with `Z` > 1 repeats
-/// the box's `LBox` and `TBox` (JPEG XT) and carries the next bytes, so the box
-/// is `first` followed by those bytes. A later segment that does not repeat
-/// the first segment's `LBox` and `TBox` adds nothing. The rule reads only the
-/// first 32 bytes of the box and its length, so nothing is copied beyond them.
-fn is_split_c2pa_store(rest: &[Region<'_>], en: u16, first: &[u8]) -> bool {
-    let mut total = first.len();
-    let mut prefix: Vec<u8> = first.iter().copied().take(c2pa::PREFIX_LEN).collect();
-    let repeated = first.get(..JUMBF_REPEATED_HEADER);
-    for region in rest {
+/// Which of `regions` are the segments of a C2PA manifest store (DEC-006
+/// amendment of 2026-12-08, rule 2). The result has one entry per region.
+///
+/// A `Z` = 1 JUMBF segment starts a run: the later segments of the same `En`
+/// with `Z` = 2, 3, ... in that order, with no gap, each repeating the first
+/// segment's 8-byte `LBox` and `TBox`. The run ends at the first same-`En`
+/// segment that breaks this (a gap, a duplicate, no header, or a new `Z` = 1);
+/// segments of other `En` values do not end it. The box is the first segment
+/// followed by each continuation without its repeated header, judged by rule 1;
+/// when it is a store, every segment of the run is named `c2pa`. A `Z` > 1
+/// segment that is in no run (including one before its `Z` = 1 segment) is not.
+///
+/// ExifTool 13.55 reads a `Z` = 2 segment that comes before its `Z` = 1 segment
+/// as part of the store; we do not (DEC-006 rule 4, a recorded difference,
+/// fixture `jpeg-split-out-of-order`).
+///
+/// Only the first [`c2pa::PREFIX_LEN`] bytes of a box and its length are
+/// needed, so no box is copied: at most that many bytes are held at a time.
+/// Time is quadratic in the JUMBF segments (at most `MAX_JPEG_SEGMENTS`).
+fn c2pa_regions(regions: &[Region<'_>]) -> Vec<bool> {
+    let mut named = vec![false; regions.len()];
+    for (start, region) in regions.iter().enumerate() {
         let Region::Jumbf {
-            en: next_en,
-            z,
-            data,
+            en,
+            z: 1,
+            data: first,
             ..
         } = *region
         else {
             continue;
         };
-        if next_en != en || z < 2 {
-            continue;
+        let header = first.get(..JUMBF_REPEATED_HEADER);
+        let mut total = first.len();
+        let mut prefix: Vec<u8> = first.iter().copied().take(c2pa::PREFIX_LEN).collect();
+        let mut run: Vec<usize> = vec![start];
+        let mut next_z = 2u32;
+        for (at, later) in regions.iter().enumerate().skip(start.saturating_add(1)) {
+            let Region::Jumbf {
+                en: later_en,
+                z,
+                data,
+                ..
+            } = *later
+            else {
+                continue;
+            };
+            if later_en != en {
+                continue;
+            }
+            // The first same-`En` segment that is not the next one, or that
+            // does not repeat the header, ends the run.
+            let Some((repeated, body)) = data.split_at_checked(JUMBF_REPEATED_HEADER) else {
+                break;
+            };
+            if z != next_z || header != Some(repeated) {
+                break;
+            }
+            total = total.saturating_add(body.len());
+            let room = c2pa::PREFIX_LEN.saturating_sub(prefix.len());
+            prefix.extend(body.iter().copied().take(room));
+            run.push(at);
+            next_z = next_z.saturating_add(1);
         }
-        let (Some(repeated), Some((header, body))) =
-            (repeated, data.split_at_checked(JUMBF_REPEATED_HEADER))
-        else {
-            continue;
-        };
-        if header != repeated {
-            continue;
+        if c2pa::is_store(&prefix, total) {
+            for member in run {
+                if let Some(slot) = named.get_mut(member) {
+                    *slot = true;
+                }
+            }
         }
-        total = total.saturating_add(body.len());
-        let room = c2pa::PREFIX_LEN.saturating_sub(prefix.len());
-        prefix.extend(body.iter().copied().take(room));
     }
-    c2pa::is_store(&prefix, total)
+    named
 }
 
 /// One located PNG or WebP region, before it becomes an item.
