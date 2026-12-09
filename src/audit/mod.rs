@@ -140,7 +140,8 @@ pub enum RegionKind {
     /// is a `jumd` box of the C2PA type UUID ([`is_c2pa_store`]). Reported as
     /// `c2pa`. Its category is [`Category::Jumbf`] and every preset treats it
     /// as it treats [`RegionKind::Jumbf`]; no manifest is parsed. A JPEG store
-    /// split over several APP11 segments is `C2pa` in every segment.
+    /// split over several APP11 segments is `C2pa` in every segment of the
+    /// store's run (rule 2).
     C2pa,
     /// A Multi-Picture Format image other than the primary (DEC-012).
     EmbeddedImage,
@@ -572,9 +573,11 @@ fn audit_jpeg(data: &[u8], embedded: bool) -> FileAudit<'_> {
 /// when it is a store, every segment of the run is named `c2pa`. A `Z` > 1
 /// segment that is in no run (including one before its `Z` = 1 segment) is not.
 ///
-/// ExifTool 13.55 reads a `Z` = 2 segment that comes before its `Z` = 1 segment
-/// as part of the store; we do not (DEC-006 rule 4, a recorded difference,
-/// fixture `jpeg-split-out-of-order`).
+/// ExifTool 13.55 joins parts that this run does not, and reads the store in
+/// all three cases; we name every segment `jumbf` (DEC-006 rule 4, three
+/// recorded split differences): a `Z` = 2 segment before its `Z` = 1 segment
+/// (fixture `jpeg-split-out-of-order`), `Z` = 1, 3, 2 (`jpeg-split-z-out-of-order`)
+/// and `Z` = 1, 2, 2, 3 (`jpeg-split-duplicate-early`).
 ///
 /// Only the first [`c2pa::PREFIX_LEN`] bytes of a box and its length are
 /// needed, so no box is copied: at most that many bytes are held at a time.

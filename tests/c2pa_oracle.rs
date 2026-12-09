@@ -2,7 +2,7 @@
 //! `c2pa` when it is a C2PA manifest store, in JPEG, PNG and WebP, and `jumbf`
 //! otherwise; judged against ExifTool.
 //!
-//! Twenty-one fixtures (`tests/support/c2pa_shapes.rs`) are read by ExifTool
+//! Twenty-three fixtures (`tests/support/c2pa_shapes.rs`) are read by ExifTool
 //! (`-a -G1 -s -u -JUMBF:JUMDType -Warning`) and by the audit. The judge checks
 //! J1 (our names), J2 (the class of ExifTool's first `JUMDType`), J3 (agreement),
 //! J4 (the recorded differences) and J5 (the warnings) against a hand-typed table. The record

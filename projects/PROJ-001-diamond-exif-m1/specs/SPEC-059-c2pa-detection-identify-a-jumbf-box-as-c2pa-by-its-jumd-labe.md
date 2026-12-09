@@ -181,7 +181,7 @@ The audit names a JUMBF box `c2pa` when it is a C2PA manifest store by the DEC-0
 | region kind | `RegionKind::C2pa`. `region_category(C2pa) = Jumbf`, and `region_name(C2pa) = "c2pa"`. Every in-crate `match` on `RegionKind` handles `C2pa` as it handles `Jumbf`. |
 | wiring | JPEG: a `Jumbf` region with `z == 1` whose `data` passes the detector, and every later `Jumbf` region with the same `en` and `z > 1`, become `C2pa`. PNG `caBX` and WebP `C2PA`: `C2pa` when the chunk data passes. The library's `jpeg::Region`, `png` and `webp` types are unchanged; the decision is made in the audit. |
 | docs | Doc comments: `Region::Jumbf`'s "No C2PA detection is claimed (DEC-006)" becomes a pointer to the amendment. `RegionKind::C2pa` and `is_c2pa_store` cite the rule. Add one README line where the audit's region kinds or JUMBF are described. |
-| oracle test | `tests/c2pa_oracle.rs` plus `tests/support/c2pa_shapes.rs`: 21 code-built fixtures (table below: 15, then 6 split shapes from the verify round), a hand-typed `expect`, a judge, live and replay. |
+| oracle test | `tests/c2pa_oracle.rs` plus `tests/support/c2pa_shapes.rs`: 23 code-built fixtures (table below: 15, then 8 split shapes from the verify rounds), a hand-typed `expect`, a judge, live and replay. |
 | records | `tests/oracle-fixtures/exiftool-c2pa/records.txt`: a header (command lines, ExifTool version), then one `## <fixture>` section per fixture, holding `exiftool -a -G1 -s -u -JUMBF:JUMDType -Warning <file>` lines. Written by a new `oracle_record` section. |
 | fuzz seeds | The `audit` target gets one C2PA seed per container and the split JPEG, through `examples/fuzz_seeds.rs`. |
 | CHANGELOG | `[Unreleased] → Added`: C2PA detection. One sentence on the rule, and that the region is reported as `c2pa` while what the presets keep or remove is unchanged. |
@@ -195,22 +195,24 @@ The audit names a JUMBF box `c2pa` when it is a C2PA manifest store by the DEC-0
 | `jpeg-uuid-only` | `[c2pa]` | c2pa | agree |
 | `jpeg-label-only` | `[jumbf]` | other | agree |
 | `jpeg-split` | `[c2pa, c2pa]` | c2pa | agree |
-| `jpeg-split-other` | `[jumbf, jumbf]` | other | agree (not measured) |
+| `jpeg-split-other` | `[jumbf, jumbf]` | other | agree (measured at the SPEC-059 build) |
 | `jpeg-two-stores` (`En` 1 C2PA, `En` 2 json) | `[c2pa, jumbf]` | c2pa | first agrees |
 | `jpeg-short-jumd` | `[jumbf]` | none (warnings) | agree |
 | `jpeg-lbox0` | `[jumbf]` | none (warnings) | agree |
 | `jpeg-not-first` | `[jumbf]` | c2pa | **difference** |
 | `jpeg-nested` | `[jumbf]` | c2pa | **difference** |
-| `png-c2pa` / `png-other` | `[c2pa]` / `[jumbf]` | c2pa / other | agree (`png-other` not measured) |
-| `webp-c2pa` / `webp-other` | `[c2pa]` / `[jumbf]` | c2pa / other | agree (`webp-other` not measured) |
+| `png-c2pa` / `png-other` | `[c2pa]` / `[jumbf]` | c2pa / other | agree (`png-other` measured at the SPEC-059 build) |
+| `webp-c2pa` / `webp-other` | `[c2pa]` / `[jumbf]` | c2pa / other | agree (`webp-other` measured at the SPEC-059 build) |
 | `jpeg-split-gap` (`Z` 1, 3) | `[jumbf, jumbf]` | none (warning) | agree |
 | `jpeg-two-first-parts` (`En` 1: store, then a split json box) | `[c2pa, jumbf, jumbf]` | c2pa | first agrees |
 | `jpeg-split-out-of-order` (`Z` 2, then `Z` 1) | `[jumbf, jumbf]` | c2pa | **difference** (DEC-006 rule 4) |
 | `jpeg-split-no-header` (`Z` 2 does not repeat the header) | `[jumbf, jumbf]` | none (warning) | agree |
 | `jpeg-split-duplicate-z` (`Z` 1, 2, 2) | `[c2pa, c2pa, jumbf]` | c2pa | first agrees |
 | `jpeg-split-other-en-between` (`En` 2 box between `Z` 1 and 2) | `[c2pa, jumbf, c2pa]` | c2pa | first agrees |
+| `jpeg-split-duplicate-early` (`Z` 1, 2, 2, 3) | `[jumbf, jumbf, jumbf, jumbf]` | c2pa | **difference** (DEC-006 rule 4) |
+| `jpeg-split-z-out-of-order` (`Z` 1, 3, 2) | `[jumbf, jumbf, jumbf]` | c2pa | **difference** (DEC-006 rule 4) |
 
-The last six were added at the SPEC-059 verify round (HANDOFF-149) and measured with ExifTool 13.55. The judge also checks (J5) the warnings: no container warning on any fixture, and at least one JUMBF warning on a `none` row.
+The six before the last two were added at the SPEC-059 verify round (HANDOFF-149), the last two at verify round 2 (HANDOFF-150, fix round HANDOFF-151); all were measured with ExifTool 13.55. The judge also checks (J5) the warnings: no container warning on any fixture, and at least one JUMBF warning on a `none` row.
 
 `jpeg-two-stores` was not measured either. Its row says ExifTool's **first** `JUMDType` is the C2PA one. The judge compares only the first line.
 
@@ -247,7 +249,7 @@ The last six were added at the SPEC-059 verify round (HANDOFF-149) and measured 
   - `render_tests.rs`'s region list includes it.
   - The JSON schema test, if one pins region names, is updated and still passes.
 - [ ] **AC5. Oracle.**
-  - `c2pa_oracle_live` (honours `DIAMOND_EXIF_REQUIRE_ORACLE`) reads all 21 fixtures. `read_file` follows SPEC-058's success rule: exit 0, empty stderr, and `-s3 -FileTypeExtension` equal to the file's extension. Any failure is an `Err`.
+  - `c2pa_oracle_live` (honours `DIAMOND_EXIF_REQUIRE_ORACLE`) reads all 23 fixtures. `read_file` follows SPEC-058's success rule: exit 0, empty stderr, and `-s3 -FileTypeExtension` equal to the file's extension. Any failure is an `Err`.
   - The judge checks, per fixture:
     - (J1) our names equal `ours`;
     - (J2) ExifTool's first `JUMDType` class equals `exiftool`;
