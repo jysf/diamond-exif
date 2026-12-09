@@ -12,5 +12,7 @@ Cycle prompts live in `prompts/SPEC-060-<cycle>.md`.
 - [x] build — HANDOFF-153 (claude-sonnet-5-5): red ff9f5ea5, green 38568848; 45 walk tests + 6 layout tests, 57 heic_boxes seeds, 60 s smoke 214,479 runs clean; PR opened against main (not merged)
 - [x] verify — HANDOFF-154 (claude-opus-5-5): ⚠ PUNCH LIST at d7782fc, 3 items (M: a too-small uuid box before meta ends the walk, reading less than ExifTool; S: first idat wins where ExifTool uses the last; S: iloc loop records after a halt); DEC-025 clarifications 2 and 5 reworded, 10 added
 - [x] build (fix round 1) — HANDOFF-155 (claude-sonnet-5-5): red 4054b699, green 13cc3b1f; 3 punch items and 5 nits done; mutants fail named tests; PR #105 updated (not merged)
-- [ ] verify (round 2)
+- [x] verify (round 2) — HANDOFF-156 (claude-opus-5-5): ⚠ PUNCH LIST at cdc0815, 1 S item (the iref halt check has no test; mutant survives); no code defect; all three round-1 items closed and re-measured against ExifTool
+- [ ] build (fix round 2) — HANDOFF-157 (claude-sonnet-5-5): test only
+- [ ] verify (round 3)
 - [ ] ship

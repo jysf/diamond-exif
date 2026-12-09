@@ -6,7 +6,7 @@
 task:
   id: SPEC-060
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,20 @@ cost:
       duration_minutes: 13
       recorded_at: 2026-12-08
       notes: "tokens_total is null: a delegated implementer has no token meter; the orchestrator records it from the harness task notification. tokens_total 160,814 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 39 tool uses, duration_ms 753,886, 12.6 minutes rounded up; the agent had written 40)."
+    - cycle: verify
+      handoff: HANDOFF-156
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 148915
+      estimated_usd: null
+      duration_minutes: 14
+      recorded_at: 2026-12-08
+      notes: "Round 2 verified at cdc0815: punch list, 1 item (S), the iref halt is untested. tokens_total null: the orchestrator records it from the harness task notification. tokens_total 148,915 and duration_minutes 14 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 45 tool uses, duration_ms 837,483, 14.0 minutes rounded up; the agent had written 45)."
   totals:
-    tokens_total: 537476
+    tokens_total: 686391
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-060: HEIC box walker: ISOBMFF boxes, size and `largesize`, full boxes, depth bound, `iinf`/`iloc`/`iref` read, extents checked, tolerant issues, the `heic_boxes` fuzz target (DEC for the ISOBMFF walk, modelled on DEC-017 and DEC-019)

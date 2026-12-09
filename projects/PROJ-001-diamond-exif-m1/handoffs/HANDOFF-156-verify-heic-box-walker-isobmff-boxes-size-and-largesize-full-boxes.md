@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 148915             # REAL combined count — recorded by the orchestrator from the harness
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 45
+  duration_minutes: 14
   branch: chore/spec-060-heic-box-walker
   pr: 105
   completed_at: 2026-12-08         # YYYY-MM-DD
-  notes: "Round 2 verified at cdc0815: punch list, 1 item (S), the iref halt is untested. tokens_total null: the orchestrator records it from the harness task notification."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Round 2 verified at cdc0815: punch list, 1 item (S), the iref halt is untested. tokens_total null: the orchestrator records it from the harness task notification. tokens_total 148,915 and duration_minutes 14 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 45 tool uses, duration_ms 837,483, 14.0 minutes rounded up; the agent had written 45)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-156: HEIC box walker (SPEC-060) (verify, round 2)
