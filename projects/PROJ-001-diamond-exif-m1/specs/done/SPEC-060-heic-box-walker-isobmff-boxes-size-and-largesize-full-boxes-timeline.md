@@ -14,5 +14,5 @@ Cycle prompts live in `prompts/SPEC-060-<cycle>.md`.
 - [x] build (fix round 1) — HANDOFF-155 (claude-sonnet-5-5): red 4054b699, green 13cc3b1f; 3 punch items and 5 nits done; mutants fail named tests; PR #105 updated (not merged)
 - [x] verify (round 2) — HANDOFF-156 (claude-opus-5-5): ⚠ PUNCH LIST at cdc0815, 1 S item (the iref halt check has no test; mutant survives); no code defect; all three round-1 items closed and re-measured against ExifTool
 - [x] build (fix round 2) — HANDOFF-157 (claude-sonnet-5-5): test only
-- [ ] verify (round 3)
-- [ ] ship
+- [x] verify (round 3) — HANDOFF-158 (claude-opus-5-5): ✅ APPROVED at dd6e04c; iref halt mutant killed, src unchanged since cdc0815, CI 29/29
+- [x] ship — 2026-12-08 (claude-opus-5-5): 875,650 tokens over 6 metered sessions against 650,000 estimated; complexity M → L; DEC-025 (with ten clarifications) accepted on merge

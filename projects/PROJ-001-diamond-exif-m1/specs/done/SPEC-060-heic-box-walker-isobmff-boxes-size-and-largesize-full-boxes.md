@@ -6,19 +6,19 @@
 task:
   id: SPEC-060
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -119,10 +119,30 @@ cost:
       duration_minutes: 17
       recorded_at: 2026-12-08
       notes: "tokens_total null: the orchestrator records it from the harness. Test-only round; src/ unchanged. tokens_total 94,719 and duration_minutes 17 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 26 tool uses, duration_ms 962,081, 16.0 minutes rounded up to 17)."
+    - cycle: verify
+      handoff: HANDOFF-158
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 94540
+      estimated_usd: null
+      duration_minutes: 19
+      recorded_at: 2026-12-08
+      notes: "tokens_total null: the subagent cannot read its own transcript; the orchestrator records it from the agent result. Approved at dd6e04c4. tokens_total 94,540 and duration_minutes 19 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 25 tool uses, duration_ms 1,121,244, 18.7 minutes rounded up; it includes waiting on the PR checks, which the verifier ran as check 5; it superseded interim figures of 84,083 and 87,674; the agent had written 40)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-08
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-020's orchestration cost at its close)."
   totals:
-    tokens_total: 781110
+    tokens_total: 875650
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 7
+shipped_at: 2026-12-08
 ---
 
 # SPEC-060: HEIC box walker: ISOBMFF boxes, size and `largesize`, full boxes, depth bound, `iinf`/`iloc`/`iref` read, extents checked, tolerant issues, the `heic_boxes` fuzz target (DEC for the ISOBMFF walk, modelled on DEC-017 and DEC-019)
@@ -330,31 +350,25 @@ At red, the walker is a stub that returns `Err(NotIsobmff)` for everything, so e
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure the shapes behind every gap the DEC leaves, not only the shapes the DEC names. The design measured 58 shapes, and every one held in build and verify. The two real defects came from nine edge cases the DEC was silent on, which the builder decided without an oracle. Two of them read less than ExifTool: a small `uuid` box before `meta` ended the walk, and the first `idat` won where ExifTool uses the last. A design that asks "what does the walker do when there are two of X, or X is smaller than its header?" for each box it parses would have measured both.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-025 is proposed and accepted on merge, including its ten clarifications (nine from the build, as reworded at verify, and one from verify). For the STAGE-020 close's signals walk:
+   - **New candidate, N=1:** builder-decided gaps in a DEC need an oracle check. A rule a builder writes where the DEC is silent should be measured against ExifTool before verify, especially in the direction of reading less. Here it caught 2 of 9.
+   - **SPEC-059's candidate reaches N=2:** "a rule that stops on a condition needs a test with a valid element after it". This round showed the variant "a halt check needs a test per loop".
+   - **Handoff constraints worth naming for builders:** the `lossy-ok` marker for `from_utf8_lossy` in tests, and the three exhaustive `Error` index tables that need every new variant. This is the builder's reflection, as process debt.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. SPEC-061 inherits the item-resolution questions recorded in DEC-025:
+   - the later duplicate wins;
+   - zero-length extents;
+   - method 1 resolves against the last `idat`;
+   - method 2 and external references are refused.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+   One optional, small improvement: the fuzz model could also compare reference counts. Only a unit test pins the `iref` halt today. It can be folded into SPEC-061 or SPEC-062.
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+4. **Where was the worst defect caught?**
+   — verify
+
+5. **What can a user do now that they couldn't before?**
+   — `exif-core` users can walk a HEIC file's ISOBMFF boxes, `ftyp`, and every top-level `meta`'s item tables (items, locations with checked extents, references) through `exif_core::heic`. Before, they got nothing. The walker reads the 58 shapes measured against ExifTool 13.55 as DEC-025 says, and is fuzzed by `heic_boxes`. The audit and CLI do not read HEIC yet (SPEC-063).

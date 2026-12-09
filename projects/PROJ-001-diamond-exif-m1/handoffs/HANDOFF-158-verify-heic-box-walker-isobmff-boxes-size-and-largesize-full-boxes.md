@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 94540              # REAL combined count — recorded by the orchestrator from the harness
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 40
+  duration_minutes: 19
   branch: chore/spec-060-heic-box-walker
   pr: 105
   completed_at: 2026-12-08         # YYYY-MM-DD
-  notes: "tokens_total null: the subagent cannot read its own transcript; the orchestrator records it from the agent result. Approved at dd6e04c4."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total null: the subagent cannot read its own transcript; the orchestrator records it from the agent result. Approved at dd6e04c4. tokens_total 94,540 and duration_minutes 19 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 25 tool uses, duration_ms 1,121,244, 18.7 minutes rounded up; it includes waiting on the PR checks, which the verifier ran as check 5; it superseded interim figures of 84,083 and 87,674; the agent had written 40)."
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-158: HEIC box walker (SPEC-060) (verify, round 3)
