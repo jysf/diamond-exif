@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-08
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-059
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                 # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 75
+  branch: chore/spec-059-c2pa-detection
+  pr: 104
+  completed_at: 2026-12-08
+  notes: "Verified at b3ecb3c. tokens_total null: the orchestrator records the harness figure. Punch list of 5 S items."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -193,38 +193,122 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-059-c2pa-detection`, https://github.com/jysf/diamond-exif/pull/104. Verified at `b3ecb3c` (merge base with origin/main `7b10c2e`).
+- **Completed at:** 2026-12-08
+- **All acceptance criteria met?** Mostly. AC1, AC3, AC4, AC5, AC6, AC7, AC9 and the AC8 gates hold. AC8's seed part was not done (deviation 2, open question). Two of my own mutants survive, and the split-store measurements below show three differences from ExifTool that nothing records.
+- **For `verify`:** ⚠ **PUNCH LIST** (5 items, all S, listed at the end). No defect changes behaviour outside the region name: category, severity, preview and strip are byte-for-byte unchanged (check 3).
+
+Scratch work: clean clones at `/private/tmp/claude-501/spec059-verify/clone` (tip `b3ecb3c`) and `.../main` (`7b10c2e`), each with its own `CARGO_TARGET_DIR`. Toolchain 1.90.0, clippy on stable 1.100.1, ExifTool 13.55 run only, never with `-m`.
+
+#### Check 1: the detector is the rule
+
+- `is_c2pa_store` / `is_store` (`src/audit/c2pa.rs:38-80`) match DEC-006 rule 1 exactly: `TBox` `jumb`; `LBox` from a u32, `>= 8` and `<= total` (so 0 and 1 are out); the first child read at offset 8 must be `jumd` with `LBox >= 24` and `<= LBox - 8`; then the full 16 bytes are compared with the named `C2PA_STORE_UUID`. Only `.get`, slice patterns and `saturating_sub`; no indexing, no arithmetic that can overflow, no `unwrap`. Both clippy runs are clean under the deny set.
+- My scratch test (not committed): every prefix length 0..=40 of a 38-byte minimal store gives `false` for 0..=37 and `true` for 38..=40 (trailing bytes allowed). `LBox` `u32::MAX` in the outer box, the `jumd` or both gives `false`. 200,000 xorshift inputs of length 0..79 (half with planted `jumb`/`jumd`/UUID) go through `is_c2pa_store` and `audit` with no panic (0 hits, as the `LBox` values are random).
+
+#### Check 2: split-store reassembly
+
+`is_split_c2pa_store` (`src/audit/mod.rs:585-615`) scans the regions from the `Z` = 1 segment on, appends (up to 32 bytes of prefix) the body of every later segment of the same `En` with `Z >= 2` whose first 8 bytes equal the first segment's, and sums lengths for the `LBox <= total` test. The naming of `Z` > 1 segments (`mod.rs:524`) uses only "the `En` is in `c2pa_ens`".
+
+- Bounds: the copy is at most 32 bytes per `Z` = 1 segment (`PREFIX_LEN`), never the box; time is O(n²) in JUMBF regions, n <= `MAX_JPEG_SEGMENTS` = 4096, so at most ~8.4 M cheap iterations, and `c2pa_ens` is at most n `u16`s. Bounded. The small owned prefix does not break DEC-002: regions and items still borrow the input; only a 32-byte scratch buffer is owned.
+- Behaviour, each **measured** with ExifTool 13.55 (`-a -G1 -s -u -JUMBF:JUMDType -Warning`, all exit 0, empty stderr) on files I built (`/private/tmp/claude-501/spec059-verify/gen_split.py`, `gen2.py`):
+
+| case | ExifTool first `JUMDType` / warning | ours (tip) | |
+|---|---|---|---|
+| 3 parts, UUID straddling Z1/Z2 | c2pa | c2pa ×3 | agree |
+| gap: Z 1 and 3, no 2 | none; `Invalid JUMBF size or missing JUMBF chunk` | **c2pa, c2pa** | **differs** |
+| duplicate Z 2 | c2pa; same warning | c2pa ×3 | agree (class) |
+| Z 2 before an incomplete Z 1 | **c2pa** (ExifTool reassembles out of order) | **jumbf, jumbf** | **differs** (AC2's "not measured" is now measured) |
+| continuation not repeating `LBox`/`TBox` | none; warning | jumbf, jumbf | agree |
+| continuation not repeating, 8 junk bytes instead | none; warning | jumbf, jumbf | agree (kills M9 below) |
+| `LBox` 4 beyond the reassembled data | none; warning | jumbf, jumbf | agree (kills M10 below) |
+| En 1 split, an En 2 box between its segments | c2pa; `Duplicate JUMBF sequence number` | c2pa, jumbf, c2pa | agree |
+| two `Z` = 1 boxes with `En` 1 (C2PA, then json split in 2) | c2pa then **json** for the second store | c2pa, jumbf, **c2pa** | **differs**: the json store's continuation is named `c2pa` |
+| Z 1 only, `LBox` beyond it | none; warning | jumbf | agree |
+
+None of the three differences changes category, preview or strip (all are `Jumbf`), but none is recorded.
+
+#### Check 3: nothing else changes (AC3)
+
+- Every in-crate `match` on `RegionKind`: `region_category` (`category.rs:217`, `Jumbf | C2pa`), `region_name` (`report/mod.rs:442`); `preview.rs:191` and `write/verify.rs:276,476,777` match on `Carrier`/`RawProfile`/`Trailer` with `_`/Debug arms, where `C2pa` falls exactly where `Jumbf` did. The writer decides by `SegmentKind`/`ChunkClass` (`write/jpeg.rs:191`, `write/webp.rs:193`, `policy.rs:292`), not `RegionKind`.
+- `exif-audit` built at `7b10c2e` and at `b3ecb3c` over 4,209 files (every `fuzz/seeds/*` file, the 15 fixtures, my 10 split files): with `--json` per file, 11 files differ and all 11 are identical once `c2pa` is replaced by `jumbf`. Run over the same tree with `--inventory` under all six `--policy` values and all three formats (18 runs): exit codes equal (3), output identical modulo the name.
+- `exif_core::strip` under the five presets over the fixtures, the split files and `fuzz/seeds/audit` (263 files, 1,315 results): output-byte hashes and removal lists identical between the two trees.
+- WebP carrier row (`tests/support/webp_carriers.rs:220`): its payload is a `jumb` whose first child is a `jumd` of the C2PA UUID with label `c2pa` (`webp_carriers.rs:383-396`), so it is a real store by rule 1 and `c2pa` is right. Its category stays `jumbf`.
+
+#### Check 4: oracle and records (AC5, AC6)
+
+- J1 to J4 (`tests/support/c2pa_shapes.rs:438-480`) are as the spec says; J3 compares only `ours[0]` and the first `JUMDType`, as written.
+- `read_file` (`c2pa_shapes.rs:330-369`) checks exit 0, empty stderr for both runs and `-s3 -FileTypeExtension` equal to the extension.
+- Truncated files, measured: a WebP cut by 10, 40 or 76 bytes, a PNG cut by 40 or 88, a JPEG cut by 40 or 61 all exit 0 with empty stderr, the right extension, and only a container warning on stdout (`Error reading RIFF file (corrupted?)`, `Corrupted PNG image`, `JPEG format error`). They read as success with class `none`. For the `c2pa`/`other` rows J2 catches that. For the two `none` rows (`jpeg-short-jumd`, `jpeg-lbox0`) the judge would pass a file ExifTool never parsed; only `committed_records_match_live`'s byte comparison of the warning text guards them. That is a real gap (punch item 5).
+- In the worktree with `DIAMOND_EXIF_REQUIRE_ORACLE=1`: `c2pa_oracle_live`, `committed_records_match_live`, `c2pa_records_replay`, all seven `red_*` tests and their controls pass. Each red edit retypes or inserts the line it names and asserts the control judges `Ok` first.
+- `just oracle-record` twice in the scratch clone: both print `wrote the c2pa record`; `git status` is clean after each, so no record (c2pa or other) changes.
+
+#### Check 5: mutants (AC7), in the scratch clone
+
+Run: `cargo test --no-fail-fast --lib --test c2pa_oracle --test webp_carriers --test strip_webp`. For M1, M3 and M4, `PREFIX_LEN` was raised so the mutant could read past 32 bytes.
+
+| mutant | killed by (first failure) |
+|---|---|
+| M1 label not UUID | `audit::c2pa::tests::the_type_decides_not_the_label` (+ 8 more incl. `c2pa_records_replay`): `assertion failed: is_c2pa_store(&b)` |
+| M2 first 4 UUID bytes | **only** `a_uuid_differing_anywhere_is_not_a_store`: `byte 4 differs` (no oracle fixture covers it) |
+| M3 every child | `the_description_box_must_be_the_first_child`, `c2pa_oracle_live`, `c2pa_records_replay`, harness test: `assertion failed: !is_c2pa_store(&b)` |
+| M4 nested | `a_store_inside_another_superbox_is_not_detected`, replay, live, harness: `assertion failed: !is_c2pa_store(&b)` |
+| M5 no carry to Z > 1 | `a_split_store_names_both_segments` (+ 5): `left: [C2pa, Jumbf]` |
+| M6 carry whatever En | **only** `a_continuation_follows_only_a_c2pa_first_part_with_its_own_en`: `left: [C2pa, C2pa, C2pa]` |
+| M7 accept LBox 0 | `the_outer_length_must_be_a_real_length`, replay, live, harness: `LBox 0` |
+| own: no `En` filter in reassembly | `a_split_store_needs_every_part_to_repeat_the_header`: `left: [C2pa, Jumbf]` |
+| own: no reassembly (`is_c2pa_store(data)` on Z 1) | `a_split_store_names_both_segments`, replay, live, harness: `left: [Jumbf, Jumbf]` |
+| own: `C2pa` → `Category::OtherSegment` | `region_kinds_map_to_the_dec_008_categories`, `nothing_else_changes`, webp carrier tests, harness: `left: OtherSegment` |
+| own: `region_name(C2pa)` = `"jumbf"` | `report_names_are_pinned`, replay, live |
+| **own M9: drop the header-repeat check** (`mod.rs:607` → `if false`) | **survives** (exit 0) |
+| **own M10: `total` counts the repeated header** (`mod.rs:610`, `body.len()` → `data.len()`) | **survives** (exit 0) |
+
+#### Check 6: fuzz (deviation 2)
+
+- Planted fault: PNG `caBX` C2PA store named `Jumbf` in the library (`mod.rs:723`). `cargo +nightly fuzz run audit` on `png-c2pa.png` crashes at `audit_invariants.rs:2022`: `audit invariants violated: [("inventory", "items[0]: got ... kind: \"Jumbf\" ... want ... kind: \"C2pa\" ...`. The model catches it, and `the_audit_fuzz_harness_agrees_on_every_fixture` fails on the same plant (as M5, M3, M4, M7 and the category mutant show).
+- 60 s smokes (scratch clone, `just fuzz-smoke`): `audit` 186,971 runs, `jpeg_segments` 137,186 runs, both `Done ... in 61 second(s)`, no crash.
+- Seed gap, evidence only: 3 of the 240 `fuzz/seeds/audit` files hold the bytes `jumb` (`jpeg-icc-iptc-jumbf`, `jpeg-jumbf-header`, `jpeg-signatures-under-wrong-marker`). None holds a `jumd` box or the C2PA UUID, so no audit seed reaches the true branch of `is_c2pa_store` or the split reassembly. The fuzzer must synthesise a 16-byte UUID compare by mutation. The `rewrite_jpeg`/`rewrite_webp` seeds hold C2PA stores, but behind the rewrite harness's selector byte, so they are not images to `audit`. `jpeg_segments` never calls the audit. So the coverage gap is real; the fixture-driven harness test only partly fills it.
+
+#### Check 7: docs and DEC
+
+- DEC-006 amendment rules 1, 3 and 4 match the code. Rule 2's JPEG bullet says the box is reassembled from continuations "that repeat them" and that "Each of those later segments is part of the same store". The code names **every** `Z` > 1 segment of a C2PA `En` `c2pa`, repeated header or not (`mod.rs:524`; pinned by the unit test at `c2pa.rs:413`, `app11(1, 2, b"tail")` → `C2pa`). This contradicts the rule's wording (punch item 3). Rule 2 is also silent on order, gaps and reused `En`, where ExifTool differs (check 2).
+- `Region::Jumbf` doc (`jpeg/metadata.rs:181-183`), `RegionKind::Jumbf`/`C2pa` docs, the README line and the CHANGELOG entry are accurate, except the `mod.rs:506` comment and the `c2pa.rs:425` doc still say ExifTool's out-of-order behaviour is "not measured"; it is now measured and differs.
+- `fuzz/Cargo.lock`: `git diff origin/main -- fuzz/Cargo.lock` is empty. The only record change on the branch is the new `exiftool-c2pa/records.txt`.
+
+#### Check 8: gates at `b3ecb3c` (worktree)
+
+- `just lint` exit 0; `cargo fmt --check` exit 0; `cargo +stable clippy --all-targets -- -D warnings` exit 0 (clippy 0.1.100, also re-run in a fresh target dir); `just lint-fuzz` exit 0, `git status` clean after.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, 54 suites, **1,980 passed, 0 failed, 28 ignored, 0 `SKIP` lines**.
+- `just validate`: exit 0 (`60 artifact(s) ... valid`).
+- `gh pr checks 104`: 28 of 28 pass, head `b3ecb3c`.
+
+#### Punch list
+
+1. **S. Add the M9 kill case.** `src/audit/c2pa.rs:449` (`a_split_store_needs_every_part_to_repeat_the_header`): add a continuation that does not repeat `LBox`/`TBox` but carries 8 other bytes before the rest, so the reassembled length reaches `LBox`. Expect `[Jumbf, Jumbf]` (ExifTool: no `JUMDType`, `Invalid JUMBF size or missing JUMBF chunk`). Today removing `mod.rs:607`'s check passes every test.
+2. **S. Add the M10 kill case.** Same test: a split store whose `LBox` (repeated in both segments) is 1 to 8 bytes beyond the reassembled data. Expect `[Jumbf, Jumbf]` (ExifTool agrees). Today counting the repeated header into `total` (`mod.rs:610`) passes every test.
+3. **S. Make rule 2 and the code say the same thing about non-repeating continuations.** `decisions/DEC-006-...md:98` says only continuations that repeat the header are part of the store; `src/audit/mod.rs:521-525` names every `Z` > 1 segment of the `En` `c2pa`. Either reword the DEC (any `Z` > 1 segment of that `En` is named `c2pa`; only repeating ones are reassembled) or require the header repeat for the name too. jysf's call, as the DEC is proposed.
+4. **S. Record the three measured split differences.** In DEC-006 rule 4 and the doc comments at `src/audit/mod.rs:504-507` and `src/audit/c2pa.rs:424-425`: (a) a `Z` = 2 before an incomplete `Z` = 1 is read as C2PA by ExifTool, `jumbf` by us; (b) a `Z` gap (1, 3) is unreadable to ExifTool, `c2pa` to us; (c) when two `Z` = 1 boxes share an `En`, the second box's continuations are named after the first. Optionally add fixtures for them to the oracle table as `Difference` rows, or tighten the code (contiguous `Z`; reset per `Z` = 1). The orchestrator decides which.
+5. **S. Close the `none`-row judge gap.** `tests/support/c2pa_shapes.rs:438` (`judge`): for a row whose class is `None`, require a JUMBF-specific warning (a `Warning` line containing `JUMD` or `JUMBF`). Also fail on a container-level warning (`JPEG format error`, `Corrupted PNG image`, `Error reading RIFF file`). Add a red-proof that swaps `jpeg-short-jumd`'s warnings for `JPEG format error`. Today that edit judges `Ok`.
+
+Evidence only, not punch items: M2 and M6 are each killed by a single unit test, with no oracle fixture behind them. The audit seed gap is above (check 6), for the question `spec-059-audit-seeds-vs-pinned-records`.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The verifier cannot read its own usage; the orchestrator records the harness figure.
+- **Estimated USD:** null
+- **Duration (minutes):** ~75
+- **Source of the number:** harness report (to be recorded by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none by the verifier. All scratch work was in `/private/tmp/claude-501/spec059-verify/`; the worktree was left clean apart from this file.
+- **Follow-up work identified:** the five punch items; the audit-seed question (with the coverage evidence above).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
+   — Nothing blocking. "Measure one split case" was open-ended; measuring ten turned up three differences, so a list of split shapes in the design would have caught them before build.
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
+   — The JPEG XT rules for `Z` order, gaps and `En` reuse. DEC-006 rule 2 leaves them open and the code picks one reading.
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the split-shape generator first. It fed checks 2 and 3 and the mutant kill cases at once.
