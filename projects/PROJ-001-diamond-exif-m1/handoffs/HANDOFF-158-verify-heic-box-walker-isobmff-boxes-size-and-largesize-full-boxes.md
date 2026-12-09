@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-08
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-060
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 40
+  branch: chore/spec-060-heic-box-walker
+  pr: 105
+  completed_at: 2026-12-08         # YYYY-MM-DD
+  notes: "tokens_total null: the subagent cannot read its own transcript; the orchestrator records it from the agent result. Approved at dd6e04c4."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -139,38 +139,89 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-060-heic-box-walker`, https://github.com/jysf/diamond-exif/pull/105
+- **Completed at:** 2026-12-08
+- **All acceptance criteria met?** yes. All six checks pass.
+- **For `verify`:** ✅ **APPROVED at `dd6e04c4cfbf230620b8e5a5a669f58732916eb4`**. This is the tip that was verified. The only commit after it is this handback, which changes docs only.
+
+#### 1. The diff since `cdc0815` touches only tests and docs
+
+- `git diff cdc0815 HEAD -- src fuzz` is empty (0 lines).
+- `git diff --stat cdc0815 HEAD` lists 7 files. Six are under `projects/` (handoffs and the timeline). The seventh is `tests/heic_walk.rs` (+28).
+
+#### 2. The new case is sound
+
+- The case is at `tests/heic_walk.rs` 1638–1664, the `iref` part of `a_halt_stops_recording_in_every_table_loop`.
+- The `iloc` has 65,535 unique items and there is no `iinf`, so `items` reaches 65,535.
+- The `iref` has three `cdsc` children:
+  - Child 1 takes `bump_item` to 65,536, which is `MAX_HEIC_ITEMS` (`src/heic/mod.rs:45`), and it is pushed.
+  - On child 2, `items >= MAX_HEIC_ITEMS`, so `halt(TooManyItems)` runs. `read_iref_child` returns `false` (`src/heic/walk.rs:806–808`), and that ends the `iref`.
+  - Child 3 is never read.
+- So `TooManyItems` is the last issue and `references().len() == 1`. Both hold at the tip: the test passes in the gate run.
+
+#### 3. The mutant is killed
+
+The mutant was formed in a scratch clone (`/private/tmp/claude-501/spec060-verify3/repo`, at `dd6e04c4`, `CARGO_TARGET_DIR=/private/tmp/claude-501/spec060-verify3/target`). It replaces `walk.rs:806–808` with `let _ = self.bump_item(raw.offset);`. Result:
+- `a_halt_stops_recording_in_every_table_loop` panicked at `tests/heic_walk.rs:1664:5`, with `left: 2`, `right: 1`.
+- `heic_walk`: 45 passed, 1 failed.
+
+#### 4. The other halt mutants are still killed
+
+These ran in the same scratch clone with `cargo test --release --test heic_walk` and `--test fuzz_layout -- heic`. The source was restored after each one.
+
+| mutant | edit | killed by |
+|---|---|---|
+| F3 | delete the `if self.halted { return; }` after `DuplicateItem` in `iloc` (`walk.rs:903–905`) | `a_halt_stops_recording_in_every_table_loop` `heic_walk.rs:1616`, `left: 65531, right: 1025` |
+| L1 | `iloc` `bump_item` → `let _ = …` (`walk.rs:890–892`) | `caps_at_the_edge` `heic_walk.rs:1490`, `left: 65537, right: 65536` |
+| L2 | delete the extent-cap `return None;` (`walk.rs:941`) | `caps_at_the_edge` `heic_walk.rs:1556` |
+| L3 | delete the `read_infe` `if self.halted { return; }` (`walk.rs:727–729`) | `a_halt_stops_recording_in_every_table_loop` `heic_walk.rs:1636`, `left: 1026, right: 1025` |
+
+Each failure site and value matches round 2 (HANDOFF-156). The `fuzz_layout -- heic` subset passed under every mutant (6 passed), so `heic_walk` is the suite that kills them.
+
+#### 5. Gates at the tip (worktree, `RUSTUP_TOOLCHAIN=1.90.0`)
+
+| gate | result |
+|---|---|
+| `just lint` | rc 0 |
+| `just lint-fuzz` | rc 0; `git status --short` empty afterwards |
+| `cargo fmt --check` | clean |
+| stable clippy (`cargo +stable clippy --all-targets --all-features -- -D warnings`) | clean |
+| `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` | rc 0; **2,042 passed, 0 failed, 28 ignored**, summed over 55 `test result` lines; **0** `SKIP` lines. These match HANDOFF-157's figures. |
+| `just validate` | rc 0 (60 artifacts with valid front matter, 270 parse) |
+| `gh pr checks 105` at `dd6e04c4` | **29/29 pass**, including `test (with pinned ExifTool, oracle REQUIRED)` (17m47s) and `MSRV (1.90.0)` |
+| `fuzz/Cargo.lock` against `origin/main` | unchanged (`git diff --quiet` rc 0) |
+
+#### 6. The worktree's `src/` is byte-identical to `cdc0815`
+
+- `git diff cdc0815 HEAD -- src` is empty.
+- `git diff cdc0815 -- src` (working tree) is empty.
+- `git status --short` is empty.
+- No mutant was formed in the worktree.
+
+#### Nits
+
+- None.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A subagent cannot read its own transcript, so the orchestrator records the figure from the agent result.
+- **Estimated USD:** null
+- **Duration (minutes):** about 40, most of it spent on the local oracle test run and on waiting for the oracle CI job.
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The handoff gave line ranges and named the mutants. Round 2's table supplied the exact edits and the expected failure sites.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would start the slow oracle test run and the CI wait first, then run the mutants while they finish.
