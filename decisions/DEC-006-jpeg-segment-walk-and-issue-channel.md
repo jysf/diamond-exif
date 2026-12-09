@@ -95,7 +95,8 @@ The JPEG layer now also locates `EmbeddedImage` (Multi-Picture Format), `Comment
 
 1. **The rule.** A JUMBF box is a C2PA manifest store when it is a `jumb` superbox with a 32-bit `LBox` of at least 8 and within its data, whose **first** child is a `jumd` box whose 16-byte type is the C2PA store UUID `63327061-0011-0010-8000-00AA00389B71`. The label, the toggles and the other children are not read. This follows ISO/IEC 19566-5 (the description box is the first child) and the C2PA specification (the store is identified by its type).
 2. **Where it is applied.**
-   - **JPEG:** an APP11 `JP` segment with `Z` = 1 whose data starts with such a box. Each later segment with the same `En` and `Z` > 1 is part of the same store.
+   - **JPEG:** an APP11 `JP` segment with `Z` = 1 whose box is such a store. The box is reassembled first: the `Z` = 1 data, then the data after the repeated 8-byte `LBox`/`TBox` of each later segment with the same `En` and `Z` > 1 that repeats them. Each of those later segments is part of the same store.
+   - A split store's `Z` = 1 segment holds only the first part of the box, so its `LBox` lies beyond that segment's data. Rule 1's "within its data" applies to the reassembled box. (Found at the SPEC-059 build, 2026-12-08.)
    - **PNG:** a `caBX` chunk whose data starts with such a box.
    - **WebP:** a `C2PA` chunk whose data starts with such a box.
 3. **What changes.**

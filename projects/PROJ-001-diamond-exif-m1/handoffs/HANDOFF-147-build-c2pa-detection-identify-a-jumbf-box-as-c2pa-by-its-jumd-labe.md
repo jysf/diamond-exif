@@ -49,15 +49,15 @@ handback:
   status: completed                # completed | blocked | rejected
   agent: claude-sonnet-5-5
   verdict: null
-  basis: estimate
-  tokens_total: null               # not exposed to the agent; the orchestrator records the harness figure
+  basis: agent-result
+  tokens_total: 303006             # REAL combined count — recorded by the orchestrator from the harness
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 58
   branch: chore/spec-059-c2pa-detection
-  pr: null
+  pr: https://github.com/jysf/diamond-exif/pull/104
   completed_at: 2026-12-08
-  notes: "The orchestrator records the harness token figure; the agent cannot read its own usage. Deviations: the split-store rule needed reassembly (see Handback); the five audit fuzz seeds were not added (guidance/questions.yaml spec-059-audit-seeds-vs-pinned-records)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "The orchestrator records the harness token figure; the agent cannot read its own usage. Deviations: the split-store rule needed reassembly (see Handback); the five audit fuzz seeds were not added (guidance/questions.yaml spec-059-audit-seeds-vs-pinned-records). tokens_total 303,006 and duration_minutes 58 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 118 tool uses, duration_ms 3,458,028, 57.6 minutes rounded up; an interim notification while the builder waited on its own background work, so the duration may include waiting). estimated_usd null."
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-147: C2PA detection (SPEC-059) (build)

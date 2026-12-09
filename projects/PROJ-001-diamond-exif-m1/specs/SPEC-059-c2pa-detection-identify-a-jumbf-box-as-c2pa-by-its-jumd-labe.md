@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 550000            # M: a src detector, one RegionKind, the report name, an oracle test with records; M median 493,799, SPEC-058 took 700,262 with one fix round
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-147
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 303006
+      estimated_usd: null
+      duration_minutes: 58
+      recorded_at: 2026-12-08
+      notes: "The orchestrator records the harness token figure; the agent cannot read its own usage. Deviations: the split-store rule needed reassembly (see Handback); the five audit fuzz seeds were not added (guidance/questions.yaml spec-059-audit-seeds-vs-pinned-records). tokens_total 303,006 and duration_minutes 58 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 118 tool uses, duration_ms 3,458,028, 57.6 minutes rounded up; an interim notification while the builder waited on its own background work, so the duration may include waiting). estimated_usd null."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 303006
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-059: C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection
