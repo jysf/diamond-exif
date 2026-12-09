@@ -14,5 +14,5 @@ Cycle prompts live in `prompts/SPEC-059-<cycle>.md`.
 - [x] build (fix round 1) — HANDOFF-149 (claude-sonnet-5-5): red c7822fb8, green 6708a18b; rule 2 in code (in-order run of header-repeating segments), M9/M10 killed, six split fixtures measured (one new difference recorded), J5 warnings judge with red-proofs; 1,990 tests, 0 SKIP
 - [x] verify (round 2) — HANDOFF-150 (claude-opus-5-5): ⚠ PUNCH LIST at 7462c9c, 2 S items (O3/O4 run-termination mutants survive; two measured split differences S1/S8 unrecorded); rule 2 kept, differences added to rule 4
 - [x] build (fix round 2) — HANDOFF-151 (claude-sonnet-5-5): red 11047176, green 32d36bd3; O3/O4 killed by two new unit cases, S1/S8 recorded as fixtures `jpeg-split-duplicate-early` and `jpeg-split-z-out-of-order` (ExifTool reads both as c2pa), 23 fixtures, three wording nits fixed
-- [ ] verify (round 3)
-- [ ] ship
+- [x] verify (round 3) — HANDOFF-152 (claude-opus-5-5): ✅ APPROVED at 3f91a460; O3/O4 killed, S1/S8 recorded, CI 28/28
+- [x] ship — 2026-12-08 (claude-opus-5-5): 1,069,627 tokens over 6 metered sessions against 550,000 estimated; complexity M → L; DEC-006 amendment accepted on merge; follow-up: audit C2PA seeds

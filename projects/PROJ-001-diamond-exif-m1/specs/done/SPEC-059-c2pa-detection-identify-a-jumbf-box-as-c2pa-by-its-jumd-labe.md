@@ -6,19 +6,19 @@
 task:
   id: SPEC-059
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -119,10 +119,30 @@ cost:
       duration_minutes: 12
       recorded_at: 2026-12-08
       notes: "tokens_total and estimated_usd left null: the agent cannot read its own usage, the orchestrator records the harness figure. tokens_total 105,538 and duration_minutes 12 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 24 tool uses, duration_ms 719,534, 12.0 minutes rounded up)."
+    - cycle: verify
+      handoff: HANDOFF-152
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 130699
+      estimated_usd: null
+      duration_minutes: 19
+      recorded_at: 2026-12-08
+      notes: "tokens_total left null by the verifier: the orchestrator records the harness figure. Verdict APPROVED at 3f91a460: O3 and O4 killed, S1 and S8 recorded as Difference rows, all gates green, CI 28 of 28. tokens_total 130,699 and duration_minutes 19 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 41 tool uses, duration_ms 1,091,006, 18.2 minutes rounded up; it includes waiting on the PR checks, which the verifier ran as part of check 5)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-08
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-020's orchestration cost at its close)."
   totals:
-    tokens_total: 938928
+    tokens_total: 1069627
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 7
+shipped_at: 2026-12-08
 ---
 
 # SPEC-059: C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection
@@ -189,7 +209,7 @@ The audit names a JUMBF box `c2pa` when it is a C2PA manifest store by the DEC-0
 |---|---|
 | detector | `pub fn is_c2pa_store(jumbf: &[u8]) -> bool` in a new `src/audit/c2pa.rs` (re-exported from `audit`). It takes the bytes starting at the `jumb` box header and implements rule 1 exactly. Panic-free and bounds-checked under the five-lint deny set; any short or malformed input is `false`. The C2PA UUID is a named `const`. |
 | region kind | `RegionKind::C2pa`. `region_category(C2pa) = Jumbf`, and `region_name(C2pa) = "c2pa"`. Every in-crate `match` on `RegionKind` handles `C2pa` as it handles `Jumbf`. |
-| wiring | JPEG: a `Jumbf` region with `z == 1` whose `data` passes the detector, and every later `Jumbf` region with the same `en` and `z > 1`, become `C2pa`. PNG `caBX` and WebP `C2PA`: `C2pa` when the chunk data passes. The library's `jpeg::Region`, `png` and `webp` types are unchanged; the decision is made in the audit. |
+| wiring | JPEG: a `Jumbf` region with `z == 1` whose `data` passes the detector, and the run of later same-`en` regions that DEC-006 rule 2 defines (`z` = 2, 3, … in order, each repeating the header), become `C2pa`. (Reworded at the SPEC-059 ship to match rule 2 as jysf chose it.) PNG `caBX` and WebP `C2PA`: `C2pa` when the chunk data passes. The library's `jpeg::Region`, `png` and `webp` types are unchanged; the decision is made in the audit. |
 | docs | Doc comments: `Region::Jumbf`'s "No C2PA detection is claimed (DEC-006)" becomes a pointer to the amendment. `RegionKind::C2pa` and `is_c2pa_store` cite the rule. Add one README line where the audit's region kinds or JUMBF are described. |
 | oracle test | `tests/c2pa_oracle.rs` plus `tests/support/c2pa_shapes.rs`: 23 code-built fixtures (table below: 15, then 8 split shapes from the verify rounds), a hand-typed `expect`, a judge, live and replay. |
 | records | `tests/oracle-fixtures/exiftool-c2pa/records.txt`: a header (command lines, ExifTool version), then one `## <fixture>` section per fixture, holding `exiftool -a -G1 -s -u -JUMBF:JUMDType -Warning <file>` lines. Written by a new `oracle_record` section. |
@@ -224,7 +244,7 @@ The audit names a JUMBF box `c2pa` when it is a C2PA manifest store by the DEC-0
 
 The six before the last two were added at the SPEC-059 verify round (HANDOFF-149), the last two at verify round 2 (HANDOFF-150, fix round HANDOFF-151); all were measured with ExifTool 13.55. The judge also checks (J5) the warnings: no container warning on any fixture, and at least one JUMBF warning on a `none` row.
 
-`jpeg-two-stores` was not measured either. Its row says ExifTool's **first** `JUMDType` is the C2PA one. The judge compares only the first line.
+`jpeg-two-stores` was not measured at design; the build measured it and the record holds it. Its row says ExifTool's **first** `JUMDType` is the C2PA one. The judge compares only the first line.
 
 ## Acceptance Criteria
 
@@ -248,7 +268,7 @@ The six before the last two were added at the SPEC-059 verify round (HANDOFF-149
   - Each container's fixture gives the region names in the table.
   - The split store names both segments.
   - A continuation segment whose `En` has no C2PA `Z` = 1 stays `jumbf`.
-  - A `Z` = 2 segment that comes before its `Z` = 1 segment: name it `jumbf`, and say so in a doc comment. ExifTool's ordering behaviour there is not measured.
+  - A `Z` = 2 segment that comes before its `Z` = 1 segment: name it `jumbf`, and say so in a doc comment. Measured at the round-1 verify: ExifTool reassembles it and reads c2pa, a recorded difference (DEC-006 rule 4, fixture `jpeg-split-out-of-order`).
 - [ ] **AC3. Nothing else changes.**
   - For each C2PA fixture, `audit` gives the same category (`Jumbf`), severity and disposition as before.
   - Under every preset, `strip` treats each C2PA fixture exactly as the `json`-type fixture of the same container. It removes the box only under `Everything`, and records the removal as `RemovalKind::Jumbf`, category `Jumbf`.
@@ -329,31 +349,24 @@ Written first:
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure the whole family of shapes a rule acts on, not only the ones I expected to matter. I measured 12 single-segment and one split shape at design. The split rule then took two more verify rounds:
+   - Round 1 found the code and DEC-006 rule 2 disagreeing on continuations, and three unmeasured split shapes.
+   - Round 2 found two more split shapes and two run-end mutants no test killed.
+
+   Writing rule 2 as a precise run definition at design, and measuring its break cases (gap, duplicate, no header, new `Z` = 1, out of order) then, would likely have saved both fix rounds.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-006 gained its 2026-12-08 amendment. It is proposed, and accepted when this PR merges. Rule 2's run wording and rule 4's five recorded differences were jysf's choices during verify. For the STAGE-020 close's signals walk:
+   - `design-must-measure-every-number-it-states` (codified at STAGE-014) has a near relative here, for populations of input shapes rather than numbers: the split shapes were a population the rule acts on, measured only in part. That is a second data point for the codified rule's "every population it acts on" clause. It is not a new signal.
+   - A new candidate: a rule that ends a sequence at a break needs a test with a valid element after the break, or "end" and "skip" cannot be told apart (O3 and O4). N=1.
+   - `a-rule-stated-in-prose-needs-its-own-test`: rule 2's prose and the code disagreed at round 1. N=3 if the close agrees it is the same pattern.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Yes, chosen by jysf (2026-12-08, `spec-059-audit-seeds-vs-pinned-records`). Add C2PA seeds (one per container, plus a split JPEG) to `fuzz/seeds/audit`, and re-record and re-pin the inventory and budget records the seed set feeds. Size S. It goes in the STAGE-020 backlog.
+   - Optional, offered by the round-3 verifier: an oracle fixture shaped `Z` 1 a, 3 c, 2 rest, which would also kill O4 through replay. It is small enough to fold into the seeds spec.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, `exif-audit` reported every JUMBF box as `jumbf`. After, it names a C2PA manifest store `c2pa` in JPEG (including split stores), PNG and WebP, checked against ExifTool 13.55 on 23 fixtures with 5 recorded differences. What each preset keeps or removes is unchanged.
