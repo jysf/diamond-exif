@@ -540,6 +540,22 @@ pub fn uuid_box() -> Vec<u8> {
     p.build()
 }
 
+/// A `uuid` box declaring `declared` bytes (a `size`, or a `largesize` when
+/// `large`), placed BEFORE the `meta` so that ending the walk there would lose
+/// every item. The payload fills the declared size exactly.
+pub fn uuid_small_before_meta(declared: u32, large: bool) -> Vec<u8> {
+    let mut p = Parts::new();
+    let head = if large { 16 } else { 8 };
+    let body = vec![0u8; (declared as usize).saturating_sub(head)];
+    let uuid_box = if large {
+        large_with(b"uuid", u64::from(declared), &body)
+    } else {
+        sized(b"uuid", declared, &body)
+    };
+    p.ftyp = [heic_ftyp(), uuid_box].concat();
+    p.build()
+}
+
 /// A `clli` box in `ipco` whose size field says 4.
 pub fn size4_in_ipco() -> Vec<u8> {
     let colr = bx(b"colr", b"nclx\0\x01\0\x0d\0\x06\x80");
@@ -1135,6 +1151,10 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("size-zero-mdat", size_zero_mdat()),
         ("trailing-free-largesize", trailing_free_largesize()),
         ("uuid-box", uuid_box()),
+        (
+            "uuid-size-16-before-meta",
+            uuid_small_before_meta(16, false),
+        ),
         ("size4-in-ipco", size4_in_ipco()),
         ("trailing-size4", trailing_size4()),
         ("ipco-past-iprp", ipco_past_iprp()),

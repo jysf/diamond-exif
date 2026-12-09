@@ -384,16 +384,69 @@ fn headers_that_do_not_fit_or_are_too_small() {
             at
         }]
     );
-    // A uuid box too small to hold its user type.
-    let mut d = s::minimal();
-    let at = d.len();
-    d.extend_from_slice(&s::sized(b"uuid", 12, &[0; 20]));
+    // A `uuid` box too small to hold its user type is not an issue: it is
+    // framed at its declared size, with no user type, and the walk goes on.
+    // It sits BEFORE the `meta`, where ending the walk would lose every item.
+    for declared in [8u32, 12, 16, 23] {
+        let d = s::uuid_small_before_meta(declared, false);
+        let h = walk(&d);
+        assert!(h.is_clean(), "size {declared}: {:?}", h.issues());
+        let u = nth(&h, b"uuid", 0);
+        assert!(u.usertype().is_none(), "size {declared}");
+        assert_eq!(
+            (u.header_len(), u.range().len(), u.depth()),
+            (8, declared as usize, 0)
+        );
+        assert_eq!(u.payload().len(), declared as usize - 8);
+        assert_eq!(h.metas().len(), 1, "size {declared}: the meta is read");
+        assert_eq!(ids_of(meta0(&h)), [1, 2, 3]);
+        assert_eq!(meta0(&h).locations().len(), 3);
+        assert_eq!(nth(&h, b"meta", 0).offset(), u.range().end);
+    }
+    for declared in [16u64, 24, 31] {
+        let d = s::uuid_small_before_meta(declared as u32, true);
+        let h = walk(&d);
+        assert!(h.is_clean(), "largesize {declared}: {:?}", h.issues());
+        let u = nth(&h, b"uuid", 0);
+        assert!(u.usertype().is_none(), "largesize {declared}");
+        assert_eq!(
+            (u.header_len(), u.range().len()),
+            (16, declared as usize),
+            "largesize {declared}"
+        );
+        assert_eq!(h.metas().len(), 1, "largesize {declared}: the meta is read");
+        assert_eq!(ids_of(meta0(&h)), [1, 2, 3]);
+    }
+    // At 24 (and `largesize` 32) the user type fits: it is read.
+    let d = s::uuid_small_before_meta(24, false);
     let h = walk(&d);
-    assert!(matches!(
-        errors(&h).as_slice(),
-        [Error::BadBoxSize { size: 12, .. }]
-    ));
-    assert_eq!(h.issues().first().map(|i| i.offset()), Some(at));
+    assert!(h.is_clean(), "{:?}", h.issues());
+    assert!(nth(&h, b"uuid", 0).usertype().is_some());
+    assert_eq!(ids_of(meta0(&h)), [1, 2, 3]);
+    // `size` 2 to 7 and a `largesize` below 16 stay `BadBoxSize` for a `uuid`
+    // box, and end the container before the `meta`.
+    for declared in [2u32, 7] {
+        let d = s::uuid_small_before_meta(declared, false);
+        let h = walk(&d);
+        assert!(
+            matches!(
+                errors(&h).as_slice(),
+                [Error::BadBoxSize { box_type, size, .. }]
+                    if box_type == b"uuid" && *size == u64::from(declared)
+            ),
+            "size {declared}: {:?}",
+            errors(&h)
+        );
+        assert!(h.metas().is_empty());
+    }
+    let d = s::uuid_small_before_meta(15, true);
+    let h = walk(&d);
+    assert!(
+        matches!(errors(&h).as_slice(), [Error::BadBoxSize { size: 15, .. }]),
+        "{:?}",
+        errors(&h)
+    );
+    assert!(h.metas().is_empty());
 }
 
 // ── AC4: one test per measured-table row ──────────────────────────────────
@@ -1024,8 +1077,27 @@ fn pitm_hdlr_and_idat_are_read() {
     let m = meta0(&h);
     assert_eq!(m.primary_item(), Some(70_000));
     assert_eq!(m.handler(), Some(*b"pict"));
-    // The first `idat` is the one.
-    assert_eq!(m.idat(), Some(&b"abcdef"[..]));
+    // The last `idat` is the one (ExifTool resolves against the last).
+    assert_eq!(m.idat(), Some(&b"second"[..]));
+    // Three of them: still the last. Every one is a recorded box.
+    let mut p = s::Parts::new();
+    p.extra = vec![
+        s::bx(b"idat", b"one"),
+        s::bx(b"idat", b"two"),
+        s::bx(b"idat", b"three"),
+    ];
+    let d = p.build();
+    let h = walk(&d);
+    assert!(h.is_clean(), "{:?}", h.issues());
+    assert_eq!(meta0(&h).idat(), Some(&b"three"[..]));
+    assert_eq!(types(&h).iter().filter(|t| *t == b"idat").count(), 3);
+    // `hdlr`, `pitm` and `ipma` stay first-wins.
+    let mut p = s::Parts::new();
+    p.extra = vec![s::hdlr(b"vide"), s::pitm(0, 9)];
+    let d = p.build();
+    let h = walk(&d);
+    assert_eq!(meta0(&h).handler(), Some(*b"pict"));
+    assert_eq!(meta0(&h).primary_item(), Some(1));
 }
 
 // ── AC5: the iloc field matrix ────────────────────────────────────────────
@@ -1510,6 +1582,56 @@ fn caps_at_the_edge() {
             .count(),
         1
     );
+}
+
+/// A halting issue stops all recording (DEC-025 clarification 10): once
+/// `TooManyIssues` has fired, no table loop records another item or location.
+#[test]
+fn a_halt_stops_recording_in_every_table_loop() {
+    // 65,535 `iloc` entries, all item 1, every field size 0 (six bytes each).
+    // Entry 1 is clean; entries 2 to 1,025 each raise `DuplicateItem`; the
+    // issue after those is the terminal `TooManyIssues`, on entry 1,026.
+    let entry = s::LocItem {
+        id: 1,
+        method: 0,
+        dref: 0,
+        base: 0,
+        extents: Vec::new(),
+    };
+    let items = vec![entry; 65_535];
+    let mut p = s::Parts::new();
+    p.iloc = Box::new(move |_| s::iloc(0, s::Sizes::new(0, 0, 0, 0), &items));
+    let d = p.build();
+    let h = walk(&d);
+    assert_eq!(h.issues().len(), MAX_HEIC_ISSUES + 1);
+    assert!(matches!(
+        h.issues().last().map(|i| i.error()),
+        Some(Error::TooManyIssues { .. })
+    ));
+    let halting_entry = h.issues().last().map(|i| i.offset());
+    // Entries recorded before the issue that halted: the first, plus the
+    // `MAX_HEIC_ISSUES` duplicates that each raised an ordinary issue.
+    assert_eq!(meta0(&h).locations().len(), MAX_HEIC_ISSUES + 1);
+    assert!(meta0(&h)
+        .locations()
+        .iter()
+        .all(|l| Some(l.entry_offset()) < halting_entry));
+
+    // The same in an `iinf`: the halting `infe` is not kept either.
+    let infes: Vec<Vec<u8>> = (0..MAX_HEIC_ISSUES + 10)
+        .map(|_| s::infe(2, 1, b"hvc1", "", None))
+        .collect();
+    let d = s::file(&[
+        s::heic_ftyp(),
+        s::meta(&[s::iinf(0, infes.len() as u32, &infes)]),
+    ]);
+    let h = walk(&d);
+    assert_eq!(h.issues().len(), MAX_HEIC_ISSUES + 1);
+    assert!(matches!(
+        h.issues().last().map(|i| i.error()),
+        Some(Error::TooManyIssues { .. })
+    ));
+    assert_eq!(meta0(&h).items().len(), MAX_HEIC_ISSUES + 1);
 }
 
 // ── AC9: panic-free and linear ────────────────────────────────────────────

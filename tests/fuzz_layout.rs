@@ -9614,7 +9614,7 @@ mod heic_shapes;
 include!("../fuzz/shared/heic_box_invariants.rs");
 
 /// The committed `heic_boxes` seed names, pinned (sorted).
-const HEIC_SEEDS: [&str; 57] = [
+const HEIC_SEEDS: [&str; 58] = [
     "brand-avif",
     "cut-inside-mdat",
     "cut-inside-meta",
@@ -9672,6 +9672,7 @@ const HEIC_SEEDS: [&str; 57] = [
     "two-metas-first-bad",
     "two-metas-second-bad",
     "uuid-box",
+    "uuid-size-16-before-meta",
 ];
 
 #[test]
