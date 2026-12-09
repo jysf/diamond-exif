@@ -6,19 +6,19 @@
 task:
   id: SPEC-059
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 58
       recorded_at: 2026-12-08
       notes: "The orchestrator records the harness token figure; the agent cannot read its own usage. Deviations: the split-store rule needed reassembly (see Handback); the five audit fuzz seeds were not added (guidance/questions.yaml spec-059-audit-seeds-vs-pinned-records). tokens_total 303,006 and duration_minutes 58 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 118 tool uses, duration_ms 3,458,028, 57.6 minutes rounded up; an interim notification while the builder waited on its own background work, so the duration may include waiting). estimated_usd null."
+    - cycle: verify
+      handoff: HANDOFF-148
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 185765
+      estimated_usd: null
+      duration_minutes: 17
+      recorded_at: 2026-12-08
+      notes: "Verified at b3ecb3c. tokens_total null: the orchestrator records the harness figure. Punch list of 5 S items. tokens_total 185,765 and duration_minutes 17 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 60 tool uses, duration_ms 964,497, 16.1 minutes rounded up; the agent had written 75)."
   totals:
-    tokens_total: 303006
+    tokens_total: 488771
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-059: C2PA detection: identify a JUMBF box as C2PA by its `jumd` label in JPEG APP11, PNG `caBX` and WebP `C2PA`; audit category, finding, renderers; which presets keep it unchanged (all but `Everything`, as design §6 says); DEC-006 amendment for the detection

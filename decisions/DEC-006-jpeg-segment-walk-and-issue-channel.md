@@ -95,8 +95,9 @@ The JPEG layer now also locates `EmbeddedImage` (Multi-Picture Format), `Comment
 
 1. **The rule.** A JUMBF box is a C2PA manifest store when it is a `jumb` superbox with a 32-bit `LBox` of at least 8 and within its data, whose **first** child is a `jumd` box whose 16-byte type is the C2PA store UUID `63327061-0011-0010-8000-00AA00389B71`. The label, the toggles and the other children are not read. This follows ISO/IEC 19566-5 (the description box is the first child) and the C2PA specification (the store is identified by its type).
 2. **Where it is applied.**
-   - **JPEG:** an APP11 `JP` segment with `Z` = 1 whose box is such a store. The box is reassembled first: the `Z` = 1 data, then the data after the repeated 8-byte `LBox`/`TBox` of each later segment with the same `En` and `Z` > 1 that repeats them. Each of those later segments is part of the same store.
-   - A split store's `Z` = 1 segment holds only the first part of the box, so its `LBox` lies beyond that segment's data. Rule 1's "within its data" applies to the reassembled box. (Found at the SPEC-059 build, 2026-12-08.)
+   - **JPEG:** an APP11 `JP` segment with `Z` = 1 whose box is such a store. The store's segments are that segment followed by the later segments with the same `En` and `Z` = 2, 3, … in that order with no gap, each repeating the 8-byte `LBox`/`TBox` of the `Z` = 1 segment. The run ends at the first segment of that `En` that breaks this: a gap, a duplicate `Z`, a segment that does not repeat the header, or another `Z` = 1. Segments of other `En` values in between do not end it.
+   - The box is reassembled from the run: the `Z` = 1 data, then each continuation's data after its repeated header. Rule 1 is applied to the reassembled box. (A split store's `Z` = 1 segment holds only the first part, so its `LBox` lies beyond that segment's data; found at the SPEC-059 build.)
+   - Every segment of the run is named `c2pa`. Every other segment is `jumbf`. (Chosen by jysf at the SPEC-059 verify, 2026-12-08: the code follows this wording.)
    - **PNG:** a `caBX` chunk whose data starts with such a box.
    - **WebP:** a `C2PA` chunk whose data starts with such a box.
 3. **What changes.**
@@ -108,3 +109,4 @@ The JPEG layer now also locates `EmbeddedImage` (Multi-Picture Format), `Comment
    - A JUMBF inside Exif (0xCD41) is not examined.
    - A box with `LBox` 0 or 1 (to-end or `XLBox`) is not detected. ExifTool 13.55 reads `LBox` 0 as invalid and exits 255 on an `XLBox` JUMBF in APP11, so there is no oracle for either.
    - A store whose `jumd` is not the first child, or that sits inside another superbox, is reported as `jumbf`. ExifTool still prints its `JUMDType`. This is a measured, recorded difference.
+   - A continuation segment that comes before its `Z` = 1 segment is not joined: both are `jumbf`. ExifTool 13.55 reassembles such a store and reports its C2PA type (measured at the SPEC-059 verify). This is a recorded difference.

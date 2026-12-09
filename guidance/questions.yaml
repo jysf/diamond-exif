@@ -1993,10 +1993,12 @@ questions:
   - id: spec-059-audit-seeds-vs-pinned-records
     question: "SPEC-059 asks for C2PA seeds in the `audit` fuzz target, but `fuzz/seeds/audit` is also a corpus of the inventory oracle and of the budget oracle. Adding 5 seeds changes the committed inventory records and the pinned seed sets (the SPEC-059 constraint says no existing record changes). Which wins?"
     priority: medium
-    status: open
+    status: answered
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-08
     assigned_to: jysf
+    answer: "Option A (jysf, 2026-12-08): a follow-up spec adds the C2PA seeds to fuzz/seeds/audit and re-records and re-pins the inventory and budget records. SPEC-059 stays without them. The SPEC-059 verify confirmed the gap: no existing audit seed holds a jumd box or the C2PA UUID."
+    answered_at: 2026-12-08
     notes: |
       SPEC-059 build, HANDOFF-147. Measured: with 5 C2PA seeds in fuzz/seeds/audit, 11 tests fail
       (budget_oracle existing_records_and_seeds_are_byte_identical, fuzz_layout seed counts, and the
