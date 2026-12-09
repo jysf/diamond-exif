@@ -1989,3 +1989,19 @@ questions:
       design's Context was wrong (re-measured: DNG and JPEG blob Exif count 0 under AllPii, All and
       Everything; count +2 warns `Bad ExifIFD directory` in all 12 same-order files). SPEC-052's Context,
       Outputs, AC2 to AC4 and Failing Tests are amended; the fix goes back to build.
+
+  - id: spec-059-audit-seeds-vs-pinned-records
+    question: "SPEC-059 asks for C2PA seeds in the `audit` fuzz target, but `fuzz/seeds/audit` is also a corpus of the inventory oracle and of the budget oracle. Adding 5 seeds changes the committed inventory records and the pinned seed sets (the SPEC-059 constraint says no existing record changes). Which wins?"
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-08
+    assigned_to: jysf
+    notes: |
+      SPEC-059 build, HANDOFF-147. Measured: with 5 C2PA seeds in fuzz/seeds/audit, 11 tests fail
+      (budget_oracle existing_records_and_seeds_are_byte_identical, fuzz_layout seed counts, and the
+      inventory_oracle corpus counts and sections 271 -> 274 inputs, 628 -> 630 png-webp). Keeping them
+      would need a re-record of existing inventory records. Built without the seeds: the audit fuzz
+      harness model (fuzz/shared/audit_invariants.rs) knows `C2pa`, and tests/c2pa_oracle.rs runs that
+      harness over all 15 fixtures. Option A: add the seeds in a follow-up spec that also re-records and
+      re-pins. Option B: allow it here.
