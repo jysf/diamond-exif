@@ -189,7 +189,8 @@ mod heic_box_invariants {
                     }
                     (Ctx::Iinf, b"infe") => self.infe(payload, ms),
                     (Ctx::Iref { wide }, _) => {
-                        if !self.iref_child(payload, wide) {
+                        let keep = self.iref_child(payload, wide);
+                        if !keep {
                             return;
                         }
                     }
@@ -561,8 +562,8 @@ mod heic_box_invariants {
             }
             for it in m.items() {
                 assert!(inside(data, it.name()));
-                assert!(it.content_type().map_or(true, |c| inside(data, c)));
-                assert!(it.content_encoding().map_or(true, |c| inside(data, c)));
+                assert!(it.content_type().is_none_or(|c| inside(data, c)));
+                assert!(it.content_encoding().is_none_or(|c| inside(data, c)));
             }
             for r in m.references() {
                 assert!(inside(data, r.to_bytes()));

@@ -205,9 +205,7 @@ impl<'a> Ftyp<'a> {
     /// The compatible brands, in order. Bytes after the last whole brand are
     /// ignored.
     pub fn compatible_brands(&self) -> impl Iterator<Item = [u8; 4]> + 'a {
-        self.brands
-            .chunks_exact(4)
-            .filter_map(|c| <[u8; 4]>::try_from(c).ok())
+        self.brands.as_chunks::<4>().0.iter().copied()
     }
 }
 

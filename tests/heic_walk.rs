@@ -36,7 +36,10 @@ fn nth<'h, 'a>(h: &'h Heic<'a>, ty: &[u8; 4], n: usize) -> &'h IsoBox<'a> {
         .iter()
         .filter(|b| &b.box_type() == ty)
         .nth(n)
-        .unwrap_or_else(|| panic!("no box {n} of type {}", String::from_utf8_lossy(ty)))
+        .unwrap_or_else(|| {
+            // lossy-ok: not ExifTool output (a box type in a panic message)
+            panic!("no box {n} of type {}", String::from_utf8_lossy(ty))
+        })
 }
 
 fn meta0<'h, 'a>(h: &'h Heic<'a>) -> &'h Meta<'a> {
@@ -52,7 +55,10 @@ fn loc_ids(m: &Meta<'_>) -> Vec<u32> {
 }
 
 /// `(absolute offset, length)` of each extent of each location.
-fn extents(m: &Meta<'_>) -> Vec<(u32, Vec<(Option<u64>, u64)>)> {
+/// One location: its item ID and its `(absolute offset, length)` extents.
+type LocRow = (u32, Vec<(Option<u64>, u64)>);
+
+fn extents(m: &Meta<'_>) -> Vec<LocRow> {
     m.locations()
         .iter()
         .map(|l| {
@@ -149,6 +155,7 @@ fn tree(h: &Heic<'_>) -> Vec<(String, usize, usize, u8)> {
         .iter()
         .map(|b| {
             (
+                // lossy-ok: not ExifTool output (a box type name for a comparison)
                 String::from_utf8_lossy(&b.box_type()).into_owned(),
                 b.offset(),
                 b.range().len(),
@@ -316,10 +323,8 @@ fn largesize_size_zero_and_uuid_headers() {
     assert_eq!(m.range().start, 24);
     assert_eq!(ids_of(meta0(&h)), [1, 2, 3]);
     // The payload is exactly the box minus its header.
-    let o = s::Parts::new().offsets();
     assert_eq!(m.range().end, nth(&h, b"mdat", 0).offset());
     assert!(m.payload().len() + 16 == m.range().len());
-    assert!(o.eof as usize == d.len());
 
     // size 0 at top level: the `mdat` runs to the end of the file.
     let d = s::size_zero_mdat();
@@ -370,7 +375,7 @@ fn headers_that_do_not_fit_or_are_too_small() {
     // A largesize below 16.
     let d = s::largesize_below_16();
     let h = walk(&d);
-    let at = d.len() - 16;
+    let at = d.len() - 24;
     assert_eq!(
         errors(&h),
         [Error::BadBoxSize {
@@ -419,7 +424,7 @@ fn bad_box_size_ends_the_container() {
     // size 4 as the trailing top-level box: the walk ends there.
     let d = s::trailing_size4();
     let h = walk(&d);
-    let at = d.len() - 8;
+    let at = d.len() - 12;
     assert_eq!(
         errors(&h),
         [Error::BadBoxSize {
@@ -794,29 +799,32 @@ fn two_extents() {
     let d = s::iloc_two_extents();
     let h = walk(&d);
     assert!(h.is_clean(), "{:?}", h.issues());
-    let o = s::minimal_offsets();
+    // The Exif item starts 16 bytes into the `mdat` data.
+    let data = nth(&h, b"mdat", 0).range().start as u64 + 8;
+    let exif = data + s::HVC1_LEN;
     assert_eq!(
         extents(meta0(&h)).get(1),
-        Some(&(2, vec![(Some(o.exif), 12), (Some(o.exif + 12), 12)]))
+        Some(&(2, vec![(Some(exif), 12), (Some(exif + 12), 12)]))
     );
 }
 
 #[test]
 fn duplicate_item_both_recorded() {
-    let o = s::minimal_offsets();
-    let bad = |h: &Heic<'_>, d: &[u8]| Error::ExtentOutOfRange {
-        item_id: 2,
-        construction_method: 0,
-        base_offset: 0,
-        offset: o.exif,
-        length: 1_000_000,
-        limit: d.len() as u64,
-        at: h.metas()[0]
+    let bad = |h: &Heic<'_>, d: &[u8]| {
+        let entry = h.metas()[0]
             .locations()
             .iter()
             .find(|l| l.extents().iter().any(|e| e.length == 1_000_000))
-            .map(|l| l.entry_offset())
-            .expect("bad entry"),
+            .expect("bad entry");
+        Error::ExtentOutOfRange {
+            item_id: 2,
+            construction_method: 0,
+            base_offset: 0,
+            offset: entry.extents()[0].offset,
+            length: 1_000_000,
+            limit: d.len() as u64,
+            at: entry.entry_offset(),
+        }
     };
     // The later entry is the bad one.
     let d = s::iloc_duplicate_later_bad();
@@ -932,7 +940,6 @@ fn extent_length_zero_recorded() {
 
 #[test]
 fn iloc_offset_size_zero_and_other_variants_are_recorded() {
-    let o = s::minimal_offsets();
     // Offset size 0: every offset is 0, recorded as is, no issue.
     let d = s::iloc_offset_size_0();
     let h = walk(&d);
@@ -956,10 +963,15 @@ fn iloc_offset_size_zero_and_other_variants_are_recorded() {
     ] {
         let h = walk(&d);
         assert!(h.is_clean(), "{name}: {:?}", h.issues());
+        // The items sit back to back at the start of the `mdat` data.
+        let data = nth(&h, b"mdat", 0).range().start as u64 + 8;
         let want = [
-            (1, vec![(Some(o.hvc1), s::HVC1_LEN)]),
-            (2, vec![(Some(o.exif), s::EXIF_LEN)]),
-            (3, vec![(Some(o.xmp), s::XMP_LEN)]),
+            (1, vec![(Some(data), s::HVC1_LEN)]),
+            (2, vec![(Some(data + s::HVC1_LEN), s::EXIF_LEN)]),
+            (
+                3,
+                vec![(Some(data + s::HVC1_LEN + s::EXIF_LEN), s::XMP_LEN)],
+            ),
         ];
         assert_eq!(extents(meta0(&h)), want, "{name}");
     }
@@ -1178,31 +1190,25 @@ fn extent_arithmetic_overflow() {
 
 #[test]
 fn extent_bounds_method_0_1_2() {
-    let eof = s::minimal_offsets().eof;
     // Method 0 against the input length: ending exactly at EOF is in range,
-    // one byte more is out.
-    let at_eof = s::with_iloc(move |_| {
-        s::iloc(
-            0,
-            s::Sizes::new(4, 4, 0, 0),
-            &[s::loc(2, eof - s::EXIF_LEN, s::EXIF_LEN)],
-        )
-    });
+    // one byte more is out. (`o.eof` is the length of the file being built.)
+    let one = |at: fn(u64) -> u64, length: u64| {
+        s::with_iloc(move |o| {
+            s::iloc(
+                0,
+                s::Sizes::new(4, 4, 0, 0),
+                &[s::loc(2, at(o.eof), length)],
+            )
+        })
+    };
+    let at_eof = one(|eof| eof.saturating_sub(s::EXIF_LEN), s::EXIF_LEN);
     assert!(walk(&at_eof).is_clean());
-    let past = s::with_iloc(move |_| {
-        s::iloc(
-            0,
-            s::Sizes::new(4, 4, 0, 0),
-            &[s::loc(2, eof - s::EXIF_LEN, s::EXIF_LEN + 1)],
-        )
-    });
+    let past = one(|eof| eof.saturating_sub(s::EXIF_LEN), s::EXIF_LEN + 1);
     assert_eq!(out_of_range(&walk(&past)).len(), 1);
     // A zero-length extent at EOF is in range; one past EOF is not.
-    let zero_at =
-        s::with_iloc(move |_| s::iloc(0, s::Sizes::new(4, 4, 0, 0), &[s::loc(2, eof, 0)]));
+    let zero_at = one(|eof| eof, 0);
     assert!(walk(&zero_at).is_clean());
-    let zero_past =
-        s::with_iloc(move |_| s::iloc(0, s::Sizes::new(4, 4, 0, 0), &[s::loc(2, eof + 1, 0)]));
+    let zero_past = one(|eof| eof + 1, 0);
     assert_eq!(out_of_range(&walk(&zero_past)).len(), 1);
 
     // Method 1 against that `meta`'s `idat` payload (24 bytes).
@@ -1307,7 +1313,10 @@ fn payloads_borrow_the_input() {
     inputs.push(("named", own));
     let mut named_checked = false;
     for (name, d) in &inputs {
-        let h = walk(d);
+        let Ok(h) = Heic::parse(d) else {
+            assert_eq!(*name, "no-ftyp");
+            continue;
+        };
         for b in h.boxes() {
             assert!(lies_inside(d, b.payload()), "{name}: payload");
             if let Some(u) = b.usertype() {

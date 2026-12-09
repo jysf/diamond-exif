@@ -300,6 +300,9 @@ pub struct Offsets {
     pub eof: u64,
 }
 
+/// Builds an `iloc` box from where the items landed.
+pub type IlocFn = Box<dyn Fn(&Offsets) -> Vec<u8>>;
+
 /// The pieces of the minimal file. Each field is public so a shape changes
 /// exactly what it needs and nothing else.
 pub struct Parts {
@@ -312,7 +315,7 @@ pub struct Parts {
     pub iprp: Vec<u8>,
     /// Boxes appended to the `meta` after `iloc` (an `idat`, say).
     pub extra: Vec<Vec<u8>>,
-    pub iloc: Box<dyn Fn(&Offsets) -> Vec<u8>>,
+    pub iloc: IlocFn,
     pub meta_after_mdat: bool,
     pub wrap_meta_in_free: bool,
     pub meta_large: bool,
@@ -388,7 +391,7 @@ impl Parts {
         v.extend_from_slice(
             b"\x00\x00\x00\x00MM\x00*\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00",
         );
-        v.truncate((HVC1_LEN + EXIF_LEN) as usize);
+        v.resize((HVC1_LEN + EXIF_LEN) as usize, 0);
         let mut xmp = b"<x:xmpmeta></x:xmpmeta>".to_vec();
         xmp.resize(XMP_LEN as usize, b' ');
         v.extend_from_slice(&xmp);
