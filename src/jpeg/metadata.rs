@@ -178,7 +178,9 @@ pub enum Region<'a> {
         /// The segment payload after the header.
         data: &'a [u8],
     },
-    /// A JUMBF (JPEG XT) segment. No C2PA detection is claimed (DEC-006).
+    /// A JUMBF (JPEG XT) segment. This type does not say whether the box is a
+    /// C2PA manifest store; the audit decides that (DEC-006 amendment of
+    /// 2026-12-08, `audit::is_c2pa_store`).
     Jumbf {
         /// Index into [`Jpeg::segments`].
         segment: usize,

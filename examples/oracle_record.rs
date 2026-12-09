@@ -36,6 +36,8 @@
 
 #[path = "../tests/support/audit_tags.rs"]
 mod audit_tags;
+#[path = "../tests/support/c2pa_shapes.rs"]
+mod c2pa_shapes;
 #[path = "../tests/support/exif_block_judge.rs"]
 mod exif_block_judge;
 #[path = "../tests/support/exif_block_place.rs"]
@@ -245,6 +247,19 @@ fn main() {
     record_strip_png_webp(&root, &version);
     record_exif_block(&root, &version);
     record_passthrough(&root, &version);
+    record_c2pa(&root, &version);
+}
+
+/// SPEC-059: ExifTool's first `JUMDType` for each of the C2PA fixtures
+/// (`tests/support/c2pa_shapes.rs`), one `## <fixture>` section each, in
+/// `tests/oracle-fixtures/exiftool-c2pa/records.txt` (`-a -G1 -s -u
+/// -JUMBF:JUMDType -Warning`; `-m` is never passed).
+fn record_c2pa(root: &std::path::Path, version: &str) {
+    let dir = root.join("tests/oracle-fixtures/exiftool-c2pa");
+    fs::create_dir_all(&dir).expect("create c2pa record dir");
+    let text = c2pa_shapes::record_text(version).unwrap_or_else(|e| panic!("c2pa: {e}"));
+    fs::write(dir.join("records.txt"), text).expect("write c2pa record");
+    println!("oracle-record: wrote the c2pa record");
 }
 
 /// SPEC-058: what each preset does to an ICC profile and an IPTC block. One

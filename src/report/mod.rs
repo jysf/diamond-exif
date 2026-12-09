@@ -439,6 +439,7 @@ pub(crate) fn region_name(kind: crate::audit::RegionKind) -> &'static str {
         RegionKind::Iptc => "iptc",
         RegionKind::Icc => "icc",
         RegionKind::Jumbf => "jumbf",
+        RegionKind::C2pa => "c2pa",
         RegionKind::EmbeddedImage => "embedded_image",
         RegionKind::Comment => "comment",
         RegionKind::JfifThumbnail => "jfif_thumbnail",

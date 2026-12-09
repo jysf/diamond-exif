@@ -61,6 +61,7 @@ fn report_names_are_pinned() {
         RegionKind::Iptc,
         RegionKind::Icc,
         RegionKind::Jumbf,
+        RegionKind::C2pa,
         RegionKind::JfifThumbnail,
     ]
     .into_iter()
@@ -74,6 +75,7 @@ fn report_names_are_pinned() {
             "iptc",
             "icc",
             "jumbf",
+            "c2pa",
             "jfif_thumbnail"
         ]
     );

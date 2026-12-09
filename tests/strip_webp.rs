@@ -266,7 +266,7 @@ fn rows() -> Vec<Part> {
     for row in ROWS {
         let role = match (row.region, row.category) {
             ("carrier", _) => Role::Carrier,
-            ("jumbf", _) => Role::Cat(Category::Jumbf),
+            ("jumbf" | "c2pa", _) => Role::Cat(Category::Jumbf),
             _ => Role::Cat(Category::OtherSegment),
         };
         out.push(part(
