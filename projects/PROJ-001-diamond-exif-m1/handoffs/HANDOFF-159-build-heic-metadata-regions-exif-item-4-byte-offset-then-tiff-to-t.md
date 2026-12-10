@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-09
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-061
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: none                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-061-heic-metadata-regions
+  pr: PR_URL
+  completed_at: 2026-12-09         # YYYY-MM-DD
+  notes: "tokens_total is null on purpose: the orchestrator records it from the harness (not estimated by the agent)"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -175,10 +175,61 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** branch `chore/spec-061-heic-metadata-regions`; PR: PR_URL
+- **Completed at:** 2026-12-09
+- **All acceptance criteria met?** yes, with two deviations (below): the 65,536-single-item linear-time guard is 65,535, and 15 shapes beyond the measured table were added.
+
+1. **SHAs.** Red: `1013a66a` (stubs, shapes, every failing test, the oracle test and its record, fuzz seeds). Green: `22df64ec`.
+
+2. **Red tests with their printed lines** (against the stub, which returns the walk with no blocks, regions or extraction issues; the control tests, the `red_*` oracle tests, the entry-point, borrow and panic-free tests passed):
+  - `heic_item_model_agrees_and_its_faults_are_caught [tests/fuzz_layout.rs:9996:5]: the model compared only 0`
+  - `heic_items_records_replay [tests/heic_items_oracle.rs:131:9]: p1: J1 our reading: ours Ours { artists: [], creators: [], icc: [], xmp_regions: 0, icc_regions: 0, gps_milli: None }, want Ours { artists: ["Tester`
+  - `heic_items_oracle_live [tests/heic_items_oracle.rs:91:9]: p1: J1 our reading: ours Ours { artists: [], creators: [], icc: [], xmp_regions: 0, icc_regions: 0, gps_milli: None }, want Ours { artists: ["Tester"] |`
+  - `real_sips_file_reads_exif_gps_and_xmp [tests/heic_metadata.rs:322:13]: one block`
+  - `join_budget_at_the_edge [tests/heic_metadata.rs:539:9]: assertion failed: m.heic_issues().iter().any(|i| | matches!(i.error(), Error::ExifOffsetOutOfRange { item_id: 2, .. }))`
+  - `exif_block_cap_at_the_edge [tests/heic_metadata.rs:631:5]: assertion left == right failed | left: 0 | right: 16`
+  - `halted_walk_extracts_without_issues [tests/heic_metadata.rs:667:9]: assertion left == right failed: blocks are still extracted | left: 0 | right: 3`
+  - `combined_issue_cap [tests/heic_metadata.rs:711:5]: assertion left == right failed | left: 1024 | right: 1025`
+  - `icc_rows_c1_to_c6 [tests/heic_metadata.rs:181:5]: assertion left == right failed: c1-prof: read_with: region count | left: 0 | right: 1`
+  - `exif_payload_rows_p1_to_p13 [tests/heic_metadata.rs:143:5]: assertion left == right failed: p1: read_with: block count | left: 0 | right: 1`
+  - `read_refuses_split_items_read_with_joins_them [tests/heic_metadata.rs:433:9]: l9-gap: []`
+  - `scratch_stays_empty_without_split_items [tests/heic_metadata.rs:520:9]: assertion left == right failed: l9-gap | left: true | right: false`
+  - `location_and_join_rows_l1_to_l14 [tests/heic_metadata.rs:143:5]: assertion left == right failed: l1-exif: read_with: block count | left: 0 | right: 1`
+  - `item_selection_rows_s1_to_s11 [tests/heic_metadata.rs:143:5]: assertion left == right failed: s1: read_with: block count | left: 0 | right: 2`
+  - `xmp_rows_x1_to_x8 [tests/heic_metadata.rs:181:5]: assertion left == right failed: x1: read_with: region count | left: 0 | right: 1`
+  - `linear_time_guard [tests/heic_metadata.rs:778:9]: the join read the item`
+
+3. **Rows to tests and shapes.** Every shape is a builder in `tests/support/heic_item_shapes.rs` (`Row::new(name, id, built)`), and its name is the oracle fixture name in `tests/oracle-fixtures/exiftool-heic-items/records.txt`. P1 to P13 (`exif_rows`) run in `exif_payload_rows_p1_to_p13`; S1 to S11 (`selection_rows`) in `item_selection_rows_s1_to_s11`; L1 to L14 (`location_rows`) in `location_and_join_rows_l1_to_l14`; X1 to X8 (`xmp_rows`) in `xmp_rows_x1_to_x8`; C1 to C6 (`icc_rows`) in `icc_rows_c1_to_c6`; the silent cases Z1 to Z11 in `silent_rows_z1_to_z11`; the two real files in `real_sips_file_reads_exif_gps_and_xmp` and `bare_sips_file_reads_nothing`. `the_table_has_every_shape_named_once` pins 94 + 15 shapes and 2 real files, each name once. Each row is judged by `heic_items_oracle_live`, `heic_items_records_replay`, `committed_records_match_live`, and shown red by `red_j2_j3_*`, `red_j3_*`, `red_j4_*`, `red_j1_*`. AC7 and AC8: `combined_issue_cap`, `halted_walk_extracts_without_issues`, `exif_block_cap_at_the_edge`, `join_budget_at_the_edge`, `scratch_stays_empty_without_split_items`, `read_refuses_split_items_read_with_joins_them`; AC9: `every_prefix_and_every_byte_flip_is_panic_free`, `linear_time_guard`.
+
+4. **API as built.** As the spec's Outputs: `heic::metadata::{read, read_with, HeicMetadata, HeicExifBlock, HeicRegion, AnyHeicIssue, MAX_HEIC_EXIF_BLOCKS}` with `HeicExifBlock::{meta, item_id, tiff, tiff_at, joined, container}` and `HeicRegion::{Xmp, Icc}` (`#[non_exhaustive]`, `meta()`, `data()`). The eight `Error` variants carry the fields the spec fixes. `ExtraExif`'s doc was made container-neutral (Display text unchanged). The exhaustive `Error` index tables in `src/jpeg/mod.rs`, `src/jpeg/metadata.rs` and `src/tiff/mod.rs` gained the eight arms (59 to 66).
+
+5. **Decided where the DEC is silent** (S = measured with ExifTool 13.55 and recorded; N = not measurable, a library-only choice):
+- **Check order for an item that cannot be read** (S, Z1, Z2, Z9, Z10): construction method above 1, then protection index, then data reference index, then no location or no extents. ExifTool's warning agrees on each pair measured (protected beats no entry; method 2 beats protected; protected beats a data reference index; a data reference index with no extents is silent).
+- **Protection of an item with several `infe`** (S, Z3, four shapes): the index of the last `infe`; ExifTool reads such an item as XMP when the mime entry is open, whichever order, and warns "protected" when the mime entry is the protected one.
+- **Content encoding of an XMP item with several qualifying `infe`** (N): the last one's.
+- **One location issue for an item that is both Exif and XMP** (N): resolved once; both kinds share the joined bytes.
+- **`ExtraExif`** (S, Z5): counts every `Exif` item after the first across every `meta`, including one that was not read (the first has no entries and the second is read: ExifTool reads the second and warns "No Extents"); it is recorded before the item's own issues; an item over the 16-block cap is not resolved at all.
+- **Issue offset when an item has no `iloc` entry** (N): the first `infe` box of the ID.
+- **Zero-length extent between end-to-end pieces** (S, Z4): skipped; the item stays one borrowed slice. ExifTool reads nothing: a new difference (7), ours reads more.
+- **First extent has length 0** (S, Z8): the later extents are read; ExifTool reads nothing (difference 7).
+- **First extent starts past the end, second is whole** (S, Z6): the second is read and `ExtentOutOfRange` stays from the walker; ExifTool reads nothing (a new difference, 8). A later extent past the end (Z7) is skipped by both and ExifTool reads the rest, as we do.
+- **Two `iloc` entries for one ID** (S, Z11): the walker's `DuplicateItem`, the last entry is the location; ExifTool reads the last ("Second").
+- **`infe` of version 0 or 1** (N): never XMP (no item type), never Exif.
+- **Method 1 (`idat`)** (N): a single borrowed piece has `tiff_at` = the `idat` payload's input offset plus the start, found by matching the `idat` box's payload slice.
+- **Halting walk** (N): "halted" is any walker `TooManyIssues`, `TooManyBoxes` or `TooManyItems`; our own `TooManyIssues` stops only the recording, extraction goes on.
+- **Join budget** (N): the input's length minus what is already in the buffer; `ItemTooLarge{needed, budget}` reports the amount joined and what was left.
+- **`FragmentedItem.pieces`** (N): the number of non-empty contributing pieces.
+
+6. **Budget-removal mutant (AC11).** On a scratch copy (`if needed > budget {` made `if false && needed > budget {`) `join_budget_at_the_edge` fails: `an over-budget join is refused, with the amount; left: [ExifOffsetOutOfRange { item_id: 2, offset: 17173264, len: 1502 }], right: [ItemTooLarge { item_id: 2, needed: 1502, budget: 1501 }]`; the other 32 tests pass on the mutant, and the same test passes on the real code.
+
+7. **Seeds.** 172 `heic_boxes` seeds: the 58 of SPEC-060 unchanged plus 114 new `item-*` files (the 94 table shapes, Z1 to Z11, `item-budget-edge`, `item-budget-over`, `item-cap-16`, `item-cap-17`, `item-two-split-over`; the two real files are the existing `real-sips-*`). `git status --short fuzz/seeds` shows only `?? fuzz/seeds/heic_boxes/item-*` additions; no modified file, `fuzz/Cargo.lock` unchanged, nothing copied to `fuzz/seeds/audit`. Pinned by `HEIC_SEEDS` and `heic_boxes_seeds_are_the_builders_byte_for_byte`.
+
+8. **Gates.** `cargo test --no-fail-fast` with `DIAMOND_EXIF_REQUIRE_ORACLE=1` and ExifTool 13.55: 2,100 passed, 0 failed, 30 ignored (the existing `#[ignore]`s), 0 `SKIP`. `just lint` (fmt, `rustfmt --check fuzz/shared/*.rs`, clippy `-D warnings`), `just lint-no-allow`, `just forbid-unsafe`, `just lint-fuzz`, `just doc`, `just gate-audit`, `just deny`, `just deny-fuzz`: pass. `just fuzz-smoke heic_boxes` (nightly, 60 s): 61,299 runs, no crash. The independent join model compares 405 blocks and regions on the 171 seeds before Z11 (`heic_item_model_agrees_and_its_faults_are_caught`), and its three planted faults (a join that drops its last piece, a clamp that skips instead of cuts, first-iloc-wins) are each caught on a named seed with the control first.
+
+9. **Deviations and proposed DEC wording.**
+- Deviation: the AC9 guard "65,536 extents in one item" is 65,535, because an `iloc` entry's extent count is 16 bits (`linear_time_guard` also covers 16 items split in 4,096 pieces, 65,536 extents in all).
+- Deviation: 15 shapes beyond the measured table (Z1 to Z11) so each silent choice is measured and tested; the oracle record has 2 + 94 + 15 sections.
+- Proposed DEC-026 wording: add to "Joining extents": "An extent with length 0, or whose start is at or past the source's end, contributes nothing, **and ExifTool reads nothing at all from an item whose first extent does (Z6), has a zero-length first extent (Z8), or has a zero-length extent between two others that are end to end (Z4)**; we read the rest (difference 7 for the zero-length cases, 8 for the first extent past the end; each reading more). A later extent past the end does not stop ExifTool (Z7); neither do we." Add to "When an item is not read": "The checks run in this order: construction method above 1, protection index, data reference index, then no location or no extents; ExifTool's warnings agree on every pair measured (Z1, Z2, Z9). An item's protection index is that of its last `infe` (Z3)." Add to "Several Exif items": "every `Exif` item after the first, counted across every `meta` and including one that is not read, costs `ExtraExif`, recorded before its own issues." Add to "Which items are read": "two `iloc` entries for one ID give the walker's `DuplicateItem` and the last wins (Z11)."
 
 ### Cost self-report
 
@@ -186,27 +237,27 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it from the harness; not estimated here)
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none (DEC-026 stays proposed; wording changes are listed in item 9 above)
 - **Deviations from spec:**
-  - [list]
+  - the 65,536-extent single-item guard is 65,535 (a 16-bit extent count); 15 extra shapes (Z1 to Z11)
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - SPEC-062 comparator: ExifTool shows the later block's value for a tag in two Exif blocks; differences 7 and 8 are new and need a place in its table
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The order of the "not read" checks when several apply (the DEC lists them but not their order), and what "the first Exif item" means for ExtraExif when the first is unreadable.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — A shape for two `iloc` entries of one ID: the DEC cites it but the measured table had no row for it (added as Z11).
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Measure the silent cases before writing the expectations, and keep the red commit's stub in a file of its own so the implementation is never overwritten before the red run.

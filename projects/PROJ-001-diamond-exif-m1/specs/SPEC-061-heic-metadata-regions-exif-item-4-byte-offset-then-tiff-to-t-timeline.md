@@ -9,6 +9,6 @@ Cycle prompts live in `prompts/SPEC-061-<cycle>.md`.
 
 - [x] frame — 2026-12-08 (jysf + claude-opus-5-5): STAGE-020 frame; outline promoted with the stage
 - [x] design — 2026-12-09 (claude-opus-5-5): measured on 7babced with ExifTool 13.55: 97 code-built HEIC files (Exif payload forms, item selection, extents and joins, XMP content types and encodings, ICC colr), every one exit 0; rules written as proposed DEC-026; jysf chose to join split items into a caller buffer (read_with); DEC-025 accepted (PR #105 merged); M → L
-- [ ] build — HANDOFF-159 (claude-sonnet-5-5)
+- [x] build — HANDOFF-159 (claude-sonnet-5-5): 2026-12-09, red 1013a66a then green; PR opened against main
 - [ ] verify
 - [ ] ship
