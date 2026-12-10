@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: chore/spec-061-heic-metadata-regions
-  pr: PR_URL
+  pr: https://github.com/jysf/diamond-exif/pull/106
   completed_at: 2026-12-09         # YYYY-MM-DD
   notes: "tokens_total is null on purpose: the orchestrator records it from the harness (not estimated by the agent)"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -175,7 +175,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** branch `chore/spec-061-heic-metadata-regions`; PR: PR_URL
+- **Branch / PR:** branch `chore/spec-061-heic-metadata-regions`; PR: https://github.com/jysf/diamond-exif/pull/106
 - **Completed at:** 2026-12-09
 - **All acceptance criteria met?** yes, with two deviations (below): the 65,536-single-item linear-time guard is 65,535, and 15 shapes beyond the measured table were added.
 
