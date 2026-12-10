@@ -1,0 +1,297 @@
+//! SPEC-061, DEC-026: HEIC metadata regions judged against ExifTool.
+//!
+//! The 94 fixtures of the measured table and the two real files
+//! (`tests/support/heic_item_shapes.rs`) are read by ExifTool
+//! (`-a -G1 -s -IFD0:Artist -XMP-dc:Creator -ICC_Profile:ProfileDescription
+//! -ICC_Profile2:ProfileDescription -GPSLatitude -Warning`) and by the library
+//! (`read_with`). The judge (`tests/support/heic_item_judge.rs`) checks J1
+//! (our reading and issues), J2 (ExifTool's reading), J3 (agreement, or each
+//! recorded difference in its stated direction) and J4 (the warnings) against
+//! a hand-typed table. The record
+//! (`tests/oracle-fixtures/exiftool-heic-items/records.txt`) is replayed by
+//! default and re-recorded by `just oracle-record`; the live tests re-run
+//! ExifTool and print `SKIP` without it (`DIAMOND_EXIF_REQUIRE_ORACLE=1` makes
+//! that a failure). ExifTool is run, never read or linked. The `red_*` tests
+//! edit the committed record's text in memory and require the judge to fail
+//! naming the check.
+
+#[path = "support/heic_item_judge.rs"]
+mod heic_item_judge;
+#[path = "support/heic_item_shapes.rs"]
+mod heic_item_shapes;
+#[path = "support/heic_shapes.rs"]
+mod heic_shapes;
+#[path = "support/tools.rs"]
+mod tools;
+
+use std::sync::OnceLock;
+
+use heic_item_judge::{judge, judge_record, ours_reading, parse_record, record_path, Reading};
+use heic_item_shapes::{rows, Row};
+
+const REQUIRE_VAR: &str = "DIAMOND_EXIF_REQUIRE_ORACLE";
+
+fn all_rows() -> &'static Vec<Row> {
+    static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
+    ROWS.get_or_init(rows)
+}
+
+fn live_gate(test: &str) -> bool {
+    if tools::exiftool_available() {
+        return true;
+    }
+    if std::env::var(REQUIRE_VAR).as_deref() == Ok("1") {
+        panic!("{test}: exiftool is not on PATH and {REQUIRE_VAR}=1 makes that a failure");
+    }
+    println!("SKIP {test} \u{2014} exiftool not on PATH");
+    false
+}
+
+fn committed() -> String {
+    let path = record_path();
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!(
+            "cannot read {}: {e} (run `just oracle-record`)",
+            path.display()
+        )
+    })
+}
+
+/// A fresh record of the fixtures, made once per process.
+fn live_record() -> &'static String {
+    static LIVE: OnceLock<String> = OnceLock::new();
+    LIVE.get_or_init(|| {
+        let version = tools::exiftool_version().expect("exiftool -ver");
+        heic_item_judge::record_text(&version, all_rows()).unwrap_or_else(|e| panic!("{e}"))
+    })
+}
+
+// ── live ────────────────────────────────────────────────────────────────────
+
+#[test]
+fn heic_items_oracle_live() {
+    if !live_gate("heic_items_oracle_live") {
+        return;
+    }
+    let text = live_record();
+    let sections = parse_record(text).expect("parse");
+    assert_eq!(sections.len(), all_rows().len(), "the fixtures");
+    for (row, (_, got)) in all_rows().iter().zip(&sections) {
+        let (ours, _) = ours_reading(row.bytes());
+        println!(
+            "{}: ours {:?}, ExifTool artists {:?} creators {:?} icc {:?}",
+            row.name,
+            (&ours.artists, &ours.creators, &ours.icc),
+            got.artists(),
+            got.creators(),
+            got.icc()
+        );
+    }
+    if let Err(e) = judge_record(text, all_rows()) {
+        panic!("{e}");
+    }
+}
+
+#[test]
+fn committed_records_match_live() {
+    if !live_gate("committed_records_match_live") {
+        return;
+    }
+    assert_eq!(
+        &committed(),
+        live_record(),
+        "the committed record is stale (run `just oracle-record`)"
+    );
+}
+
+#[test]
+fn a_non_image_reads_as_an_error() {
+    if !live_gate("a_non_image_reads_as_an_error") {
+        return;
+    }
+    let junk = tools::temp_file_with_ext("not_an_image", "heic", b"not an image at all")
+        .expect("temp file");
+    let result = heic_item_judge::read_file(&junk);
+    let _ = std::fs::remove_file(&junk);
+    let err = result.expect_err("a non-image must not read as an empty reading");
+    println!("{err}");
+    assert!(err.contains("not_an_image"), "{err}");
+}
+
+// ── replay ──────────────────────────────────────────────────────────────────
+
+#[test]
+fn heic_items_records_replay() {
+    let text = committed();
+    let sections = parse_record(&text).expect("parse");
+    let names: Vec<&str> = sections.iter().map(|(n, _)| n.as_str()).collect();
+    let want: Vec<&str> = all_rows().iter().map(|r| r.name).collect();
+    assert_eq!(names, want, "sections");
+    if let Err(e) = judge_record(&text, all_rows()) {
+        panic!("{e}");
+    }
+}
+
+// ── shown red, one test per check ───────────────────────────────────────────
+
+/// `text` with the lines of the section `fixture` replaced by `f(lines)`.
+fn edit(text: &str, fixture: &str, f: impl FnOnce(Vec<String>) -> Vec<String>) -> String {
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let start = lines
+        .iter()
+        .position(|l| l.strip_prefix("## ") == Some(fixture))
+        .unwrap_or_else(|| panic!("no section {fixture}"))
+        + 1;
+    let end = lines[start..]
+        .iter()
+        .position(|l| l.starts_with("## "))
+        .map_or(lines.len(), |n| start + n);
+    let new = f(lines[start..end].to_vec());
+    lines.splice(start..end, new);
+    let mut s = lines.join("\n");
+    s.push('\n');
+    s
+}
+
+/// The reading of one fixture's section of a record text.
+fn section_reading(text: &str, fixture: &str) -> Reading {
+    parse_record(text)
+        .expect("parse")
+        .into_iter()
+        .find(|(n, _)| n == fixture)
+        .unwrap_or_else(|| panic!("no section {fixture}"))
+        .1
+}
+
+fn row_of(name: &str) -> &'static Row {
+    all_rows()
+        .iter()
+        .find(|r| r.name == name)
+        .unwrap_or_else(|| panic!("no row {name}"))
+}
+
+/// The control, then the edit. The judge is handed the row's own reading and
+/// issues, so what is under test is the record and the check, not the library:
+/// the committed section judges `Ok`; the edited one fails, and the failure
+/// names the fixture and the check.
+fn red(fixture: &str, check: &str, edited: impl FnOnce(&str) -> String) {
+    let text = committed();
+    let row = row_of(fixture);
+    let issues: Vec<String> = row
+        .exp
+        .issues
+        .iter()
+        .map(|i| i.variant().to_string())
+        .collect();
+    assert_eq!(
+        judge(row, &row.ours, &issues, &section_reading(&text, fixture)),
+        Ok(()),
+        "{fixture}: the control (unedited section) must judge Ok"
+    );
+    let bad = edited(&text);
+    assert_ne!(bad, text, "the edit changed nothing");
+    let err = judge(row, &row.ours, &issues, &section_reading(&bad, fixture))
+        .expect_err("the judge accepted the edited section");
+    println!("{err}");
+    assert!(
+        err.lines()
+            .any(|l| l.starts_with(&format!("{fixture}: {check}"))),
+        "the failure must name {fixture} and {check}: {err}"
+    );
+}
+
+#[test]
+fn red_j2_j3_an_artist_dropped_from_a_read_row() {
+    // J2: ExifTool's reading no longer has the Artist the row says it reads.
+    red("p1", "J2", |text| {
+        edit(text, "p1", |lines| {
+            lines
+                .into_iter()
+                .filter(|l| !l.contains("Artist"))
+                .collect()
+        })
+    });
+    // J3: and ours reads it, so the two no longer agree.
+    red("p1", "J3", |text| {
+        edit(text, "p1", |lines| {
+            lines
+                .into_iter()
+                .filter(|l| !l.contains("Artist"))
+                .collect()
+        })
+    });
+}
+
+#[test]
+fn red_j3_a_creator_added_to_an_x2_row() {
+    red("x2-upper", "J3", |text| {
+        edit(text, "x2-upper", |mut lines| {
+            lines.push("[XMP-dc]        Creator                         : Tester".to_string());
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_j4_a_warning_deleted() {
+    red("p5-ii", "J4", |text| {
+        edit(text, "p5-ii", |lines| {
+            lines
+                .into_iter()
+                .filter(|l| !l.contains("Warning"))
+                .collect()
+        })
+    });
+}
+
+#[test]
+fn red_j3_a_recorded_difference_flipped_to_agree() {
+    // S10: ExifTool reads no Artist from a TIFF held in an XMP-and-Exif item;
+    // we do (difference 1). Record the Artist and the rows agree, so the
+    // difference row must fail.
+    red("s10-exif-first", "J3", |text| {
+        edit(text, "s10-exif-first", |mut lines| {
+            lines.push("[IFD0]          Artist                          : Tester".to_string());
+            lines
+        })
+    });
+    // X5: ExifTool inflates the XMP and reads the creator; we only locate it
+    // (difference 2). Take the creator away and the difference is gone.
+    red("x5", "J3", |text| {
+        edit(text, "x5", |lines| {
+            lines
+                .into_iter()
+                .filter(|l| !l.contains("Creator"))
+                .collect()
+        })
+    });
+}
+
+#[test]
+fn red_j4_a_warning_the_row_does_not_name() {
+    red("p1", "J4", |text| {
+        edit(text, "p1", |mut lines| {
+            lines.push(
+                "[ExifTool]      Warning                         : Something unexpected"
+                    .to_string(),
+            );
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_j1_our_reading_differs_from_the_row() {
+    let text = committed();
+    let row = row_of("p1");
+    let issues: Vec<String> = Vec::new();
+    let got = section_reading(&text, "p1");
+    assert_eq!(judge(row, &row.ours, &issues, &got), Ok(()));
+    let mut ours = row.ours.clone();
+    ours.artists.clear();
+    let err = judge(row, &ours, &issues, &got).expect_err("J1 must fail");
+    println!("{err}");
+    assert!(err.contains("p1: J1"), "{err}");
+    let err = judge(row, &row.ours, &["ExtraExif".to_string()], &got).expect_err("J1 must fail");
+    assert!(err.contains("p1: J1 our issues"), "{err}");
+}

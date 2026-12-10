@@ -2038,6 +2038,14 @@ mod tests {
                 Error::MissingMeta => 56,
                 Error::TooManyBoxes { .. } => 57,
                 Error::TooManyItems { .. } => 58,
+                Error::NoItemExtents { .. } => 59,
+                Error::ProtectedItem { .. } => 60,
+                Error::UnsupportedItemLocation { .. } => 61,
+                Error::EmptyItem { .. } => 62,
+                Error::FragmentedItem { .. } => 63,
+                Error::ItemTooLarge { .. } => 64,
+                Error::MissingExifOffset { .. } => 65,
+                Error::ExifOffsetOutOfRange { .. } => 66,
             }
         }
         let indices: Vec<usize> = errors.iter().map(index).collect();

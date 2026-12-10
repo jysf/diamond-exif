@@ -45,6 +45,8 @@ mod heic_box_invariants {
     pub(super) struct ObsMeta {
         pub(super) item_ids: Vec<u32>,
         pub(super) locs: Vec<(u32, Vec<ExtentRow>)>,
+        /// `(from item, target count)` of each `iref` child (SPEC-061).
+        pub(super) refs: Vec<(u32, usize)>,
     }
 
     /// Big-endian unsigned integer of `n` (at most 8) bytes at `at`.
@@ -242,7 +244,11 @@ mod heic_box_invariants {
                     (l.id, ex)
                 })
                 .collect();
-            self.metas.push(ObsMeta { item_ids, locs });
+            self.metas.push(ObsMeta {
+                item_ids,
+                locs,
+                refs: Vec::new(),
+            });
         }
 
         fn bump_item(&mut self) -> bool {
@@ -423,6 +429,11 @@ mod heic_box_invariants {
                         (l.item_id(), ex)
                     })
                     .collect(),
+                refs: m
+                    .references()
+                    .iter()
+                    .map(|r| (r.from_id(), r.to_ids().count()))
+                    .collect(),
             })
             .collect();
         let out_of_range = h
@@ -447,6 +458,10 @@ mod heic_box_invariants {
         let mut seen = observe(&h);
         tamper(&mut seen);
         let want = model(data, swap);
+        // RED STUB: the model does not read `iref` counts yet.
+        for m in seen.metas.iter_mut() {
+            m.refs.clear();
+        }
         let issue_cap = h
             .issues()
             .iter()
@@ -488,6 +503,15 @@ mod heic_box_invariants {
             compare_with(data, tamper, false),
             "the walker disagrees with the independent model"
         );
+    }
+
+    /// RED STUB: the independent join model of SPEC-061 (`fault`: 0 none, 1 a
+    /// join that drops the last piece, 2 a clamp that keeps one byte past the
+    /// end, 3 first-wins for duplicate `iloc` entries). Returns how many
+    /// blocks and regions it compared.
+    pub(super) fn check_items(data: &[u8], fault: u8) -> Result<usize, String> {
+        let _ = (data, fault);
+        Ok(0)
     }
 
     fn inside(outer: &[u8], inner: &[u8]) -> bool {
@@ -592,5 +616,8 @@ mod heic_box_invariants {
         }
 
         compare(data, |_| {});
+        if let Err(e) = check_items(data, 0) {
+            panic!("{e}");
+        }
     }
 }

@@ -31,6 +31,8 @@ mod real_shapes;
 #[path = "../tests/support/webp_shapes.rs"]
 mod webp_shapes;
 // SPEC-060: the HEIC box fixtures become the `heic_boxes` seeds.
+#[path = "../tests/support/heic_item_shapes.rs"]
+mod heic_item_shapes;
 #[path = "../tests/support/heic_shapes.rs"]
 mod heic_shapes;
 // SPEC-038: the measured carrier rows become the `rewrite_webp` shapes.
@@ -3269,7 +3271,12 @@ fn main() {
     // inventory and budget records, and the audit cannot read HEIC (SPEC-063).
     let hdir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fuzz/seeds/heic_boxes");
     fs::create_dir_all(&hdir).expect("create seeds dir");
-    let hseeds = heic_shapes::seeds();
+    // SPEC-061: the item and metadata shapes join them (`item-*`).
+    let mut hseeds: Vec<(String, Vec<u8>)> = heic_shapes::seeds()
+        .into_iter()
+        .map(|(n, b)| (n.to_string(), b))
+        .collect();
+    hseeds.extend(heic_item_shapes::seeds());
     for (name, bytes) in &hseeds {
         fs::write(hdir.join(name), bytes).expect("write seed");
     }

@@ -27,6 +27,7 @@
 //! are compared with the bytes remaining before anything is added to them.
 
 mod issue;
+pub mod metadata;
 mod walk;
 
 use core::ops::Range;
