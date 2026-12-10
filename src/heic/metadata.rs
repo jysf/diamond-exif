@@ -138,6 +138,7 @@ pub struct HeicMetadata<'a> {
     exif_blocks: Vec<HeicExifBlock<'a>>,
     regions: Vec<HeicRegion<'a>>,
     heic_issues: Vec<HeicIssue>,
+    unread: usize,
 }
 
 impl<'a> HeicMetadata<'a> {
@@ -164,9 +165,11 @@ impl<'a> HeicMetadata<'a> {
 
     /// How many `Exif` and XMP items were present but not read: refused by
     /// the block cap ([`Error::TooManyExifBlocks`]) or the join budget
-    /// ([`Error::ItemTooLarge`]). Kept outside the capped issue list.
+    /// ([`Error::ItemTooLarge`]). An item counts once, whatever it is
+    /// refused for. The count is kept outside the capped issue list, so it
+    /// holds when the list is full or the walk halted (DEC-026).
     pub fn unread_items(&self) -> usize {
-        0
+        self.unread
     }
 
     /// The walker's issues, then the extraction's.
@@ -270,6 +273,8 @@ struct Work<'h, 'a> {
     xmp: Option<&'h ItemInfo<'a>>,
     /// What happened to it, in order, as `(error, offset)`.
     issues: Vec<(Error, usize)>,
+    /// Present but refused by the block cap or the join budget.
+    unread: bool,
     /// Where its joined bytes are, once resolved.
     joined: Option<Where>,
     /// Where its TIFF data is, when it is read as Exif.
@@ -293,6 +298,8 @@ struct Plan<'a> {
     exif_seen: usize,
     /// Exif blocks whose TIFF parsed.
     parsed: usize,
+    /// Items refused by the block cap or the join budget.
+    unread: usize,
 }
 
 /// The first four bytes of a TIFF header, either order.
@@ -318,6 +325,7 @@ impl<'a> Plan<'a> {
             pending: Vec::new(),
             exif_seen: 0,
             parsed: 0,
+            unread: 0,
         }
     }
 
@@ -348,11 +356,45 @@ impl<'a> Plan<'a> {
     fn run(&mut self, heic: &Heic<'a>, scratch: &mut Vec<u8>) {
         let mut slots: Vec<Slot<'_, 'a>> = Vec::new();
         for (index, meta) in heic.metas().iter().enumerate() {
-            let mut ids: Vec<u32> = meta.items().iter().map(ItemInfo::item_id).collect();
-            ids.sort_unstable();
-            ids.dedup();
-            for id in ids {
-                slots.push(Slot::Item(Box::new(Self::work(heic, index, meta, id))));
+            // Index the `meta`'s items and locations by ID once, so resolving
+            // every item is linear in the items and locations, not quadratic.
+            let items = meta.items();
+            let mut by_id: Vec<(u32, usize)> = items
+                .iter()
+                .enumerate()
+                .map(|(i, info)| (info.item_id(), i))
+                .collect();
+            // Sorted by (ID, position): each ID's `infe` boxes stay in file order.
+            by_id.sort_unstable();
+            // The last `iloc` entry of an ID wins: the greatest position.
+            let mut locs: Vec<(u32, usize)> = meta
+                .locations()
+                .iter()
+                .enumerate()
+                .map(|(i, l)| (l.item_id(), i))
+                .collect();
+            locs.sort_unstable();
+            let mut from = 0;
+            while let Some(&(id, _)) = by_id.get(from) {
+                let run = by_id
+                    .get(from..)
+                    .map_or(0, |r| r.partition_point(|&(i, _)| i == id));
+                let infos: Vec<&ItemInfo<'a>> = by_id
+                    .get(from..from.saturating_add(run))
+                    .unwrap_or(&[])
+                    .iter()
+                    .filter_map(|&(_, i)| items.get(i))
+                    .collect();
+                let after = locs.partition_point(|&(l, _)| l <= id);
+                let loc = after
+                    .checked_sub(1)
+                    .and_then(|p| locs.get(p))
+                    .filter(|&&(l, _)| l == id)
+                    .and_then(|&(_, i)| meta.locations().get(i));
+                slots.push(Slot::Item(Box::new(Self::work(
+                    heic, index, id, infos, loc,
+                ))));
+                from = from.saturating_add(run.max(1));
             }
             slots.push(Slot::Icc(index));
         }
@@ -368,6 +410,7 @@ impl<'a> Plan<'a> {
             match slot {
                 Slot::Item(w) => {
                     let w = *w;
+                    self.unread = self.unread.saturating_add(usize::from(w.unread));
                     for (e, at) in w.issues {
                         self.record(e, at);
                     }
@@ -396,8 +439,13 @@ impl<'a> Plan<'a> {
         }
     }
 
-    fn work<'h>(heic: &'h Heic<'a>, index: usize, meta: &'h Meta<'a>, id: u32) -> Work<'h, 'a> {
-        let infos: Vec<&ItemInfo<'a>> = meta.items().iter().filter(|i| i.item_id() == id).collect();
+    fn work<'h>(
+        heic: &'h Heic<'a>,
+        index: usize,
+        id: u32,
+        infos: Vec<&'h ItemInfo<'a>>,
+        loc: Option<&'h super::ItemLocation>,
+    ) -> Work<'h, 'a> {
         let is_exif = infos.iter().any(|i| i.item_type() == Some(*b"Exif"));
         // XMP: the content type exactly, and an item type `mime` or an `infe`
         // of version 0 or 1 (which has no item type).
@@ -409,7 +457,6 @@ impl<'a> Plan<'a> {
                     && i.content_type() == Some(&b"application/rdf+xml"[..])
             })
             .copied();
-        let loc = meta.locations().iter().rev().find(|l| l.item_id() == id);
         let at = loc
             .map(|l| l.entry_offset())
             .or_else(|| {
@@ -428,6 +475,7 @@ impl<'a> Plan<'a> {
             is_exif,
             xmp,
             issues: Vec::new(),
+            unread: false,
             joined: None,
             exif: None,
         }
@@ -471,6 +519,9 @@ impl<'a> Plan<'a> {
         let mut want_exif = false;
         if w.is_exif {
             want_exif = self.parsed < MAX_HEIC_EXIF_BLOCKS;
+            // Refused by the cap: counted whether or not the issue below is
+            // recorded (the issue list can be full, or the walk halted).
+            w.unread = !want_exif;
             if self.exif_seen > 0 {
                 let error = if want_exif {
                     Error::ExtraExif { at }
@@ -645,6 +696,7 @@ impl<'a> Plan<'a> {
             .fold(0u64, |n, p| n.saturating_add(p.len() as u64));
         let budget = (self.data.len() as u64).saturating_sub(scratch.len() as u64);
         if needed > budget {
+            w.unread = true;
             w.issues.push((
                 Error::ItemTooLarge {
                     item_id: id,
@@ -702,6 +754,7 @@ impl<'a> Plan<'a> {
             exif_blocks,
             regions,
             heic_issues: self.issues,
+            unread: self.unread,
         }
     }
 }

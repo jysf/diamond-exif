@@ -796,6 +796,12 @@ impl<'a> Container<'a> {
             });
         }
 
+        // The next-IFD pointer is read before any entry, so a table that does
+        // not leave room for it fails here, after the header checks and not
+        // after one entry parse per row (a failed parse costs O(1), which
+        // the HEIC reader relies on: it parses many hostile Exif items).
+        let next = read_u32(self.data, entries_end, self.byte_order)?;
+
         let mut entries = Vec::with_capacity(usize::from(count));
         // `as_chunks` rather than `chunks_exact`: it yields `&[u8; ENTRY_SIZE]`,
         // so the length is a type-level fact rather than a runtime one.
@@ -814,7 +820,6 @@ impl<'a> Container<'a> {
             })?;
         }
 
-        let next = read_u32(self.data, entries_end, self.byte_order)?;
         Ok((entries, next))
     }
 

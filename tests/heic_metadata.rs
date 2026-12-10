@@ -972,7 +972,7 @@ fn unread_items_count_outside_the_issue_list() {
     assert_eq!(unread(&budget_edge().bytes), (0, 0));
     // An item refused for both kinds counts once: item 18 is Exif (over the
     // cap) and XMP (its one extent listed twice, over the budget).
-    let x = xmp("Tester");
+    let x = xmp(&"H".repeat(3_000));
     let mut s = Spec::new();
     for id in 2..=17u32 {
         s.item(Info::exif(id), exif_for(&format!("Art{id:02}")));
