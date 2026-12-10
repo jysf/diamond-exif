@@ -598,6 +598,9 @@ mod heic_box_invariants {
         blocks: Vec<Want>,
         xmps: Vec<(u8, Want)>,
         issues: Vec<Error>,
+        /// The items present but refused by the block cap or the join
+        /// budget, counted from the rules (not from the issue list).
+        unread: usize,
     }
 
     /// One item of the model, with what happens to it. Slots are kept in the
@@ -620,6 +623,8 @@ mod heic_box_invariants {
         idat: Option<(usize, usize)>,
         /// What happened to the item, in order.
         issues: Vec<Error>,
+        /// Refused by the block cap or the join budget.
+        unread: bool,
         /// Its joined bytes, once resolved: `(bytes, joined)`.
         bytes: Option<(Bytes, bool)>,
         /// The TIFF data of its Exif block.
@@ -632,7 +637,9 @@ mod heic_box_invariants {
     /// running past its source is skipped instead of cut, 3 the first `iloc`
     /// entry of an ID wins instead of the last, 4 the Exif cap counts items
     /// instead of parsed blocks, 5 the joins run in one pass (the order the
-    /// build had, XMP decoys first), 6 an `infe` of version 0 or 1 is never XMP.
+    /// build had, XMP decoys first), 6 an `infe` of version 0 or 1 is never XMP,
+    /// 7 the unread count is taken from the recorded issues, so the issue cap
+    /// hides what it dropped.
     fn model_items(
         d: &[u8],
         states: &[MetaState],
@@ -668,6 +675,7 @@ mod heic_box_invariants {
                     loc,
                     idat: ms.idat_range,
                     issues: Vec::new(),
+                    unread: false,
                     bytes: None,
                     block: None,
                 }));
@@ -705,6 +713,11 @@ mod heic_box_invariants {
                         }
                     }
                     want_exif = counted < 16;
+                    // Over the cap the item is refused, counted once
+                    // whatever else happens to it (Z12 reads its XMP).
+                    if !want_exif {
+                        w.unread = true;
+                    }
                     exif_seen += 1;
                 }
                 if !want_exif && w.xmp.is_none() {
@@ -757,6 +770,7 @@ mod heic_box_invariants {
             blocks: Vec::new(),
             xmps: Vec::new(),
             issues: Vec::new(),
+            unread: 0,
         };
         let mut halted = false;
         let note = |out: &mut Items, halted: &mut bool, e: Error| {
@@ -773,6 +787,7 @@ mod heic_box_invariants {
         for slot in slots {
             match slot {
                 Slot::Item(w) => {
+                    out.unread += usize::from(w.unread);
                     for e in w.issues {
                         note(&mut out, &mut halted, e);
                     }
@@ -803,6 +818,20 @@ mod heic_box_invariants {
                     }
                 }
             }
+        }
+        if fault == 7 {
+            // The count taken from the recorded issues: the issue cap hides
+            // the items it dropped.
+            out.unread = out
+                .issues
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        Error::TooManyExifBlocks { .. } | Error::ItemTooLarge { .. }
+                    )
+                })
+                .count();
         }
         out
     }
@@ -901,6 +930,7 @@ mod heic_box_invariants {
         let needed: u64 = pieces.iter().map(|p| (p.1 - p.0) as u64).sum();
         let budget = (d.len() - *used) as u64;
         if needed > budget {
+            w.unread = true;
             w.issues.push(Error::ItemTooLarge {
                 item_id: id,
                 needed,
@@ -976,6 +1006,13 @@ mod heic_box_invariants {
             if g != w {
                 return Err(format!(
                     "extraction issues differ (join {can_join}): library {g:?}, model {w:?}"
+                ));
+            }
+            if m.unread_items() != want.unread {
+                return Err(format!(
+                    "unread_items() is {} (join {can_join}), the model has {}",
+                    m.unread_items(),
+                    want.unread
                 ));
             }
             if m.exif_blocks().len() != want.blocks.len() {

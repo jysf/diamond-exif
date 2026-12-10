@@ -13,8 +13,10 @@
 //! * J2: ExifTool's reading equals the row's hand-typed one;
 //! * J3: the two agree, except on the rows of DEC-026's recorded differences,
 //!   which must differ in the stated direction (we read at least as much).
-//!   Only differences 9 and 10 may read less, and each must then carry its
-//!   named issue (`TooManyExifBlocks`, `ItemTooLarge`);
+//!   Only differences 9 and 10 may read less, and each must then count the
+//!   unread item (`unread_items()` is not 0) and carry its named issue
+//!   (`TooManyExifBlocks`, `ItemTooLarge`), unless the issue list is full or
+//!   the walk halted;
 //! * J4: each ExifTool warning is one the row names, and maps to the DEC-026
 //!   issue the row names (or to "none" for the warning-only differences); each
 //!   warning the row names is in the record.
@@ -125,6 +127,7 @@ pub fn ours_reading(bytes: &[u8]) -> (Ours, Vec<String>) {
         let deg = f(rats.first()?) + f(rats.get(1)?) / 60.0 + f(rats.get(2)?) / 3600.0;
         Some((deg * 1000.0).round() as i64)
     });
+    ours.unread = m.unread_items();
     let issues = m
         .heic_issues()
         .iter()
@@ -428,7 +431,20 @@ pub fn judge(row: &Row, ours: &Ours, issues: &[String], got: &Reading) -> Result
                             got.gps_milli()
                         ));
                     }
-                    if !issues.iter().any(|i| i == issue) {
+                    // The count is required always: the issue list can be full or
+                    // the walk halted, and then the named issue may be missing.
+                    if ours.unread == 0 {
+                        bad.push(format!(
+                            "{name}: J3 difference {n}: ours reads less but unread_items() is 0"
+                        ));
+                    }
+                    // The named issue is required as well, unless the list is
+                    // full (it ends in `TooManyIssues`) or the walk halted.
+                    let full = issues.last().is_some_and(|i| i == "TooManyIssues")
+                        || issues
+                            .iter()
+                            .any(|i| i == "TooManyBoxes" || i == "TooManyItems");
+                    if !full && !issues.iter().any(|i| i == issue) {
                         bad.push(format!(
                             "{name}: J3 difference {n}: ours reads less but its issues {issues:?} lack {issue}"
                         ));

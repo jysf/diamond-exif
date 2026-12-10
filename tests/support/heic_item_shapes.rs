@@ -868,6 +868,9 @@ pub struct Ours {
     pub icc_regions: usize,
     /// The GPS latitude of the primary Exif, in thousandths of a degree.
     pub gps_milli: Option<i64>,
+    /// `HeicMetadata::unread_items()`: the Exif and XMP items present but
+    /// refused by the block cap or the join budget (DEC-026).
+    pub unread: usize,
 }
 
 /// What ExifTool is expected to print, by the three selectors.
@@ -908,6 +911,9 @@ pub struct Exp {
     pub blocks: Vec<Bk>,
     pub regions: Vec<Rg>,
     pub issues: Vec<Ix>,
+    /// `HeicMetadata::unread_items()`, hand-typed: the items refused by the
+    /// block cap or the join budget, whether or not their issue was recorded.
+    pub unread: usize,
 }
 
 /// One fixture of the measured table and everything expected of it.
@@ -983,6 +989,7 @@ impl Row {
             xmp_regions: xmp,
             icc_regions: icc,
             gps_milli: None,
+            unread: 0,
         };
         self
     }
@@ -1518,11 +1525,13 @@ fn location_rows(v: &mut Vec<Row>) {
         blocks: vec![Bk::ok(2, TESTER, t.clone()).joined()],
         regions: vec![],
         issues: vec![],
+        unread: 0,
     };
     let refused = Exp {
         blocks: vec![],
         regions: vec![],
         issues: vec![Ix::fragmented(2, 2)],
+        unread: 0,
     };
     v.push(
         Row::new("l9-gap", "L9", s.build())
@@ -1568,6 +1577,7 @@ fn location_rows(v: &mut Vec<Row>) {
                 blocks: vec![],
                 regions: vec![],
                 issues: vec![Ix::fragmented(3, 2)],
+                unread: 0,
             }),
     );
     // L11: the length runs past the end of the file by 1, 100, 1,000 and
@@ -2131,6 +2141,7 @@ fn silent_rows(v: &mut Vec<Row>) {
         .both(&[], &[TESTER], &[], 1, 0)
         .warns(&[("out of order", "none")]);
     row.ours.artists = arts.clone();
+    row.ours.unread = 1;
     row.et.artists = arts;
     row.exp = exp;
     v.push(row);
@@ -2194,6 +2205,7 @@ pub fn exif_run_exp(kinds: &[Eb]) -> Exp {
         let id = 2 + k as u32;
         if parsed >= 16 {
             exp.issues.push(Ix::too_many(id));
+            exp.unread += 1;
             continue;
         }
         if k > 0 {
@@ -2266,6 +2278,7 @@ fn verify_rows(v: &mut Vec<Row>) {
                 blocks: vec![],
                 regions: vec![],
                 issues: vec![Ix::fragmented(3, 2)],
+                unread: 0,
             }),
     );
     // V2: version 1 with `application/xml`; version 0 named `Exif` (a
@@ -2315,6 +2328,7 @@ fn verify_rows(v: &mut Vec<Row>) {
     row.exp = exif_run_exp(&kinds);
     let first16: Vec<String> = (2..=17).map(|id| format!("Art{id:02}")).collect();
     row.ours.artists = first16.clone();
+    row.ours.unread = 1;
     row.et.artists = first16.into_iter().chain(["Hidden".to_string()]).collect();
     v.push(row);
 
@@ -2352,15 +2366,18 @@ fn verify_rows(v: &mut Vec<Row>) {
         .et(&["Hidden"], &["Decoy", "Decoy"], &[])
         .rel(Rel::OursReadsLess(10))
         .gps(GPS_MILLI, GPS_MILLI);
+    row.ours.unread = 1;
     row.exp = Exp {
         blocks: vec![Bk::ok(3, "Hidden", tf).joined()],
         regions: vec![],
         issues: vec![Ix::too_large(2, len - 10, len - item_len)],
+        unread: 1,
     };
     row.exp_read = Some(Exp {
         blocks: vec![],
         regions: vec![],
         issues: vec![Ix::fragmented(2, 3), Ix::fragmented(3, 2)],
+        unread: 0,
     });
     v.push(row);
 
@@ -2385,11 +2402,14 @@ fn verify_rows(v: &mut Vec<Row>) {
         .et(&[leak(long.clone())], &[], &[])
         .rel(Rel::OursReadsLess(10))
         .gps(None, GPS_MILLI);
+    row.ours.unread = 1;
+    row.exp.unread = 1;
     row.exp.issues = vec![Ix::too_large(2, 2 * l, len)];
     row.exp_read = Some(Exp {
         blocks: vec![],
         regions: vec![],
         issues: vec![Ix::fragmented(2, 2)],
+        unread: 0,
     });
     v.push(row);
     let big = xmp(&long);
@@ -2409,12 +2429,41 @@ fn verify_rows(v: &mut Vec<Row>) {
         .ours(&[], &[], &[], 0, 0)
         .et(&[], &[leak(long.clone()), leak(long)], &[])
         .rel(Rel::OursReadsLess(10));
+    row.ours.unread = 1;
+    row.exp.unread = 1;
     row.exp.issues = vec![Ix::too_large(3, 2 * l, len)];
     row.exp_read = Some(Exp {
         blocks: vec![],
         regions: vec![],
         issues: vec![Ix::fragmented(3, 2)],
+        unread: 0,
     });
+    v.push(row);
+
+    // V8: 600 Exif items with no `iloc` entry (two issues each, `ExtraExif`
+    // and `NoItemExtents`), then 16 valid ones, then one with GPS. The 17th
+    // parsed block is refused (difference 9), but the 1,024-issue cap is
+    // full long before it: the list ends in `TooManyIssues` and holds no
+    // `TooManyExifBlocks`. Only `unread_items()` says the item was not read.
+    // ExifTool reads all 16 Artists, `Hidden` and the GPS.
+    let mut kinds = vec![Eb::Unlocated; 600];
+    kinds.extend([Eb::Valid; 16]);
+    kinds.push(Eb::Gps);
+    let mut exp = exif_run_exp(&kinds);
+    // The cap is MAX_HEIC_ISSUES, typed again: the 1,024th issue is the last
+    // kept, and the next one is replaced by one `TooManyIssues`.
+    exp.issues.truncate(1_024);
+    exp.issues.push(Ix::name("TooManyIssues"));
+    assert_eq!(exp.unread, 1, "the GPS item is the only one refused");
+    let first16: Vec<String> = (602..=617).map(|id| format!("Art{id:02}")).collect();
+    let mut row = Row::new("v8-issue-cap-hides-the-flag", "V8", exif_run(&kinds))
+        .rel(Rel::OursReadsLess(9))
+        .gps(None, GPS_MILLI)
+        .warns(&[("No Extents", "NoItemExtents")]);
+    row.exp = exp;
+    row.ours.artists = first16.clone();
+    row.ours.unread = 1;
+    row.et.artists = first16.into_iter().chain(["Hidden".to_string()]).collect();
     v.push(row);
 }
 
@@ -2510,6 +2559,47 @@ pub fn split_exif_items(items: u32, pieces: u64) -> Built {
             .map(|o| ex(At::Payload(ix, o), 1))
             .collect();
         s.located(Info::exif(2 + k), 0, 0, exts);
+    }
+    s.build()
+}
+
+/// `items` `Exif` items (IDs 2 and up) whose one extent is the same payload
+/// (at most about 21,800 fit the walker's 65,536 item records: each is an
+/// `infe`, an `iloc` entry and an extent): the 4-byte Exif offset (0), then a TIFF whose IFD0 has 65,535 entries and
+/// no room for the next-IFD pointer, so the table ends exactly at the end of
+/// the data. The TIFF parse fails, and a parse that reads every entry first
+/// does the work of 65,535 entries per item (SPEC-061 verify round 2, PV2-1).
+pub fn late_failing_tiff_items(items: u32) -> Built {
+    const ENTRIES: u16 = 65_535;
+    let mut tiff = b"II*\0".to_vec();
+    tiff.extend_from_slice(&8u32.to_le_bytes());
+    tiff.extend_from_slice(&ENTRIES.to_le_bytes());
+    for _ in 0..ENTRIES {
+        // Artist, ASCII, count 4 (inline), value 0.
+        tiff.extend_from_slice(&0x013Bu16.to_le_bytes());
+        tiff.extend_from_slice(&2u16.to_le_bytes());
+        tiff.extend_from_slice(&4u32.to_le_bytes());
+        tiff.extend_from_slice(&0u32.to_le_bytes());
+    }
+    let payload = exif_item(0, &[], &tiff);
+    let len = payload.len() as u64;
+    let mut s = Spec::new();
+    let ix = s.put(payload);
+    for k in 0..items {
+        s.located(Info::exif(2 + k), 0, 0, vec![ex(At::Payload(ix, 0), len)]);
+    }
+    s.build()
+}
+
+/// `items` `Exif` items (IDs 2 and up) with an `infe` and no `iloc` entry:
+/// each is an item record of the walker's 65,536, so 65,520 are the most a
+/// walk keeps, and the extraction resolves every one of them (SPEC-061
+/// verify round 2, PV2-3: resolving an item must not search every item and
+/// every location).
+pub fn unlocated_exif_items(items: u32) -> Built {
+    let mut s = Spec::new();
+    for k in 0..items {
+        s.info_only(Info::exif(2 + k));
     }
     s.build()
 }

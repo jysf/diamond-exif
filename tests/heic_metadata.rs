@@ -248,6 +248,8 @@ fn check(row: &Row, exp: &Exp, m: &HeicMetadata<'_>, ctx: &str) {
             (r, e) => panic!("{name}: {ctx}: region {r:?} wanted {e:?}"),
         }
     }
+    // The items present but not read (DEC-026), counted outside the issues.
+    assert_eq!(m.unread_items(), exp.unread, "{name}: {ctx}: unread_items");
     // Issues: the walker's, then the extraction's, all hand-typed.
     let got: Vec<&HeicIssue> = m.heic_issues().iter().collect();
     assert_eq!(
@@ -451,10 +453,11 @@ fn silent_rows_z1_to_z11() {
 /// The shapes the SPEC-061 verify found the build reading less on (PL-1 to
 /// PL-3), settled by the fix round: V1 and V2 (XMP in an `infe` of version 0
 /// or 1), V3 to V5 (the Exif block cap counts parsed blocks), V6 and V7 (the
-/// join budget: Exif is joined first, and what it refuses is flagged).
+/// join budget: Exif is joined first, and what it refuses is flagged), and
+/// V8 (round 2: the issue cap hides the flag, so `unread_items()` carries it).
 #[test]
-fn verify_rows_v1_to_v7() {
-    run_group('V', &["V1", "V2", "V3", "V4", "V5", "V6", "V7"]);
+fn verify_rows_v1_to_v8() {
+    run_group('V', &["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"]);
 }
 
 /// PL-1: an `infe` of version 0 or 1 is XMP when its content type is exactly
@@ -495,9 +498,9 @@ fn the_table_has_every_shape_named_once() {
     names.dedup();
     assert_eq!(names.len(), n, "a fixture name is repeated");
     // 94 shapes of the measured table's 13 + 11 + 14 + 8 + 6 rows, 16 more
-    // for the cases DEC-026 is silent on (Z1 to Z12), 12 for the shapes the
-    // verify added (V1 to V7), and the two real files.
-    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 16 + 12);
+    // for the cases DEC-026 is silent on (Z1 to Z12), 13 for the shapes the
+    // verify added (V1 to V8), and the two real files.
+    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 16 + 13);
     assert_eq!(rows.iter().filter(|r| r.real).count(), 2);
 }
 
@@ -751,12 +754,14 @@ fn exif_block_cap_at_the_edge() {
     assert_eq!(m.exif_blocks().len(), 16);
     assert_eq!(extras(&m), 15, "each item after the first");
     assert_eq!(too_many(&m), 0, "16 parsed blocks are the cap, not over it");
+    assert_eq!(m.unread_items(), 0);
     // 16 parsed blocks plus one more: the 17th is flagged, with no
     // ExtraExif, and has no block.
     let b = many_exif(17);
     let m = read(&b.bytes).expect("reads");
     assert_eq!(m.exif_blocks().len(), 16);
     assert_eq!(extras(&m), 15, "the 17th has no ExtraExif");
+    assert_eq!(m.unread_items(), 1, "the 17th is refused");
     let ids: Vec<u32> = m.exif_blocks().iter().map(|b| b.item_id()).collect();
     assert_eq!(
         ids,
@@ -921,6 +926,87 @@ fn combined_issue_cap() {
     assert_eq!(m.heic_issues().len(), 1_015);
 }
 
+#[test]
+fn unread_items_count_outside_the_issue_list() {
+    // The count is the items refused by the block cap or the join budget
+    // (DEC-026), whether or not their issue was recorded.
+    let unread = |bytes: &[u8]| {
+        let mut scratch = Vec::new();
+        let with = read_with(bytes, &mut scratch)
+            .expect("reads")
+            .unread_items();
+        (with, read(bytes).expect("reads").unread_items())
+    };
+    // Nothing refused: 0, and for 16 parsed blocks, the cap itself.
+    assert_eq!(unread(&many_exif(1).bytes), (0, 0));
+    assert_eq!(unread(&many_exif(16).bytes), (0, 0));
+    // Each item over the cap counts once.
+    assert_eq!(unread(&many_exif(17).bytes), (1, 1));
+    assert_eq!(unread(&many_exif(20).bytes), (4, 4));
+    // Under the issue cap: 40 Exif items after 1,000 walker issues record
+    // only 9 `TooManyExifBlocks` and a `TooManyIssues`, but 24 items were
+    // refused (items 17 to 40 of the 40).
+    let b = issue_flood(1_000, 40);
+    let m = read(&b.bytes).expect("reads");
+    let recorded = m
+        .heic_issues()
+        .iter()
+        .filter(|i| matches!(i.error(), Error::TooManyExifBlocks { .. }))
+        .count();
+    assert_eq!(recorded, 9);
+    assert_eq!(m.unread_items(), 24, "the count ignores the issue cap");
+    // After a halted walk nothing is recorded, and the count is still kept.
+    let b = issue_flood(1_100, 20);
+    let m = read(&b.bytes).expect("reads");
+    assert!(m
+        .heic_issues()
+        .iter()
+        .all(|i| !matches!(i.error(), Error::TooManyExifBlocks { .. })));
+    assert_eq!(m.unread_items(), 4, "a halted walk still counts");
+    // The join budget: the second split item is one byte over (refused,
+    // counted); at the edge it is read. Under `read` nothing is joined, so
+    // nothing is refused by the budget.
+    assert_eq!(unread(&two_split_over(false).bytes), (1, 0));
+    assert_eq!(unread(&two_split_over(true).bytes), (0, 0));
+    assert_eq!(unread(&budget_over().bytes), (1, 0));
+    assert_eq!(unread(&budget_edge().bytes), (0, 0));
+    // An item refused for both kinds counts once: item 18 is Exif (over the
+    // cap) and XMP (its one extent listed twice, over the budget).
+    let x = xmp("Tester");
+    let mut s = Spec::new();
+    for id in 2..=17u32 {
+        s.item(Info::exif(id), exif_for(&format!("Art{id:02}")));
+    }
+    let ix = s.put(x.clone());
+    let l = x.len() as u64;
+    s.located(
+        Info::exif(18),
+        0,
+        0,
+        vec![ex(At::Payload(ix, 0), l), ex(At::Payload(ix, 0), l)],
+    );
+    s.info_only(Info::xmp(18));
+    let b = s.build();
+    assert!(
+        2 * l > b.bytes.len() as u64,
+        "the join must pass the budget"
+    );
+    let mut scratch = Vec::new();
+    let m = read_with(&b.bytes, &mut scratch).expect("reads");
+    assert!(m
+        .heic_issues()
+        .iter()
+        .any(|i| matches!(i.error(), Error::TooManyExifBlocks { item_id: 18, .. })));
+    assert!(m
+        .heic_issues()
+        .iter()
+        .any(|i| matches!(i.error(), Error::ItemTooLarge { item_id: 18, .. })));
+    assert_eq!(m.unread_items(), 1, "one item, refused twice, counts once");
+    // An item over the cap whose XMP is still read counts once (Z12).
+    let z12 = row_of_name("z12-both-kinds-over-cap");
+    assert_eq!(unread(z12.bytes()), (1, 1));
+}
+
 // ── AC9: panic-free and linear ────────────────────────────────────────────
 
 #[test]
@@ -949,15 +1035,21 @@ fn every_prefix_and_every_byte_flip_is_panic_free() {
     }
 }
 
-/// Run `f` and require it under `limit` (generous in a debug build).
+/// Run `f` and require it under one second (ten in a debug build).
 fn timed(what: &str, f: impl FnOnce()) {
+    timed_within(what, Duration::from_secs(1), f);
+}
+
+/// Run `f` and require it under `release_limit` (ten seconds in a debug
+/// build, which is far slower).
+fn timed_within(what: &str, release_limit: Duration, f: impl FnOnce()) {
     let started = Instant::now();
     f();
     let took = started.elapsed();
     let limit = if cfg!(debug_assertions) {
         Duration::from_secs(10)
     } else {
-        Duration::from_secs(1)
+        release_limit
     };
     assert!(took < limit, "{what} took {took:?}");
 }
@@ -993,4 +1085,38 @@ fn linear_time_guard() {
             .all(|i| !matches!(i.error(), Error::TooManyItems { .. })));
         assert_eq!(scratch.len(), 16 * 4_096, "every item was joined");
     });
+}
+
+#[test]
+fn failed_tiff_parses_cost_o1() {
+    // PV2-1: 21,800 Exif items (about the most the walker's item records
+    // allow) over one 786 KB TIFF whose IFD0 table ends exactly at the end
+    // of the data. Every parse fails, and a parse that
+    // reads the 65,535 entries before the missing next-IFD pointer costs
+    // seconds (3 to 5 s measured); a failed parse is O(1).
+    let b = late_failing_tiff_items(21_800);
+    timed("21,800 Exif items over a late-failing TIFF", || {
+        let mut scratch = Vec::new();
+        let m = read_with(&b.bytes, &mut scratch).expect("reads");
+        assert_eq!(m.exif_blocks().len(), 21_800, "failed parses do not count");
+        assert!(m.exif_blocks().iter().all(|b| b.container().is_err()));
+        assert_eq!(m.unread_items(), 0);
+    });
+}
+
+#[test]
+fn item_resolution_is_linear() {
+    // PV2-3: 65,520 items (the most a walk keeps) are indexed
+    // by ID once per `meta`, not searched once per ID (0.8 to 2.3 s measured).
+    let b = unlocated_exif_items(65_520);
+    timed_within(
+        "65,520 Exif items resolved",
+        Duration::from_millis(500),
+        || {
+            let m = read(&b.bytes).expect("reads");
+            assert_eq!(m.heic().metas()[0].items().len(), 65_521, "every item kept");
+            assert!(m.exif_blocks().is_empty(), "no item has an extent");
+            assert_eq!(m.heic_issues().len(), 1, "one halt: {:?}", m.heic_issues());
+        },
+    );
 }

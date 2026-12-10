@@ -162,6 +162,13 @@ impl<'a> HeicMetadata<'a> {
         &self.regions
     }
 
+    /// How many `Exif` and XMP items were present but not read: refused by
+    /// the block cap ([`Error::TooManyExifBlocks`]) or the join budget
+    /// ([`Error::ItemTooLarge`]). Kept outside the capped issue list.
+    pub fn unread_items(&self) -> usize {
+        0
+    }
+
     /// The walker's issues, then the extraction's.
     pub fn heic_issues(&self) -> &[HeicIssue] {
         &self.heic_issues

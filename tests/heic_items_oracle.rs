@@ -338,6 +338,76 @@ fn red_j3_difference_10_reads_less_without_its_issue() {
     red_reads_less("v7-xmp-extent-twice", 10, "ItemTooLarge");
 }
 
+/// PV2-2: a difference that reads less needs `unread_items()` above 0, and the
+/// issue list cannot stand in for it. Control first (the row's own reading
+/// judges `Ok`); then the same reading with the count forced to 0 fails J3
+/// naming the difference, even though the named issue is present.
+fn red_reads_less_without_the_count(fixture: &str, n: u8) {
+    let text = committed();
+    let row = row_of(fixture);
+    let issues: Vec<String> = row
+        .exp
+        .issues
+        .iter()
+        .map(|i| i.variant().to_string())
+        .collect();
+    let got = section_reading(&text, fixture);
+    assert!(row.ours.unread > 0, "{fixture} counts an unread item");
+    assert_eq!(
+        judge(row, &row.ours, &issues, &got),
+        Ok(()),
+        "{fixture}: the control (the count set) must judge Ok"
+    );
+    let mut ours = row.ours.clone();
+    ours.unread = 0;
+    let err = judge(row, &ours, &issues, &got).expect_err("J3 must fail with unread_items() 0");
+    println!("{err}");
+    assert!(
+        err.lines()
+            .any(|l| l.starts_with(&format!("{fixture}: J3 difference {n}"))),
+        "the failure must name {fixture} and difference {n}: {err}"
+    );
+}
+
+#[test]
+fn red_j3_reads_less_with_a_zero_unread_count() {
+    red_reads_less_without_the_count("v5-17-valid-gps-last", 9);
+    red_reads_less_without_the_count("v8-issue-cap-hides-the-flag", 9);
+    red_reads_less_without_the_count("v6-xmp-decoy-then-split-exif", 10);
+    red_reads_less_without_the_count("v7-exif-extent-twice", 10);
+    red_reads_less_without_the_count("v7-xmp-extent-twice", 10);
+}
+
+#[test]
+fn red_j3_a_full_issue_list_excuses_the_issue_but_not_the_count() {
+    // V8: the list ends in `TooManyIssues` and holds no `TooManyExifBlocks`,
+    // and the row still judges Ok (the control in the helper above). The
+    // same list on a row whose list is not full would fail: V5 with the
+    // named issue removed and no `TooManyIssues` is the existing red test.
+    let text = committed();
+    let row = row_of("v8-issue-cap-hides-the-flag");
+    let issues: Vec<String> = row
+        .exp
+        .issues
+        .iter()
+        .map(|i| i.variant().to_string())
+        .collect();
+    assert_eq!(issues.last().map(String::as_str), Some("TooManyIssues"));
+    assert!(!issues.iter().any(|i| i == "TooManyExifBlocks"));
+    let got = section_reading(&text, row.name);
+    assert_eq!(judge(row, &row.ours, &issues, &got), Ok(()), "control");
+    // Without the terminal `TooManyIssues` the list is not full, and the
+    // missing named issue fails J3.
+    let open: Vec<String> = issues[..issues.len() - 1].to_vec();
+    let err = judge(row, &row.ours, &open, &got).expect_err("J3 must fail on an open list");
+    println!("{err}");
+    assert!(
+        err.lines()
+            .any(|l| l.starts_with("v8-issue-cap-hides-the-flag: J3 difference 9")),
+        "{err}"
+    );
+}
+
 #[test]
 fn red_j3_no_other_difference_may_read_less() {
     // The control: the row judges Ok as difference 9. As difference 7 (a
