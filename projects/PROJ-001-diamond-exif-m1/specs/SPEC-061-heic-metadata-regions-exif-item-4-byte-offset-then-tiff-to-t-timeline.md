@@ -13,3 +13,4 @@ Cycle prompts live in `prompts/SPEC-061-<cycle>.md`.
 - [x] verify — HANDOFF-160 (claude-opus-5-5): ⚠ PUNCH LIST at d5a5959, 3 M items, all reading less than ExifTool (PL-1: XMP in infe v0/v1; PL-2: the Exif cap counted items, so 16 junk items hid a 17th with GPS; PL-3: an XMP decoy used up the join budget); gates all green; jysf chose cap-on-parsed-blocks with a flag, and Exif-first joining with a flag; DEC-026 reworded
 - [x] build (fix round 1) — HANDOFF-161 (claude-sonnet-5-5): 2026-12-09, red 4e33d1ff, green 1ef6e038; PL-1 (XMP from infe v0/v1), PL-2 (cap counts parsed blocks; TooManyExifBlocks), PL-3 (Exif joined first); 2,105 tests pass, 0 SKIP; 13 new heic_boxes seeds (185); 60 s smoke 50,935 runs clean
 - [ ] ship
+- [ ] verify (round 2) — HANDOFF-162 (claude-opus-5-5)

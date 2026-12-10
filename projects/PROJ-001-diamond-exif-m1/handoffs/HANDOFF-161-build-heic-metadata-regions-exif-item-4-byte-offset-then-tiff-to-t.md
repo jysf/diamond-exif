@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null               # on purpose: the orchestrator records it from the harness
+  tokens_total: 293259             # recorded by the orchestrator from the harness
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 30
   branch: chore/spec-061-heic-metadata-regions
   pr: 106
   completed_at: 2026-12-09
-  notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent)."
-  synced_at: null
+  notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). tokens_total 293,259 and duration_minutes 30 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 87 tool uses, duration_ms 1,766,474, 29.4 minutes rounded up)."
+  synced_at: 2026-12-09
 ---
 
 # HANDOFF-161: HEIC metadata regions (SPEC-061) (build, fix round 1)

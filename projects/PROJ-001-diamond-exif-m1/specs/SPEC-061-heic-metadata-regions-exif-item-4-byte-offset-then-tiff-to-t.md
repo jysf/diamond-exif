@@ -89,10 +89,20 @@ cost:
       duration_minutes: 13
       recorded_at: 2026-12-09
       notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). Verdict at d5a5959e: punch list of three items, all in the reads-less direction. tokens_total 205,644 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 59 tool uses, duration_ms 731,044, 12.2 minutes rounded up)."
+    - cycle: build
+      handoff: HANDOFF-161
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 293259
+      estimated_usd: null
+      duration_minutes: 30
+      recorded_at: 2026-12-09
+      notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). tokens_total 293,259 and duration_minutes 30 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 87 tool uses, duration_ms 1,766,474, 29.4 minutes rounded up)."
   totals:
-    tokens_total: 468575
+    tokens_total: 761834
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-061: HEIC metadata regions: `Exif` item (4-byte offset, then TIFF) to the TIFF engine, `mime` XMP, ICC `colr`; several Exif items; items in `idat` (construction method 1); refusal of construction method 2
