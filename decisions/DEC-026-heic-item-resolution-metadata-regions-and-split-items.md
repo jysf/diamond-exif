@@ -153,3 +153,29 @@ Each reads at least as much as ExifTool, or differs only in a warning.
 - Related specs: SPEC-060 (walker), SPEC-061 (this), SPEC-062 (parity), SPEC-063 (audit)
 - Related decisions: DEC-002 (borrowed slices), DEC-006 (fatal TIFF errors as data), DEC-018 (PNG regions, nothing inflated), DEC-019 (WebP regions), DEC-025 (HEIC walk)
 - External: ISO/IEC 14496-12 §8.11.3 (`iloc`), ISO/IEC 23008-12 (HEIF `Exif` item, `colr`)
+
+## Clarifications from the SPEC-061 build (2026-12-09)
+
+The build decided these where the text above was silent. Each was measured where a shape exists (fixtures Z1 to Z11 in the oracle record), and each has a test. They are part of this proposed decision, for the verify to check.
+
+1. **Check order for an item that is not read:**
+   1. construction method above 1;
+   2. protection index;
+   3. data reference index;
+   4. no location or no extents.
+
+   ExifTool's warnings agree on every pair measured (Z1, Z2, Z9, Z10).
+2. **Protection with several `infe` for one ID** is the last `infe`'s index (four Z3 shapes).
+3. **`ExtraExif`** is counted over every `Exif` item after the first, across every `meta`, including an item that is not read. It is recorded before that item's own issues. An item past the 16-block cap is not resolved (Z5).
+4. **A content encoding with several qualifying `infe`** is the last one's. **An item that is both Exif and XMP** gets one location issue, and both kinds share the joined bytes. **An item with no `iloc` entry** takes its issue offset from its first `infe` box.
+5. **Two `iloc` entries for one ID** give the walker's `DuplicateItem`, and the last wins (Z11; ExifTool reads the later).
+6. **Extents ExifTool refuses where we read the rest** (recorded differences 7 and 8; each reads more):
+   - **Difference 7:** ExifTool reads nothing from the item when its first extent has length 0 (Z8), or when a length-0 extent sits between two end-to-end extents (Z4). We skip the empty extent and read the rest, so in Z4 the item stays one borrowed slice.
+   - **Difference 8:** ExifTool reads nothing when the first extent starts past the end (Z6). We read the later extents.
+   - **Not a difference:** a later extent past the end is skipped, and ExifTool still reads the rest (Z7).
+7. **`infe` versions 0 and 1** are never Exif or XMP: they have no item type.
+8. **`tiff_at` for a method-1 item** is the `idat` payload's input offset plus the start.
+9. **Halts and budget:**
+   - A walk halted by `TooManyIssues`, `TooManyBoxes` or `TooManyItems` stops every extraction issue.
+   - The extraction's own `TooManyIssues` stops recording only, and extraction continues.
+   - The budget is the input length minus what the buffer already holds. `ItemTooLarge` reports the bytes needed and the bytes left. `FragmentedItem.pieces` counts the non-empty contributing pieces.

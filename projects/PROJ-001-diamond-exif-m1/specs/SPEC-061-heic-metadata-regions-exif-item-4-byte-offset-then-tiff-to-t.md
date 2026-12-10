@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 1000000          # L: item resolution, a join with a caller buffer, an oracle judge with records, fuzz model; SPEC-060 (M) took 875,650, SPEC-059 (oracle judge) 1,069,627
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-159
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 262931
+      estimated_usd: null
+      duration_minutes: 42
+      recorded_at: 2026-12-09
+      notes: "tokens_total is null on purpose: the orchestrator records it from the harness (not estimated by the agent). tokens_total 262,931 and duration_minutes 42 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 176 tool uses, duration_ms 2,513,879, 41.9 minutes rounded up)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 262931
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-061: HEIC metadata regions: `Exif` item (4-byte offset, then TIFF) to the TIFF engine, `mime` XMP, ICC `colr`; several Exif items; items in `idat` (construction method 1); refusal of construction method 2
