@@ -1868,6 +1868,7 @@ mod tests {
                 Error::ItemTooLarge { .. } => 64,
                 Error::MissingExifOffset { .. } => 65,
                 Error::ExifOffsetOutOfRange { .. } => 66,
+                Error::TooManyExifBlocks { .. } => 67,
             }
         }
         let indices: Vec<usize> = errors.iter().map(index).collect();

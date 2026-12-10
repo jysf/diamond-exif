@@ -1,6 +1,7 @@
 //! SPEC-061, DEC-026: HEIC metadata regions judged against ExifTool.
 //!
-//! The 94 fixtures of the measured table and the two real files
+//! The fixtures of the measured table (rows P to C, the cases DEC-026 is silent
+//! on, and the V rows of the SPEC-061 verify) and the two real files
 //! (`tests/support/heic_item_shapes.rs`) are read by ExifTool
 //! (`-a -G1 -s -IFD0:Artist -XMP-dc:Creator -ICC_Profile:ProfileDescription
 //! -ICC_Profile2:ProfileDescription -GPSLatitude -Warning`) and by the library
@@ -294,4 +295,84 @@ fn red_j1_our_reading_differs_from_the_row() {
     assert!(err.contains("p1: J1"), "{err}");
     let err = judge(row, &row.ours, &["ExtraExif".to_string()], &got).expect_err("J1 must fail");
     assert!(err.contains("p1: J1 our issues"), "{err}");
+}
+
+/// The control, then the edit, for a difference that reads less (9 or 10):
+/// the row's own reading and issues judge `Ok`; the same with its named issue
+/// deleted from the issues fails J3 naming the difference.
+fn red_reads_less(fixture: &str, n: u8, issue: &str) {
+    let text = committed();
+    let row = row_of(fixture);
+    let issues: Vec<String> = row
+        .exp
+        .issues
+        .iter()
+        .map(|i| i.variant().to_string())
+        .collect();
+    let got = section_reading(&text, fixture);
+    assert!(issues.iter().any(|i| i == issue), "{fixture} names {issue}");
+    assert_eq!(
+        judge(row, &row.ours, &issues, &got),
+        Ok(()),
+        "{fixture}: the control (the issue present) must judge Ok"
+    );
+    let bare: Vec<String> = issues.iter().filter(|i| *i != issue).cloned().collect();
+    let err = judge(row, &row.ours, &bare, &got).expect_err("J3 must fail without the issue");
+    println!("{err}");
+    assert!(
+        err.lines()
+            .any(|l| l.starts_with(&format!("{fixture}: J3 difference {n}"))),
+        "the failure must name {fixture} and difference {n}: {err}"
+    );
+}
+
+#[test]
+fn red_j3_difference_9_reads_less_without_its_issue() {
+    red_reads_less("v5-17-valid-gps-last", 9, "TooManyExifBlocks");
+}
+
+#[test]
+fn red_j3_difference_10_reads_less_without_its_issue() {
+    red_reads_less("v6-xmp-decoy-then-split-exif", 10, "ItemTooLarge");
+    red_reads_less("v7-exif-extent-twice", 10, "ItemTooLarge");
+    red_reads_less("v7-xmp-extent-twice", 10, "ItemTooLarge");
+}
+
+#[test]
+fn red_j3_no_other_difference_may_read_less() {
+    // The control: the row judges Ok as difference 9. As difference 7 (a
+    // difference that reads more) the same reading must fail.
+    let text = committed();
+    let mut row = row_of("v5-17-valid-gps-last").clone();
+    let issues: Vec<String> = row
+        .exp
+        .issues
+        .iter()
+        .map(|i| i.variant().to_string())
+        .collect();
+    let got = section_reading(&text, &row.name);
+    assert_eq!(judge(&row, &row.ours, &issues, &got), Ok(()), "control");
+    row.rel = heic_item_shapes::Rel::OursReadsLess(7);
+    let err = judge(&row, &row.ours, &issues, &got).expect_err("difference 7 may not read less");
+    println!("{err}");
+    assert!(
+        err.lines()
+            .any(|l| l.starts_with("v5-17-valid-gps-last: J3 difference 7")),
+        "{err}"
+    );
+    // And a row that agrees must still agree: a reading short of ExifTool's
+    // on an `Agree` row fails J3 (here, one Artist dropped from ours).
+    let row = row_of("v4-16-junk-then-gps");
+    let issues: Vec<String> = row
+        .exp
+        .issues
+        .iter()
+        .map(|i| i.variant().to_string())
+        .collect();
+    let got = section_reading(&text, "v4-16-junk-then-gps");
+    assert_eq!(judge(row, &row.ours, &issues, &got), Ok(()), "control");
+    let mut ours = row.ours.clone();
+    ours.artists.clear();
+    let err = judge(row, &ours, &issues, &got).expect_err("an Agree row must not read less");
+    assert!(err.contains("v4-16-junk-then-gps: J3 agree"), "{err}");
 }

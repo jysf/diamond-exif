@@ -135,6 +135,8 @@ mod heic_box_invariants {
         content_type: Option<Vec<u8>>,
         encoding: Option<Vec<u8>>,
         protection: u16,
+        /// Version 0 or 1: no item type.
+        legacy: bool,
     }
 
     #[derive(Default, Clone)]
@@ -336,6 +338,7 @@ mod heic_box_invariants {
                 content_type,
                 encoding,
                 protection,
+                legacy: v < 2,
             });
         }
 
@@ -597,11 +600,39 @@ mod heic_box_invariants {
         issues: Vec<Error>,
     }
 
+    /// One item of the model, with what happens to it. Slots are kept in the
+    /// reporting order (each `meta`'s items by ID, then its `colr` boxes); the
+    /// joins run in two passes over them (DEC-026 "Budget").
+    enum Slot<'i> {
+        Item(Work<'i>),
+        Colrs(usize),
+    }
+
+    struct Work<'i> {
+        mi: usize,
+        id: u32,
+        infos: Vec<&'i Info>,
+        is_exif: bool,
+        xmp: Option<&'i Info>,
+        /// The location, found once.
+        loc: Option<&'i Loc>,
+        /// The `idat` range of its `meta`.
+        idat: Option<(usize, usize)>,
+        /// What happened to the item, in order.
+        issues: Vec<Error>,
+        /// Its joined bytes, once resolved: `(bytes, joined)`.
+        bytes: Option<(Bytes, bool)>,
+        /// The TIFF data of its Exif block.
+        block: Option<Vec<u8>>,
+    }
+
     /// The model's DEC-026: every item of every parsed `meta`, written from
     /// the decision text over owned copies (no call into `src/heic`).
     /// `fault` plants a bug: 1 a join that drops its last piece, 2 an extent
     /// running past its source is skipped instead of cut, 3 the first `iloc`
-    /// entry of an ID wins instead of the last.
+    /// entry of an ID wins instead of the last, 4 the Exif cap counts items
+    /// instead of parsed blocks, 5 the joins run in one pass (the order the
+    /// build had, XMP decoys first), 6 an `infe` of version 0 or 1 is never XMP.
     fn model_items(
         d: &[u8],
         states: &[MetaState],
@@ -609,14 +640,125 @@ mod heic_box_invariants {
         can_join: bool,
         fault: u8,
     ) -> Items {
+        let mut slots: Vec<Slot<'_>> = Vec::new();
+        for (mi, ms) in states.iter().enumerate() {
+            let mut ids: Vec<u32> = ms.infos.iter().map(|i| i.id).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            for id in ids {
+                let infos: Vec<&Info> = ms.infos.iter().filter(|i| i.id == id).collect();
+                let is_exif = infos.iter().any(|i| i.item_type == Some(*b"Exif"));
+                // XMP: the content type exactly, and item type `mime` or an
+                // `infe` of version 0 or 1 (which has no item type).
+                let xmp = infos.iter().rev().copied().find(|i| {
+                    (i.item_type == Some(*b"mime") || (i.legacy && fault != 6))
+                        && i.content_type.as_deref() == Some(&b"application/rdf+xml"[..])
+                });
+                let loc = if fault == 3 {
+                    ms.locs.iter().find(|l| l.id == id)
+                } else {
+                    ms.locs.iter().rev().find(|l| l.id == id)
+                };
+                slots.push(Slot::Item(Work {
+                    mi,
+                    id,
+                    infos,
+                    is_exif,
+                    xmp,
+                    loc,
+                    idat: ms.idat_range,
+                    issues: Vec::new(),
+                    bytes: None,
+                    block: None,
+                }));
+            }
+            slots.push(Slot::Colrs(mi));
+        }
+
+        // Pass 1: Exif items, in the reporting order. Pass 2: the others
+        // with XMP. (Fault 5: one pass over all of them.)
+        let mut used = 0usize;
+        let mut exif_seen = 0usize;
+        let mut parsed = 0usize;
+        for pass in 1..=2 {
+            for slot in slots.iter_mut() {
+                let Slot::Item(w) = slot else { continue };
+                let in_pass = if fault == 5 {
+                    pass == 1
+                } else {
+                    (pass == 1) == w.is_exif
+                };
+                if !in_pass || (!w.is_exif && w.xmp.is_none()) {
+                    continue;
+                }
+                let mut want_exif = false;
+                if w.is_exif {
+                    let counted = if fault == 4 { exif_seen } else { parsed };
+                    if exif_seen > 0 {
+                        if counted >= 16 {
+                            w.issues.push(Error::TooManyExifBlocks {
+                                item_id: w.id,
+                                cap: 16,
+                            });
+                        } else {
+                            w.issues.push(Error::ExtraExif { at: 0 });
+                        }
+                    }
+                    want_exif = counted < 16;
+                    exif_seen += 1;
+                }
+                if !want_exif && w.xmp.is_none() {
+                    continue;
+                }
+                if !model_resolve(d, w, can_join, fault, &mut used) {
+                    continue;
+                }
+                if want_exif {
+                    let Some((bytes, _)) = w.bytes.as_ref() else {
+                        continue;
+                    };
+                    let b = bytes.view(d);
+                    let id = w.id;
+                    let tiff: Option<Vec<u8>> = if b.starts_with(b"Exif\0\0") {
+                        w.issues.push(Error::MissingExifOffset { item_id: id });
+                        Some(b[6..].to_vec())
+                    } else if b.starts_with(b"II*\0") || b.starts_with(b"MM\0*") {
+                        w.issues.push(Error::MissingExifOffset { item_id: id });
+                        Some(b.to_vec())
+                    } else {
+                        let o = be(b, 0, 4);
+                        match o {
+                            Some(o) if 4 + o <= b.len() as u64 => {
+                                Some(b[4 + o as usize..].to_vec())
+                            }
+                            _ => {
+                                w.issues.push(Error::ExifOffsetOutOfRange {
+                                    item_id: id,
+                                    offset: o.unwrap_or(0) as u32,
+                                    len: b.len(),
+                                });
+                                None
+                            }
+                        }
+                    };
+                    if let Some(t) = tiff {
+                        // Only a block whose TIFF parsed counts toward the cap.
+                        if exif_core::tiff::Container::parse(&t).is_ok() {
+                            parsed += 1;
+                        }
+                        w.block = Some(t);
+                    }
+                }
+            }
+        }
+
+        // Report in the reporting order, through the issue cap.
         let mut out = Items {
             blocks: Vec::new(),
             xmps: Vec::new(),
             issues: Vec::new(),
         };
         let mut halted = false;
-        let mut used = 0usize;
-        let mut exif_seen = 0usize;
         let note = |out: &mut Items, halted: &mut bool, e: Error| {
             if *halted {
                 return;
@@ -628,212 +770,156 @@ mod heic_box_invariants {
             }
             out.issues.push(e);
         };
-        for (mi, ms) in states.iter().enumerate() {
-            let mut ids: Vec<u32> = ms.infos.iter().map(|i| i.id).collect();
-            ids.sort_unstable();
-            ids.dedup();
-            for id in ids {
-                let infos: Vec<&Info> = ms.infos.iter().filter(|i| i.id == id).collect();
-                let is_exif = infos.iter().any(|i| i.item_type == Some(*b"Exif"));
-                let xmp = infos.iter().rev().find(|i| {
-                    i.item_type == Some(*b"mime")
-                        && i.content_type.as_deref() == Some(&b"application/rdf+xml"[..])
-                });
-                let mut want_exif = false;
-                if is_exif {
-                    if exif_seen > 0 {
-                        note(&mut out, &mut halted, Error::ExtraExif { at: 0 });
+        for slot in slots {
+            match slot {
+                Slot::Item(w) => {
+                    for e in w.issues {
+                        note(&mut out, &mut halted, e);
                     }
-                    want_exif = exif_seen < 16;
-                    exif_seen += 1;
-                }
-                if !want_exif && xmp.is_none() {
-                    continue;
-                }
-                let loc = if fault == 3 {
-                    ms.locs.iter().find(|l| l.id == id)
-                } else {
-                    ms.locs.iter().rev().find(|l| l.id == id)
-                };
-                // Method, protection, data reference, then extents.
-                if let Some(l) = loc {
-                    if l.method > 1 {
-                        note(
-                            &mut out,
-                            &mut halted,
-                            Error::UnsupportedItemLocation {
-                                item_id: id,
-                                construction_method: l.method as u8,
-                                data_reference_index: l.dref,
-                            },
-                        );
-                        continue;
+                    if let (Some(x), Some((bytes, joined))) = (w.xmp, w.bytes.as_ref()) {
+                        out.xmps.push((
+                            1,
+                            (
+                                w.mi,
+                                w.id,
+                                bytes.view(d).to_vec(),
+                                *joined,
+                                x.encoding.clone().filter(|e| !e.is_empty()),
+                            ),
+                        ));
+                    }
+                    if let (Some(t), Some((_, joined))) = (w.block, w.bytes.as_ref()) {
+                        out.blocks.push((w.mi, w.id, t, *joined, None));
                     }
                 }
-                let prot = infos.last().map_or(0, |i| i.protection);
-                if prot != 0 {
-                    note(
-                        &mut out,
-                        &mut halted,
-                        Error::ProtectedItem {
-                            item_id: id,
-                            protection_index: prot,
-                        },
-                    );
-                    continue;
-                }
-                if let Some(l) = loc {
-                    if l.dref != 0 {
-                        note(
-                            &mut out,
-                            &mut halted,
-                            Error::UnsupportedItemLocation {
-                                item_id: id,
-                                construction_method: l.method as u8,
-                                data_reference_index: l.dref,
-                            },
-                        );
-                        continue;
-                    }
-                }
-                let Some(l) = loc.filter(|l| !l.extents.is_empty()) else {
-                    note(&mut out, &mut halted, Error::NoItemExtents { item_id: id });
-                    continue;
-                };
-                // The source and the pieces.
-                let (sbase, slen) = if l.method == 0 {
-                    (0usize, d.len())
-                } else {
-                    match ms.idat_range {
-                        Some((a, b)) => (a, b - a),
-                        None => (0, 0),
-                    }
-                };
-                let mut pieces: Vec<(usize, usize)> = Vec::new();
-                for &(off, length) in &l.extents {
-                    let Some(start) = l.base.checked_add(off) else {
-                        continue;
-                    };
-                    if start >= slen as u64 {
-                        continue;
-                    }
-                    let start = start as usize;
-                    let want_end = (start as u64).saturating_add(length);
-                    if fault == 2 && want_end > slen as u64 {
-                        continue;
-                    }
-                    let end = want_end.min(slen as u64) as usize;
-                    if end > start {
-                        pieces.push((start, end));
-                    }
-                }
-                if pieces.is_empty() {
-                    note(&mut out, &mut halted, Error::EmptyItem { item_id: id });
-                    continue;
-                }
-                let end_to_end = pieces.windows(2).all(|w| w[0].1 == w[1].0);
-                let (bytes, joined) = if end_to_end {
-                    (
-                        Bytes::In(sbase + pieces[0].0, sbase + pieces[pieces.len() - 1].1),
-                        false,
-                    )
-                } else if !can_join {
-                    note(
-                        &mut out,
-                        &mut halted,
-                        Error::FragmentedItem {
-                            item_id: id,
-                            pieces: pieces.len(),
-                        },
-                    );
-                    continue;
-                } else {
-                    let needed: u64 = pieces.iter().map(|p| (p.1 - p.0) as u64).sum();
-                    let budget = (d.len() - used) as u64;
-                    if needed > budget {
-                        note(
-                            &mut out,
-                            &mut halted,
-                            Error::ItemTooLarge {
-                                item_id: id,
-                                needed,
-                                budget,
-                            },
-                        );
-                        continue;
-                    }
-                    used += needed as usize;
-                    let mut v = Vec::new();
-                    let keep = if fault == 1 {
-                        pieces.len() - 1
-                    } else {
-                        pieces.len()
-                    };
-                    for &(a, b) in &pieces[..keep] {
-                        v.extend_from_slice(&d[sbase + a..sbase + b]);
-                    }
-                    (Bytes::Own(v), true)
-                };
-                let b = bytes.view(d);
-                if let Some(x) = xmp {
-                    out.xmps.push((
-                        1,
-                        (
-                            mi,
-                            id,
-                            b.to_vec(),
-                            joined,
-                            x.encoding.clone().filter(|e| !e.is_empty()),
-                        ),
-                    ));
-                }
-                if want_exif {
-                    let tiff: Option<&[u8]> = if b.starts_with(b"Exif\0\0") {
-                        note(
-                            &mut out,
-                            &mut halted,
-                            Error::MissingExifOffset { item_id: id },
-                        );
-                        Some(&b[6..])
-                    } else if b.starts_with(b"II*\0") || b.starts_with(b"MM\0*") {
-                        note(
-                            &mut out,
-                            &mut halted,
-                            Error::MissingExifOffset { item_id: id },
-                        );
-                        Some(b)
-                    } else {
-                        let o = be(b, 0, 4);
-                        match o {
-                            Some(o) if 4 + o <= b.len() as u64 => Some(&b[4 + o as usize..]),
-                            _ => {
-                                note(
-                                    &mut out,
-                                    &mut halted,
-                                    Error::ExifOffsetOutOfRange {
-                                        item_id: id,
-                                        offset: o.unwrap_or(0) as u32,
-                                        len: b.len(),
-                                    },
-                                );
-                                None
-                            }
+                Slot::Colrs(mi) => {
+                    for &(at, a, b) in &states[mi].colrs {
+                        let p = &d[a..b];
+                        if p.len() >= 4 && (&p[..4] == b"prof" || &p[..4] == b"rICC") && p.len() > 4
+                        {
+                            out.xmps
+                                .push((2, (mi, at as u32, p[4..].to_vec(), false, None)));
                         }
-                    };
-                    if let Some(t) = tiff {
-                        out.blocks.push((mi, id, t.to_vec(), joined, None));
                     }
-                }
-            }
-            for &(at, a, b) in &ms.colrs {
-                let p = &d[a..b];
-                if p.len() >= 4 && (&p[..4] == b"prof" || &p[..4] == b"rICC") && p.len() > 4 {
-                    out.xmps
-                        .push((2, (mi, at as u32, p[4..].to_vec(), false, None)));
                 }
             }
         }
         out
+    }
+
+    /// Resolve one item's location and join its bytes (DEC-026 "When an item
+    /// is not read" and "Joining extents"): the reason it is not read goes to
+    /// `w.issues`, and `false` is returned; otherwise `w.bytes` is set.
+    fn model_resolve(
+        d: &[u8],
+        w: &mut Work<'_>,
+        can_join: bool,
+        fault: u8,
+        used: &mut usize,
+    ) -> bool {
+        let id = w.id;
+        let loc = w.loc;
+        // Method, protection, data reference, then extents.
+        if let Some(l) = loc {
+            if l.method > 1 {
+                w.issues.push(Error::UnsupportedItemLocation {
+                    item_id: id,
+                    construction_method: l.method as u8,
+                    data_reference_index: l.dref,
+                });
+                return false;
+            }
+        }
+        let prot = w.infos.last().map_or(0, |i| i.protection);
+        if prot != 0 {
+            w.issues.push(Error::ProtectedItem {
+                item_id: id,
+                protection_index: prot,
+            });
+            return false;
+        }
+        if let Some(l) = loc {
+            if l.dref != 0 {
+                w.issues.push(Error::UnsupportedItemLocation {
+                    item_id: id,
+                    construction_method: l.method as u8,
+                    data_reference_index: l.dref,
+                });
+                return false;
+            }
+        }
+        let Some(l) = loc.filter(|l| !l.extents.is_empty()) else {
+            w.issues.push(Error::NoItemExtents { item_id: id });
+            return false;
+        };
+        // The source and the pieces.
+        let (sbase, slen) = if l.method == 0 {
+            (0usize, d.len())
+        } else {
+            match w.idat {
+                Some((a, b)) => (a, b - a),
+                None => (0, 0),
+            }
+        };
+        let mut pieces: Vec<(usize, usize)> = Vec::new();
+        for &(off, length) in &l.extents {
+            let Some(start) = l.base.checked_add(off) else {
+                continue;
+            };
+            if start >= slen as u64 {
+                continue;
+            }
+            let start = start as usize;
+            let want_end = (start as u64).saturating_add(length);
+            if fault == 2 && want_end > slen as u64 {
+                continue;
+            }
+            let end = want_end.min(slen as u64) as usize;
+            if end > start {
+                pieces.push((start, end));
+            }
+        }
+        if pieces.is_empty() {
+            w.issues.push(Error::EmptyItem { item_id: id });
+            return false;
+        }
+        let end_to_end = pieces.windows(2).all(|p| p[0].1 == p[1].0);
+        if end_to_end {
+            w.bytes = Some((
+                Bytes::In(sbase + pieces[0].0, sbase + pieces[pieces.len() - 1].1),
+                false,
+            ));
+            return true;
+        }
+        if !can_join {
+            w.issues.push(Error::FragmentedItem {
+                item_id: id,
+                pieces: pieces.len(),
+            });
+            return false;
+        }
+        let needed: u64 = pieces.iter().map(|p| (p.1 - p.0) as u64).sum();
+        let budget = (d.len() - *used) as u64;
+        if needed > budget {
+            w.issues.push(Error::ItemTooLarge {
+                item_id: id,
+                needed,
+                budget,
+            });
+            return false;
+        }
+        *used += needed as usize;
+        let mut v = Vec::new();
+        let keep = if fault == 1 {
+            pieces.len() - 1
+        } else {
+            pieces.len()
+        };
+        for &(a, b) in &pieces[..keep] {
+            v.extend_from_slice(&d[sbase + a..sbase + b]);
+        }
+        w.bytes = Some((Bytes::Own(v), true));
+        true
     }
 
     /// SPEC-061: the library's blocks, regions and extraction issues equal the

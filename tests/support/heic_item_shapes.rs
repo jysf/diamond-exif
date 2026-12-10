@@ -64,6 +64,51 @@ pub fn tester() -> Vec<u8> {
     tiff(true, "Tester")
 }
 
+/// A little-endian TIFF with `Artist` and a GPS IFD whose latitude is 48 deg
+/// 51 min 0 s north (48.85): IFD0 of two entries, `Artist` and the GPS
+/// pointer, then the artist text, then the GPS IFD (`GPSLatitudeRef` and
+/// `GPSLatitude`) and its three rationals.
+pub fn tiff_gps(artist: &str) -> Vec<u8> {
+    let a: Vec<u8> = [artist.as_bytes(), &[0u8][..]].concat();
+    let data_off = 8 + 2 + 12 * 2 + 4;
+    let gps_off = data_off + a.len() + (a.len() & 1);
+    let rat_off = gps_off + 2 + 12 * 2 + 4;
+    let mut t = b"II*\0".to_vec();
+    t.extend_from_slice(&8u32.to_le_bytes());
+    t.extend_from_slice(&2u16.to_le_bytes());
+    // Artist: tag, ASCII, count, offset.
+    t.extend_from_slice(&0x013Bu16.to_le_bytes());
+    t.extend_from_slice(&2u16.to_le_bytes());
+    t.extend_from_slice(&(a.len() as u32).to_le_bytes());
+    t.extend_from_slice(&(data_off as u32).to_le_bytes());
+    // The GPS pointer: tag, LONG, 1, the IFD's offset.
+    t.extend_from_slice(&0x8825u16.to_le_bytes());
+    t.extend_from_slice(&4u16.to_le_bytes());
+    t.extend_from_slice(&1u32.to_le_bytes());
+    t.extend_from_slice(&(gps_off as u32).to_le_bytes());
+    t.extend_from_slice(&0u32.to_le_bytes());
+    t.extend_from_slice(&a);
+    if a.len() & 1 == 1 {
+        t.push(0);
+    }
+    // The GPS IFD: latitude ref `N` (inline), latitude 48/1 51/1 0/1.
+    t.extend_from_slice(&2u16.to_le_bytes());
+    t.extend_from_slice(&1u16.to_le_bytes());
+    t.extend_from_slice(&2u16.to_le_bytes());
+    t.extend_from_slice(&2u32.to_le_bytes());
+    t.extend_from_slice(b"N\0\0\0");
+    t.extend_from_slice(&2u16.to_le_bytes());
+    t.extend_from_slice(&5u16.to_le_bytes());
+    t.extend_from_slice(&3u32.to_le_bytes());
+    t.extend_from_slice(&(rat_off as u32).to_le_bytes());
+    t.extend_from_slice(&0u32.to_le_bytes());
+    for (n, d) in [(48u32, 1u32), (51, 1), (0, 1)] {
+        t.extend_from_slice(&n.to_le_bytes());
+        t.extend_from_slice(&d.to_le_bytes());
+    }
+    t
+}
+
 /// An `Exif` item: the 4-byte big-endian offset, `pad`, then `tiff`.
 pub fn exif_item(offset: u32, pad: &[u8], tiff: &[u8]) -> Vec<u8> {
     let mut v = offset.to_be_bytes().to_vec();
@@ -194,10 +239,13 @@ pub struct Loc {
     pub exts: Vec<Ex>,
 }
 
-/// One `infe` (version 2).
+/// One `infe` (version 2 unless built by [`Info::legacy`]).
 #[derive(Clone, Debug)]
 pub struct Info {
     pub id: u32,
+    /// The `infe` version: 2, or 0 or 1 (no item type) for [`Info::legacy`].
+    pub version: u8,
+    pub name: String,
     pub ty: [u8; 4],
     pub prot: u16,
     pub flags: u8,
@@ -209,12 +257,24 @@ impl Info {
     pub fn new(id: u32, ty: &[u8; 4]) -> Info {
         Info {
             id,
+            version: 2,
+            name: String::new(),
             ty: *ty,
             prot: 0,
             flags: 0,
             ctype: None,
             enc: None,
         }
+    }
+
+    /// A version 0 or 1 `infe`: no item type, an item name, and a content
+    /// type when given.
+    pub fn legacy(id: u32, version: u8, name: &str, ctype: Option<&str>) -> Info {
+        let mut i = Info::new(id, b"\0\0\0\0");
+        i.version = version;
+        i.name = name.to_string();
+        i.ctype = ctype.map(str::to_string);
+        i
     }
 
     pub fn hvc1(id: u32) -> Info {
@@ -253,12 +313,15 @@ impl Info {
     }
 
     fn boxed(&self) -> Vec<u8> {
-        let mut body = vec![2, 0, 0, self.flags];
+        let mut body = vec![self.version, 0, 0, self.flags];
         body.extend_from_slice(&(self.id as u16).to_be_bytes());
         body.extend_from_slice(&self.prot.to_be_bytes());
-        body.extend_from_slice(&self.ty);
-        body.push(0); // the name: empty
-        if &self.ty == b"mime" {
+        if self.version >= 2 {
+            body.extend_from_slice(&self.ty);
+        }
+        body.extend_from_slice(self.name.as_bytes());
+        body.push(0);
+        if self.version < 2 || &self.ty == b"mime" {
             if let Some(c) = &self.ctype {
                 body.extend_from_slice(c.as_bytes());
                 body.push(0);
@@ -704,6 +767,8 @@ pub enum K {
     Empty,
     Fragmented(usize),
     TooLarge(u64, u64),
+    /// `TooManyExifBlocks` for the item (the cap is `MAX_HEIC_EXIF_BLOCKS`).
+    TooMany,
     MissingOffset,
     OffsetOut(u32, usize),
     Extra,
@@ -747,6 +812,12 @@ impl Ix {
     pub fn fragmented(id: u32, pieces: usize) -> Ix {
         Ix::new(id, K::Fragmented(pieces))
     }
+    pub fn too_large(id: u32, needed: u64, budget: u64) -> Ix {
+        Ix::new(id, K::TooLarge(needed, budget))
+    }
+    pub fn too_many(id: u32) -> Ix {
+        Ix::new(id, K::TooMany)
+    }
     pub fn missing(id: u32) -> Ix {
         Ix::new(id, K::MissingOffset)
     }
@@ -776,6 +847,7 @@ impl Ix {
             K::Empty => "EmptyItem",
             K::Fragmented(_) => "FragmentedItem",
             K::TooLarge(..) => "ItemTooLarge",
+            K::TooMany => "TooManyExifBlocks",
             K::MissingOffset => "MissingExifOffset",
             K::OffsetOut(..) => "ExifOffsetOutOfRange",
             K::Extra => "ExtraExif",
@@ -823,6 +895,11 @@ pub enum Rel {
     /// A recorded difference: we locate the XMP region but do not decode it
     /// (so we read no creator ExifTool reads).
     LocatedNotDecoded(u8),
+    /// A recorded difference that reads less, flagged (DEC-026 differences 9
+    /// and 10, and only those): we read less than ExifTool, and our issues
+    /// carry the difference's named issue (`TooManyExifBlocks` for 9,
+    /// `ItemTooLarge` for 10).
+    OursReadsLess(u8),
 }
 
 /// The expected outcome of one entry point.
@@ -917,6 +994,12 @@ impl Row {
             icc: strings(i),
             gps_milli: None,
         };
+        self
+    }
+    /// The GPS latitude each side reads, in thousandths of a degree.
+    fn gps(mut self, ours: Option<i64>, et: Option<i64>) -> Row {
+        self.ours.gps_milli = ours;
+        self.et.gps_milli = et;
         self
     }
     fn warns(mut self, w: &[(&'static str, &'static str)]) -> Row {
@@ -2031,6 +2114,308 @@ fn silent_rows(v: &mut Vec<Row>) {
             .issues(vec![Ix::unsupported(2, 0, 1)])
             .both(&[], &[], &[], 0, 0),
     );
+    // Z12: 16 valid Exif items, then item 18 with two `infe`, Exif and XMP,
+    // whose bytes are XMP. The 18th is over the cap, so its Exif is flagged
+    // `TooManyExifBlocks` and not tried; its XMP is still read.
+    let mut s = Spec::new();
+    for id in 2..=17u32 {
+        s.item(Info::exif(id), exif_for(&format!("Art{id:02}")));
+    }
+    s.item(Info::exif(18), x.clone());
+    s.info_only(Info::xmp(18));
+    let mut exp = exif_run_exp(&[Eb::Valid; 17]);
+    exp.issues.insert(0, Ix::dup(18));
+    exp.regions = vec![Rg::xmp(18, x.clone())];
+    let arts: Vec<String> = (2..=17).map(|id| format!("Art{id:02}")).collect();
+    let mut row = Row::new("z12-both-kinds-over-cap", "Z12", s.build())
+        .both(&[], &[TESTER], &[], 1, 0)
+        .warns(&[("out of order", "none")]);
+    row.ours.artists = arts.clone();
+    row.et.artists = arts;
+    row.exp = exp;
+    v.push(row);
+}
+
+/// Leak a name, so a generated Artist is the `&'static str` a block wants.
+fn leak(s: String) -> &'static str {
+    Box::leak(s.into_boxed_str())
+}
+
+/// The GPS latitude of `tiff_gps`, in thousandths of a degree.
+const GPS_MILLI: Option<i64> = Some(48_850);
+
+/// One Exif item of a run: what its bytes are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eb {
+    /// A valid TIFF, Artist `Art<id>` (two digits: ExifTool reads a string of
+    /// 4 bytes or fewer from the value field, so the text must be longer).
+    Valid,
+    /// 4 offset bytes of 0 and `garbage!`: the TIFF parse is fatal.
+    Junk,
+    /// A valid TIFF with GPS, Artist `Hidden`.
+    Gps,
+    /// No `iloc` entry: `NoItemExtents`.
+    Unlocated,
+    /// A protected item (index 1) with no `iloc` entry: `ProtectedItem`.
+    Protected,
+}
+
+/// A file with Exif items 2, 3, ... of the given kinds, each in a payload of
+/// its own.
+pub fn exif_run(kinds: &[Eb]) -> Built {
+    let mut s = Spec::new();
+    for (k, kind) in kinds.iter().enumerate() {
+        let id = 2 + k as u32;
+        match kind {
+            Eb::Valid => {
+                s.item(Info::exif(id), exif_for(&format!("Art{id:02}")));
+            }
+            Eb::Junk => {
+                s.item(Info::exif(id), exif_item(0, &[], b"garbage!"));
+            }
+            Eb::Gps => {
+                s.item(Info::exif(id), exif_item(0, &[], &tiff_gps("Hidden")));
+            }
+            Eb::Unlocated => s.info_only(Info::exif(id)),
+            Eb::Protected => s.info_only(Info::exif(id).protected(1)),
+        }
+    }
+    s.build()
+}
+
+/// The expected blocks and issues of `exif_run(kinds)` under the DEC-026
+/// cap, typed by hand from the rules (not from the library): the first 16
+/// blocks that parse count; an item after that is flagged `TooManyExifBlocks`
+/// and not read; every other item after the first has `ExtraExif`.
+pub fn exif_run_exp(kinds: &[Eb]) -> Exp {
+    let mut exp = Exp::default();
+    let mut parsed = 0usize;
+    for (k, kind) in kinds.iter().enumerate() {
+        let id = 2 + k as u32;
+        if parsed >= 16 {
+            exp.issues.push(Ix::too_many(id));
+            continue;
+        }
+        if k > 0 {
+            exp.issues.push(Ix::extra(id));
+        }
+        match kind {
+            Eb::Valid => {
+                exp.blocks.push(Bk::ok(
+                    id,
+                    leak(format!("Art{id:02}")),
+                    tiff(true, &format!("Art{id:02}")),
+                ));
+                parsed += 1;
+            }
+            Eb::Junk => exp.blocks.push(Bk::err(id, b"garbage!".to_vec())),
+            Eb::Gps => {
+                exp.blocks.push(Bk::ok(id, "Hidden", tiff_gps("Hidden")));
+                parsed += 1;
+            }
+            Eb::Unlocated => exp.issues.push(Ix::no_extents(id)),
+            Eb::Protected => exp.issues.push(Ix::protected(id, 1)),
+        }
+    }
+    exp
+}
+
+/// A split item: `a`, a gap of `gap` junk bytes, `b`, in one payload; the
+/// extents list `a` then `b`. Returns the payload index.
+fn split_with_gap(s: &mut Spec, a: &[u8], b: &[u8], gap: usize) -> (usize, Vec<Ex>) {
+    let ix = s.put([a, &vec![0x47u8; gap][..], b].concat());
+    let exts = vec![
+        ex(At::Payload(ix, 0), a.len() as u64),
+        ex(At::Payload(ix, (a.len() + gap) as u64), b.len() as u64),
+    ];
+    (ix, exts)
+}
+
+/// The V rows (SPEC-061 verify, round 1): the shapes the build read less on.
+fn verify_rows(v: &mut Vec<Row>) {
+    let x = xmp(TESTER);
+    // V1: XMP in an `infe` of version 1 and 0 (content type
+    // `application/rdf+xml`, no item type), and version 1 split in reverse
+    // file order.
+    for (name, ver) in [("v1-infe-v1-xmp", 1u8), ("v1-infe-v0-xmp", 0)] {
+        let mut s = Spec::new();
+        s.item(Info::legacy(3, ver, "", Some(h::XMP_TYPE)), x.clone());
+        v.push(
+            Row::new(name, "V1", s.build())
+                .regions(vec![Rg::xmp(3, x.clone())])
+                .both(&[], &[TESTER], &[], 1, 0),
+        );
+    }
+    let (xa, xb) = x.split_at(200);
+    let mut s = Spec::new();
+    let ix = s.put([xb, xa].concat());
+    s.located(
+        Info::legacy(3, 1, "", Some(h::XMP_TYPE)),
+        0,
+        0,
+        vec![
+            ex(At::Payload(ix, xb.len() as u64), xa.len() as u64),
+            ex(At::Payload(ix, 0), xb.len() as u64),
+        ],
+    );
+    v.push(
+        Row::new("v1-infe-v1-xmp-split", "V1", s.build())
+            .regions(vec![Rg::xmp(3, x.clone()).joined()])
+            .both(&[], &[TESTER], &[], 1, 0)
+            .read_exp_is(Exp {
+                blocks: vec![],
+                regions: vec![],
+                issues: vec![Ix::fragmented(3, 2)],
+            }),
+    );
+    // V2: version 1 with `application/xml`; version 0 named `Exif` (a
+    // version below 2 has no item type, so it is never Exif).
+    let mut s = Spec::new();
+    s.item(Info::legacy(3, 1, "", Some("application/xml")), x.clone());
+    v.push(Row::new("v2-infe-v1-application-xml", "V2", s.build()).both(&[], &[], &[], 0, 0));
+    let mut s = Spec::new();
+    s.item(Info::legacy(2, 0, "Exif", None), exif_for(TESTER));
+    v.push(Row::new("v2-infe-v0-named-exif", "V2", s.build()).both(&[], &[], &[], 0, 0));
+
+    // V3: 16 Exif items that are not read, then a 17th with GPS.
+    for (name, first) in [
+        ("v3-16-unlocated-then-gps", Eb::Unlocated),
+        ("v3-16-protected-then-gps", Eb::Protected),
+    ] {
+        let mut kinds = vec![first; 16];
+        kinds.push(Eb::Gps);
+        let exp = exif_run_exp(&kinds);
+        let warn = if first == Eb::Unlocated {
+            ("No Extents", "NoItemExtents")
+        } else {
+            ("protected", "ProtectedItem")
+        };
+        let mut row = Row::new(name, "V3", exif_run(&kinds))
+            .both(&["Hidden"], &[], &[], 0, 0)
+            .gps(GPS_MILLI, GPS_MILLI)
+            .warns(&[warn]);
+        row.exp = exp;
+        v.push(row);
+    }
+    // V4: 16 junk Exif items (a fatal TIFF error each), then a 17th with GPS.
+    let mut kinds = vec![Eb::Junk; 16];
+    kinds.push(Eb::Gps);
+    let mut row = Row::new("v4-16-junk-then-gps", "V4", exif_run(&kinds))
+        .both(&["Hidden"], &[], &[], 0, 0)
+        .gps(GPS_MILLI, GPS_MILLI);
+    row.exp = exif_run_exp(&kinds);
+    v.push(row);
+    // V5: 17 valid Exif items, GPS in the last: 16 blocks and the 17th is
+    // flagged (difference 9). ExifTool reads all 17 Artists and the GPS.
+    let mut kinds = vec![Eb::Valid; 16];
+    kinds.push(Eb::Gps);
+    let mut row = Row::new("v5-17-valid-gps-last", "V5", exif_run(&kinds))
+        .rel(Rel::OursReadsLess(9))
+        .gps(None, GPS_MILLI);
+    row.exp = exif_run_exp(&kinds);
+    let first16: Vec<String> = (2..=17).map(|id| format!("Art{id:02}")).collect();
+    row.ours.artists = first16.clone();
+    row.et.artists = first16.into_iter().chain(["Hidden".to_string()]).collect();
+    v.push(row);
+
+    // V6: a split XMP decoy that would use up the budget, item 2, then a
+    // split Exif item 3 with GPS. The Exif item is joined first (read); the
+    // decoy is refused (difference 10).
+    let build_v6 = |decoy_len: u64| {
+        let mut s = Spec::new();
+        let decoy = xmp("Decoy");
+        let (da, db) = decoy.split_at(200);
+        let dix = s.put([db, da].concat());
+        let mut dext = vec![
+            ex(At::Payload(dix, db.len() as u64), da.len() as u64),
+            ex(At::Payload(dix, 0), db.len() as u64),
+        ];
+        dext.push(ex(At::Raw(0), decoy_len - decoy.len() as u64));
+        s.located(Info::xmp(2), 0, 0, dext);
+        let item = exif_item(0, &[], &tiff_gps("Hidden"));
+        let (ia, ib) = item.split_at(item.len() / 2);
+        let (_, exts) = split_with_gap(&mut s, ia, ib, 4);
+        s.located(Info::exif(3), 0, 0, exts);
+        (s, item.len() as u64)
+    };
+    let len = build_v6(1000).0.build().bytes.len() as u64;
+    let (s, item_len) = build_v6(len - 10);
+    let built = s.build();
+    assert_eq!(
+        built.bytes.len() as u64,
+        len,
+        "the lengths do not move the file"
+    );
+    let tf = tiff_gps("Hidden");
+    let mut row = Row::new("v6-xmp-decoy-then-split-exif", "V6", built)
+        .ours(&["Hidden"], &[], &[], 0, 0)
+        .et(&["Hidden"], &["Decoy", "Decoy"], &[])
+        .rel(Rel::OursReadsLess(10))
+        .gps(GPS_MILLI, GPS_MILLI);
+    row.exp = Exp {
+        blocks: vec![Bk::ok(3, "Hidden", tf).joined()],
+        regions: vec![],
+        issues: vec![Ix::too_large(2, len - 10, len - item_len)],
+    };
+    row.exp_read = Some(Exp {
+        blocks: vec![],
+        regions: vec![],
+        issues: vec![Ix::fragmented(2, 3), Ix::fragmented(3, 2)],
+    });
+    v.push(row);
+
+    // V7: one extent listed twice, over half the file: an Exif item with GPS
+    // (an Artist of 600 characters), and an XMP item (a creator of 600).
+    let long = "H".repeat(600);
+    let mut s = Spec::new();
+    let item = exif_item(0, &[], &tiff_gps(&long));
+    let ix = s.put(item.clone());
+    let l = item.len() as u64;
+    s.located(
+        Info::exif(2),
+        0,
+        0,
+        vec![ex(At::Payload(ix, 0), l), ex(At::Payload(ix, 0), l)],
+    );
+    let built = s.build();
+    let len = built.bytes.len() as u64;
+    assert!(2 * l > len, "the item listed twice must pass the budget");
+    let mut row = Row::new("v7-exif-extent-twice", "V7", built)
+        .ours(&[], &[], &[], 0, 0)
+        .et(&[leak(long.clone())], &[], &[])
+        .rel(Rel::OursReadsLess(10))
+        .gps(None, GPS_MILLI);
+    row.exp.issues = vec![Ix::too_large(2, 2 * l, len)];
+    row.exp_read = Some(Exp {
+        blocks: vec![],
+        regions: vec![],
+        issues: vec![Ix::fragmented(2, 2)],
+    });
+    v.push(row);
+    let big = xmp(&long);
+    let mut s = Spec::new();
+    let ix = s.put(big.clone());
+    let l = big.len() as u64;
+    s.located(
+        Info::xmp(3),
+        0,
+        0,
+        vec![ex(At::Payload(ix, 0), l), ex(At::Payload(ix, 0), l)],
+    );
+    let built = s.build();
+    let len = built.bytes.len() as u64;
+    assert!(2 * l > len, "the item listed twice must pass the budget");
+    let mut row = Row::new("v7-xmp-extent-twice", "V7", built)
+        .ours(&[], &[], &[], 0, 0)
+        .et(&[], &[leak(long.clone()), leak(long)], &[])
+        .rel(Rel::OursReadsLess(10));
+    row.exp.issues = vec![Ix::too_large(3, 2 * l, len)];
+    row.exp_read = Some(Exp {
+        blocks: vec![],
+        regions: vec![],
+        issues: vec![Ix::fragmented(3, 2)],
+    });
+    v.push(row);
 }
 
 /// Every fixture of the measured table, in table order, then the cases the
@@ -2043,6 +2428,7 @@ pub fn rows() -> Vec<Row> {
     xmp_rows(&mut v);
     icc_rows(&mut v);
     silent_rows(&mut v);
+    verify_rows(&mut v);
     real_rows(&mut v);
     v
 }

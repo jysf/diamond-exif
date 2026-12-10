@@ -12,7 +12,9 @@
 //!   counts) and our issue variants equal the row's hand-typed ones;
 //! * J2: ExifTool's reading equals the row's hand-typed one;
 //! * J3: the two agree, except on the rows of DEC-026's recorded differences,
-//!   which must differ in the stated direction (we read at least as much);
+//!   which must differ in the stated direction (we read at least as much).
+//!   Only differences 9 and 10 may read less, and each must then carry its
+//!   named issue (`TooManyExifBlocks`, `ItemTooLarge`);
 //! * J4: each ExifTool warning is one the row names, and maps to the DEC-026
 //!   issue the row names (or to "none" for the warning-only differences); each
 //!   warning the row names is in the record.
@@ -399,6 +401,39 @@ pub fn judge(row: &Row, ours: &Ours, issues: &[String], got: &Reading) -> Result
                 bad.push(format!(
                     "{name}: J3 difference {n}: want ours to read more Artists than ExifTool {e_art:?} and the rest equal, have ours {ours:?}, creators {e_cre:?}, icc {e_icc:?}"
                 ));
+            }
+        }
+        Rel::OursReadsLess(n) => {
+            // Only differences 9 and 10 read less, each flagged by its issue.
+            let named = match n {
+                9 => Some("TooManyExifBlocks"),
+                10 => Some("ItemTooLarge"),
+                _ => None,
+            };
+            let subset = is_prefix_of_all(&ours.artists, &e_art)
+                && is_prefix_of_all(&ours.creators, &e_cre)
+                && same_icc
+                && (ours.gps_milli == got.gps_milli() || ours.gps_milli.is_none());
+            let less = ours.artists.len() < e_art.len()
+                || ours.creators.len() < e_cre.len()
+                || ours.gps_milli != got.gps_milli();
+            match named {
+                None => bad.push(format!(
+                    "{name}: J3 difference {n}: only differences 9 and 10 may read less than ExifTool"
+                )),
+                Some(issue) => {
+                    if !(subset && less) {
+                        bad.push(format!(
+                            "{name}: J3 difference {n}: want ours to read less than ExifTool (artists {e_art:?}, creators {e_cre:?}, gps {:?}) and nothing ExifTool does not, have ours {ours:?}",
+                            got.gps_milli()
+                        ));
+                    }
+                    if !issues.iter().any(|i| i == issue) {
+                        bad.push(format!(
+                            "{name}: J3 difference {n}: ours reads less but its issues {issues:?} lack {issue}"
+                        ));
+                    }
+                }
             }
         }
         Rel::LocatedNotDecoded(n) => {

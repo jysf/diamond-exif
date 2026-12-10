@@ -9616,7 +9616,7 @@ mod heic_shapes;
 include!("../fuzz/shared/heic_box_invariants.rs");
 
 /// The committed `heic_boxes` seed names, pinned (sorted).
-const HEIC_SEEDS: [&str; 172] = [
+const HEIC_SEEDS: [&str; 185] = [
     "brand-avif",
     "cut-inside-mdat",
     "cut-inside-meta",
@@ -9734,6 +9734,18 @@ const HEIC_SEEDS: [&str; 172] = [
     "item-s9-exif-first",
     "item-s9-mime-first",
     "item-two-split-over",
+    "item-v1-infe-v0-xmp",
+    "item-v1-infe-v1-xmp",
+    "item-v1-infe-v1-xmp-split",
+    "item-v2-infe-v0-named-exif",
+    "item-v2-infe-v1-application-xml",
+    "item-v3-16-protected-then-gps",
+    "item-v3-16-unlocated-then-gps",
+    "item-v4-16-junk-then-gps",
+    "item-v5-17-valid-gps-last",
+    "item-v6-xmp-decoy-then-split-exif",
+    "item-v7-exif-extent-twice",
+    "item-v7-xmp-extent-twice",
     "item-x1",
     "item-x2-application-xml",
     "item-x2-charset",
@@ -9753,6 +9765,7 @@ const HEIC_SEEDS: [&str; 172] = [
     "item-z1-protected-no-entry",
     "item-z10-dref-no-extents",
     "item-z11-duplicate-iloc",
+    "item-z12-both-kinds-over-cap",
     "item-z2-protected-method-2",
     "item-z3-exif-open-mime-protected",
     "item-z3-exif-protected-mime-open",
@@ -10005,6 +10018,12 @@ fn heic_item_model_agrees_and_its_faults_are_caught() {
         (1u8, "item-l9-gap"),
         (2, "item-l11-100-last"),
         (3, "item-z11-duplicate-iloc"),
+        // SPEC-061 fix round 1: the cap counts items, not parsed blocks (V4);
+        // one join pass, so an XMP decoy spends the budget first (V6); an
+        // `infe` of version 0 or 1 is never XMP (V1).
+        (4, "item-v4-16-junk-then-gps"),
+        (5, "item-v6-xmp-decoy-then-split-exif"),
+        (6, "item-v1-infe-v1-xmp"),
     ] {
         let d = seed(name);
         assert!(

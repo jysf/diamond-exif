@@ -213,6 +213,80 @@
 ## z11-duplicate-iloc
 [IFD0]          Artist                          : Second
 ## z10-dref-no-extents
+## z12-both-kinds-over-cap
+[IFD0]          Artist                          : Art02
+[IFD0]          Artist                          : Art03
+[IFD0]          Artist                          : Art04
+[IFD0]          Artist                          : Art05
+[IFD0]          Artist                          : Art06
+[IFD0]          Artist                          : Art07
+[IFD0]          Artist                          : Art08
+[IFD0]          Artist                          : Art09
+[IFD0]          Artist                          : Art10
+[IFD0]          Artist                          : Art11
+[IFD0]          Artist                          : Art12
+[IFD0]          Artist                          : Art13
+[IFD0]          Artist                          : Art14
+[IFD0]          Artist                          : Art15
+[IFD0]          Artist                          : Art16
+[IFD0]          Artist                          : Art17
+[XMP-dc]        Creator                         : Tester
+[ExifTool]      Warning                         : Item info entries are out of order
+## v1-infe-v1-xmp
+[XMP-dc]        Creator                         : Tester
+## v1-infe-v0-xmp
+[XMP-dc]        Creator                         : Tester
+## v1-infe-v1-xmp-split
+[XMP-dc]        Creator                         : Tester
+## v2-infe-v1-application-xml
+## v2-infe-v0-named-exif
+## v3-16-unlocated-then-gps
+[IFD0]          Artist                          : Hidden
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+[ExifTool]      Warning                         : No Extents for Exif item [x16]
+## v3-16-protected-then-gps
+[IFD0]          Artist                          : Hidden
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+[ExifTool]      Warning                         : Can't currently decode protected Exif metadata [x16]
+## v4-16-junk-then-gps
+[IFD0]          Artist                          : Hidden
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+## v5-17-valid-gps-last
+[IFD0]          Artist                          : Art02
+[IFD0]          Artist                          : Art03
+[IFD0]          Artist                          : Art04
+[IFD0]          Artist                          : Art05
+[IFD0]          Artist                          : Art06
+[IFD0]          Artist                          : Art07
+[IFD0]          Artist                          : Art08
+[IFD0]          Artist                          : Art09
+[IFD0]          Artist                          : Art10
+[IFD0]          Artist                          : Art11
+[IFD0]          Artist                          : Art12
+[IFD0]          Artist                          : Art13
+[IFD0]          Artist                          : Art14
+[IFD0]          Artist                          : Art15
+[IFD0]          Artist                          : Art16
+[IFD0]          Artist                          : Art17
+[IFD0]          Artist                          : Hidden
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+## v6-xmp-decoy-then-split-exif
+[IFD0]          Artist                          : Hidden
+[XMP-dc]        Creator                         : Decoy
+[XMP-dc]        Creator                         : Decoy
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+## v7-exif-extent-twice
+[IFD0]          Artist                          : HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+## v7-xmp-extent-twice
+[XMP-dc]        Creator                         : HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+[XMP-dc]        Creator                         : HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
 ## real-sips-bare
 ## real-sips-exif-xmp
 [IFD0]          Artist                          : Tester

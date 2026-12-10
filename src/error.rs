@@ -568,6 +568,18 @@ pub enum Error {
         /// The item's joined length.
         len: usize,
     },
+
+    /// A HEIC `Exif` item after `cap` Exif blocks have parsed (DEC-026,
+    /// difference 9). It is not resolved and gets no block, so the audit can
+    /// tell Exif present but unread from Exif read. It replaces the item's
+    /// `ExtraExif`.
+    TooManyExifBlocks {
+        /// The item.
+        item_id: u32,
+        /// How many parsed blocks end the reading
+        /// (`heic::metadata::MAX_HEIC_EXIF_BLOCKS`).
+        cap: usize,
+    },
 }
 
 impl fmt::Display for Error {
@@ -905,6 +917,10 @@ impl fmt::Display for Error {
             } => write!(
                 f,
                 "Exif item {item_id} has offset {offset}, past its {len} bytes"
+            ),
+            Error::TooManyExifBlocks { item_id, cap } => write!(
+                f,
+                "Exif item {item_id} was not read: {cap} Exif blocks have already parsed"
             ),
         }
     }

@@ -105,6 +105,13 @@ fn check_issue(row: &Row, x: &Ix, i: &HeicIssue, ctx: &str) {
             }),
             Some(at),
         ),
+        K::TooMany => (
+            Some(Error::TooManyExifBlocks {
+                item_id: x.id,
+                cap: MAX_HEIC_EXIF_BLOCKS,
+            }),
+            Some(at),
+        ),
         K::MissingOffset => (Some(Error::MissingExifOffset { item_id: x.id }), Some(at)),
         K::OffsetOut(o, l) => (
             Some(Error::ExifOffsetOutOfRange {
@@ -436,9 +443,47 @@ fn silent_rows_z1_to_z11() {
     run_group(
         'Z',
         &[
-            "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8", "Z9", "Z10", "Z11",
+            "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8", "Z9", "Z10", "Z11", "Z12",
         ],
     );
+}
+
+/// The shapes the SPEC-061 verify found the build reading less on (PL-1 to
+/// PL-3), settled by the fix round: V1 and V2 (XMP in an `infe` of version 0
+/// or 1), V3 to V5 (the Exif block cap counts parsed blocks), V6 and V7 (the
+/// join budget: Exif is joined first, and what it refuses is flagged).
+#[test]
+fn verify_rows_v1_to_v7() {
+    run_group('V', &["V1", "V2", "V3", "V4", "V5", "V6", "V7"]);
+}
+
+/// PL-1: an `infe` of version 0 or 1 is XMP when its content type is exactly
+/// `application/rdf+xml`, never Exif, and not XMP with another type.
+#[test]
+fn infe_versions_0_and_1_are_xmp_by_content_type() {
+    for name in ["v1-infe-v1-xmp", "v1-infe-v0-xmp", "v1-infe-v1-xmp-split"] {
+        let row = row_of_name(name);
+        let mut scratch = Vec::new();
+        let m = read_with(row.bytes(), &mut scratch).expect("reads");
+        assert_eq!(m.regions().len(), 1, "{name}: one XMP region");
+        assert!(m.exif_blocks().is_empty(), "{name}: never Exif");
+    }
+    for name in ["v2-infe-v1-application-xml", "v2-infe-v0-named-exif"] {
+        let row = row_of_name(name);
+        let m = read(row.bytes()).expect("reads");
+        assert!(
+            m.regions().is_empty() && m.exif_blocks().is_empty(),
+            "{name}"
+        );
+        assert!(m.heic_issues().is_empty(), "{name}: {:?}", m.heic_issues());
+    }
+}
+
+fn row_of_name(name: &str) -> Row {
+    rows()
+        .into_iter()
+        .find(|r| r.name == name)
+        .unwrap_or_else(|| panic!("no row {name}"))
 }
 
 #[test]
@@ -449,9 +494,10 @@ fn the_table_has_every_shape_named_once() {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), n, "a fixture name is repeated");
-    // 94 shapes of the measured table's 13 + 11 + 14 + 8 + 6 rows, 15 more
-    // for the cases DEC-026 is silent on (Z1 to Z11), and the two real files.
-    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 15);
+    // 94 shapes of the measured table's 13 + 11 + 14 + 8 + 6 rows, 16 more
+    // for the cases DEC-026 is silent on (Z1 to Z12), 12 for the shapes the
+    // verify added (V1 to V7), and the two real files.
+    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 16 + 12);
     assert_eq!(rows.iter().filter(|r| r.real).count(), 2);
 }
 
@@ -564,8 +610,15 @@ fn scratch_stays_empty_without_split_items() {
     for row in rows() {
         let mut scratch = vec![1, 2, 3, 4];
         let _ = read_with(row.bytes(), &mut scratch).expect("reads");
-        let split = row.exp_read.is_some();
-        assert_eq!(scratch.is_empty(), !split, "{}", row.name);
+        // The buffer holds what was joined: a split item that was refused
+        // (`ItemTooLarge`) joins nothing.
+        let joined = row.exp.blocks.iter().any(|b| b.joined)
+            || row
+                .exp
+                .regions
+                .iter()
+                .any(|r| matches!(r, Rg::Xmp { joined: true, .. }));
+        assert_eq!(scratch.is_empty(), !joined, "{}", row.name);
     }
 }
 
@@ -685,23 +738,25 @@ fn join_budget_at_the_edge() {
 
 #[test]
 fn exif_block_cap_at_the_edge() {
+    assert_eq!(MAX_HEIC_EXIF_BLOCKS, 16);
+    let count = |m: &HeicMetadata<'_>, f: fn(&Error) -> bool| {
+        m.heic_issues().iter().filter(|i| f(i.error())).count()
+    };
+    let extras = |m: &HeicMetadata<'_>| count(m, |e| matches!(e, Error::ExtraExif { .. }));
+    let too_many =
+        |m: &HeicMetadata<'_>| count(m, |e| matches!(e, Error::TooManyExifBlocks { .. }));
     // Item 1 is the hvc1, so `many_exif(16)` has 16 Exif items (IDs 2 to 17).
     let b = many_exif(16);
     let m = read(&b.bytes).expect("reads");
-    assert_eq!(MAX_HEIC_EXIF_BLOCKS, 16);
     assert_eq!(m.exif_blocks().len(), 16);
-    let extras = |m: &HeicMetadata<'_>| {
-        m.heic_issues()
-            .iter()
-            .filter(|i| matches!(i.error(), Error::ExtraExif { .. }))
-            .count()
-    };
     assert_eq!(extras(&m), 15, "each item after the first");
-    // One more: its ExtraExif, and no block.
+    assert_eq!(too_many(&m), 0, "16 parsed blocks are the cap, not over it");
+    // 16 parsed blocks plus one more: the 17th is flagged, with no
+    // ExtraExif, and has no block.
     let b = many_exif(17);
     let m = read(&b.bytes).expect("reads");
     assert_eq!(m.exif_blocks().len(), 16);
-    assert_eq!(extras(&m), 16);
+    assert_eq!(extras(&m), 15, "the 17th has no ExtraExif");
     let ids: Vec<u32> = m.exif_blocks().iter().map(|b| b.item_id()).collect();
     assert_eq!(
         ids,
@@ -711,13 +766,63 @@ fn exif_block_cap_at_the_edge() {
     let last = m.heic_issues().last().expect("an issue");
     assert_eq!(
         last.error(),
-        &Error::ExtraExif {
-            at: b.layout.issue_at(0, 18)
+        &Error::TooManyExifBlocks {
+            item_id: 18,
+            cap: 16
         }
     );
     assert_eq!(last.offset(), b.layout.issue_at(0, 18));
     // The primary is the first block whose TIFF parsed.
     assert!(m.exif().is_some());
+    // 16 junk blocks (a fatal TIFF error each) plus one valid item: the junk
+    // blocks are reported but do not count, so the valid one is read.
+    let mut kinds = vec![Eb::Junk; 16];
+    kinds.push(Eb::Valid);
+    let b = exif_run(&kinds);
+    let m = read(&b.bytes).expect("reads");
+    assert_eq!(
+        m.exif_blocks().len(),
+        17,
+        "16 junk blocks and the valid one"
+    );
+    assert!(m.exif_blocks()[..16].iter().all(|b| b.container().is_err()));
+    assert!(m.exif_blocks()[16].container().is_ok());
+    assert_eq!(too_many(&m), 0);
+    assert_eq!(extras(&m), 16, "every item after the first");
+    // 16 parsed blocks, then a junk item: over the cap it is not resolved,
+    // so it is flagged and has no (error) block either.
+    let mut kinds = vec![Eb::Valid; 16];
+    kinds.push(Eb::Junk);
+    let m_bytes = exif_run(&kinds);
+    let m = read(&m_bytes.bytes).expect("reads");
+    assert_eq!(m.exif_blocks().len(), 16);
+    assert_eq!(too_many(&m), 1);
+    // 15 parsed, a junk, then 2 valid: the junk is the 16th item but not the
+    // 16th parsed block, so the first valid after it is the 16th parsed, and
+    // the next is flagged.
+    let mut kinds = vec![Eb::Valid; 15];
+    kinds.extend([Eb::Junk, Eb::Valid, Eb::Valid]);
+    let b = exif_run(&kinds);
+    let m = read(&b.bytes).expect("reads");
+    assert_eq!(m.exif_blocks().len(), 17, "16 parsed and one junk");
+    assert_eq!(too_many(&m), 1);
+    assert_eq!(
+        m.heic_issues().last().map(|i| i.error()),
+        Some(&Error::TooManyExifBlocks {
+            item_id: 19,
+            cap: 16
+        })
+    );
+    // Items that are not read do not count either (V3).
+    for first in [Eb::Unlocated, Eb::Protected] {
+        let mut kinds = vec![first; 16];
+        kinds.push(Eb::Gps);
+        let b = exif_run(&kinds);
+        let m = read(&b.bytes).expect("reads");
+        assert_eq!(m.exif_blocks().len(), 1, "{first:?}: the 17th is read");
+        assert_eq!(m.exif_blocks()[0].item_id(), 18);
+        assert_eq!(too_many(&m), 0, "{first:?}");
+    }
 }
 
 #[test]
@@ -797,12 +902,17 @@ fn combined_issue_cap() {
     ));
     assert_eq!(kinds(&m, |e| matches!(e, Error::ExtraExif { .. })), 0);
     assert_eq!(m.exif_blocks().len(), 3, "blocks are still extracted");
-    // 1,000 walker issues and 39 extra Exif items: 24 fit, the 25th is the
-    // `TooManyIssues`, and recording stops.
+    // 1,000 walker issues and 39 Exif items after the first: 15 are extras
+    // (ExtraExif), then 9 more fit (TooManyExifBlocks: the items after the
+    // 16th parsed block), the next is the `TooManyIssues`, and recording stops.
     let b = issue_flood(1_000, 40);
     let m = read(&b.bytes).expect("reads");
     assert_eq!(m.heic_issues().len(), MAX_HEIC_ISSUES + 1);
-    assert_eq!(kinds(&m, |e| matches!(e, Error::ExtraExif { .. })), 24);
+    assert_eq!(kinds(&m, |e| matches!(e, Error::ExtraExif { .. })), 15);
+    assert_eq!(
+        kinds(&m, |e| matches!(e, Error::TooManyExifBlocks { .. })),
+        9
+    );
     assert_eq!(kinds(&m, |e| matches!(e, Error::TooManyIssues { .. })), 1);
     assert_eq!(m.exif_blocks().len(), MAX_HEIC_EXIF_BLOCKS);
     // Under the cap nothing changes: 1,000 + 15 extras.
