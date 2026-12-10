@@ -9616,7 +9616,7 @@ mod heic_shapes;
 include!("../fuzz/shared/heic_box_invariants.rs");
 
 /// The committed `heic_boxes` seed names, pinned (sorted).
-const HEIC_SEEDS: [&str; 171] = [
+const HEIC_SEEDS: [&str; 172] = [
     "brand-avif",
     "cut-inside-mdat",
     "cut-inside-meta",
@@ -9752,6 +9752,7 @@ const HEIC_SEEDS: [&str; 171] = [
     "item-x8",
     "item-z1-protected-no-entry",
     "item-z10-dref-no-extents",
+    "item-z11-duplicate-iloc",
     "item-z2-protected-method-2",
     "item-z3-exif-open-mime-protected",
     "item-z3-exif-protected-mime-open",
@@ -10001,9 +10002,9 @@ fn heic_item_model_agrees_and_its_faults_are_caught() {
     // Control first: the unfaulted model agrees on the seed; then the fault
     // makes it disagree.
     for (fault, name) in [
-        (1u8, "item-l8-two-10"),
+        (1u8, "item-l9-gap"),
         (2, "item-l11-100-last"),
-        (3, "item-s11-both"),
+        (3, "item-z11-duplicate-iloc"),
     ] {
         let d = seed(name);
         assert!(

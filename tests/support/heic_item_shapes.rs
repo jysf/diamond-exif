@@ -1564,8 +1564,8 @@ fn location_rows(v: &mut Vec<Row>) {
     };
     v.push(
         Row::new("l14", "L14", built)
-            .blocks(vec![Bk::new(2, T::OkAny, item[4..20].to_vec())])
-            .issues(vec![Ix::name("BadBoxSize"), Ix::extent(2)])
+            .blocks(vec![Bk::new(2, T::Err, item[4..20].to_vec())])
+            .issues(vec![Ix::extent(2), Ix::name("Truncated")])
             .both(&[], &[], &[], 0, 0)
             .warns(&[("Bad IFD0 directory", "none"), ("Truncated 'mdat'", "none")]),
     );
@@ -1997,6 +1997,31 @@ fn silent_rows(v: &mut Vec<Row>) {
             .issues(vec![Ix::unsupported(2, 2, 0)])
             .both(&[], &[], &[], 0, 0)
             .warns(&[("construction method 2", "UnsupportedItemLocation")]),
+    );
+    // Z11: two `iloc` entries for item 2; the last one is the location
+    // (DEC-025 clarification 5).
+    let mut s = Spec::new();
+    let first = exif_for("First");
+    let second = exif_for("Second");
+    let fa = s.put(first.clone());
+    let fb = s.put(second.clone());
+    s.located(
+        Info::exif(2),
+        0,
+        0,
+        vec![ex(At::Payload(fa, 0), first.len() as u64)],
+    );
+    s.m().locs.push(Loc {
+        id: 2,
+        method: 0,
+        dref: 0,
+        exts: vec![ex(At::Payload(fb, 0), second.len() as u64)],
+    });
+    v.push(
+        Row::new("z11-duplicate-iloc", "Z11", s.build())
+            .blocks(vec![Bk::ok(2, "Second", tiff(true, "Second"))])
+            .issues(vec![Ix::name("DuplicateItem")])
+            .both(&["Second"], &[], &[], 0, 0),
     );
     // Z10: a data reference index and no extents.
     let mut s = Spec::new();

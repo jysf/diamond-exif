@@ -1,13 +1,18 @@
 //! Exif blocks and located XMP and ICC regions from a HEIC file (SPEC-061,
 //! DEC-026).
 //!
-//! RED STUB: [`read`] and [`read_with`] return the walk with no blocks, no
-//! regions and no extraction issues.
+//! The walk is DEC-025's; this module reads what the walk located. It works in
+//! two phases so no slice outlives what it borrows without `unsafe`: the plan
+//! decides every item (its issues, and where its bytes are: the input, or a
+//! range of the caller's buffer, which split items are joined into), and then
+//! the result borrows the input and the buffer.
+
+use core::ops::Range;
 
 use crate::error::Error;
 use crate::tiff::{Container, ParseIssue};
 
-use super::{Heic, HeicIssue};
+use super::{Heic, HeicIssue, ItemInfo, Meta, MAX_HEIC_ISSUES};
 
 /// Most `Exif` items read from one HEIC file. Further ones still cost an
 /// [`Error::ExtraExif`] issue but get no [`HeicExifBlock`] (bounded work).
@@ -185,21 +190,442 @@ impl<'a> HeicMetadata<'a> {
 /// Walk `data` and extract its metadata. A split item is reported, not read.
 pub fn read(data: &[u8]) -> Result<HeicMetadata<'_>, Error> {
     let heic = Heic::parse(data)?;
-    Ok(stub(heic))
+    let mut plan = Plan::new(data, &heic, false);
+    plan.run(&heic, &mut Vec::new());
+    Ok(plan.finish(heic, &[]))
 }
 
-/// Like [`read`], but a split item is joined into `scratch` and read.
+/// Like [`read`], but a split item is joined into `scratch` and read. The
+/// buffer is cleared first and never holds more than the input's length.
 pub fn read_with<'a>(data: &'a [u8], scratch: &'a mut Vec<u8>) -> Result<HeicMetadata<'a>, Error> {
     scratch.clear();
     let heic = Heic::parse(data)?;
-    Ok(stub(heic))
+    let mut plan = Plan::new(data, &heic, true);
+    plan.run(&heic, scratch);
+    let joined: &'a [u8] = scratch;
+    Ok(plan.finish(heic, joined))
 }
 
-fn stub(heic: Heic<'_>) -> HeicMetadata<'_> {
-    HeicMetadata {
-        heic_issues: heic.issues().to_vec(),
-        heic,
-        exif_blocks: Vec::new(),
-        regions: Vec::new(),
+/// Where an item's bytes are: a range of the input or of the caller's buffer.
+#[derive(Debug, Clone)]
+enum Where {
+    Input(Range<usize>),
+    Scratch(Range<usize>),
+}
+
+impl Where {
+    /// The same bytes without their first `skip`.
+    fn skip(&self, skip: usize) -> Where {
+        let cut = |r: &Range<usize>| r.start.saturating_add(skip).min(r.end)..r.end;
+        match self {
+            Where::Input(r) => Where::Input(cut(r)),
+            Where::Scratch(r) => Where::Scratch(cut(r)),
+        }
+    }
+
+    fn bytes<'a>(&self, data: &'a [u8], scratch: &'a [u8]) -> &'a [u8] {
+        match self {
+            Where::Input(r) => data.get(r.clone()).unwrap_or(&[]),
+            Where::Scratch(r) => scratch.get(r.clone()).unwrap_or(&[]),
+        }
+    }
+}
+
+/// One decided region, before it borrows the buffer.
+enum Pending<'a> {
+    Exif {
+        meta: usize,
+        item_id: u32,
+        at: Where,
+    },
+    Xmp {
+        meta: usize,
+        item_id: u32,
+        at: Where,
+        encoding: Option<&'a [u8]>,
+    },
+    Icc(HeicRegion<'a>),
+}
+
+/// What `Plan::join` needs to know about one item.
+struct Join<'b, 'a> {
+    heic: &'b Heic<'a>,
+    meta: &'b Meta<'a>,
+    id: u32,
+    loc: Option<&'b super::ItemLocation>,
+    infos: &'b [&'b ItemInfo<'a>],
+    at: usize,
+}
+
+struct Plan<'a> {
+    data: &'a [u8],
+    can_join: bool,
+    issues: Vec<HeicIssue>,
+    /// The walk halted, or the issue cap was reached: record no issue.
+    halted: bool,
+    pending: Vec<Pending<'a>>,
+    /// `Exif` items seen, across every `meta`.
+    exif_seen: usize,
+}
+
+/// The first four bytes of a TIFF header, either order.
+fn is_tiff_header(d: &[u8]) -> bool {
+    d.starts_with(b"II*\0") || d.starts_with(b"MM\0*")
+}
+
+impl<'a> Plan<'a> {
+    fn new(data: &'a [u8], heic: &Heic<'a>, can_join: bool) -> Plan<'a> {
+        let halted = heic.issues().iter().any(|i| {
+            matches!(
+                i.error(),
+                Error::TooManyIssues { .. }
+                    | Error::TooManyBoxes { .. }
+                    | Error::TooManyItems { .. }
+            )
+        });
+        Plan {
+            data,
+            can_join,
+            issues: heic.issues().to_vec(),
+            halted,
+            pending: Vec::new(),
+            exif_seen: 0,
+        }
+    }
+
+    /// The one place an extraction issue is recorded: nothing after a halt,
+    /// and the issue that would pass [`MAX_HEIC_ISSUES`] becomes one
+    /// `TooManyIssues`.
+    fn record(&mut self, error: Error, offset: usize) {
+        if self.halted {
+            return;
+        }
+        if self.issues.len() >= MAX_HEIC_ISSUES {
+            self.issues.push(HeicIssue::new(
+                Error::TooManyIssues {
+                    limit: MAX_HEIC_ISSUES,
+                },
+                offset,
+            ));
+            self.halted = true;
+            return;
+        }
+        self.issues.push(HeicIssue::new(error, offset));
+    }
+
+    fn run(&mut self, heic: &Heic<'a>, scratch: &mut Vec<u8>) {
+        for (index, meta) in heic.metas().iter().enumerate() {
+            let mut ids: Vec<u32> = meta.items().iter().map(ItemInfo::item_id).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            for id in ids {
+                self.item(heic, index, meta, id, scratch);
+            }
+            self.icc(heic, index, meta);
+        }
+    }
+
+    /// Every `colr` among the `ipco` children with a profile.
+    fn icc(&mut self, heic: &Heic<'a>, index: usize, meta: &Meta<'a>) {
+        for &bi in meta.properties() {
+            let Some(b) = heic.boxes().get(bi) else {
+                continue;
+            };
+            if b.box_type() != *b"colr" {
+                continue;
+            }
+            let payload = b.payload();
+            let colour_type = match payload.get(..4) {
+                Some([a, b, c, d]) => [*a, *b, *c, *d],
+                _ => continue,
+            };
+            if colour_type != *b"prof" && colour_type != *b"rICC" {
+                continue;
+            }
+            let body = payload.get(4..).unwrap_or(&[]);
+            if body.is_empty() {
+                continue;
+            }
+            self.pending.push(Pending::Icc(HeicRegion::Icc {
+                meta: index,
+                offset: b.offset(),
+                colour_type,
+                data: body,
+            }));
+        }
+    }
+
+    fn item(
+        &mut self,
+        heic: &Heic<'a>,
+        index: usize,
+        meta: &Meta<'a>,
+        id: u32,
+        scratch: &mut Vec<u8>,
+    ) {
+        let infos: Vec<&ItemInfo<'a>> = meta.items().iter().filter(|i| i.item_id() == id).collect();
+        let is_exif = infos.iter().any(|i| i.item_type() == Some(*b"Exif"));
+        let xmp = infos
+            .iter()
+            .rev()
+            .find(|i| {
+                i.item_type() == Some(*b"mime")
+                    && i.content_type() == Some(&b"application/rdf+xml"[..])
+            })
+            .copied();
+        let loc = meta.locations().iter().rev().find(|l| l.item_id() == id);
+        let at = loc
+            .map(|l| l.entry_offset())
+            .or_else(|| {
+                infos
+                    .first()
+                    .and_then(|i| heic.boxes().get(i.box_index()))
+                    .map(|b| b.offset())
+            })
+            .unwrap_or(0);
+
+        // Every Exif item after the first costs ExtraExif; the cap bounds
+        // the blocks.
+        let mut want_exif = false;
+        if is_exif {
+            let seen = self.exif_seen;
+            self.exif_seen = seen.saturating_add(1);
+            if seen > 0 {
+                self.record(Error::ExtraExif { at }, at);
+            }
+            want_exif = seen < MAX_HEIC_EXIF_BLOCKS;
+        }
+        if !want_exif && xmp.is_none() {
+            return;
+        }
+
+        let Some(joined) = self.join(
+            Join {
+                heic,
+                meta,
+                id,
+                loc,
+                infos: &infos,
+                at,
+            },
+            scratch,
+        ) else {
+            return;
+        };
+        let (at_where, bytes_len) = match &joined {
+            Where::Input(r) | Where::Scratch(r) => (joined.clone(), r.len()),
+        };
+        if let Some(info) = xmp {
+            self.pending.push(Pending::Xmp {
+                meta: index,
+                item_id: id,
+                at: at_where.clone(),
+                encoding: info.content_encoding().filter(|e| !e.is_empty()),
+            });
+        }
+        if want_exif {
+            let bytes = at_where.bytes(self.data, scratch);
+            let skip = if bytes.starts_with(b"Exif\0\0") {
+                self.record(Error::MissingExifOffset { item_id: id }, at);
+                Some(6)
+            } else if is_tiff_header(bytes) {
+                self.record(Error::MissingExifOffset { item_id: id }, at);
+                Some(0)
+            } else {
+                let offset = match bytes.get(..4) {
+                    Some([a, b, c, d]) => Some(u32::from_be_bytes([*a, *b, *c, *d])),
+                    _ => None,
+                };
+                let target = offset.and_then(|o| usize::try_from(o).ok()?.checked_add(4));
+                match (offset, target) {
+                    (Some(_), Some(t)) if t <= bytes_len => Some(t),
+                    _ => {
+                        self.record(
+                            Error::ExifOffsetOutOfRange {
+                                item_id: id,
+                                offset: offset.unwrap_or(0),
+                                len: bytes_len,
+                            },
+                            at,
+                        );
+                        None
+                    }
+                }
+            };
+            if let Some(skip) = skip {
+                self.pending.push(Pending::Exif {
+                    meta: index,
+                    item_id: id,
+                    at: at_where.skip(skip),
+                });
+            }
+        }
+    }
+
+    /// Where an item's joined bytes are, or `None` after recording why not.
+    fn join(&mut self, j: Join<'_, 'a>, scratch: &mut Vec<u8>) -> Option<Where> {
+        let Join {
+            heic,
+            meta,
+            id,
+            loc,
+            infos,
+            at,
+        } = j;
+        if let Some(l) = loc {
+            if l.construction_method() > 1 {
+                self.record(
+                    Error::UnsupportedItemLocation {
+                        item_id: id,
+                        construction_method: l.construction_method(),
+                        data_reference_index: l.data_reference_index(),
+                    },
+                    at,
+                );
+                return None;
+            }
+        }
+        let protection = infos.last().map_or(0, |i| i.protection_index());
+        if protection != 0 {
+            self.record(
+                Error::ProtectedItem {
+                    item_id: id,
+                    protection_index: protection,
+                },
+                at,
+            );
+            return None;
+        }
+        if let Some(l) = loc {
+            if l.data_reference_index() != 0 {
+                self.record(
+                    Error::UnsupportedItemLocation {
+                        item_id: id,
+                        construction_method: l.construction_method(),
+                        data_reference_index: l.data_reference_index(),
+                    },
+                    at,
+                );
+                return None;
+            }
+        }
+        let Some(l) = loc.filter(|l| !l.extents().is_empty()) else {
+            self.record(Error::NoItemExtents { item_id: id }, at);
+            return None;
+        };
+
+        // The source: the whole input, or the `meta`'s `idat` payload.
+        let (src, src_at): (&[u8], Option<usize>) = if l.construction_method() == 0 {
+            (self.data, Some(0))
+        } else {
+            let idat = meta.idat().unwrap_or(&[]);
+            let at_in = heic
+                .boxes()
+                .iter()
+                .find(|b| b.box_type() == *b"idat" && core::ptr::eq(b.payload(), idat))
+                .map(|b| b.offset().saturating_add(b.header_len()));
+            (idat, at_in)
+        };
+        let mut pieces: Vec<Range<usize>> = Vec::new();
+        for e in l.extents() {
+            let Some(start) = e.absolute().and_then(|s| usize::try_from(s).ok()) else {
+                continue;
+            };
+            if start >= src.len() {
+                continue;
+            }
+            let len = usize::try_from(e.length).unwrap_or(usize::MAX);
+            let end = start.saturating_add(len).min(src.len());
+            if end > start {
+                pieces.push(start..end);
+            }
+        }
+        let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else {
+            self.record(Error::EmptyItem { item_id: id }, at);
+            return None;
+        };
+        let end_to_end = pieces
+            .iter()
+            .zip(pieces.iter().skip(1))
+            .all(|(a, b)| a.end == b.start);
+        if end_to_end {
+            let base = src_at.unwrap_or(0);
+            return Some(Where::Input(
+                base.saturating_add(first.start)..base.saturating_add(last.end),
+            ));
+        }
+        if !self.can_join {
+            self.record(
+                Error::FragmentedItem {
+                    item_id: id,
+                    pieces: pieces.len(),
+                },
+                at,
+            );
+            return None;
+        }
+        let needed: u64 = pieces
+            .iter()
+            .fold(0u64, |n, p| n.saturating_add(p.len() as u64));
+        let budget = (self.data.len() as u64).saturating_sub(scratch.len() as u64);
+        if needed > budget {
+            self.record(
+                Error::ItemTooLarge {
+                    item_id: id,
+                    needed,
+                    budget,
+                },
+                at,
+            );
+            return None;
+        }
+        let start = scratch.len();
+        for p in &pieces {
+            scratch.extend_from_slice(src.get(p.clone()).unwrap_or(&[]));
+        }
+        Some(Where::Scratch(start..scratch.len()))
+    }
+
+    fn finish(self, heic: Heic<'a>, scratch: &'a [u8]) -> HeicMetadata<'a> {
+        let mut exif_blocks = Vec::new();
+        let mut regions = Vec::new();
+        for p in self.pending {
+            match p {
+                Pending::Exif { meta, item_id, at } => {
+                    let tiff = at.bytes(self.data, scratch);
+                    let (tiff_at, joined) = match &at {
+                        Where::Input(r) => (Some(r.start), false),
+                        Where::Scratch(_) => (None, true),
+                    };
+                    exif_blocks.push(HeicExifBlock {
+                        meta,
+                        item_id,
+                        tiff,
+                        tiff_at,
+                        joined,
+                        container: Container::parse(tiff),
+                    });
+                }
+                Pending::Xmp {
+                    meta,
+                    item_id,
+                    at,
+                    encoding,
+                } => regions.push(HeicRegion::Xmp {
+                    meta,
+                    item_id,
+                    data: at.bytes(self.data, scratch),
+                    encoding,
+                    joined: matches!(at, Where::Scratch(_)),
+                }),
+                Pending::Icc(r) => regions.push(r),
+            }
+        }
+        HeicMetadata {
+            heic,
+            exif_blocks,
+            regions,
+            heic_issues: self.issues,
+        }
     }
 }

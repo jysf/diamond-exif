@@ -210,6 +210,8 @@
 [ExifTool]      Warning                         : Can't currently decode protected Exif metadata
 ## z9-method-2-no-extents
 [ExifTool]      Warning                         : Can't currently extract Exif with construction method 2
+## z11-duplicate-iloc
+[IFD0]          Artist                          : Second
 ## z10-dref-no-extents
 ## real-sips-bare
 ## real-sips-exif-xmp

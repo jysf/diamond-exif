@@ -429,6 +429,18 @@ fn icc_rows_c1_to_c6() {
     run_group('C', &["C1", "C2", "C3", "C4", "C5", "C6"]);
 }
 
+/// The cases DEC-026 is silent on (the build's "decided where the DEC is
+/// silent" list), each measured with ExifTool where it can be.
+#[test]
+fn silent_rows_z1_to_z11() {
+    run_group(
+        'Z',
+        &[
+            "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8", "Z9", "Z10", "Z11",
+        ],
+    );
+}
+
 #[test]
 fn the_table_has_every_shape_named_once() {
     let rows = rows();
@@ -437,9 +449,9 @@ fn the_table_has_every_shape_named_once() {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), n, "a fixture name is repeated");
-    // 94 shapes of the measured table's 13 + 11 + 14 + 8 + 6 rows, 14 more
-    // for the cases DEC-026 is silent on (Z1 to Z10), and the two real files.
-    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 14);
+    // 94 shapes of the measured table's 13 + 11 + 14 + 8 + 6 rows, 15 more
+    // for the cases DEC-026 is silent on (Z1 to Z11), and the two real files.
+    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 15);
     assert_eq!(rows.iter().filter(|r| r.real).count(), 2);
 }
 
@@ -658,11 +670,15 @@ fn join_budget_at_the_edge() {
     assert_eq!(scratch.len(), len, "the budget is spent to the byte");
     // Under `read` the same files report FragmentedItem and read nothing.
     let m = read(&b.bytes).expect("reads");
-    assert!(m
-        .heic_issues()
-        .iter()
-        .all(|i| matches!(i.error(), Error::FragmentedItem { .. })));
-    assert_eq!(m.heic_issues().len(), 2);
+    // Item 3 is a second `Exif` item, so it also costs ExtraExif.
+    assert_eq!(
+        m.heic_issues()
+            .iter()
+            .filter(|i| matches!(i.error(), Error::FragmentedItem { .. }))
+            .count(),
+        2
+    );
+    assert!(m.exif_blocks().is_empty());
 }
 
 // ── AC8: caps and halts ───────────────────────────────────────────────────
@@ -843,8 +859,16 @@ fn linear_time_guard() {
     let b = one_byte_extents(65_535);
     timed("65,535 one-byte extents", || {
         let mut scratch = Vec::new();
-        let m = read_with(&b.bytes, &mut scratch).expect("reads");
-        assert!(!m.exif_blocks().is_empty(), "the join read the item");
+        {
+            let m = read_with(&b.bytes, &mut scratch).expect("reads");
+            assert!(
+                !m.heic_issues()
+                    .iter()
+                    .any(|i| matches!(i.error(), Error::ItemTooLarge { .. })),
+                "the join fits the budget"
+            );
+        }
+        assert_eq!(scratch.len(), 65_535, "the item was joined");
         let _ = read(&b.bytes).expect("reads");
     });
     // 16 Exif items, each split in 4,096 pieces: 65,536 extents in all, the
