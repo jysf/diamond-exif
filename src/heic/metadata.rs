@@ -14,8 +14,11 @@ use crate::tiff::{Container, ParseIssue};
 
 use super::{Heic, HeicIssue, ItemInfo, Meta, MAX_HEIC_ISSUES};
 
-/// Most `Exif` items read from one HEIC file. Further ones still cost an
-/// [`Error::ExtraExif`] issue but get no [`HeicExifBlock`] (bounded work).
+/// Most `Exif` blocks whose TIFF parsed that are read from one HEIC file. Once
+/// that many have parsed, a later `Exif` item is not resolved: it gets an
+/// [`Error::TooManyExifBlocks`] issue and no [`HeicExifBlock`] (bounded work).
+/// A block whose TIFF parse failed is reported but does not count, and neither
+/// does an item that is not read.
 pub const MAX_HEIC_EXIF_BLOCKS: usize = 16;
 
 /// One `Exif` item's TIFF data, handed to the tolerant TIFF engine.
@@ -69,7 +72,8 @@ impl<'a> HeicExifBlock<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum HeicRegion<'a> {
-    /// A `mime` item of content type `application/rdf+xml`: an XMP packet.
+    /// An item of content type `application/rdf+xml` (a `mime` item, or an
+    /// `infe` of version 0 or 1): an XMP packet.
     Xmp {
         /// Index into [`Heic::metas`].
         meta: usize,
@@ -247,14 +251,28 @@ enum Pending<'a> {
     Icc(HeicRegion<'a>),
 }
 
-/// What `Plan::join` needs to know about one item.
-struct Join<'b, 'a> {
-    heic: &'b Heic<'a>,
-    meta: &'b Meta<'a>,
+/// One item, decided in two passes and reported in order.
+struct Work<'h, 'a> {
+    meta: usize,
     id: u32,
-    loc: Option<&'b super::ItemLocation>,
-    infos: &'b [&'b ItemInfo<'a>],
+    infos: Vec<&'h ItemInfo<'a>>,
+    loc: Option<&'h super::ItemLocation>,
     at: usize,
+    is_exif: bool,
+    /// The `infe` that makes it XMP, when one does.
+    xmp: Option<&'h ItemInfo<'a>>,
+    /// What happened to it, in order, as `(error, offset)`.
+    issues: Vec<(Error, usize)>,
+    /// Where its joined bytes are, once resolved.
+    joined: Option<Where>,
+    /// Where its TIFF data is, when it is read as Exif.
+    exif: Option<Where>,
+}
+
+/// The reporting order: each `meta`'s items by ID, then its ICC profiles.
+enum Slot<'h, 'a> {
+    Item(Box<Work<'h, 'a>>),
+    Icc(usize),
 }
 
 struct Plan<'a> {
@@ -266,6 +284,8 @@ struct Plan<'a> {
     pending: Vec<Pending<'a>>,
     /// `Exif` items seen, across every `meta`.
     exif_seen: usize,
+    /// Exif blocks whose TIFF parsed.
+    parsed: usize,
 }
 
 /// The first four bytes of a TIFF header, either order.
@@ -290,6 +310,7 @@ impl<'a> Plan<'a> {
             halted,
             pending: Vec::new(),
             exif_seen: 0,
+            parsed: 0,
         }
     }
 
@@ -313,15 +334,95 @@ impl<'a> Plan<'a> {
         self.issues.push(HeicIssue::new(error, offset));
     }
 
+    /// Decide every item. The joins run in two passes (DEC-026 "Budget"):
+    /// every item that is Exif first, in the reporting order, then the
+    /// XMP-only items, so an XMP decoy cannot use up the budget before an Exif
+    /// item. The issues are kept per item and recorded in the reporting order.
     fn run(&mut self, heic: &Heic<'a>, scratch: &mut Vec<u8>) {
+        let mut slots: Vec<Slot<'_, 'a>> = Vec::new();
         for (index, meta) in heic.metas().iter().enumerate() {
             let mut ids: Vec<u32> = meta.items().iter().map(ItemInfo::item_id).collect();
             ids.sort_unstable();
             ids.dedup();
             for id in ids {
-                self.item(heic, index, meta, id, scratch);
+                slots.push(Slot::Item(Box::new(Self::work(heic, index, meta, id))));
             }
-            self.icc(heic, index, meta);
+            slots.push(Slot::Icc(index));
+        }
+        for exif_pass in [true, false] {
+            for slot in slots.iter_mut() {
+                let Slot::Item(w) = slot else { continue };
+                if w.is_exif == exif_pass && (w.is_exif || w.xmp.is_some()) {
+                    self.item(heic, &mut *w, scratch);
+                }
+            }
+        }
+        for slot in slots {
+            match slot {
+                Slot::Item(w) => {
+                    let w = *w;
+                    for (e, at) in w.issues {
+                        self.record(e, at);
+                    }
+                    if let (Some(info), Some(at)) = (w.xmp, w.joined.clone()) {
+                        self.pending.push(Pending::Xmp {
+                            meta: w.meta,
+                            item_id: w.id,
+                            at,
+                            encoding: info.content_encoding().filter(|e| !e.is_empty()),
+                        });
+                    }
+                    if let Some(at) = w.exif {
+                        self.pending.push(Pending::Exif {
+                            meta: w.meta,
+                            item_id: w.id,
+                            at,
+                        });
+                    }
+                }
+                Slot::Icc(index) => {
+                    if let Some(meta) = heic.metas().get(index) {
+                        self.icc(heic, index, meta);
+                    }
+                }
+            }
+        }
+    }
+
+    fn work<'h>(heic: &'h Heic<'a>, index: usize, meta: &'h Meta<'a>, id: u32) -> Work<'h, 'a> {
+        let infos: Vec<&ItemInfo<'a>> = meta.items().iter().filter(|i| i.item_id() == id).collect();
+        let is_exif = infos.iter().any(|i| i.item_type() == Some(*b"Exif"));
+        // XMP: the content type exactly, and an item type `mime` or an `infe`
+        // of version 0 or 1 (which has no item type).
+        let xmp = infos
+            .iter()
+            .rev()
+            .find(|i| {
+                (i.item_type() == Some(*b"mime") || i.infe_version() < 2)
+                    && i.content_type() == Some(&b"application/rdf+xml"[..])
+            })
+            .copied();
+        let loc = meta.locations().iter().rev().find(|l| l.item_id() == id);
+        let at = loc
+            .map(|l| l.entry_offset())
+            .or_else(|| {
+                infos
+                    .first()
+                    .and_then(|i| heic.boxes().get(i.box_index()))
+                    .map(|b| b.offset())
+            })
+            .unwrap_or(0);
+        Work {
+            meta: index,
+            id,
+            infos,
+            loc,
+            at,
+            is_exif,
+            xmp,
+            issues: Vec::new(),
+            joined: None,
+            exif: None,
         }
     }
 
@@ -355,162 +456,130 @@ impl<'a> Plan<'a> {
         }
     }
 
-    fn item(
-        &mut self,
-        heic: &Heic<'a>,
-        index: usize,
-        meta: &Meta<'a>,
-        id: u32,
-        scratch: &mut Vec<u8>,
-    ) {
-        let infos: Vec<&ItemInfo<'a>> = meta.items().iter().filter(|i| i.item_id() == id).collect();
-        let is_exif = infos.iter().any(|i| i.item_type() == Some(*b"Exif"));
-        let xmp = infos
-            .iter()
-            .rev()
-            .find(|i| {
-                i.item_type() == Some(*b"mime")
-                    && i.content_type() == Some(&b"application/rdf+xml"[..])
-            })
-            .copied();
-        let loc = meta.locations().iter().rev().find(|l| l.item_id() == id);
-        let at = loc
-            .map(|l| l.entry_offset())
-            .or_else(|| {
-                infos
-                    .first()
-                    .and_then(|i| heic.boxes().get(i.box_index()))
-                    .map(|b| b.offset())
-            })
-            .unwrap_or(0);
-
-        // Every Exif item after the first costs ExtraExif; the cap bounds
-        // the blocks.
+    fn item(&mut self, heic: &Heic<'a>, w: &mut Work<'_, 'a>, scratch: &mut Vec<u8>) {
+        let id = w.id;
+        let at = w.at;
+        // Every Exif item after the first costs ExtraExif, or, once 16 blocks
+        // have parsed, TooManyExifBlocks (the item is not resolved).
         let mut want_exif = false;
-        if is_exif {
-            let seen = self.exif_seen;
-            self.exif_seen = seen.saturating_add(1);
-            if seen > 0 {
-                self.record(Error::ExtraExif { at }, at);
-            }
-            want_exif = seen < MAX_HEIC_EXIF_BLOCKS;
-        }
-        if !want_exif && xmp.is_none() {
-            return;
-        }
-
-        let Some(joined) = self.join(
-            Join {
-                heic,
-                meta,
-                id,
-                loc,
-                infos: &infos,
-                at,
-            },
-            scratch,
-        ) else {
-            return;
-        };
-        let (at_where, bytes_len) = match &joined {
-            Where::Input(r) | Where::Scratch(r) => (joined.clone(), r.len()),
-        };
-        if let Some(info) = xmp {
-            self.pending.push(Pending::Xmp {
-                meta: index,
-                item_id: id,
-                at: at_where.clone(),
-                encoding: info.content_encoding().filter(|e| !e.is_empty()),
-            });
-        }
-        if want_exif {
-            let bytes = at_where.bytes(self.data, scratch);
-            let skip = if bytes.starts_with(b"Exif\0\0") {
-                self.record(Error::MissingExifOffset { item_id: id }, at);
-                Some(6)
-            } else if is_tiff_header(bytes) {
-                self.record(Error::MissingExifOffset { item_id: id }, at);
-                Some(0)
-            } else {
-                let offset = match bytes.get(..4) {
-                    Some([a, b, c, d]) => Some(u32::from_be_bytes([*a, *b, *c, *d])),
-                    _ => None,
-                };
-                let target = offset.and_then(|o| usize::try_from(o).ok()?.checked_add(4));
-                match (offset, target) {
-                    (Some(_), Some(t)) if t <= bytes_len => Some(t),
-                    _ => {
-                        self.record(
-                            Error::ExifOffsetOutOfRange {
-                                item_id: id,
-                                offset: offset.unwrap_or(0),
-                                len: bytes_len,
-                            },
-                            at,
-                        );
-                        None
+        if w.is_exif {
+            want_exif = self.parsed < MAX_HEIC_EXIF_BLOCKS;
+            if self.exif_seen > 0 {
+                let error = if want_exif {
+                    Error::ExtraExif { at }
+                } else {
+                    Error::TooManyExifBlocks {
+                        item_id: id,
+                        cap: MAX_HEIC_EXIF_BLOCKS,
                     }
-                }
-            };
-            if let Some(skip) = skip {
-                self.pending.push(Pending::Exif {
-                    meta: index,
-                    item_id: id,
-                    at: at_where.skip(skip),
-                });
+                };
+                w.issues.push((error, at));
             }
+            self.exif_seen = self.exif_seen.saturating_add(1);
+        }
+        if !want_exif && w.xmp.is_none() {
+            return;
+        }
+        let Some(joined) = self.join(w, heic, scratch) else {
+            return;
+        };
+        let bytes_len = match &joined {
+            Where::Input(r) | Where::Scratch(r) => r.len(),
+        };
+        w.joined = Some(joined.clone());
+        if !want_exif {
+            return;
+        }
+        let bytes = joined.bytes(self.data, scratch);
+        let skip = if bytes.starts_with(b"Exif\0\0") {
+            w.issues
+                .push((Error::MissingExifOffset { item_id: id }, at));
+            Some(6)
+        } else if is_tiff_header(bytes) {
+            w.issues
+                .push((Error::MissingExifOffset { item_id: id }, at));
+            Some(0)
+        } else {
+            let offset = match bytes.get(..4) {
+                Some([a, b, c, d]) => Some(u32::from_be_bytes([*a, *b, *c, *d])),
+                _ => None,
+            };
+            let target = offset.and_then(|o| usize::try_from(o).ok()?.checked_add(4));
+            match (offset, target) {
+                (Some(_), Some(t)) if t <= bytes_len => Some(t),
+                _ => {
+                    w.issues.push((
+                        Error::ExifOffsetOutOfRange {
+                            item_id: id,
+                            offset: offset.unwrap_or(0),
+                            len: bytes_len,
+                        },
+                        at,
+                    ));
+                    None
+                }
+            }
+        };
+        if let Some(skip) = skip {
+            let tiff = joined.skip(skip);
+            // Only a block whose TIFF parsed counts toward the cap.
+            if Container::parse(tiff.bytes(self.data, scratch)).is_ok() {
+                self.parsed = self.parsed.saturating_add(1);
+            }
+            w.exif = Some(tiff);
         }
     }
 
-    /// Where an item's joined bytes are, or `None` after recording why not.
-    fn join(&mut self, j: Join<'_, 'a>, scratch: &mut Vec<u8>) -> Option<Where> {
-        let Join {
-            heic,
-            meta,
-            id,
-            loc,
-            infos,
-            at,
-        } = j;
+    /// Where an item's joined bytes are, or `None` after noting why not (in
+    /// the item's issues).
+    fn join(
+        &mut self,
+        w: &mut Work<'_, 'a>,
+        heic: &Heic<'a>,
+        scratch: &mut Vec<u8>,
+    ) -> Option<Where> {
+        let (id, at, loc) = (w.id, w.at, w.loc);
+        let meta = heic.metas().get(w.meta)?;
+        let infos = &w.infos;
         if let Some(l) = loc {
             if l.construction_method() > 1 {
-                self.record(
+                w.issues.push((
                     Error::UnsupportedItemLocation {
                         item_id: id,
                         construction_method: l.construction_method(),
                         data_reference_index: l.data_reference_index(),
                     },
                     at,
-                );
+                ));
                 return None;
             }
         }
         let protection = infos.last().map_or(0, |i| i.protection_index());
         if protection != 0 {
-            self.record(
+            w.issues.push((
                 Error::ProtectedItem {
                     item_id: id,
                     protection_index: protection,
                 },
                 at,
-            );
+            ));
             return None;
         }
         if let Some(l) = loc {
             if l.data_reference_index() != 0 {
-                self.record(
+                w.issues.push((
                     Error::UnsupportedItemLocation {
                         item_id: id,
                         construction_method: l.construction_method(),
                         data_reference_index: l.data_reference_index(),
                     },
                     at,
-                );
+                ));
                 return None;
             }
         }
         let Some(l) = loc.filter(|l| !l.extents().is_empty()) else {
-            self.record(Error::NoItemExtents { item_id: id }, at);
+            w.issues.push((Error::NoItemExtents { item_id: id }, at));
             return None;
         };
 
@@ -541,7 +610,7 @@ impl<'a> Plan<'a> {
             }
         }
         let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else {
-            self.record(Error::EmptyItem { item_id: id }, at);
+            w.issues.push((Error::EmptyItem { item_id: id }, at));
             return None;
         };
         let end_to_end = pieces
@@ -555,13 +624,13 @@ impl<'a> Plan<'a> {
             ));
         }
         if !self.can_join {
-            self.record(
+            w.issues.push((
                 Error::FragmentedItem {
                     item_id: id,
                     pieces: pieces.len(),
                 },
                 at,
-            );
+            ));
             return None;
         }
         let needed: u64 = pieces
@@ -569,14 +638,14 @@ impl<'a> Plan<'a> {
             .fold(0u64, |n, p| n.saturating_add(p.len() as u64));
         let budget = (self.data.len() as u64).saturating_sub(scratch.len() as u64);
         if needed > budget {
-            self.record(
+            w.issues.push((
                 Error::ItemTooLarge {
                     item_id: id,
                     needed,
                     budget,
                 },
                 at,
-            );
+            ));
             return None;
         }
         let start = scratch.len();
