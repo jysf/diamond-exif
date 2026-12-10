@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 205644             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 13
   branch: chore/spec-061-heic-metadata-regions
   pr: https://github.com/jysf/diamond-exif/pull/106
   completed_at: 2026-12-09         # YYYY-MM-DD
-  notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). Verdict at d5a5959e: punch list of three items, all in the reads-less direction."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). Verdict at d5a5959e: punch list of three items, all in the reads-less direction. tokens_total 205,644 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 59 tool uses, duration_ms 731,044, 12.2 minutes rounded up)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-09
 ---
 
 # HANDOFF-160: HEIC metadata regions (SPEC-061) (verify)

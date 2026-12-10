@@ -10,5 +10,6 @@ Cycle prompts live in `prompts/SPEC-061-<cycle>.md`.
 - [x] frame — 2026-12-08 (jysf + claude-opus-5-5): STAGE-020 frame; outline promoted with the stage
 - [x] design — 2026-12-09 (claude-opus-5-5): measured on 7babced with ExifTool 13.55: 97 code-built HEIC files (Exif payload forms, item selection, extents and joins, XMP content types and encodings, ICC colr), every one exit 0; rules written as proposed DEC-026; jysf chose to join split items into a caller buffer (read_with); DEC-025 accepted (PR #105 merged); M → L
 - [x] build — HANDOFF-159 (claude-sonnet-5-5): 2026-12-09, red 1013a66a, green 22df64ec; 2,100 tests pass, 0 SKIP; 114 new heic_boxes seeds; 60 s smoke 61,299 runs clean; choices where DEC-026 was silent measured as Z1 to Z11 (15 shapes); two new differences (7, 8) that read more; PR #106 opened (not merged)
-- [ ] verify — HANDOFF-160 (claude-opus-5-5)
+- [x] verify — HANDOFF-160 (claude-opus-5-5): ⚠ PUNCH LIST at d5a5959, 3 M items, all reading less than ExifTool (PL-1: XMP in infe v0/v1; PL-2: the Exif cap counted items, so 16 junk items hid a 17th with GPS; PL-3: an XMP decoy used up the join budget); gates all green; jysf chose cap-on-parsed-blocks with a flag, and Exif-first joining with a flag; DEC-026 reworded
+- [ ] build (fix round 1) — HANDOFF-161 (claude-sonnet-5-5)
 - [ ] ship

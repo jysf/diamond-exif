@@ -6,19 +6,19 @@
 task:
   id: SPEC-061
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 42
       recorded_at: 2026-12-09
       notes: "tokens_total is null on purpose: the orchestrator records it from the harness (not estimated by the agent). tokens_total 262,931 and duration_minutes 42 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 176 tool uses, duration_ms 2,513,879, 41.9 minutes rounded up)."
+    - cycle: verify
+      handoff: HANDOFF-160
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 205644
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-09
+      notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). Verdict at d5a5959e: punch list of three items, all in the reads-less direction. tokens_total 205,644 and duration_minutes 13 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 59 tool uses, duration_ms 731,044, 12.2 minutes rounded up)."
   totals:
-    tokens_total: 262931
+    tokens_total: 468575
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-061: HEIC metadata regions: `Exif` item (4-byte offset, then TIFF) to the TIFF engine, `mime` XMP, ICC `colr`; several Exif items; items in `idat` (construction method 1); refusal of construction method 2
@@ -174,6 +184,18 @@ In the table:
 | C4 | `colr` `prof` with an empty body; `colr` of 2 bytes | — | none, no issue |
 | C5 | `prof` body of 20 junk bytes; a profile with 12 trailing bytes | "Bad length ICC_Profile" (the second also read) | region (whole body) |
 | C6 | a profile in a second `meta` with no `ipma` (and also in the first) | read (both) | region(s) |
+
+**Added at the verify (round 1, 2026-12-09), measured by the verifier with ExifTool 13.55.** Each row reads less than ExifTool under the build, and the fix round settles it as below (jysf chose the PL-2 and PL-3 rules):
+
+| id | shape | ExifTool 13.55 | DEC-026 outcome |
+|---|---|---|---|
+| V1 | XMP in `infe` v1, v0, and v1 split in reverse order, content type `application/rdf+xml` (verify `n10`, `n10c`, `n10d`) | read | region (`joined` for the split one) |
+| V2 | `infe` v1 with `application/xml`; v0 named `Exif` (`n10e`, `n10b`) | — | none, no issue |
+| V3 | 16 Exif items with no location, or protected, then a 17th with GPS (`n8`, `n8b`) | 17th read | 17th read: block, parsed |
+| V4 | 16 junk Exif items (TIFF error), then a 17th with GPS (`n18`) | 17th read | 16 blocks with TIFF errors, 17th read |
+| V5 | 17 valid Exif items, GPS in the last (`n6`) | all read | 16 blocks; 17th `TooManyExifBlocks` ⚑9 |
+| V6 | a split XMP decoy that uses up the budget, then a split Exif item with GPS (`n9`) | GPS read | Exif joined first: read; the XMP decoy gets `ItemTooLarge` ⚑10 |
+| V7 | one Exif item (GPS) or XMP item whose extent is listed twice, over half the file (`n3d`, `n3b`) | read | `ItemTooLarge` ⚑10 |
 
 **The two real files** (`tests/fixtures/heic/`):
 - `sips-exif-xmp.heic` reads Artist `Tester`, GPSLatitude 48.85 and XMP-dc Creator `Tester`. It has no ICC (its `colr` is `nclx`).
