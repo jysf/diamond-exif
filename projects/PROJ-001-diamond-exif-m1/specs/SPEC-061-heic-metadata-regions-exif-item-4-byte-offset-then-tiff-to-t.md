@@ -6,7 +6,7 @@
 task:
   id: SPEC-061
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,20 @@ cost:
       duration_minutes: 30
       recorded_at: 2026-12-09
       notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). tokens_total 293,259 and duration_minutes 30 recorded by the orchestrator from the harness task-notification <usage> (subagent_tokens, 87 tool uses, duration_ms 1,766,474, 29.4 minutes rounded up)."
+    - cycle: verify
+      handoff: HANDOFF-162
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 199122
+      estimated_usd: null
+      duration_minutes: 19
+      recorded_at: 2026-12-10
+      notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). Verdict at 86188ecc: punch list PV2-1 (M, unbounded failed TIFF parses), PV2-2 (M, issue cap swallows the reads-less flag), PV2-3 (S, quadratic item resolution, pre-existing). tokens_total 199,122 and duration_minutes 19 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 57 tool uses, duration_ms 1,114,463, 18.6 minutes rounded up; it superseded an interim 190,446)."
   totals:
-    tokens_total: 761834
+    tokens_total: 960956
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-061: HEIC metadata regions: `Exif` item (4-byte offset, then TIFF) to the TIFF engine, `mime` XMP, ICC `colr`; several Exif items; items in `idat` (construction method 1); refusal of construction method 2

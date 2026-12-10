@@ -21,6 +21,7 @@ deciders: [jysf, claude]
 affected_scope:
   - "src/heic/**"
   - "src/error.rs"
+  - "src/tiff/mod.rs"
   - "fuzz/**"
 tags:
   - parser
@@ -121,11 +122,12 @@ Measured:
 - **Issues** are `HeicIssue`s, after the walker's, through one `record` function.
 - **After a halting walk** (DEC-025 clarification 10), blocks and regions are still extracted, and no extraction issue is recorded. This is the WebP and PNG rule.
 - **The combined list honours `MAX_HEIC_ISSUES`:** the issue that would pass it is replaced by one `TooManyIssues`, and recording stops.
-- **Bounds:** blocks are capped. Regions are bounded by the walker's item and box caps. The buffer is bounded by the input length. Work is linear in the extents.
+- **Bounds:** parsed blocks are capped at 16. Blocks whose TIFF parse fails are not capped, so a failed parse must cost O(1): the TIFF engine reads an IFD's next-IFD pointer before its entries, so a table that does not fit fails before any entry is read (reworded at the SPEC-061 verify round 2, which measured 32,700 junk items over one 786 KB TIFF taking 5 s). Each `meta`'s items and locations are indexed by ID once, so resolution is O(items + locations), not quadratic. Regions are bounded by the walker's item and box caps. The buffer is bounded by the input length. Work is linear in the input, the items and the extents.
+- **Unread items, outside the issue list:** `HeicMetadata::unread_items()` counts the Exif and XMP items that were present but refused by the block cap (`TooManyExifBlocks`) or the budget (`ItemTooLarge`). The count is kept whether or not the issue could be recorded: the issue list can be full, or the walk halted. Differences 9 and 10 are therefore always visible. jysf chose this at the SPEC-061 verify round 2 (2026-12-10), after 600 unlocated Exif items filled the issue list ahead of a GPS item's flag.
 
 ### Recorded differences from ExifTool 13.55
 
-Differences 1 to 8 read at least as much as ExifTool, or differ only in a warning. Differences 9 and 10 read less, are bounded by design, and are always flagged by an issue. SPEC-063 must treat `TooManyExifBlocks` and `ItemTooLarge` as metadata present but unread.
+Differences 1 to 8 read at least as much as ExifTool, or differ only in a warning. Differences 9 and 10 read less, are bounded by design, and always count in `unread_items()`, with their issue when the list has room. SPEC-063 must treat a non-zero `unread_items()` as metadata present but unread.
 
 1. A duplicate `infe` ID with an `Exif` entry is also tried as Exif. ExifTool reads it only as XMP when the other entry is `mime` `application/rdf+xml`.
 2. An XMP item with a content encoding is located, not inflated. ExifTool inflates `deflate`. The audit (SPEC-063) can flag the region as encoded.
@@ -150,7 +152,7 @@ Differences 1 to 8 read at least as much as ExifTool, or differ only in a warnin
 
 - **Positive:** HEIC metadata reads by the same rules as ExifTool on every measured shape, and split items cannot hide data from `read_with`.
 - **Negative:** a second entry point (`read_with`) and a caller-owned buffer. `HeicExifBlock::tiff_at` is `None` for joined bytes.
-- **Neutral:** `Error` gains `NoItemExtents`, `ProtectedItem`, `UnsupportedItemLocation`, `EmptyItem`, `FragmentedItem`, `ItemTooLarge`, `MissingExifOffset`, `ExifOffsetOutOfRange` and `TooManyExifBlocks`. `ExtraExif` is reused. These are additive on a `#[non_exhaustive]` enum. The spec fixes their fields.
+- **Neutral:** `Error` gains `NoItemExtents`, `ProtectedItem`, `UnsupportedItemLocation`, `EmptyItem`, `FragmentedItem`, `ItemTooLarge`, `MissingExifOffset`, `ExifOffsetOutOfRange` and `TooManyExifBlocks`. `ExtraExif` is reused. These are additive on a `#[non_exhaustive]` enum. The spec fixes their fields. The TIFF engine's `read_ifd` reads the next-IFD pointer before the entries; success is unchanged for every input; a failure can only change which error is reported when an entry error and a missing pointer occur together, and every pre-existing record and test must stay unchanged to show it.
 
 ## References
 

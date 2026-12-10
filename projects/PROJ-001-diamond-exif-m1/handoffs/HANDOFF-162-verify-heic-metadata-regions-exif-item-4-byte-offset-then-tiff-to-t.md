@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result             # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 199122             # recorded by the orchestrator from the harness
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 19
   branch: chore/spec-061-heic-metadata-regions
   pr: 106
   completed_at: 2026-12-09         # YYYY-MM-DD
-  notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). Verdict at 86188ecc: punch list PV2-1 (M, unbounded failed TIFF parses), PV2-2 (M, issue cap swallows the reads-less flag), PV2-3 (S, quadratic item resolution, pre-existing)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). Verdict at 86188ecc: punch list PV2-1 (M, unbounded failed TIFF parses), PV2-2 (M, issue cap swallows the reads-less flag), PV2-3 (S, quadratic item resolution, pre-existing). tokens_total 199,122 and duration_minutes 19 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 57 tool uses, duration_ms 1,114,463, 18.6 minutes rounded up; it superseded an interim 190,446)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-10
 ---
 
 # HANDOFF-162: HEIC metadata regions (SPEC-061) (verify, round 2)
