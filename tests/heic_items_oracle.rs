@@ -350,7 +350,7 @@ fn red_j3_no_other_difference_may_read_less() {
         .iter()
         .map(|i| i.variant().to_string())
         .collect();
-    let got = section_reading(&text, &row.name);
+    let got = section_reading(&text, row.name);
     assert_eq!(judge(&row, &row.ours, &issues, &got), Ok(()), "control");
     row.rel = heic_item_shapes::Rel::OursReadsLess(7);
     let err = judge(&row, &row.ours, &issues, &got).expect_err("difference 7 may not read less");

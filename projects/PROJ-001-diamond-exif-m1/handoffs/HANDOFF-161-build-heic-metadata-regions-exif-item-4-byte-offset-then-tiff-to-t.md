@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-09
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-061
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null               # on purpose: the orchestrator records it from the harness
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  branch: chore/spec-061-heic-metadata-regions
+  pr: 106
+  completed_at: 2026-12-09
+  notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent)."
+  synced_at: null
 ---
 
 # HANDOFF-161: HEIC metadata regions (SPEC-061) (build, fix round 1)
@@ -170,38 +169,97 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-061-heic-metadata-regions`, PR #106 (not merged, no auto-merge).
+- **Completed at:** 2026-12-09
+- **All acceptance criteria met?** yes. PL-1 to PL-3 are done; every gate is green.
+- **SHAs:** red `4e33d1ff`, green `1ef6e038`, then a docs and lint follow-up commit.
+
+**Red.** At `4e33d1ff` the variant `Error::TooManyExifBlocks` exists (with `Display` and the three exhaustive tables) but nothing produces it. Failures on the unfixed library, with the printed line:
+- `heic_items_records_replay` and `heic_items_oracle_live`:
+  - `v1-infe-v1-xmp: J1 our reading: ours Ours { ... creators: [], xmp_regions: 0 ... }, want Ours { ... creators: ["Tester"], xmp_regions: 1 ... }` (also v1-infe-v0-xmp and v1-infe-v1-xmp-split);
+  - `v3-16-unlocated-then-gps: J1 our reading: ours Ours { artists: [] ... gps_milli: None }, want Ours { artists: ["Hidden"] ... gps_milli: Some(48850) }` (also v3-16-protected-then-gps and v4-16-junk-then-gps);
+  - `v5-17-valid-gps-last: J3 difference 9: ours reads less but its issues [ExtraExif x16] lack TooManyExifBlocks`;
+  - `v6-xmp-decoy-then-split-exif: J1 our reading: ours Ours { artists: [] ... xmp_regions: 1 ...}, want Ours { artists: ["Hidden"] ... }`;
+  - `z12-both-kinds-over-cap: J1 our issues: ours [DuplicateItem, ExtraExif x16], want [DuplicateItem, ExtraExif x15, TooManyExifBlocks]`.
+- `heic_metadata`:
+  - `exif_block_cap_at_the_edge`: `the 17th has no ExtraExif` (left 16, right 15);
+  - `combined_issue_cap`: left 24, right 15 (ExtraExif count);
+  - `infe_versions_0_and_1_are_xmp_by_content_type`: `v1-infe-v1-xmp: one XMP region` (left 0, right 1);
+  - `verify_rows_v1_to_v7`: `v1-infe-v1-xmp: read_with: region count` (left 0, right 1);
+  - `silent_rows_z1_to_z11` (now with Z12): `z12-both-kinds-over-cap: read_with: issue variant ExtraExif ... left "ExtraExif", right "TooManyExifBlocks"`;
+  - `scratch_stays_empty_without_split_items`: `v1-infe-v1-xmp-split` (left true, right false).
+- `fuzz_layout`: `heic_item_model_agrees_and_its_faults_are_caught` (`item-cap-17: extraction issues differ (join true): library [ExtraExif ...]`) and `heic_harness_holds_on_every_seed_prefix_and_flip`.
+- The new `red_*` tests pass in the red state on purpose (they edit the record or the judge's input, not the library).
+- V7 rows pass in the red state: `ItemTooLarge` is unchanged by design, and they pin it.
+
+**PL-1.** `src/heic/metadata.rs` `Plan::work`: an item is XMP when its content type is exactly `application/rdf+xml` and its item type is `mime` or its `infe_version()` is below 2. Same rule in the model (`fuzz/shared/heic_box_invariants.rs`, `Info::legacy`). Shapes: `Info::legacy` (a version 0 or 1 `infe`) in `tests/support/heic_item_shapes.rs`.
+- V1: rows `v1-infe-v1-xmp`, `v1-infe-v0-xmp`, `v1-infe-v1-xmp-split` (reverse order, joined under `read_with`, `FragmentedItem` under `read`).
+- V2: rows `v2-infe-v1-application-xml`, `v2-infe-v0-named-exif`.
+- Tests: `verify_rows_v1_to_v7`, `infe_versions_0_and_1_are_xmp_by_content_type`, the oracle replay and live tests.
+- Mutant (drop `|| i.infe_version() < 2`): fails `infe_versions_0_and_1_are_xmp_by_content_type`, `verify_rows_v1_to_v7`, `scratch_stays_empty_without_split_items`, the oracle replay and live tests, and `heic_item_model_agrees_and_its_faults_are_caught`.
+
+**PL-2.** `Plan::item`: `want_exif = self.parsed < MAX_HEIC_EXIF_BLOCKS`, where `parsed` counts only blocks whose `Container::parse` is `Ok` (counted in the plan, after the payload is analysed). An Exif item after the first gets `ExtraExif`, or `TooManyExifBlocks { item_id, cap }` when the cap is reached (never both). Error variant in `src/error.rs` with `Display` and entries in the three exhaustive tables (`src/jpeg/metadata.rs`, `src/jpeg/mod.rs`, `src/tiff/mod.rs`). `MAX_HEIC_EXIF_BLOCKS` docs reworded. Model rule: same.
+- Shapes: `Eb`, `exif_run`, `exif_run_exp`, `tiff_gps`.
+- V3: `v3-16-unlocated-then-gps`, `v3-16-protected-then-gps`. V4: `v4-16-junk-then-gps`. V5: `v5-17-valid-gps-last`. Z12: `z12-both-kinds-over-cap`.
+- Tests: `exif_block_cap_at_the_edge` (reworked: 16 parsed plus one is flagged; 16 junk plus one valid reads the valid one; 16 parsed then a junk item is flagged; 15 parsed, a junk, two valid; V3 not-read items do not count), `combined_issue_cap` (now 15 `ExtraExif` and 9 `TooManyExifBlocks` before the terminal `TooManyIssues`), `verify_rows_v1_to_v7`.
+- Mutant (`self.exif_seen` for `self.parsed`): fails `exif_block_cap_at_the_edge`, `verify_rows_v1_to_v7`, oracle replay and live, and the model tests.
+
+**PL-3.** `Plan::run`: items are collected in the reporting order, decided in two passes (every Exif item, then the XMP-only items), and their issues, blocks and regions are reported in the reporting order (issues are kept per item and recorded last, so the issue order and the issue cap are unchanged). `Plan::join` now writes to the item's issue list. The budget is unchanged (the input length).
+- Shapes: V6 `v6-xmp-decoy-then-split-exif` (a split XMP decoy of `len - 10` bytes, item 2, then a split Exif item with GPS, item 3); V7 `v7-exif-extent-twice` and `v7-xmp-extent-twice` (the shape asserts that twice the item is over the input length).
+- Tests: `verify_rows_v1_to_v7`; the oracle fixtures; model fault 5.
+- Mutant (join in one pass): fails `verify_rows_v1_to_v7`, oracle replay and live, and the model tests (`heic_item_model_agrees_and_its_faults_are_caught`, `heic_harness_holds_on_every_seed_prefix_and_flip`).
+
+**The oracle judge.** `Rel::OursReadsLess(n)` in `tests/support/heic_item_judge.rs`: only 9 and 10 may read less, each must carry `TooManyExifBlocks` / `ItemTooLarge`, and other differences keep their rule. Red tests (control first, in `tests/heic_items_oracle.rs`): `red_j3_difference_9_reads_less_without_its_issue` (deletes `TooManyExifBlocks` from the v5 row: `v5-17-valid-gps-last: J3 difference 9: ours reads less but its issues [...] lack TooManyExifBlocks`), `red_j3_difference_10_reads_less_without_its_issue` (v6, v7 x2), `red_j3_no_other_difference_may_read_less` (`J3 difference 7`, and an `Agree` row that reads less fails `J3 agree`).
+
+**Model faults.** `heic_item_model_agrees_and_its_faults_are_caught` gains faults 4 (cap counts items; caught on `item-v4-16-junk-then-gps`), 5 (one join pass; `item-v6-xmp-decoy-then-split-exif`) and 6 (v0 and v1 never XMP; `item-v1-infe-v1-xmp`).
+
+**Measured with ExifTool 13.55** (record re-recorded: only `tests/oracle-fixtures/exiftool-heic-items/records.txt` changed; 13 new sections):
+- ExifTool reads the Exif and XMP of all V rows as the table says; V6 prints the decoy creator twice (the decoy is `xpacket` plus the file's first bytes) and V7 XMP prints the creator twice;
+- V3 prints "No Extents for Exif item [x16]" and "Can't currently decode protected Exif metadata [x16]";
+- a string of 4 bytes or fewer in an Exif item is read by ExifTool from the value field, so generated Artists are `Art02` and up (a build lesson: `A2` printed as `.`).
+
+### Decided where the DEC is silent
+
+- **Z12** (`z12-both-kinds-over-cap`, measured, agrees): an item that is both Exif and XMP and is over the cap gets `TooManyExifBlocks` for its Exif, but its XMP is still resolved and read. ExifTool reads it. The item is in the first (Exif) pass.
+- **A junk item over the cap** (16 parsed, then a junk Exif item): flagged `TooManyExifBlocks`, no error block (the item is not resolved). Not measured: ExifTool reads nothing from junk either way.
+- **Pass membership**: an item is in the first pass when it is an Exif item (even if also XMP), so "both kinds" joins first.
+- **The two passes and the issue order**: issues are recorded in the reporting order, not the join order. So an `ItemTooLarge` for an XMP decoy (item 2) is listed before item 3's issues.
+- **`parsed` is counted with a parse in the plan**, and the block is parsed again at the end (at most 16 successful parses are doubled; a failed parse is a header check).
+
+### Gates
+
+- `just lint`, `just lint-fuzz`, `cargo fmt --all --check`, `cargo +stable clippy --all-targets -- -D warnings`: clean.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 2,105 passed, 0 failed, 30 ignored (the existing ignored tests), 0 `SKIP`.
+- `just validate`: pass (60 artifacts, 274 parsed).
+- `just fuzz-smoke heic_boxes`: 50,935 runs in 61 s, clean.
+- Seeds: 185 `heic_boxes` seeds (172 + 13). `git diff --name-status` over `fuzz/seeds` and `fuzz/Cargo.lock` since the verify commit: 13 additions, all in `heic_boxes/`, nothing else.
+
+### Proposed DEC-026 wording (none needed beyond the reworded text)
+
+DEC-026 matches the code. One sentence worth adding under "Several Exif items": "An item that is also XMP and is over the cap keeps its XMP region; only its Exif is flagged" (Z12).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null, on purpose: the orchestrator records it from the harness. No estimate is given.
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - the red commit adds the `TooManyExifBlocks` variant (it must exist for the tests to compile), so the red tests fail on behaviour, not on a build error;
+  - `CHANGELOG.md` is updated for the new rules.
+- **Follow-up work identified:** none. (SPEC-063's audit should treat `TooManyExifBlocks` and `ItemTooLarge` as unread metadata.)
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Whether an item that is both Exif and XMP over the cap still reads its XMP (Z12 measured it); and the Artist-length trap (4-byte inline strings).
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The order of reported issues under the two passes; I kept the reporting order.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Record the ExifTool record once, after the shapes were checked on a single row, since a full `oracle-record` run takes about four minutes.
