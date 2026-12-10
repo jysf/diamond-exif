@@ -16,7 +16,7 @@ repo:
 created_at: 2026-12-08
 supersedes: null
 superseded_by: null
-status: proposed
+status: accepted
 deciders: [jysf, claude]
 affected_scope:
   - "src/heic/**"
@@ -31,7 +31,7 @@ tags:
 ---
 # DEC-025: HEIC ISOBMFF box walk, item tables and a per-layer issue channel
 
-**Status: proposed (SPEC-060 design, 2026-12-08). Accepted when SPEC-060 merges.**
+**Status: accepted (proposed at the SPEC-060 design, 2026-12-08; accepted by jysf when PR #105 merged, 2026-12-09).**
 
 ## Decision
 
