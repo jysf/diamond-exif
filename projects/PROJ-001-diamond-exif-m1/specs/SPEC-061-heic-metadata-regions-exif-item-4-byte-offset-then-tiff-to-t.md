@@ -6,7 +6,7 @@
 task:
   id: SPEC-061
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -216,6 +216,7 @@ In the table:
 | V5 | 17 valid Exif items, GPS in the last (`n6`) | all read | 16 blocks; 17th `TooManyExifBlocks` ⚑9 |
 | V6 | a split XMP decoy that uses up the budget, then a split Exif item with GPS (`n9`) | GPS read | Exif joined first: read; the XMP decoy gets `ItemTooLarge` ⚑10 |
 | V7 | one Exif item (GPS) or XMP item whose extent is listed twice, over half the file (`n3d`, `n3b`) | read | `ItemTooLarge` ⚑10 |
+| V8 | 600 Exif items with no `iloc` entry, then 16 valid ones, then one with GPS (verify round 2, `h7-issue-cap`) | all 16 Artists, `Hidden` and the GPS ("No Extents for Exif item [x600]") | 16 blocks, no GPS; the issue list is full (ends in `TooManyIssues`, no `TooManyExifBlocks`); `unread_items()` is 1 ⚑9 |
 
 **The two real files** (`tests/fixtures/heic/`):
 - `sips-exif-xmp.heic` reads Artist `Tester`, GPSLatitude 48.85 and XMP-dc Creator `Tester`. It has no ICC (its `colr` is `nclx`).

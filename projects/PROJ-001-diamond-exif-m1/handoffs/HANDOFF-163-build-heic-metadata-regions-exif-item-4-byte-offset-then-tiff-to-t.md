@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-10
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-061
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-061-heic-metadata-regions
+  pr: 106
+  completed_at: 2026-12-10         # YYYY-MM-DD
+  notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness; the implementer did not estimate them."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -163,10 +163,63 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-061-heic-metadata-regions`, PR #106 (not merged, no auto-merge).
+- **Completed at:** 2026-12-10
+- **All acceptance criteria met?** yes, with one deviation (the PV2-1 guard uses 21,800 items, not 32,700; see Deviations).
+- **Red and green:** red `6cc19c16`, green `c2d3179e`. The red commit holds a stub `unread_items()` that returns 0 and every test, fixture, seed and record.
+
+**Red failures (release, `cargo test --release`):**
+
+- `failed_tiff_parses_cost_o1`: `21,800 Exif items over a late-failing TIFF took 3.164847334s` (limit 1 s).
+- `item_resolution_is_linear`: `65,520 Exif items resolved took 2.349821625s` (limit 0.5 s).
+- `verify_rows_v1_to_v8`: `v5-17-valid-gps-last: read_with: unread_items` (left 0, right 1).
+- `silent_rows_z1_to_z11`: `z12-both-kinds-over-cap: read_with: unread_items` (left 0, right 1).
+- `exif_block_cap_at_the_edge`: left 0, right 1 at the 17th item.
+- `unread_items_count_outside_the_issue_list`: `(0, 0)` against `(1, 1)`.
+- `heic_items_records_replay` and `heic_items_oracle_live`: `v8-issue-cap-hides-the-flag: J3 difference 9: ours reads less but unread_items() is 0` (and the same for V5, V6, V7 x2), plus J1 `unread: 0` against `unread: 1`.
+- `heic_item_model_agrees_and_its_faults_are_caught`: `item-budget-over: unread_items() is 0 (join true), the model has 1`; `heic_harness_holds_on_every_seed_prefix_and_flip`: `unread_items() is 0 (join true), the model has 1`.
+- The new `red_j3_*` tests pass in the red commit (their controls judge `Ok` first).
+
+**PV2-1 (`src/tiff/mod.rs` `read_ifd`, now about line 799).** The `read_u32(self.data, entries_end, …)?` for the next-IFD pointer is read before the entry loop. Tests: `failed_tiff_parses_cost_o1` (21,800 Exif items over one 786 KB TIFF whose IFD0 table ends at the end of the data, under 1 s in release; all blocks are errors; shape `late_failing_tiff_items`). Mutant (restore the old `read_ifd`): `failed_tiff_parses_cost_o1` fails (`took 2.898876208s`), nothing else.
+
+**PV2-2 (`src/heic/metadata.rs`).** `HeicMetadata::unread_items()`, kept in a `Plan` counter and a per-item `Work::unread` flag, set when an Exif item is refused by the cap (`want_exif` false) and when a join returns `ItemTooLarge`; counted once per item, in `run`, regardless of `record`. Tests and fixtures:
+  - Row V8 `v8-issue-cap-hides-the-flag` (shape, ExifTool record section, seed `item-v8-issue-cap-hides-the-flag`); the record diff is 21 added lines and no other change; ExifTool 13.55 reads the 16 Artists, `Hidden` and the GPS and warns "No Extents for Exif item [x600]".
+  - Test `unread_items_count_outside_the_issue_list` (cap, issue cap: 24 counted where 9 were recorded; halted walk: 4; budget over and at the edge; `read` counts no budget refusal; an item refused for both kinds counts once; Z12 counts once), the per-row `exp.unread` and `ours.unread` checks in every row, and `exif_block_cap_at_the_edge`.
+  - Judge: a difference-9 or -10 row needs `unread_items() > 0`, and its named issue unless the list ends in `TooManyIssues` or the walk halted (`TooManyBoxes`, `TooManyItems`). Red tests `red_j3_reads_less_with_a_zero_unread_count` (control first, then `unread` forced to 0 fails `<fixture>: J3 difference <n>` for V5, V8, V6, V7 x2) and `red_j3_a_full_issue_list_excuses_the_issue_but_not_the_count`.
+  - Fuzz: the model counts the same from the rules; fault 7 (the count taken from the recorded issues) is caught on seed V8 by `heic_item_model_agrees_and_its_faults_are_caught`.
+  - Mutant (count from the recorded issues in `finish`): fails `unread_items_count_outside_the_issue_list`, `verify_rows_v1_to_v8`, `heic_items_records_replay`, `heic_items_oracle_live` (`v8-…: J3 difference 9: … unread_items() is 0`), `heic_item_model_agrees_and_its_faults_are_caught` and `heic_harness_holds_on_every_seed_prefix_and_flip`.
+
+**PV2-3 (`src/heic/metadata.rs` `Plan::run` and `Plan::work`).** Per `meta`, the `(ID, position)` pairs of the items and of the locations are sorted once; each ID takes its run of `infe` boxes in file order and the last location by `partition_point`. "Last `iloc` entry wins" and "every `infe` kind" are as before. Test `item_resolution_is_linear` (65,520 unlocated Exif items, under 0.5 s in release; the walk halts on its box cap with one issue). Mutant (the old `filter` and `rev().find` per ID): `item_resolution_is_linear` fails (`took 2.329751042s`), nothing else.
+
+**PV2-1 evidence (no pre-existing record changed).**
+- `git diff --stat origin/main -- tests/oracle-fixtures tests/golden` shows only `tests/oracle-fixtures/exiftool-heic-items/records.txt` (316 insertions, 0 deletions). Against the tip `8a4bf1a8` the full re-record (`oracle_record`, all records) changed only that file, by 21 added lines, and the full `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` passes with the shared TIFF engine change, so no other record, golden or expectation moved.
+- Timings (release, `read`, the guard shapes, one run each):
+
+| shape | before (old `read_ifd`) | after |
+|---|---|---|
+| 21,800 Exif items over the late-failing TIFF | 2.88 s (`read`), 2.89 s (`read_with`); 3.16 s in the red run | 7.2 ms, 6.4 ms |
+| 65,520 unlocated Exif items (PV2-3) | 2.3 to 3.0 s | 10.8 ms, 9.2 ms |
+
+**Decided where the DEC is silent.**
+- `unread_items()` is per item. An Exif item over the cap whose XMP is read counts once; an item refused for both kinds counts once.
+- Under `read` no join is attempted, so a split item is `FragmentedItem` and is not counted (the DEC names the budget's `ItemTooLarge`). `read` still counts the block cap.
+- A halted walk still counts (the extraction runs). The fuzz model does not compare the count under a halt (it compares nothing there today).
+- The judge's "full list" test is: the list ends in `TooManyIssues`, or holds `TooManyBoxes` or `TooManyItems`.
+
+**Deviations from the handoff.**
+- The PV2-1 guard has 21,800 items, not 32,700: the walker counts an `infe`, an `iloc` entry and an extent against `MAX_HEIC_ITEMS` (65,536), so a file of more than about 21,800 located items halts the walk and locates only the first ones (32,700 located items gave 134 blocks). Measured 3.2 s at the old code, so the guard is still red.
+- The PV2-3 guard uses 65,520 items with no `iloc` entry (the most a walk keeps; the walk halts on its box cap, one issue), because located items cannot reach that count.
+- The optional reuse of the plan's parsed `Container` was not done: the plan holds ranges, not borrows, so that the buffer can be borrowed only in `finish`; reusing it would need unsafe or a second structure.
+- The test `verify_rows_v1_to_v7` is renamed `verify_rows_v1_to_v8`.
+- The fuzz model does not check the count on a halted walk (see above).
+
+**Proposed DEC-026 wording (not edited).** In difference 10's examples, add: "a split junk Exif item that uses up the budget before a split Exif item (two passes protect Exif only from XMP decoys)". Also add under difference 9: "16 bare 8-byte TIFF headers (IFD0 offset 0) count as parsed blocks and are enough to push a later GPS item over the cap; flagged and counted".
+
+**Gates (at `c2d3179e`).**
+- `just lint`: exit 0. `just lint-fuzz`: exit 0. `cargo fmt --all --check`: pass. Stable `cargo clippy --all-targets -- -D warnings`: exit 0.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0; 2,110 passed, 0 failed, 30 ignored over 57 test binaries; 0 `SKIP` lines (2,105 before, plus 5 new tests); `committed_records_match_live` ok.
+- `just fuzz-smoke heic_boxes` (60 s): 44,597 runs, no crash; `git status --short fuzz/seeds fuzz/Cargo.lock` empty. 186 `heic_boxes` seeds (185 plus one: `item-v8-issue-cap-hides-the-flag`); every pre-existing seed is byte-identical (`fuzz_seeds` rewrote only the new one).
+- `just validate`: exit 0 (60 artifacts, 276 parsed).
 
 ### Cost self-report
 
@@ -174,27 +227,24 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the orchestrator records it from the harness; not estimated here
+- **Estimated USD:** null
+- **Duration (minutes):** null (not estimated)
+- **Source of the number:** none available to the agent (harness report, recorded by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** see the Execution notes (guard sizes, no `Container` reuse, test rename).
+- **Follow-up work identified:** SPEC-063 treats a non-zero `unread_items()` as metadata present but unread; the proposed DEC-026 wording above.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Whether the 32,700-item shape was reachable: the walker's item records cap it near 21,800 located items.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The cost of the walker's own caps on a guard shape should have been listed with the shape.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Probe the shape's reach (blocks located) before writing the guard's size.
