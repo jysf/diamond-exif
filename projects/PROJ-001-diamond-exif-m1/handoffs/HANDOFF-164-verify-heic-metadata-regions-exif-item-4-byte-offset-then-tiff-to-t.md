@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 208563               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 23
   branch: chore/spec-061-heic-metadata-regions
   pr: 106
   completed_at: 2026-12-11         # YYYY-MM-DD
-  notes: "tokens_total null on purpose: the orchestrator records it from the harness; no estimate of tokens or duration is given. Verdict at bbc06d3b: one S item (PV3-1)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify round 3 cost from the harness agent result (final task notification): 208,563 subagent tokens, 89 tool uses, 1,362,047 ms (23 min, rounded up); it supersedes interim notifications of 185,704 to 191,177. estimated_usd left null."
+  synced_at: 2026-12-11
 ---
 
 # HANDOFF-164: HEIC metadata regions (SPEC-061) (verify, round 3)
