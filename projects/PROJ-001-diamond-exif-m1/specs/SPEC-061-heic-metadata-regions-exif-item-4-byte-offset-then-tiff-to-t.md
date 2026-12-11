@@ -109,10 +109,20 @@ cost:
       duration_minutes: 19
       recorded_at: 2026-12-10
       notes: "tokens_total, estimated_usd and duration_minutes are null on purpose: the orchestrator records them from the harness (not estimated by the agent). Verdict at 86188ecc: punch list PV2-1 (M, unbounded failed TIFF parses), PV2-2 (M, issue cap swallows the reads-less flag), PV2-3 (S, quadratic item resolution, pre-existing). tokens_total 199,122 and duration_minutes 19 recorded by the orchestrator from the final harness task-notification <usage> (subagent_tokens, 57 tool uses, duration_ms 1,114,463, 18.6 minutes rounded up; it superseded an interim 190,446)."
+    - cycle: build
+      handoff: HANDOFF-163
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 257744
+      estimated_usd: null
+      duration_minutes: 52
+      recorded_at: 2026-12-11
+      notes: "Fix round 2 cost from the harness agent result (final task notification): 257,744 subagent tokens, 3,088,637 ms (52 min, rounded up); it supersedes interim notifications of 255,578 to 257,020 while its background work finished. estimated_usd left null."
   totals:
-    tokens_total: 960956
+    tokens_total: 1218700
     estimated_usd: 0.00
-    session_count: 4
+    session_count: 5
 ---
 
 # SPEC-061: HEIC metadata regions: `Exif` item (4-byte offset, then TIFF) to the TIFF engine, `mime` XMP, ICC `colr`; several Exif items; items in `idat` (construction method 1); refusal of construction method 2

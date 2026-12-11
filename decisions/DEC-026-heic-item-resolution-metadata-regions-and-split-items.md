@@ -137,8 +137,8 @@ Differences 1 to 8 read at least as much as ExifTool, or differ only in a warnin
 6. `read` (no buffer) does not read a split item; `read_with` does. The parity and audit paths use `read_with`.
 7. An extent of length 0 first, or between two end-to-end extents, is skipped and the rest read; ExifTool reads nothing (build clarification 6).
 8. A first extent starting past the end is skipped and the rest read; ExifTool reads nothing (build clarification 6).
-9. **Reads less, flagged.** A valid Exif item after 16 parsed blocks is not read; it gets `TooManyExifBlocks`. ExifTool reads it.
-10. **Reads less, flagged.** A split item whose join would pass the budget is not read; it gets `ItemTooLarge`. ExifTool reads it (an extent listed twice over more than half the file; an XMP item whose bytes exceed what is left).
+9. **Reads less, flagged.** A valid Exif item after 16 parsed blocks is not read; it gets `TooManyExifBlocks`. ExifTool reads it. Sixteen bare 8-byte TIFF headers count as parsed blocks, so a 192-byte decoy is enough to push a later GPS item over the cap. It is flagged and counted.
+10. **Reads less, flagged.** A split item whose join would pass the budget is not read; it gets `ItemTooLarge`. ExifTool reads it: an extent listed twice over more than half the file; an XMP item whose bytes exceed what is left; a split junk Exif item that uses up the budget before a split Exif item. The two passes protect Exif only from XMP decoys.
 
 ## Alternatives considered
 
@@ -185,3 +185,8 @@ The build decided these where the text above was silent. Each was measured where
    - A walk halted by `TooManyIssues`, `TooManyBoxes` or `TooManyItems` stops every extraction issue.
    - The extraction's own `TooManyIssues` stops recording only, and extraction continues.
    - The budget is the input length minus what the buffer already holds. `ItemTooLarge` reports the bytes needed and the bytes left. `FragmentedItem.pieces` counts the non-empty contributing pieces.
+10. **`unread_items()` counting** (fix round 2, HANDOFF-163):
+    - It counts per item, once. An Exif item over the cap whose XMP is still read (Z12) counts once, as does an item refused for both kinds.
+    - Under `read`, no join is attempted. A split item gets `FragmentedItem` and is not counted; the block cap still counts.
+    - A halted walk still counts, because the extraction runs.
+    - The judge treats the issue list as full when it ends in `TooManyIssues` or holds `TooManyBoxes` or `TooManyItems`. Then the named issue may be missing, but the count may not.
