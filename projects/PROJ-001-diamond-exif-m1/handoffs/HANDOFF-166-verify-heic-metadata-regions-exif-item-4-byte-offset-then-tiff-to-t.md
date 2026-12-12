@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-11
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-061
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5          # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-061-heic-metadata-regions
+  pr: 106
+  completed_at: 2026-12-11         # YYYY-MM-DD
+  notes: "tokens_total and duration are recorded by the orchestrator from the harness; the verifier does not estimate them" # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -88,102 +88,130 @@ You make no code changes; you return one verdict.
 
 ### Read
 - DEC-026: the passages above, and "Issues, halts and bounds".
-- The `## Handback` sections of HANDOFF-164 (PV3-1) and HANDOFF-165.
-- The diff `bbc06d3b..4538529c`.
-
-### What to check
-1. **PV3-1 is closed.**
-   - Rebuild the verifier's shape with your own builder. Run ExifTool 13.55 (`-a -G1 -s -GPSLatitude -Warning`, under `perl -e 'alarm 20; exec @ARGV' --`), `read` and `read_with` on it.
-   - Re-form the reverting mutant (delete `w.unread = true;`) in a scratch clone, and confirm the named tests fail.
-   - Confirm fault 8 is caught by the new seed.
-2. **The changed expectations are right.** Each `read`-side 0 → 1 or 2 must be a split item that `read` refuses. Check that no count is doubled:
-   - an item that is both kinds;
-   - an item over the cap that is also split;
-   - an item over the budget under `read_with` against `read`.
-
-   Check that `read_with` counts are unchanged on every row.
-3. **The class is closed on both entry points.** Hunt for any remaining shape where `read` or `read_with` reads less than ExifTool with `unread_items() == 0`, other than a walker halt before the item. That case is a known DEC-025 follow-up for SPEC-063.
-4. **Nothing else moved.**
-   - The diff touches only what HANDOFF-165 lists.
-   - `git diff --stat origin/main -- tests/oracle-fixtures tests/golden` shows only `exiftool-heic-items/records.txt`, unchanged since `6cc19c16`.
-   - 187 `heic_boxes` seeds, the earlier 186 unchanged.
-   - `fuzz/Cargo.lock` unchanged.
-5. **Gates at the tip:**
-   - `just lint`;
-   - `just lint-fuzz` (`git status` clean after);
-   - `cargo fmt --check`;
-   - stable clippy;
-   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` (pass count, 0 `SKIP`);
-   - `just validate`;
-   - a 60 s `heic_boxes` smoke;
-   - `gh pr checks 106`.
-
-### Toolchain and housekeeping
-- `export RUSTUP_TOOLCHAIN=1.90.0`, with `~/.cargo/bin` first in PATH.
-- ExifTool: run it, never read its source, never pass `-m`, and run every call under an alarm.
-- Scratch work goes under `/private/tmp/claude-501/spec061-verify4/`, in a clean clone with its own `CARGO_TARGET_DIR`. Earlier verifiers' scratch (`spec061-verify*`) may be read.
-- The worktree is `/Users/jyashinsky/PSeven/experiments/crustimg_redo_plus/diamond-exif/.claude/worktrees/exciting-williams-fc4ccd`. Never cd to the main repository.
-- Never run a bare `git stash`. Never commit `decisions/INDEX.md`. Never kill a process you did not start. Never merge or enable auto-merge. Leave no background processes.
-
-## Expected Deliverables
-
-Exactly one verdict: ✅ APPROVED (at a SHA), ⚠ PUNCH LIST (items sized S/M/L, with file and line and the fix) or ❌ REJECTED. Put the evidence for each check in this file's `## Handback`. Wording-only nits go under a "nits" heading.
-
-## Out of Scope
-
-- Walker halt rules and the `index_size` 2 rule (SPEC-062 and SPEC-063).
-- The TIFF engine (verified neutral in round 3).
-- Making fixes.
-
-## Return Criteria — how to hand back
-
-1. Fill the `handback:` front matter: `verdict`, `basis: agent-result`, and `tokens_total: null` with a note that the orchestrator records it. Do not estimate tokens or duration.
-2. Fill the `## Handback` section.
-3. Set both statuses → `completed`.
-4. Commit on the branch, with the message ending `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, and push.
-5. Reply with the verdict and the evidence for each check.
-
----
-
-## Handback
-
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+- The `## Handback
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-061-heic-metadata-regions`, PR #106 (not merged, no auto-merge).
+- **Completed at:** 2026-12-11
+- **All acceptance criteria met?** Yes. PV3-1 is closed on both entry points, the changed expectations are right with no double count, nothing else moved, and every gate passes locally.
+- **For `verify`:** ✅ APPROVED at `74893f43`. The code last changed at `8838de92`; `4538529c` changed one test doc comment.
+
+**Method.**
+- **Scratch clones:** `/private/tmp/claude-501/spec061-verify4/clone` was used for the full test gate, and `.../mut` for the probe, the mutant and the other gates. Both are at `74893f43`, each with its own `CARGO_TARGET_DIR`. The probe example (`.../spec061-verify4/probe4.rs`) was copied into `mut/examples` and removed before the gates ran, and the mutant was restored. `git status` was clean in both clones afterwards.
+- **Builder:** my own Python builder, `.../spec061-verify4/b/h4.py` and `h4b.py`. I did not use earlier rounds' builders or the test builder. The shapes are in `.../spec061-verify4/out/`.
+- **ExifTool 13.55:** every call ran under `perl -e 'alarm 20; exec @ARGV' --` with `-a -G1 -s -GPSLatitude [-Artist|-XMP-dc:Creator] -Warning`, never with `-m`.
+
+### Check 1 — PV3-1 is closed
+
+| Shape (own builder) | ExifTool | `read` | `read_with` |
+|---|---|---|---|
+| v4-cap-split-gap: 1,100 unlocated Exif, then a GPS Exif item in 2 extents, 7-byte gap | GPS `48 deg 51' 0.00"`; "No Extents for Exif item [x1100]" | 0 blocks, 1,025 issues ending `TooManyIssues`, no `FragmentedItem`, **unread 1** | 1 block, unread 0 |
+| v4-cap-split-rev: the same, extents in reverse order | GPS | unread 1 | 1 block, unread 0 |
+| v4-cap2000-split-gap: 2,000 unlocated, then split GPS | GPS | unread 1 | 1 block, unread 0 |
+| v4-plain-split-gap: split GPS only | GPS | `FragmentedItem { item_id: 2000, pieces: 2 }`, unread 1 | 1 block, unread 0 |
+
+- **Reverting mutant:** I deleted `w.unread = true;` at `src/heic/metadata.rs:690`.
+  - The probe gives `read` unread 0 on v4-cap-split-gap and on v4-plain-split-gap, which is the PV3-1 defect.
+  - `cargo test --no-fail-fast --test heic_metadata --test fuzz_layout` fails these six tests, the same six HANDOFF-165 names:
+    - `a_split_item_under_read_counts_as_unread` (`heic_metadata.rs:1054`);
+    - `location_and_join_rows_l1_to_l14` (`:252`);
+    - `verify_rows_v1_to_v8` (`:252`);
+    - `unread_items_count_outside_the_issue_list` (`:971`);
+    - `heic_item_model_agrees_and_its_faults_are_caught` (`fuzz_layout.rs:10008`);
+    - `heic_harness_holds_on_every_seed_prefix_and_flip` (`heic_box_invariants.rs:1194`).
+- **Fault 8:** `heic_item_model_agrees_and_its_faults_are_caught` requires the control to pass and fault 8 to be `Err` on `item-v9-issue-cap-split`. The test passes at the tip, so the seed catches the fault. The model counts the item on its own (`heic_box_invariants.rs:925`), not from the library or the issue list.
+
+### Check 2 — the changed expectations
+
+I read every row against its builder.
+- **`l9-gap`, `l9-reverse`, `l10`, `v1-infe-v1-xmp-split`:** one split item each, refused under `read` with `FragmentedItem`, so 0 → 1 is right. Their `read_with` side (`both(..., 0, 0)` / `(1, 0)`) is unchanged.
+- **`v6-xmp-decoy-then-split-exif`:** items 2 (the XMP decoy) and 3 (the GPS Exif) are both split, and `read` refuses both, so 0 → 2 is right. Under `read_with`, `ours.unread` and `exp.unread` stay 1: item 2 is over the budget.
+- **`v7-exif-extent-twice`, `v7-xmp-extent-twice`:** one extent listed twice is split (`b.start != a.end`).
+  - `read`: `FragmentedItem`, 1.
+  - `read_with`: `ItemTooLarge`, still 1.
+  - The budget branch comes after `!can_join`, so `read` cannot count the item twice.
+- **`two_split_over`, `budget_over`, `budget_edge`:** under `read`, every split item is refused as split: `(1,2)`, `(0,2)`, `(1,1)`, `(0,1)`. The `read_with` values are unchanged.
+- **No double count:**
+  - `Work.unread` is one bool per item, added once in `run` (`metadata.rs:415`).
+  - `item()` runs once per item: the Exif pass or the XMP pass, never both.
+  - Probes:
+    - h2 (both kinds, split, list full): `read` 1.
+    - h5 (16 valid, then a split GPS item over the cap, then 1,100 more): 1,101 under both entry points. The over-cap item returns before the join, so it is counted once.
+    - h4 (two split items behind a full list): `read` 2.
+  - Test: the item over the cap and split (item 18) under `read` asserts 1.
+
+### Check 3 — the class on both entry points
+
+Every shape below is my own, behind a full issue list unless noted. ExifTool reads each one.
+
+| Shape | `read` unread | `read_with` |
+|---|---|---|
+| h1: split XMP-only item | 1 | region read, 0 |
+| h2: one ID both Exif and XMP (XMP bytes), split | 1 | XMP region read, 0 |
+| h3: split Exif in `idat` (method 1) | 1 | block read, 0 |
+| h4: split Exif and split XMP | 2 | both read, 0 |
+| h5: 16 valid, split GPS over the cap, then 1,100 | 1,101 | 1,101 (cap) |
+| h6: split item first (issue recorded), then the flood | `FragmentedItem` present, 1 | read, 0 |
+| h7: `iloc` first, split GPS, then a 66,000-`infe` flood | 1 | read, 0 |
+
+- **The other refusals.** Each of `NoItemExtents`, `ProtectedItem`, `UnsupportedItemLocation`, `EmptyItem` and `ExifOffsetOutOfRange` is a shape ExifTool also does not read, as measured in DEC-026 "When an item is not read" and "Exif payload". So none of them reads less.
+- **Result.** I found no shape, other than a walker halt before the item (the known DEC-025 / SPEC-063 follow-up), where either entry point reads less than ExifTool with `unread_items() == 0`.
+
+### Check 4 — nothing else moved
+
+- **The diff `bbc06d3b..4538529c`** touches only what HANDOFF-165 lists, plus the documents:
+  - DEC-026;
+  - the seed;
+  - `heic_box_invariants.rs`;
+  - `metadata.rs`;
+  - `fuzz_layout.rs`, `heic_metadata.rs` and `heic_item_shapes.rs`;
+  - HANDOFF-164 and HANDOFF-165, the spec and its timeline.
+  - In `4538529c`, the only code-tree change is the `Exp.unread` doc comment. `4538529c..74893f43` is documents only.
+- **Oracle fixtures and golden files:** `git diff --stat origin/main -- tests/oracle-fixtures tests/golden fuzz/Cargo.lock` (`origin/main` = `7babced4`) shows one file, `exiftool-heic-items/records.txt`. `git diff 6cc19c16 HEAD` on that file is empty.
+- **Seeds:** 187 in `fuzz/seeds/heic_boxes`. `bbc06d3b..HEAD` adds only `item-v9-issue-cap-split` (38,912 bytes); against `origin/main` every change is an add (129 A), with no M or D.
+- **`fuzz/Cargo.lock`:** unchanged; last touched in `4241f23f`.
+
+### Check 5 — gates at `74893f43` (scratch clones, toolchain 1.90.0)
+
+- `just lint`: exit 0.
+- `cargo fmt --check`: exit 0.
+- `just lint-fuzz`: exit 0, `git status` clean after.
+- Stable clippy (cargo 1.100.1) `--all-targets -D warnings`: exit 0.
+- `just doc`: exit 0 (the new intra-doc links resolve).
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, 2,111 passed, 0 failed, 30 ignored, 0 `SKIP` lines.
+- `just validate`: pass (60 artifacts, 279 parse).
+- `just fuzz-smoke heic_boxes`: 67,446 runs in 61 s, 187 seed files, no crash.
+- `gh pr checks 106` at head `74893f43`: 27 pass and 2 pending. The pending two are "test (with pinned ExifTool, oracle REQUIRED)" and "MSRV (1.90.0)", both queued with 0 s run time. Both are covered locally by the 1.90.0 oracle-required run above. The PR is mergeable, with no auto-merge.
+
+### Nits (wording only)
+
+- **`src/heic/metadata.rs:278`:** the `Work.unread` field comment still says "Present but refused by the block cap or the join budget". Add "or, under `read`, as split" to match the `unread_items()` doc.
+- **`tests/support/heic_item_shapes.rs`, `issue_cap_split()` doc:** "then a `Exif` item" should read "an `Exif` item".
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records it from the harness.
+- **Estimated USD:** null
+- **Duration (minutes):** not estimated
+- **Source of the number:** none available to me
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none new. The walker halt before an item remains the known DEC-025 / SPEC-063 follow-up.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would start the full oracle test run first: it is the longest gate, and the probes and mutant can run beside it.
