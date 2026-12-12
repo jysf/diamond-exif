@@ -129,10 +129,20 @@ cost:
       duration_minutes: 23
       recorded_at: 2026-12-11
       notes: "Verify round 3 cost from the harness agent result (final task notification): 208,563 subagent tokens, 89 tool uses, 1,362,047 ms (23 min, rounded up); it supersedes interim notifications of 185,704 to 191,177. estimated_usd left null."
+    - cycle: build
+      handoff: HANDOFF-165
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 138995
+      estimated_usd: null
+      duration_minutes: 29
+      recorded_at: 2026-12-11
+      notes: "Fix round 3 cost from the harness agent result (final task notification): 138,995 subagent tokens, 50 tool uses, 1,725,521 ms (29 min, rounded up). estimated_usd left null."
   totals:
-    tokens_total: 1427263
+    tokens_total: 1566258
     estimated_usd: 0.00
-    session_count: 6
+    session_count: 7
 ---
 
 # SPEC-061: HEIC metadata regions: `Exif` item (4-byte offset, then TIFF) to the TIFF engine, `mime` XMP, ICC `colr`; several Exif items; items in `idat` (construction method 1); refusal of construction method 2
