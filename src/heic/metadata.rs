@@ -163,11 +163,13 @@ impl<'a> HeicMetadata<'a> {
         &self.regions
     }
 
-    /// How many `Exif` and XMP items were present but not read: refused by
-    /// the block cap ([`Error::TooManyExifBlocks`]) or the join budget
-    /// ([`Error::ItemTooLarge`]). An item counts once, whatever it is
-    /// refused for. The count is kept outside the capped issue list, so it
-    /// holds when the list is full or the walk halted (DEC-026).
+    /// How many `Exif` and XMP items were refused, for one of three causes:
+    /// the block cap ([`Error::TooManyExifBlocks`]), the join budget
+    /// ([`Error::ItemTooLarge`]), or, under [`read`] only, being split
+    /// ([`Error::FragmentedItem`]; [`read_with`] joins it). An item counts
+    /// once, whatever it is refused for. The count is kept outside the capped
+    /// issue list, so it holds when the list is full or the walk halted
+    /// (DEC-026).
     pub fn unread_items(&self) -> usize {
         self.unread
     }
@@ -682,6 +684,10 @@ impl<'a> Plan<'a> {
             ));
         }
         if !self.can_join {
+            // Refused under `read`: counted whether or not the issue below
+            // is recorded (DEC-026). The flag is one per item, so an item
+            // the block cap also refused still counts once.
+            w.unread = true;
             w.issues.push((
                 Error::FragmentedItem {
                     item_id: id,
