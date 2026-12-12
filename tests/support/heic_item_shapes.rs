@@ -1531,7 +1531,7 @@ fn location_rows(v: &mut Vec<Row>) {
         blocks: vec![],
         regions: vec![],
         issues: vec![Ix::fragmented(2, 2)],
-        unread: 0,
+        unread: 1,
     };
     v.push(
         Row::new("l9-gap", "L9", s.build())
@@ -1577,7 +1577,7 @@ fn location_rows(v: &mut Vec<Row>) {
                 blocks: vec![],
                 regions: vec![],
                 issues: vec![Ix::fragmented(3, 2)],
-                unread: 0,
+                unread: 1,
             }),
     );
     // L11: the length runs past the end of the file by 1, 100, 1,000 and
@@ -2278,7 +2278,7 @@ fn verify_rows(v: &mut Vec<Row>) {
                 blocks: vec![],
                 regions: vec![],
                 issues: vec![Ix::fragmented(3, 2)],
-                unread: 0,
+                unread: 1,
             }),
     );
     // V2: version 1 with `application/xml`; version 0 named `Exif` (a
@@ -2377,7 +2377,7 @@ fn verify_rows(v: &mut Vec<Row>) {
         blocks: vec![],
         regions: vec![],
         issues: vec![Ix::fragmented(2, 3), Ix::fragmented(3, 2)],
-        unread: 0,
+        unread: 2,
     });
     v.push(row);
 
@@ -2409,7 +2409,7 @@ fn verify_rows(v: &mut Vec<Row>) {
         blocks: vec![],
         regions: vec![],
         issues: vec![Ix::fragmented(2, 2)],
-        unread: 0,
+        unread: 1,
     });
     v.push(row);
     let big = xmp(&long);
@@ -2436,7 +2436,7 @@ fn verify_rows(v: &mut Vec<Row>) {
         blocks: vec![],
         regions: vec![],
         issues: vec![Ix::fragmented(3, 2)],
-        unread: 0,
+        unread: 1,
     });
     v.push(row);
 
@@ -2617,6 +2617,24 @@ pub fn issue_flood(n: u64, exif_items: u32) -> Built {
     s.build()
 }
 
+/// PV3-1: 1,100 `Exif` items with no `iloc` entry (two issues each, so the
+/// 1,024-issue cap is full long before the end), then a `Exif` item with GPS
+/// whose two extents leave a gap (never end to end). `read_with` joins it and
+/// reads the GPS. `read` refuses it as split, but the list holds only
+/// `TooManyIssues`, so `FragmentedItem` is never recorded: only
+/// `unread_items()` says it was not read (DEC-026, difference 6).
+pub fn issue_cap_split() -> Built {
+    let mut s = Spec::new();
+    for k in 0..1_100u32 {
+        s.info_only(Info::exif(2 + k));
+    }
+    let item = exif_item(0, &[], &tiff_gps("Hidden"));
+    let half = item.len() / 2;
+    let (_, exts) = split_with_gap(&mut s, &item[..half], &item[half..], 7);
+    s.located(Info::exif(1_102), 0, 0, exts);
+    s.build()
+}
+
 /// The length of the file `split_items(size, ...)` makes for `count` items:
 /// the same for any joins, as the `iloc` does not depend on the values.
 pub fn split_items_len(size: usize, count: usize) -> u64 {
@@ -2662,5 +2680,6 @@ pub fn seeds() -> Vec<(String, Vec<u8>)> {
     out.push(("item-cap-16".into(), many_exif(16).bytes));
     out.push(("item-cap-17".into(), many_exif(17).bytes));
     out.push(("item-two-split-over".into(), two_split_over(false).bytes));
+    out.push(("item-v9-issue-cap-split".into(), issue_cap_split().bytes));
     out
 }

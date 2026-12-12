@@ -928,8 +928,9 @@ fn combined_issue_cap() {
 
 #[test]
 fn unread_items_count_outside_the_issue_list() {
-    // The count is the items refused by the block cap or the join budget
-    // (DEC-026), whether or not their issue was recorded.
+    // The count is the items refused by the block cap, the join budget, or
+    // (under `read`) as split (DEC-026), whether or not their issue was
+    // recorded.
     let unread = |bytes: &[u8]| {
         let mut scratch = Vec::new();
         let with = read_with(bytes, &mut scratch)
@@ -965,11 +966,36 @@ fn unread_items_count_outside_the_issue_list() {
     assert_eq!(m.unread_items(), 4, "a halted walk still counts");
     // The join budget: the second split item is one byte over (refused,
     // counted); at the edge it is read. Under `read` nothing is joined, so
-    // nothing is refused by the budget.
-    assert_eq!(unread(&two_split_over(false).bytes), (1, 0));
-    assert_eq!(unread(&two_split_over(true).bytes), (0, 0));
-    assert_eq!(unread(&budget_over().bytes), (1, 0));
-    assert_eq!(unread(&budget_edge().bytes), (0, 0));
+    // every split item is refused as split (`FragmentedItem`) and counted:
+    // the budget refuses none, the split rule refuses all.
+    assert_eq!(unread(&two_split_over(false).bytes), (1, 2));
+    assert_eq!(unread(&two_split_over(true).bytes), (0, 2));
+    assert_eq!(unread(&budget_over().bytes), (1, 1));
+    assert_eq!(unread(&budget_edge().bytes), (0, 1));
+    // PV3-1: a split item refused under `read` counts when the issue list is
+    // full and `FragmentedItem` is never recorded. 1,100 unlocated Exif items
+    // fill the list; then a split GPS item. `read_with` joins it and reads
+    // the GPS; `read` refuses it.
+    let b = issue_cap_split();
+    let mut scratch = Vec::new();
+    let with = read_with(&b.bytes, &mut scratch).expect("reads");
+    assert_eq!(
+        with.exif_blocks().len(),
+        1,
+        "read_with reads the split item"
+    );
+    assert_eq!(with.unread_items(), 0);
+    let plain = read(&b.bytes).expect("reads");
+    assert!(plain.exif_blocks().is_empty(), "read refuses it");
+    assert!(plain
+        .heic_issues()
+        .iter()
+        .any(|i| matches!(i.error(), Error::TooManyIssues { .. })));
+    assert!(plain
+        .heic_issues()
+        .iter()
+        .all(|i| !matches!(i.error(), Error::FragmentedItem { .. })));
+    assert_eq!(plain.unread_items(), 1, "refused, though never recorded");
     // An item refused for both kinds counts once: item 18 is Exif (over the
     // cap) and XMP (its one extent listed twice, over the budget).
     let x = xmp(&"H".repeat(3_000));
@@ -1002,9 +1028,36 @@ fn unread_items_count_outside_the_issue_list() {
         .iter()
         .any(|i| matches!(i.error(), Error::ItemTooLarge { item_id: 18, .. })));
     assert_eq!(m.unread_items(), 1, "one item, refused twice, counts once");
+    // Under `read` the same item is refused over the cap and as split, and
+    // still counts once.
+    let m = read(&b.bytes).expect("reads");
+    assert!(m
+        .heic_issues()
+        .iter()
+        .any(|i| matches!(i.error(), Error::FragmentedItem { item_id: 18, .. })));
+    assert_eq!(m.unread_items(), 1, "refused as split and over the cap");
     // An item over the cap whose XMP is still read counts once (Z12).
     let z12 = row_of_name("z12-both-kinds-over-cap");
     assert_eq!(unread(z12.bytes()), (1, 1));
+}
+
+#[test]
+fn a_split_item_under_read_counts_as_unread() {
+    // PV3-1, the plain case (the issue list is not full): `read` records
+    // `FragmentedItem` and counts the item; `read_with` joins and reads it.
+    let b = split_items(1_200, &[400]);
+    let m = read(&b.bytes).expect("reads");
+    assert!(m
+        .heic_issues()
+        .iter()
+        .any(|i| matches!(i.error(), Error::FragmentedItem { item_id: 2, .. })));
+    assert_eq!(m.unread_items(), 1);
+    // Two split items count twice, each once.
+    let b = split_items(1_200, &[400, 400]);
+    assert_eq!(read(&b.bytes).expect("reads").unread_items(), 2);
+    let mut scratch = Vec::new();
+    let m = read_with(&b.bytes, &mut scratch).expect("reads");
+    assert_eq!(m.unread_items(), 0);
 }
 
 // ── AC9: panic-free and linear ────────────────────────────────────────────

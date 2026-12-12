@@ -9616,7 +9616,7 @@ mod heic_shapes;
 include!("../fuzz/shared/heic_box_invariants.rs");
 
 /// The committed `heic_boxes` seed names, pinned (sorted).
-const HEIC_SEEDS: [&str; 186] = [
+const HEIC_SEEDS: [&str; 187] = [
     "brand-avif",
     "cut-inside-mdat",
     "cut-inside-meta",
@@ -9747,6 +9747,7 @@ const HEIC_SEEDS: [&str; 186] = [
     "item-v7-exif-extent-twice",
     "item-v7-xmp-extent-twice",
     "item-v8-issue-cap-hides-the-flag",
+    "item-v9-issue-cap-split",
     "item-x1",
     "item-x2-application-xml",
     "item-x2-charset",
@@ -10028,6 +10029,9 @@ fn heic_item_model_agrees_and_its_faults_are_caught() {
         // Fix round 2: the unread count taken from the issue list, which the
         // issue cap leaves without the refused item's flag (V8).
         (7, "item-v8-issue-cap-hides-the-flag"),
+        // Fix round 3: a split item refused under `read` is not counted, so
+        // an issue list that is full hides it (PV3-1).
+        (8, "item-v9-issue-cap-split"),
     ] {
         let d = seed(name);
         assert!(

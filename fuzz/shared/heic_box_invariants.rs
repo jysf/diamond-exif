@@ -639,7 +639,8 @@ mod heic_box_invariants {
     /// instead of parsed blocks, 5 the joins run in one pass (the order the
     /// build had, XMP decoys first), 6 an `infe` of version 0 or 1 is never XMP,
     /// 7 the unread count is taken from the recorded issues, so the issue cap
-    /// hides what it dropped.
+    /// hides what it dropped, 8 a split item refused under `read` is not
+    /// counted.
     fn model_items(
         d: &[u8],
         states: &[MetaState],
@@ -921,6 +922,11 @@ mod heic_box_invariants {
             return true;
         }
         if !can_join {
+            // Refused as split under `read`: counted once, whether or not
+            // the issue is recorded (DEC-026).
+            if fault != 8 {
+                w.unread = true;
+            }
             w.issues.push(Error::FragmentedItem {
                 item_id: id,
                 pieces: pieces.len(),
