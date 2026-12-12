@@ -912,7 +912,8 @@ pub struct Exp {
     pub regions: Vec<Rg>,
     pub issues: Vec<Ix>,
     /// `HeicMetadata::unread_items()`, hand-typed: the items refused by the
-    /// block cap or the join budget, whether or not their issue was recorded.
+    /// block cap, the join budget or (under `read`) as split, whether or not
+    /// their issue was recorded.
     pub unread: usize,
 }
 

@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-11
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                  # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-061
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-061-heic-metadata-regions
+  pr: 106
+  completed_at: 2026-12-11               # YYYY-MM-DD
+  notes: "tokens_total is null: the orchestrator records it from the harness; I did not estimate tokens or duration."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -155,10 +155,50 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-061-heic-metadata-regions`, PR #106 (not merged, no auto-merge).
+- **Completed at:** 2026-12-11
+- **All acceptance criteria met?** yes (PV3-1)
+- **SHAs:** red `a4a05bbe`, green `8838de92`.
+
+**The change.**
+- `src/heic/metadata.rs`, in `Plan::resolve`'s `!self.can_join` branch (about line 687): `w.unread = true;` before `FragmentedItem` is pushed. The flag is one bool per item, so an item that is also over the block cap or the budget counts once. `read_with` never reaches the branch, so it is unchanged.
+- `unread_items()` doc comment rewritten: "refused", three causes (block cap, budget, split under `read` only).
+- Fuzz model (`fuzz/shared/heic_box_invariants.rs`, `model_resolve`): counts the split item independently; new model fault 8 forgets it.
+- New builder `issue_cap_split()` (`tests/support/heic_item_shapes.rs`): 1,100 `Exif` items with no `iloc` entry, then a GPS Exif item in two extents with a 7-byte gap. Not a table row, so no oracle record changes. Seed `fuzz/seeds/heic_boxes/item-v9-issue-cap-split` (38,912 bytes; also in `seeds()` and `HEIC_SEEDS`, now 187). Fault 8 is checked against it in `heic_item_model_agrees_and_its_faults_are_caught`.
+- Tests: `unread_items_count_outside_the_issue_list` gained the 1,100-item case (read: 0 blocks, `TooManyIssues` present, no `FragmentedItem`, `unread_items() == 1`; `read_with`: the GPS block read, `unread_items() == 0`) and a read-side check that an item refused over the cap and as split counts once. New `a_split_item_under_read_counts_as_unread` (plain case: `FragmentedItem` recorded, 1; two split items, 2; `read_with` 0).
+
+**Red** (against the old src, before the fix):
+- `a_split_item_under_read_counts_as_unread`: `tests/heic_metadata.rs:1054:5`, `left: 0, right: 1`.
+- `location_and_join_rows_l1_to_l14`: `tests/heic_metadata.rs:252:5`, `l9-gap: read: unread_items`, `left: 0, right: 1`.
+- `verify_rows_v1_to_v8`: `tests/heic_metadata.rs:252:5`, `v1-infe-v1-xmp-split: read: unread_items`, `left: 0, right: 1`.
+- `unread_items_count_outside_the_issue_list`: `tests/heic_metadata.rs:971:5`, `left: (1, 0), right: (1, 2)`.
+- `heic_item_model_agrees_and_its_faults_are_caught`: `tests/fuzz_layout.rs:10008:23` (the model counts the seed, the library does not).
+- `heic_harness_holds_on_every_seed_prefix_and_flip`: `fuzz/shared/heic_box_invariants.rs:1194:13`.
+
+**Mutant** (removing `w.unread = true;` from the split branch): the same six tests fail, and the oracle suite passes (it judges `read_with`). Fault 8 in the model is caught by the seed `item-v9-issue-cap-split`.
+
+**Existing expectations changed** (all in `tests/support/heic_item_shapes.rs`, the `read` side, `unread` 0 to the number of split items) and one in `tests/heic_metadata.rs`:
+- `l9-gap` and `l9-reverse` (shared `refused`): 0 to 1.
+- `l10`: 0 to 1.
+- `v1-infe-v1-xmp-split`: 0 to 1.
+- `v6-xmp-decoy-then-split-exif`: 0 to 2 (items 2 and 3 are both split).
+- `v7-exif-extent-twice`, `v7-xmp-extent-twice`: 0 to 1.
+- `unread_items_count_outside_the_issue_list`: `two_split_over(false)` `(1, 0)` to `(1, 2)`, `two_split_over(true)` `(0, 0)` to `(0, 2)`, `budget_over` `(1, 0)` to `(1, 1)`, `budget_edge` `(0, 0)` to `(0, 1)`. The old comment "under `read` nothing is refused by the budget" is replaced: under `read` the split rule refuses every split item.
+- Oracle: `tests/heic_item_judge.rs` and `Ours.unread` take `read_with`, so they are unchanged; no oracle path judges `read`. The `Exp.unread` doc comment in `heic_item_shapes.rs` now names the split-under-`read` cause.
+
+**Where the DEC is silent.**
+- XMP items split under `read` count too (same code path as Exif; DEC-026's difference 6 says "a split item").
+- `HEIC_SEEDS` length constant went 186 to 187 in `tests/fuzz_layout.rs`.
+
+**Proposed DEC wording:** none needed.
+
+**Gates.**
+- `just lint`, `just lint-fuzz`, `cargo fmt --check`, stable clippy `--all-targets`: all clean.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 2,111 passed, 0 failed, 30 ignored; 0 `SKIP` lines.
+- `just validate`: pass.
+- `just fuzz-smoke heic_boxes`: 40,043 runs in 61 s, no crash.
+- Seeds: 187 in `fuzz/seeds/heic_boxes` (186 plus `item-v9-issue-cap-split`); `git status --short fuzz/seeds` clean after commit; `fuzz/Cargo.lock` and every pre-existing seed untouched.
+- `git diff --stat origin/main -- tests/oracle-fixtures`: one file, `exiftool-heic-items/records.txt`, last changed in `6cc19c16` (not by this round).
 
 ### Cost self-report
 
@@ -166,27 +206,27 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the orchestrator records it from the harness
+- **Estimated USD:** null
+- **Duration (minutes):** not estimated
+- **Source of the number:** none available to me
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run `cargo test --no-fail-fast` first: plain `cargo test` stops at the first failing binary and hides the other expectation changes.
