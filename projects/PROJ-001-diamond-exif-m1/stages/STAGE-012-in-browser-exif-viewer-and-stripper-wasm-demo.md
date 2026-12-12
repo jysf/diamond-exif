@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-012                     # stable, zero-padded, continuous across the repo
-  status: proposed                  # proposed | active | shipped | cancelled | on_hold
+  status: active                    # proposed | active | shipped | cancelled | on_hold
   priority: low                     # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -57,7 +57,7 @@ A static web page that runs exif-core, compiled to WebAssembly, in the visitor's
 
 ## Why Now
 
-It is not urgent: framed now so it is on the list, at `priority: low`, behind STAGE-007, SPEC-039 and the M1e/M1f work. Nothing blocks it technically. `exif-core` has no dependencies and no I/O, and `cargo build --lib --target wasm32-unknown-unknown` already succeeds unchanged (checked 2026-11-24 with rustup's toolchain). It should start after SPEC-039 ships, so the page can strip all four formats on day one without offering anything the audit still marks not strippable.
+Framed into specs on 2026-12-07 at jysf's request; still `priority: low`, behind STAGE-020 (M1e) and STAGE-021 (M1f). SPEC-039 shipped on 2026-11-27, so the day-one condition below is met. When written (2026-11-24) the stage was not urgent and sat behind STAGE-007, SPEC-039 and the M1e/M1f work. Nothing blocks it technically. `exif-core` has no dependencies and no I/O, and `cargo build --lib --target wasm32-unknown-unknown` already succeeds unchanged (checked 2026-11-24 with rustup's toolchain). It should start after SPEC-039 ships, so the page can strip all four formats on day one without offering anything the audit still marks not strippable.
 
 **Scope tension to settle first.** The PROJ-001 brief puts "workspace promotion, `exif-pro` and the site" out of scope as M2, and design §10 says the site has no JS. This stage needs JS and a second crate. The first spec is the DEC that resolves this: either amend the brief to admit this one page into M1, or move the stage to an M2 project. Until that DEC exists, this stage does not start.
 
@@ -87,18 +87,25 @@ It is not urgent: framed now so it is on the list, at `priority: low`, behind ST
 
 ## Spec Backlog
 
-Ordered list of specs composing this stage. Not framed into specs yet on purpose: the stage is low priority, and `just frame-stage STAGE-012` can run when it is picked up.
+Ordered list of specs composing this stage. Framed with `just frame-stage STAGE-012` on 2026-12-07; outline text unchanged from the proposal.
 
 Format: `- [status] SPEC-ID (cycle) — one-line summary`
 
-- [ ] (not yet written) — [S] DEC: the bindings crate's home, the scope amendment (M1 or M2), Pages hosting, the pinned `wasm-bindgen` dependency, a write surface ahead of the CLI
-- [ ] (not yet written) — [M] Bindings crate: `audit`, `strip`, `version` over exif-core; size profile (fat LTO, one codegen unit, strip; `wasm-opt` measured, not assumed); Node round-trip test; wasm32 check in CI
-- [ ] (not yet written) — [M] The page: drop, inventory by category, policy preview, download, the `exif-audit` command shown per result, the `file://` guard, the serve script; honest about any format the page cannot strip
-- [ ] (not yet written) — [M] Pages deploy gated on a headless-Chrome smoke test whose stripped output is checked by ExifTool
+- [ ] SPEC-054 (frame) — [S] DEC: the bindings crate's home, the scope amendment (M1 or M2), Pages hosting, the pinned `wasm-bindgen` dependency, a write surface ahead of the CLI
+- [ ] SPEC-055 (frame) — [M] Bindings crate: `audit`, `strip`, `version` over exif-core; size profile (fat LTO, one codegen unit, strip; `wasm-opt` measured, not assumed); Node round-trip test; wasm32 check in CI
+- [ ] SPEC-056 (frame) — [M] The page: drop, inventory by category, policy preview, download, the `exif-audit` command shown per result, the `file://` guard, the serve script; honest about any format the page cannot strip
+- [ ] SPEC-057 (frame) — [M] Pages deploy gated on a headless-Chrome smoke test whose stripped output is checked by ExifTool
 
-**Count:** 0 shipped / 0 active / 4 pending
+**Count:** 0 shipped / 4 active / 0 pending
 
 ## Design Notes
+
+**Order (frame, 2026-12-07):** SPEC-054 → SPEC-055 → SPEC-056 → SPEC-057, a strict chain (each `depends_on` the one before), one at a time. SPEC-054 is a DEC only; nothing else starts until it lands, and if it moves the stage to M2 the other three move with it.
+
+**Frame findings (2026-12-07):**
+- exif-core 0.2.0-alpha.2 is on crates.io (DEC-024), so SPEC-054 also decides path versus an exact published version for the bindings crate's dependency.
+- `cargo build --lib --release --target wasm32-unknown-unknown` through rustup's stable toolchain still succeeds unchanged (2.3 s); `wasm-pack`, `wasm-bindgen` and `wasm-bindgen-test-runner` are installed on the dev host.
+- A combined demo with crustyimg and irradiance (open a RAW, edit, then audit and strip before publishing) was raised by jysf the same day. It belongs in its own repo, like `irradiance-demo`, consuming each project's wasm package; it is not in this stage.
 
 Lessons carried from crustyimg's wasm demo (its DEC-064, DEC-066, `src/wasm.rs`, `demo/`, `.github/workflows/pages.yml`):
 
@@ -113,11 +120,12 @@ Lessons carried from crustyimg's wasm demo (its DEC-064, DEC-066, `src/wasm.rs`,
 ## Dependencies
 
 ### Depends on
-- SPEC-039 (STAGE-010): PNG and WebP strip verified against ExifTool and switched on in the audit, so the page strips all four formats
+- SPEC-039 (STAGE-010, shipped 2026-11-27): PNG and WebP strip verified against ExifTool and switched on in the audit, so the page strips all four formats
 - The DEC above (first spec of this stage)
 
 ### Enables
 - The design §10 site, if and when it is built: this page is its live demo
+- A combined demo with crustyimg and irradiance, in its own repo (not framed)
 
 ## Stage-Level Reflection
 

@@ -89,9 +89,9 @@ The design and porting brief are complete and carry named failure modes. The fir
 - [x] STAGE-010 (shipped on 2026-11-27) — M1d PNG and WebP strip: tag-level inventory parity (SPEC-036), PNG strip (SPEC-037, DEC-021), WebP strip (SPEC-038, DEC-022), ExifTool write parity and audit switch-over (SPEC-039, DEC-023); 4 specs, `exif-audit` now previews PNG and WebP as strippable; `set` operations and MakerNote rules stay out
 - [ ] STAGE-020 (active; framed 2026-12-08) — M1e: HEIC read-only (ISOBMFF walker, `heic_boxes`, ExifTool read parity, audit wiring), C2PA detection with the carrier rule kept (jysf), the IPTC/ICC passthrough check
 - [ ] STAGE-021 (proposed; sketched 2026-12-08, refined at STAGE-020's close) — M1f: public-API review, CI against design §11, the oracle matrix, README and examples, the 24 h fuzz gate, the release out of the alpha line
-- [ ] STAGE-012 (proposed, priority low) — In-browser EXIF viewer and stripper: exif-core compiled to wasm behind a thin bindings crate, a static page that shows the audit and hands back a stripped file, Pages deploy gated on a browser smoke test checked by ExifTool; starts after SPEC-039, and its first spec is the DEC that admits it to M1 or moves it to M2 (the site is out of scope above)
+- [ ] STAGE-012 (active, priority low; framed 2026-12-07) — In-browser EXIF viewer and stripper: the scope DEC that admits it to M1 or moves it to M2 (SPEC-054; the site is out of scope above), a thin wasm bindings crate over exif-core (SPEC-055), a static page that shows the audit and hands back a stripped file (SPEC-056), a Pages deploy gated on a browser smoke test checked by ExifTool (SPEC-057)
 
-**Count:** 14 shipped / 1 active / 2 pending
+**Count:** 15 shipped / 2 active / 1 pending
 
 ## Dependencies
 
