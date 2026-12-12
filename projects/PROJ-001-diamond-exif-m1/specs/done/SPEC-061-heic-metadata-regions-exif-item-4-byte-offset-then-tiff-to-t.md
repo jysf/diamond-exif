@@ -6,19 +6,19 @@
 task:
   id: SPEC-061
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: XL            # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -139,10 +139,30 @@ cost:
       duration_minutes: 29
       recorded_at: 2026-12-11
       notes: "Fix round 3 cost from the harness agent result (final task notification): 138,995 subagent tokens, 50 tool uses, 1,725,521 ms (29 min, rounded up). estimated_usd left null."
+    - cycle: verify
+      handoff: HANDOFF-166
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 146290
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-11
+      notes: "Verify round 4 approved at 74893f43. Cost from the harness agent result (final task notification): 146,290 subagent tokens, 52 tool uses, 742,135 ms (13 min, rounded up); it supersedes an interim 136,016. estimated_usd left null."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-11
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-020's orchestration cost at its close)."
   totals:
-    tokens_total: 1566258
+    tokens_total: 1712548
     estimated_usd: 0.00
-    session_count: 7
+    session_count: 9
+shipped_at: 2026-12-11
 ---
 
 # SPEC-061: HEIC metadata regions: `Exif` item (4-byte offset, then TIFF) to the TIFF engine, `mime` XMP, ICC `colr`; several Exif items; items in `idat` (construction method 1); refusal of construction method 2
@@ -399,31 +419,33 @@ Record each failing test with its printed line at red.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Design anything that must never be hidden as its own count from the start, not as an entry in a capped issue list. Then re-run the bounds stress after every fix that changes what a cap counts. Each of the last three verify rounds found the same kind of defect: a fix closed one gap and opened another next to it.
+   - Round 1 changed the block cap to count parsed blocks, and that made failed TIFF parses unbounded.
+   - The reads-less flag sat in the capped issue list, so 600 junk items could hide it (round 2).
+   - The `unread_items()` count first covered `read_with` only, leaving `read` (round 3).
+
+   The 97 shapes measured at design all held. Every defect came from cases the DEC did not name, as in SPEC-060.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-026 is proposed and accepted when this PR merges, with ten build clarifications and the verify-round amendments (differences 9 and 10, bounds, `unread_items()`). For the STAGE-020 close's signals walk:
+   - **"Builder-decided gaps in a DEC need an oracle check" reaches N=2** (SPEC-060, SPEC-061). Round 1 reworded the build's clarifications after three of them read less than ExifTool.
+   - **"A rule that stops on a condition needs a test with a valid element after it" reaches N=3** (SPEC-059, SPEC-060, SPEC-061). V8 and PV3-1 are both a full issue list hiding a later item.
+   - **New candidate, N=1:** a fix that changes what a cap counts needs its bound re-stressed (PV2-1).
+   - **Process debt:**
+     - `handback-sync` exits 1 while a newer handoff has no cost yet, even when it synced the earlier one.
+     - Plain `cargo test` stops at the first failing binary and hid changed expectations; the builder used `--no-fail-fast`.
+     - Carried from SPEC-060: the `lossy-ok` marker and the `Error` index tables.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec; the follow-ups go to the framed ones.
+   - **SPEC-062:**
+     - Compare recorded differences 7 to 10 in its comparator.
+     - The TIFF engine refuses an IFD0 with no next-IFD pointer, which ExifTool reads. This is existing behaviour that verify round 3 found.
+     - The `index_size` 2 follow-up, already in its backlog line.
+   - **SPEC-063:** treat `unread_items()` > 0, and a walker halt (`TooManyBoxes`/`TooManyItems`), as metadata present but unread.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — `exif-core` users can read a HEIC file's Exif, XMP and ICC regions through `exif_core::heic::metadata::read`/`read_with`, including split and `idat` items. Before, they could only walk its boxes. Each item `read_with` does not read counts in `unread_items()`. The oracle judge holds against ExifTool 13.55 on 125 recorded shapes.
