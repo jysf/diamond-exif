@@ -43,7 +43,7 @@ tags:
 
 An item's bytes are its extents **joined in the order listed**. One piece, or pieces that sit end to end in the same source, are one borrowed slice. Pieces that do not (a gap, or out of order) make a **split item**. `read_with(data, &mut scratch)` copies a split item's pieces into the caller's buffer and reads it, so the library reads what ExifTool reads. `read(data)` reports a split item as an issue and does not read it.
 
-The rules follow ExifTool 13.55 as measured at the SPEC-061 design. Where we differ, the difference is listed below. Each one reads at least as much as ExifTool, except two that are bounded by design and always flagged by an issue (differences 9 and 10), so an audit never calls such a file clean.
+The rules follow ExifTool 13.55 as measured at the SPEC-061 design. Where we differ, the difference is listed below. Each one reads at least as much as ExifTool, except difference 6 under `read` and two that are bounded by design (differences 9 and 10). Every item those three leave unread counts in `unread_items()`, so an audit never calls such a file clean.
 
 ## Context
 
@@ -123,18 +123,18 @@ Measured:
 - **After a halting walk** (DEC-025 clarification 10), blocks and regions are still extracted, and no extraction issue is recorded. This is the WebP and PNG rule.
 - **The combined list honours `MAX_HEIC_ISSUES`:** the issue that would pass it is replaced by one `TooManyIssues`, and recording stops.
 - **Bounds:** parsed blocks are capped at 16. Blocks whose TIFF parse fails are not capped, so a failed parse must cost O(1): the TIFF engine reads an IFD's next-IFD pointer before its entries, so a table that does not fit fails before any entry is read (reworded at the SPEC-061 verify round 2, which measured 32,700 junk items over one 786 KB TIFF taking 5 s). Each `meta`'s items and locations are indexed by ID once, so resolution is O(items + locations), not quadratic. Regions are bounded by the walker's item and box caps. The buffer is bounded by the input length. Work is linear in the input, the items and the extents.
-- **Unread items, outside the issue list:** `HeicMetadata::unread_items()` counts the Exif and XMP items that were present but refused by the block cap (`TooManyExifBlocks`) or the budget (`ItemTooLarge`). The count is kept whether or not the issue could be recorded: the issue list can be full, or the walk halted. Differences 9 and 10 are therefore always visible. jysf chose this at the SPEC-061 verify round 2 (2026-12-10), after 600 unlocated Exif items filled the issue list ahead of a GPS item's flag.
+- **Unread items, outside the issue list:** `HeicMetadata::unread_items()` counts the Exif and XMP items that were present but refused by the block cap (`TooManyExifBlocks`) or the budget (`ItemTooLarge`), or, under `read`, not read because it is split (`FragmentedItem`). The count is kept whether or not the issue could be recorded: the issue list can be full, or the walk halted. Differences 9 and 10 are therefore always visible. jysf chose this at the SPEC-061 verify round 2 (2026-12-10), after 600 unlocated Exif items filled the issue list ahead of a GPS item's flag. Split items under `read` were added at verify round 3 (jysf, 2026-12-11), after 1,100 unlocated Exif items hid a split GPS item's `FragmentedItem`.
 
 ### Recorded differences from ExifTool 13.55
 
-Differences 1 to 8 read at least as much as ExifTool, or differ only in a warning. Differences 9 and 10 read less, are bounded by design, and always count in `unread_items()`, with their issue when the list has room. SPEC-063 must treat a non-zero `unread_items()` as metadata present but unread.
+Differences 1 to 8 read at least as much as ExifTool, or differ only in a warning, except difference 6 under `read`, which reads less and always counts in `unread_items()`. Differences 9 and 10 read less, are bounded by design, and always count in `unread_items()`, with their issue when the list has room. SPEC-063 must treat a non-zero `unread_items()` as metadata present but unread.
 
 1. A duplicate `infe` ID with an `Exif` entry is also tried as Exif. ExifTool reads it only as XMP when the other entry is `mime` `application/rdf+xml`.
 2. An XMP item with a content encoding is located, not inflated. ExifTool inflates `deflate`. The audit (SPEC-063) can flag the region as encoded.
 3. A data reference index other than 0 gives `UnsupportedItemLocation`. ExifTool is silent. Neither reads.
 4. A 2-byte Exif item gives `ExifOffsetOutOfRange`. ExifTool warns "Invalid XMP". Neither reads.
 5. A second Exif item gives `ExtraExif`. ExifTool is silent and reads both, as we do.
-6. `read` (no buffer) does not read a split item; `read_with` does. The parity and audit paths use `read_with`.
+6. `read` (no buffer) does not read a split item; `read_with` does. Under `read` the item gets `FragmentedItem` and counts in `unread_items()`. The parity and audit paths use `read_with`.
 7. An extent of length 0 first, or between two end-to-end extents, is skipped and the rest read; ExifTool reads nothing (build clarification 6).
 8. A first extent starting past the end is skipped and the rest read; ExifTool reads nothing (build clarification 6).
 9. **Reads less, flagged.** A valid Exif item after 16 parsed blocks is not read; it gets `TooManyExifBlocks`. ExifTool reads it. Sixteen bare 8-byte TIFF headers count as parsed blocks, so a 192-byte decoy is enough to push a later GPS item over the cap. It is flagged and counted.
@@ -152,7 +152,7 @@ Differences 1 to 8 read at least as much as ExifTool, or differ only in a warnin
 
 - **Positive:** HEIC metadata reads by the same rules as ExifTool on every measured shape, and split items cannot hide data from `read_with`.
 - **Negative:** a second entry point (`read_with`) and a caller-owned buffer. `HeicExifBlock::tiff_at` is `None` for joined bytes.
-- **Neutral:** `Error` gains `NoItemExtents`, `ProtectedItem`, `UnsupportedItemLocation`, `EmptyItem`, `FragmentedItem`, `ItemTooLarge`, `MissingExifOffset`, `ExifOffsetOutOfRange` and `TooManyExifBlocks`. `ExtraExif` is reused. These are additive on a `#[non_exhaustive]` enum. The spec fixes their fields. The TIFF engine's `read_ifd` reads the next-IFD pointer before the entries; success is unchanged for every input; a failure can only change which error is reported when an entry error and a missing pointer occur together, and every pre-existing record and test must stay unchanged to show it.
+- **Neutral:** `Error` gains `NoItemExtents`, `ProtectedItem`, `UnsupportedItemLocation`, `EmptyItem`, `FragmentedItem`, `ItemTooLarge`, `MissingExifOffset`, `ExifOffsetOutOfRange` and `TooManyExifBlocks`. `ExtraExif` is reused. These are additive on a `#[non_exhaustive]` enum. The spec fixes their fields. The TIFF engine's `read_ifd` reads the next-IFD pointer before the entries; no entry error is reachable while entries are read, so both success and failure are unchanged for every input. Verify round 3 compared the old and new `read_ifd` over 928,276 TIFF and Exif inputs, and the results were byte-identical.
 
 ## References
 
@@ -187,6 +187,6 @@ The build decided these where the text above was silent. Each was measured where
    - The budget is the input length minus what the buffer already holds. `ItemTooLarge` reports the bytes needed and the bytes left. `FragmentedItem.pieces` counts the non-empty contributing pieces.
 10. **`unread_items()` counting** (fix round 2, HANDOFF-163):
     - It counts per item, once. An Exif item over the cap whose XMP is still read (Z12) counts once, as does an item refused for both kinds.
-    - Under `read`, no join is attempted. A split item gets `FragmentedItem` and is not counted; the block cap still counts.
+    - Under `read`, no join is attempted. A split item gets `FragmentedItem` and counts once, whether or not the issue was recorded (verify round 3, jysf 2026-12-11). The block cap still counts.
     - A halted walk still counts, because the extraction runs.
     - The judge treats the issue list as full when it ends in `TooManyIssues` or holds `TooManyBoxes` or `TooManyItems`. Then the named issue may be missing, but the count may not.
