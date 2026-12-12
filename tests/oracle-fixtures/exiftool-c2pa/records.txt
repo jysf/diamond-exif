@@ -1,0 +1,75 @@
+# command: exiftool -a -G1 -s -u -JUMBF:JUMDType -Warning <file>
+# exiftool-version: 13.55
+## jpeg-c2pa
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-other
+[JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-uuid-only
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-label-only
+[JUMBF]         JUMDType                        : 00000000-0000-0000-0000000000000000
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-split
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-split-other
+[JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-two-stores
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-short-jumd
+[ExifTool]      Warning                         : Truncated JUMD directory
+[ExifTool]      Warning                         : Unrecognized JUMBFDescr box
+## jpeg-lbox0
+[ExifTool]      Warning                         : Invalid JUMBF segment
+[ExifTool]      Warning                         : Invalid JUMBF size or missing JUMBF chunk
+## jpeg-not-first
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+## jpeg-nested
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## png-c2pa
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## png-other
+[JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## webp-c2pa
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## webp-other
+[JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-split-gap
+[ExifTool]      Warning                         : Invalid JUMBF size or missing JUMBF chunk
+## jpeg-two-first-parts
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-split-out-of-order
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## jpeg-split-no-header
+[ExifTool]      Warning                         : Invalid JUMBF size or missing JUMBF chunk
+## jpeg-split-duplicate-z
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[ExifTool]      Warning                         : Invalid JUMBF size or missing JUMBF chunk
+## jpeg-split-other-en-between
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[ExifTool]      Warning                         : Duplicate JUMBF sequence number
+## jpeg-split-duplicate-early
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[ExifTool]      Warning                         : Duplicate JUMBF sequence number
+## jpeg-split-z-out-of-order
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71

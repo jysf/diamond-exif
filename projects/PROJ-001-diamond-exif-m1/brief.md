@@ -82,15 +82,16 @@ The design and porting brief are complete and carry named failure modes. The fir
 - [x] STAGE-009 (shipped on 2026-11-23) — Keep the copyright notice under AllPii: the Rights category (SPEC-033)
 - [x] STAGE-011 (shipped on 2026-11-24) — M1 hardening from an external review: the JFIF APP0 thumbnail fix (SPEC-040)
 - [x] STAGE-007 (shipped on 2026-12-02) — Relocatable Exif block for another TIFF writer (requested by monorail-000; consumer decision monorail-000/DEC-075): Exif, GPS and Interop IFDs rebuilt at a caller-given base in either byte order (SPEC-025, SPEC-041), MakerNote left out, recorded ExifTool parity of a placed block (SPEC-026), DEC-009 strip-policy presets while building (SPEC-027); DEC-014, DEC-015; 4 specs, 4,504,261 spec tokens; four follow-ups moved to STAGE-014
-- [ ] STAGE-014 (active; framed 2026-12-07) — Exif block hardening: the self-check at planned positions (SPEC-049), judging undecoded blobs by content (SPEC-050), lossless decode in the block sweeps (SPEC-051) and in every other oracle reader (SPEC-053, added at frame), a live check of a policy-emptied Exif IFD (SPEC-052)
+- [x] STAGE-014 (shipped on 2026-12-07; 5 specs, 1,690,122 spec tokens + 1,009,432 orchestration) — Exif block hardening: the self-check at planned positions (SPEC-049), judging undecoded blobs by content (SPEC-050), lossless decode in the block sweeps (SPEC-051) and in every other oracle reader (SPEC-053, added at frame), a live check of a policy-emptied Exif IFD (SPEC-052); AGENTS.md §12 now requires every number a spec states to be measured or marked as an estimate
 - [x] STAGE-015 (shipped 2026-12-03; 1 spec, 728,220 spec tokens + 576,607 orchestration) — exif-core 0.2.0-alpha.1 on crates.io (first library publish, DEC-024) and the v0.2.0-alpha.1 exif-audit binaries from one tag; monorail-000 can pin `=0.2.0-alpha.1`
 - [x] STAGE-016 (shipped on 2026-12-04; 5 specs, 4,033,709 spec tokens + 1,684,117 orchestration) — external review hardening (baseline 46659be): preview parity for PNG/WebP carriers, the CLI walk closed against symlink swaps, linear strip bookkeeping and the output_offset contract, borrowed verify comparison, fuzz lock and crate docs; SPEC-043 to SPEC-047
 - [x] STAGE-017 (shipped on 2026-12-07; 1 spec, 294,893 spec tokens + 313,130 orchestration) — exif-core 0.2.0-alpha.2 on crates.io and the v0.2.0-alpha.2 binaries from one tag: STAGE-016's fixes published (SPEC-048); the alpha line continues until the M1 close (jysf)
 - [x] STAGE-010 (shipped on 2026-11-27) — M1d PNG and WebP strip: tag-level inventory parity (SPEC-036), PNG strip (SPEC-037, DEC-021), WebP strip (SPEC-038, DEC-022), ExifTool write parity and audit switch-over (SPEC-039, DEC-023); 4 specs, `exif-audit` now previews PNG and WebP as strippable; `set` operations and MakerNote rules stay out
-- [ ] (not yet defined) — M1e/M1f: HEIC read, IPTC/ICC passthrough, 24 h fuzz gate, publish
+- [ ] STAGE-020 (active; framed 2026-12-08) — M1e: HEIC read-only (ISOBMFF walker, `heic_boxes`, ExifTool read parity, audit wiring), C2PA detection with the carrier rule kept (jysf), the IPTC/ICC passthrough check
+- [ ] STAGE-021 (proposed; sketched 2026-12-08, refined at STAGE-020's close) — M1f: public-API review, CI against design §11, the oracle matrix, README and examples, the 24 h fuzz gate, the release out of the alpha line
 - [ ] STAGE-012 (active, priority low; framed 2026-12-07) — In-browser EXIF viewer and stripper: the scope DEC that admits it to M1 or moves it to M2 (SPEC-054; the site is out of scope above), a thin wasm bindings crate over exif-core (SPEC-055), a static page that shows the audit and hands back a stripped file (SPEC-056), a Pages deploy gated on a browser smoke test checked by ExifTool (SPEC-057)
 
-**Count:** 14 shipped / 2 active / 1 pending
+**Count:** 15 shipped / 2 active / 1 pending
 
 ## Dependencies
 

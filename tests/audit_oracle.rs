@@ -231,6 +231,7 @@ fn rss_kb() -> Option<u64> {
         .args(["-o", "rss=", "-p", &std::process::id().to_string()])
         .output()
         .ok()?;
+    // lossy-ok: not ExifTool output (ps)
     String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
 

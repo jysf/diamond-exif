@@ -299,6 +299,7 @@ const OTHER_TYPES: [&[u8; 4]; 6] = [b"dSIG", b"cpIp", b"gIFx", b"gIFg", b"gIFt",
 fn carrier_parts() -> Vec<Part> {
     let mut v = Vec::new();
     for ty in CARRIER_TYPES.iter().filter(|t| ***t != *b"eXIf") {
+        // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
         let name = String::from_utf8_lossy(&ty[..]).to_string();
         v.push(part(&name, chunk(ty, b"canary payload"), Role::Carrier));
     }
@@ -332,6 +333,7 @@ fn carrier_parts() -> Vec<Part> {
         Role::Cat(Category::FreeText),
     ));
     for ty in OTHER_TYPES {
+        // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
         let name = String::from_utf8_lossy(&ty[..]).to_string();
         v.push(part(
             &name,
@@ -1043,6 +1045,7 @@ fn every_case_spelling_of_exif_and_zxif_is_a_carrier_removed_by_every_preset() {
             }
             spellings += 1;
             for (enc, data) in &encodings {
+                // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                 let name = format!("{}-{enc}", String::from_utf8_lossy(&ty));
                 let parts = shape(
                     &[part(&name, chunk(&ty, data), Role::Carrier)],

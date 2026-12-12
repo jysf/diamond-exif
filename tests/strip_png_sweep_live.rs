@@ -233,7 +233,7 @@ fn exiftool_over(dir: &std::path::Path, limit: Duration) -> BTreeMap<String, BTr
         .collect();
     let out = tools::run_tool_with_limit("exiftool", &args, dir, limit)
         .unwrap_or_else(|e| panic!("exiftool over {}: {e:?}", dir.display()));
-    parse_listing(&String::from_utf8_lossy(&out.stdout))
+    parse_listing(&tools::decode_lossless(&out.stdout))
 }
 
 // ── the type sweep ──────────────────────────────────────────────────────────
@@ -314,6 +314,7 @@ fn type_failures(sweep: &TypeSweep, known: &BTreeSet<[u8; 4]>) -> Vec<String> {
                 format!(
                     "{:?} ({shape}): ExifTool prints {why}, and the code is neither the writer's \
                      nor pinned as structure",
+                    // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                     String::from_utf8_lossy(code)
                 )
             })
@@ -338,6 +339,7 @@ fn every_png_code_exiftool_decodes_is_known_or_structure() {
             continue;
         }
         let names = observed
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             .entry(String::from_utf8_lossy(code).into_owned())
             .or_default();
         names.extend(
@@ -361,6 +363,7 @@ fn every_png_code_exiftool_decodes_is_known_or_structure() {
         printing
             .iter()
             .filter(|c| known.contains(*c))
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             .map(|c| String::from_utf8_lossy(c).into_owned())
             .collect::<Vec<_>>()
     );
@@ -370,6 +373,7 @@ fn every_png_code_exiftool_decodes_is_known_or_structure() {
         assert!(
             printing.contains(code),
             "{:?} printed nothing in any shape, so the sweep proves nothing for it",
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             String::from_utf8_lossy(code)
         );
     }

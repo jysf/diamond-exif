@@ -93,7 +93,7 @@ Facts that changed since the stage was written (2026-11-24), checked at frame on
 
 ## Goal
 
-A DEC (next free number, DEC-025 at frame) that settles: M1 or M2 for this stage, with the brief and design §10 amendment text; where the bindings crate lives (separate package or an early workspace) and whether it depends on exif-core by path or by an exact crates.io version; GitHub Pages hosting; the exact `wasm-bindgen` pin, wasm-only; and whether a page that writes stripped files may ship ahead of a CLI that only reports.
+A DEC (number assigned at design; DEC-026 was the latest on 2026-12-11) that settles: M1 or M2 for this stage, with the brief and design §10 amendment text; where the bindings crate lives (separate package or an early workspace) and whether it depends on exif-core by path or by an exact crates.io version; GitHub Pages hosting; the exact `wasm-bindgen` pin, wasm-only; and whether a page that writes stripped files may ship ahead of a CLI that only reports.
 
 ## Inputs
 

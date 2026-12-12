@@ -243,6 +243,7 @@ pub fn xmp_gps_shapes() -> Vec<(String, &'static str, Vec<u8>)> {
 /// `png-exif-and-raw-exif`.
 pub fn xmp_and_raw_xmp_shape() -> (String, Vec<u8>) {
     let plain = oracle_png::xmp_packet();
+    // lossy-ok: not ExifTool output (our own fixture bytes)
     let raw_packet: Vec<u8> = String::from_utf8_lossy(&plain)
         .replace("DiamondTool", "RawTool")
         .into_bytes();

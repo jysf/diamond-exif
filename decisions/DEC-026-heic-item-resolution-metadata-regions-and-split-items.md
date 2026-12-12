@@ -1,0 +1,192 @@
+---
+insight:
+  id: DEC-026
+  type: decision
+  confidence: 0.75
+  audience:
+    - developer
+    - agent
+agent:
+  id: claude-opus-5-5
+  session_id: null
+project:
+  id: PROJ-001
+repo:
+  id: diamond-exif
+created_at: 2026-12-09
+supersedes: null
+superseded_by: null
+status: proposed
+deciders: [jysf, claude]
+affected_scope:
+  - "src/heic/**"
+  - "src/error.rs"
+  - "src/tiff/mod.rs"
+  - "fuzz/**"
+tags:
+  - parser
+  - heic
+  - isobmff
+  - metadata
+  - policy
+---
+# DEC-026: HEIC item resolution, metadata regions and split items
+
+**Status: proposed (SPEC-061 design, 2026-12-09). Accepted when SPEC-061 merges.** jysf chose the split-item rule (a caller buffer) at design on 2026-12-09.
+
+## Decision
+
+`heic::metadata` turns DEC-025's walk into metadata:
+- **Exif blocks:** each `Exif` item's TIFF data, handed to the unchanged tolerant TIFF engine;
+- **XMP regions:** each `mime` item with content type `application/rdf+xml`, located, never decoded;
+- **ICC regions:** each `colr` property of colour type `prof` or `rICC`, located, never decoded.
+
+An item's bytes are its extents **joined in the order listed**. One piece, or pieces that sit end to end in the same source, are one borrowed slice. Pieces that do not (a gap, or out of order) make a **split item**. `read_with(data, &mut scratch)` copies a split item's pieces into the caller's buffer and reads it, so the library reads what ExifTool reads. `read(data)` reports a split item as an issue and does not read it.
+
+The rules follow ExifTool 13.55 as measured at the SPEC-061 design. Where we differ, the difference is listed below. Each one reads at least as much as ExifTool, except difference 6 under `read` and two that are bounded by design (differences 9 and 10). Every item those three leave unread counts in `unread_items()`, so an audit never calls such a file clean.
+
+## Context
+
+DEC-025 (accepted when PR #105 merged, 2026-12-09) walks the boxes and item tables but reads no item data. It left four questions to this spec: which duplicate wins, zero-length extents, which `idat`, and refusing construction method 2. The SPEC-061 design measured 97 code-built files with ExifTool 13.55 (`-a -G1 -s -Artist -XMP-dc:Creator -ICC_Profile:ProfileDescription -Warning`, macOS). Every one exited 0. The spec's measured table holds every row.
+
+## Policy detail
+
+### Which items are read
+
+- **Metas:** every top-level `meta` the walker parsed, in file order. Measured: ExifTool reads Exif in a second `meta`, and in a second `meta` alone.
+- **Order within a `meta`:** ascending item ID. Measured: ExifTool processes items in ID order whatever the `iinf` order (it warns "Item info entries are out of order"; we do not).
+- **An item is Exif** when an `infe` for its ID has item type `Exif` (exact bytes; `exif` is not).
+- **An item is XMP** when an `infe` for its ID has content type exactly `application/rdf+xml` and either item type `mime` (versions 2 and 3) or version 0 or 1, which have no item type. Measured at the SPEC-061 verify: ExifTool reads XMP from a version 0 or 1 `infe` with that content type, and not with `application/xml`. Byte-exact: no case folding, no parameters, no trimming. Measured: ExifTool reads none of `APPLICATION/RDF+XML`, `application/rdf+xml; charset=utf-8`, a trailing space, `application/xml`, `text/xml`, an empty type, or item type `XMP `.
+- **Duplicate `infe` IDs:** the item is read as **every kind any of its entries names**. Measured: ExifTool reads such an item as XMP whenever either entry is `mime` `application/rdf+xml`, and never as Exif. We also try it as Exif (difference 1).
+- **The location** is the **last** `iloc` entry with that ID, across every `iloc` in the `meta` (DEC-025 clarification 5). Measured at SPEC-060: ExifTool uses the later entry.
+- **`iref`, `pitm` and the `infe` hidden flag** do not matter. Measured: Exif is read with no `cdsc`, with `cdsc` to a non-primary item, when the Exif item is itself the primary, and when hidden.
+
+### When an item is not read
+
+Each gives an issue, at the item's `iloc` entry offset (or its `infe` offset when it has no entry), and no block or region:
+- **No location**, or a location with no extents: `NoItemExtents`. Measured: "No Extents for Exif item".
+- **Protection index not 0:** `ProtectedItem`. Measured: "Can't currently decode protected Exif metadata".
+- **Construction method other than 0 or 1, or a data reference index not 0:** `UnsupportedItemLocation`. Measured: method 2 warns "Can't currently extract Exif with construction method 2"; a data reference index of 1 reads nothing, silently (difference 3).
+- **No bytes after the join** (every extent starts past its source's end, has length 0, or method 1 has no `idat`): `EmptyItem`. Measured: ExifTool reads nothing; silently for length 0 and a method-0 start past the end, "Invalid EXIF header" for a method-1 start past the `idat`, "No 'idat' for Exif object…" with no `idat`. The walker has already given `ExtentOutOfRange` for each out-of-range extent.
+- **Split, under `read`:** `FragmentedItem`.
+- **Split, under `read_with`, over budget:** `ItemTooLarge`.
+- **An item the walk never located** (an `iloc` entry with no `infe`) is not read, and gives no issue. Measured: ExifTool reads nothing, silently.
+
+### Joining extents
+
+- **Source:** method 0 is the whole input. Method 1 is the `meta`'s last `idat` payload (DEC-025 clarification 5).
+- **Each extent** contributes `source[start .. min(start + length, len)]`, where `start` is DEC-025's checked `base + offset`:
+  - a start at or past the source's end contributes nothing;
+  - a length that runs past the end is **cut at the end**, measured for method 0 (+1, +100, +1,000, +100,000, with the item last in the file and not last) and method 1;
+  - **length 0 contributes nothing.** ISO 14496-12 says length 0 means "to the end of the source". ExifTool reads nothing, and so do we (no difference: neither reads).
+- **The join** is the contributing pieces in the order listed. Measured: ExifTool reads Exif and XMP split in two or three extents, end to end, with a 12-byte gap, and in reverse file order.
+- **Borrowed or split:** when every contributing piece starts where the one before it ended, in the same source, the join is the one borrowed slice from the first start to the last end. Otherwise the item is split.
+- **`read_with`** clears the caller's buffer, appends every split item's pieces, and then borrows the buffer for the result's lifetime. Every block and region borrows the input or that buffer, and nothing else.
+- **Budget:** the buffer never holds more than the input's length. Split items are joined in two passes: every item that is Exif first (in the order above), then the XMP-only items, so an XMP decoy cannot use up the budget before an Exif item. A split item that would pass the budget gets `ItemTooLarge` and is not read (difference 10). jysf chose this at the SPEC-061 verify (2026-12-09). A hostile `iloc` can list one large extent 65,536 times. Real files are not split at all.
+
+### Exif payload
+
+An Exif item's bytes `d`, tested in this order:
+1. **`d` starts `Exif\0\0`:** the TIFF data is `d[6..]`, with a `MissingExifOffset` issue. Measured: read, "Missing Exif header size".
+2. **`d` starts with a TIFF header** (`II*\0` or `MM\0*`): the TIFF data is `d`, with `MissingExifOffset`. Measured: read, "Missing Exif header".
+3. **`d` is shorter than 4 bytes:** `ExifOffsetOutOfRange`, no block. Measured: nothing read (ExifTool warns "Invalid XMP" for 2 bytes; difference 4).
+4. **Otherwise** the first 4 bytes are a big-endian offset `o`:
+   - if `4 + o` is past `d`'s end (computed without overflow), `ExifOffsetOutOfRange`, no block. Measured: "Invalid EXIF header", including `o` = 0xFFFFFFF0.
+   - otherwise the TIFF data is `d[4 + o ..]`, possibly empty. Measured: read with `o` = 0, with `o` = 6 before `Exif\0\0` (the Apple form) and with `o` = 3 before 3 junk bytes. A TIFF parse that fails is kept as the block's fatal TIFF error (DEC-006), as WebP does. Measured: ExifTool reads nothing, silently, for `o` = 0 before `Exif\0\0`, for garbage, for an empty TIFF, and for a bare 8-byte header.
+
+### Several Exif items
+
+Every Exif item is read, in the order above, until `MAX_HEIC_EXIF_BLOCKS` (16) blocks have **parsed**. A block whose TIFF parse failed, and an item that is not read, do not count. Each item after the first gets `ExtraExif` (the WebP rule; ExifTool warns nothing, difference 5). An item after the cap is reached is not resolved and gets `TooManyExifBlocks` instead, so the audit can tell metadata present but unread from metadata read (difference 9). An item that is also XMP keeps its XMP region when its Exif is over the cap; only the Exif is flagged (measured at fix round 1, fixture Z12: ExifTool agrees). jysf chose this at the SPEC-061 verify (2026-12-09). Measured: ExifTool reads GPS from a 17th Exif item after 16 unreadable, junk or valid ones. The primary Exif is the first block whose TIFF parse succeeded (the PNG and WebP rule).
+
+Measured: ExifTool reads every Exif item and every XMP item (`-a`). With one tag in two blocks, its default output shows the **later** block's value (IDs 2 then 4 shows 4; IDs 5 then 4 shows 5; two `meta`s shows the second). SPEC-062's comparator must account for this.
+
+### XMP
+
+An XMP item is a region with its joined bytes and its content encoding. An empty encoding string is none. A non-empty encoding is **located, never decoded**, the DEC-018 rule for PNG.
+
+Measured: ExifTool inflates `deflate` (a zlib stream), warns "Error inflating XMP metadata" on a bad stream, and warns "Can't currently decode gzip encoded…" for other encodings. We locate all three without decoding (difference 2).
+
+### ICC
+
+Every `colr` box among a `meta`'s `ipco` children, in box order, whose payload is at least 4 bytes, has colour type `prof` or `rICC`, and has a non-empty body after the type is a region: its body, borrowed. `ipma` association does not matter. `nclx`, an empty body, and a `colr` under 4 bytes are no region and no issue.
+
+Measured:
+- `prof` and `rICC` are both read.
+- With two profiles, both are read (`ICC_Profile`, `ICC_Profile2`), and the default output shows the later.
+- A profile in a second `meta`, with no `ipma`, is read.
+- `nclx`, empty and short are silent.
+- A junk or over-long body is read with "Bad length ICC_Profile". We locate it and validate nothing.
+
+### Issues, halts and bounds
+
+- **Issues** are `HeicIssue`s, after the walker's, through one `record` function.
+- **After a halting walk** (DEC-025 clarification 10), blocks and regions are still extracted, and no extraction issue is recorded. This is the WebP and PNG rule.
+- **The combined list honours `MAX_HEIC_ISSUES`:** the issue that would pass it is replaced by one `TooManyIssues`, and recording stops.
+- **Bounds:** parsed blocks are capped at 16. Blocks whose TIFF parse fails are not capped, so a failed parse must cost O(1): the TIFF engine reads an IFD's next-IFD pointer before its entries, so a table that does not fit fails before any entry is read (reworded at the SPEC-061 verify round 2, which measured 32,700 junk items over one 786 KB TIFF taking 5 s). Each `meta`'s items and locations are indexed by ID once, so resolution is O(items + locations), not quadratic. Regions are bounded by the walker's item and box caps. The buffer is bounded by the input length. Work is linear in the input, the items and the extents.
+- **Unread items, outside the issue list:** `HeicMetadata::unread_items()` counts the Exif and XMP items that were present but refused by the block cap (`TooManyExifBlocks`) or the budget (`ItemTooLarge`), or, under `read`, not read because it is split (`FragmentedItem`). The count is kept whether or not the issue could be recorded: the issue list can be full, or the walk halted. Differences 9 and 10 are therefore always visible. jysf chose this at the SPEC-061 verify round 2 (2026-12-10), after 600 unlocated Exif items filled the issue list ahead of a GPS item's flag. Split items under `read` were added at verify round 3 (jysf, 2026-12-11), after 1,100 unlocated Exif items hid a split GPS item's `FragmentedItem`.
+
+### Recorded differences from ExifTool 13.55
+
+Differences 1 to 8 read at least as much as ExifTool, or differ only in a warning, except difference 6 under `read`, which reads less and always counts in `unread_items()`. Differences 9 and 10 read less, are bounded by design, and always count in `unread_items()`, with their issue when the list has room. SPEC-063 must treat a non-zero `unread_items()` as metadata present but unread.
+
+1. A duplicate `infe` ID with an `Exif` entry is also tried as Exif. ExifTool reads it only as XMP when the other entry is `mime` `application/rdf+xml`.
+2. An XMP item with a content encoding is located, not inflated. ExifTool inflates `deflate`. The audit (SPEC-063) can flag the region as encoded.
+3. A data reference index other than 0 gives `UnsupportedItemLocation`. ExifTool is silent. Neither reads.
+4. A 2-byte Exif item gives `ExifOffsetOutOfRange`. ExifTool warns "Invalid XMP". Neither reads.
+5. A second Exif item gives `ExtraExif`. ExifTool is silent and reads both, as we do.
+6. `read` (no buffer) does not read a split item; `read_with` does. Under `read` the item gets `FragmentedItem` and counts in `unread_items()`. The parity and audit paths use `read_with`.
+7. An extent of length 0 first, or between two end-to-end extents, is skipped and the rest read; ExifTool reads nothing (build clarification 6).
+8. A first extent starting past the end is skipped and the rest read; ExifTool reads nothing (build clarification 6).
+9. **Reads less, flagged.** A valid Exif item after 16 parsed blocks is not read; it gets `TooManyExifBlocks`. ExifTool reads it. Sixteen bare 8-byte TIFF headers count as parsed blocks, so a 192-byte decoy is enough to push a later GPS item over the cap. It is flagged and counted.
+10. **Reads less, flagged.** A split item whose join would pass the budget is not read; it gets `ItemTooLarge`. ExifTool reads it: an extent listed twice over more than half the file; an XMP item whose bytes exceed what is left; a split junk Exif item that uses up the budget before a split Exif item. The two passes protect Exif only from XMP decoys.
+
+## Alternatives considered
+
+- **Borrow only, and flag split items.** Rejected by jysf at design: a split Exif item is a hostile shape that hides GPS from an audit that reads less than ExifTool.
+- **Allocate the join inside the result** (an owned `Vec` per item). Rejected: a `Container<'a>` cannot borrow from the struct that owns its bytes. The caller's buffer keeps every slice on one lifetime without `unsafe`.
+- **Length 0 means "to the end"** (ISO 14496-12). Rejected: ExifTool reads nothing, and reading the rest of the file as Exif or XMP would invent data.
+- **Read only the primary item's metadata** (`cdsc` to `pitm`). Rejected: ExifTool ignores `iref`, and an unlinked Exif item can still hold GPS.
+- **Case-insensitive or parameter-tolerant XMP content types.** Rejected: ExifTool matches the exact bytes. We would read more, but SPEC-062's parity would show a difference with no privacy gain. Such an item is still an item the audit can list.
+
+## Consequences
+
+- **Positive:** HEIC metadata reads by the same rules as ExifTool on every measured shape, and split items cannot hide data from `read_with`.
+- **Negative:** a second entry point (`read_with`) and a caller-owned buffer. `HeicExifBlock::tiff_at` is `None` for joined bytes.
+- **Neutral:** `Error` gains `NoItemExtents`, `ProtectedItem`, `UnsupportedItemLocation`, `EmptyItem`, `FragmentedItem`, `ItemTooLarge`, `MissingExifOffset`, `ExifOffsetOutOfRange` and `TooManyExifBlocks`. `ExtraExif` is reused. These are additive on a `#[non_exhaustive]` enum. The spec fixes their fields. The TIFF engine's `read_ifd` reads the next-IFD pointer before the entries; no entry error is reachable while entries are read, so both success and failure are unchanged for every input. Verify round 3 compared the old and new `read_ifd` over 928,276 TIFF and Exif inputs, and the results were byte-identical.
+
+## References
+
+- Related specs: SPEC-060 (walker), SPEC-061 (this), SPEC-062 (parity), SPEC-063 (audit)
+- Related decisions: DEC-002 (borrowed slices), DEC-006 (fatal TIFF errors as data), DEC-018 (PNG regions, nothing inflated), DEC-019 (WebP regions), DEC-025 (HEIC walk)
+- External: ISO/IEC 14496-12 §8.11.3 (`iloc`), ISO/IEC 23008-12 (HEIF `Exif` item, `colr`)
+
+## Clarifications from the SPEC-061 build (2026-12-09)
+
+The build decided these where the text above was silent. Each was measured where a shape exists (fixtures Z1 to Z11 in the oracle record), and each has a test. They are part of this proposed decision, for the verify to check.
+
+1. **Check order for an item that is not read:**
+   1. construction method above 1;
+   2. protection index;
+   3. data reference index;
+   4. no location or no extents.
+
+   ExifTool's warnings agree on every pair measured (Z1, Z2, Z9, Z10).
+2. **Protection with several `infe` for one ID** is the last `infe`'s index (four Z3 shapes).
+3. **`ExtraExif`** is counted over every `Exif` item after the first, across every `meta`, including an item that is not read. It is recorded before that item's own issues. After 16 blocks have parsed, an item is not resolved and gets `TooManyExifBlocks` (reworded at the SPEC-061 verify: the build counted items, not parsed blocks, so 16 unreadable items hid a 17th with GPS).
+4. **A content encoding with several qualifying `infe`** is the last one's. **An item that is both Exif and XMP** gets one location issue, and both kinds share the joined bytes. **An item with no `iloc` entry** takes its issue offset from its first `infe` box.
+5. **Two `iloc` entries for one ID** give the walker's `DuplicateItem`, and the last wins (Z11; ExifTool reads the later).
+6. **Extents ExifTool refuses where we read the rest** (recorded differences 7 and 8; each reads more):
+   - **Difference 7:** ExifTool reads nothing from the item when its first extent has length 0 (Z8), or when a length-0 extent sits between two end-to-end extents (Z4). We skip the empty extent and read the rest, so in Z4 the item stays one borrowed slice.
+   - **Difference 8:** ExifTool reads nothing when the first extent starts past the end (Z6). We read the later extents.
+   - **Not a difference:** a later extent past the end is skipped, and ExifTool still reads the rest (Z7).
+7. **`infe` versions 0 and 1** are never Exif (no item type), but are XMP when their content type is exactly `application/rdf+xml` (reworded at the SPEC-061 verify: the build said never XMP, which read less than ExifTool).
+8. **`tiff_at` for a method-1 item** is the `idat` payload's input offset plus the start.
+9. **Halts and budget:**
+   - A walk halted by `TooManyIssues`, `TooManyBoxes` or `TooManyItems` stops every extraction issue.
+   - The extraction's own `TooManyIssues` stops recording only, and extraction continues.
+   - The budget is the input length minus what the buffer already holds. `ItemTooLarge` reports the bytes needed and the bytes left. `FragmentedItem.pieces` counts the non-empty contributing pieces.
+10. **`unread_items()` counting** (fix round 2, HANDOFF-163):
+    - It counts per item, once. An Exif item over the cap whose XMP is still read (Z12) counts once, as does an item refused for both kinds.
+    - Under `read`, no join is attempted. A split item gets `FragmentedItem` and counts once, whether or not the issue was recorded (verify round 3, jysf 2026-12-11). The block cap still counts.
+    - A halted walk still counts, because the extraction runs.
+    - The judge treats the issue list as full when it ends in `TooManyIssues` or holds `TooManyBoxes` or `TooManyItems`. Then the named issue may be missing, but the count may not.

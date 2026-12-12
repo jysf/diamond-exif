@@ -178,7 +178,9 @@ pub enum Region<'a> {
         /// The segment payload after the header.
         data: &'a [u8],
     },
-    /// A JUMBF (JPEG XT) segment. No C2PA detection is claimed (DEC-006).
+    /// A JUMBF (JPEG XT) segment. This type does not say whether the box is a
+    /// C2PA manifest store; the audit decides that (DEC-006 amendment of
+    /// 2026-12-08, `audit::is_c2pa_store`).
     Jumbf {
         /// Index into [`Jpeg::segments`].
         segment: usize,
@@ -2024,6 +2026,27 @@ mod tests {
                 Error::ChunkFlagMismatch { .. } => 44,
                 Error::MetadataWithoutVp8x => 45,
                 Error::NonCanonicalChunkId { .. } => 46,
+                Error::NotIsobmff { .. } => 47,
+                Error::BadBoxSize { .. } => 48,
+                Error::BadFtyp { .. } => 49,
+                Error::UnsupportedBoxVersion { .. } => 50,
+                Error::BadIlocField { .. } => 51,
+                Error::ItemCountMismatch { .. } => 52,
+                Error::DuplicateItem { .. } => 53,
+                Error::ExtentOutOfRange { .. } => 54,
+                Error::ExtraMeta { .. } => 55,
+                Error::MissingMeta => 56,
+                Error::TooManyBoxes { .. } => 57,
+                Error::TooManyItems { .. } => 58,
+                Error::NoItemExtents { .. } => 59,
+                Error::ProtectedItem { .. } => 60,
+                Error::UnsupportedItemLocation { .. } => 61,
+                Error::EmptyItem { .. } => 62,
+                Error::FragmentedItem { .. } => 63,
+                Error::ItemTooLarge { .. } => 64,
+                Error::MissingExifOffset { .. } => 65,
+                Error::ExifOffsetOutOfRange { .. } => 66,
+                Error::TooManyExifBlocks { .. } => 67,
             }
         }
         let indices: Vec<usize> = errors.iter().map(index).collect();

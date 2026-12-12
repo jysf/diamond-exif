@@ -796,6 +796,12 @@ impl<'a> Container<'a> {
             });
         }
 
+        // The next-IFD pointer is read before any entry, so a table that does
+        // not leave room for it fails here, after the header checks and not
+        // after one entry parse per row (a failed parse costs O(1), which
+        // the HEIC reader relies on: it parses many hostile Exif items).
+        let next = read_u32(self.data, entries_end, self.byte_order)?;
+
         let mut entries = Vec::with_capacity(usize::from(count));
         // `as_chunks` rather than `chunks_exact`: it yields `&[u8; ENTRY_SIZE]`,
         // so the length is a type-level fact rather than a runtime one.
@@ -814,7 +820,6 @@ impl<'a> Container<'a> {
             })?;
         }
 
-        let next = read_u32(self.data, entries_end, self.byte_order)?;
         Ok((entries, next))
     }
 
@@ -1848,6 +1853,27 @@ mod tests {
                 Error::ChunkFlagMismatch { .. } => 44,
                 Error::MetadataWithoutVp8x => 45,
                 Error::NonCanonicalChunkId { .. } => 46,
+                Error::NotIsobmff { .. } => 47,
+                Error::BadBoxSize { .. } => 48,
+                Error::BadFtyp { .. } => 49,
+                Error::UnsupportedBoxVersion { .. } => 50,
+                Error::BadIlocField { .. } => 51,
+                Error::ItemCountMismatch { .. } => 52,
+                Error::DuplicateItem { .. } => 53,
+                Error::ExtentOutOfRange { .. } => 54,
+                Error::ExtraMeta { .. } => 55,
+                Error::MissingMeta => 56,
+                Error::TooManyBoxes { .. } => 57,
+                Error::TooManyItems { .. } => 58,
+                Error::NoItemExtents { .. } => 59,
+                Error::ProtectedItem { .. } => 60,
+                Error::UnsupportedItemLocation { .. } => 61,
+                Error::EmptyItem { .. } => 62,
+                Error::FragmentedItem { .. } => 63,
+                Error::ItemTooLarge { .. } => 64,
+                Error::MissingExifOffset { .. } => 65,
+                Error::ExifOffsetOutOfRange { .. } => 66,
+                Error::TooManyExifBlocks { .. } => 67,
             }
         }
         let indices: Vec<usize> = errors.iter().map(index).collect();

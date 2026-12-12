@@ -36,6 +36,8 @@
 
 #[path = "../tests/support/audit_tags.rs"]
 mod audit_tags;
+#[path = "../tests/support/c2pa_shapes.rs"]
+mod c2pa_shapes;
 #[path = "../tests/support/exif_block_judge.rs"]
 mod exif_block_judge;
 #[path = "../tests/support/exif_block_place.rs"]
@@ -48,6 +50,12 @@ mod exif_block_shapes;
 mod exif_layout;
 #[path = "../tests/support/exif_records.rs"]
 mod exif_records;
+#[path = "../tests/support/heic_item_judge.rs"]
+mod heic_item_judge;
+#[path = "../tests/support/heic_item_shapes.rs"]
+mod heic_item_shapes;
+#[path = "../tests/support/heic_shapes.rs"]
+mod heic_shapes;
 #[path = "../tests/support/hostile.rs"]
 mod hostile;
 #[path = "../tests/support/i3_records.rs"]
@@ -68,6 +76,8 @@ mod oracle_png;
 mod oracle_tiff;
 #[path = "../tests/support/oracle_webp.rs"]
 mod oracle_webp;
+#[path = "../tests/support/passthrough_shapes.rs"]
+mod passthrough_shapes;
 #[path = "../tests/support/png_shapes.rs"]
 mod png_shapes;
 #[path = "../tests/support/real_shapes.rs"]
@@ -242,6 +252,51 @@ fn main() {
     record_strip_tiff(&root, &version);
     record_strip_png_webp(&root, &version);
     record_exif_block(&root, &version);
+    record_passthrough(&root, &version);
+    record_c2pa(&root, &version);
+    record_heic_items(&root, &version);
+}
+
+/// SPEC-059: ExifTool's first `JUMDType` for each of the C2PA fixtures
+/// (`tests/support/c2pa_shapes.rs`), one `## <fixture>` section each, in
+/// `tests/oracle-fixtures/exiftool-c2pa/records.txt` (`-a -G1 -s -u
+/// -JUMBF:JUMDType -Warning`; `-m` is never passed).
+fn record_c2pa(root: &std::path::Path, version: &str) {
+    let dir = root.join("tests/oracle-fixtures/exiftool-c2pa");
+    fs::create_dir_all(&dir).expect("create c2pa record dir");
+    let text = c2pa_shapes::record_text(version).unwrap_or_else(|e| panic!("c2pa: {e}"));
+    fs::write(dir.join("records.txt"), text).expect("write c2pa record");
+    println!("oracle-record: wrote the c2pa record");
+}
+
+/// SPEC-058: what each preset does to an ICC profile and an IPTC block. One
+/// record per container (JPEG, TIFF, PNG, WebP) in
+/// `tests/oracle-fixtures/exiftool-passthrough/<container>.txt`: the source and
+/// the library's output under each of the five presets, each read by ExifTool
+/// twice (`-a -G1 -s -n -u -t` of four selectors, and `-b -ICC_Profile`).
+fn record_passthrough(root: &std::path::Path, version: &str) {
+    let dir = root.join("tests/oracle-fixtures/exiftool-passthrough");
+    fs::create_dir_all(&dir).expect("create passthrough record dir");
+    let texts: Vec<(&str, String)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = passthrough_shapes::fixtures()
+            .into_iter()
+            .map(|(name, bytes)| {
+                scope.spawn(move || {
+                    let text = passthrough_shapes::record_text(name, &bytes, version)
+                        .unwrap_or_else(|e| panic!("{name}: {e}"));
+                    (name, text)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("thread"))
+            .collect()
+    });
+    for (name, text) in &texts {
+        fs::write(dir.join(format!("{name}.txt")), text).expect("write passthrough record");
+    }
+    println!("oracle-record: wrote {} passthrough records", texts.len());
 }
 
 /// SPEC-026: ExifTool's reading of the placed Exif block. For every shape of
@@ -390,7 +445,7 @@ fn record_png(root: &std::path::Path, out_dir: &std::path::Path, version: &str) 
         let _ = fs::remove_file(&path);
         let out = run.expect("run exiftool");
         text.push_str(&format!("## {name}\n"));
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
+        for line in tools::decode_lossless(&out.stdout).lines() {
             text.push_str(line.trim_end());
             text.push('\n');
         }
@@ -416,7 +471,7 @@ fn record_png(root: &std::path::Path, out_dir: &std::path::Path, version: &str) 
          # source: fixture {}\n",
         oracle_png::TEXT_KEYWORDS_NAME
     );
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
+    for line in tools::decode_lossless(&out.stdout).lines() {
         if line.starts_with("[PNG] ") {
             text.push_str(line.trim_end());
             text.push('\n');
@@ -498,7 +553,7 @@ fn record_webp(root: &std::path::Path, out_dir: &std::path::Path, version: &str)
         let _ = fs::remove_file(&path);
         let out = run.expect("run exiftool");
         text.push_str(&format!("## {name}\n"));
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
+        for line in tools::decode_lossless(&out.stdout).lines() {
             text.push_str(line.trim_end());
             text.push('\n');
         }
@@ -616,8 +671,8 @@ fn record_inventory(root: &std::path::Path, version: &str) {
         let run = tools::run_tool("exiftool", &args, &path);
         let _ = fs::remove_file(&path);
         let out = run.unwrap_or_else(|e| panic!("exiftool on {}: {e}", input.key()));
-        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        let stdout = tools::decode_lossless(&out.stdout);
+        let stderr = tools::decode_lossless(&out.stderr);
         let lines =
             inventory::parse_stdout(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
         let warnings = tools::warning_lines(&stderr, &path);
@@ -662,8 +717,8 @@ fn record_inventory(root: &std::path::Path, version: &str) {
             let run = tools::run_tool("exiftool", &args, &path);
             let _ = fs::remove_file(&path);
             let out = run.unwrap_or_else(|e| panic!("exiftool on {}: {e}", input.key()));
-            let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-            let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+            let stdout = tools::decode_lossless(&out.stdout);
+            let stderr = tools::decode_lossless(&out.stderr);
             let lines =
                 inventory::parse_stdout(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
             let warnings = tools::warning_lines(&stderr, &path);
@@ -705,4 +760,20 @@ fn record_inventory(root: &std::path::Path, version: &str) {
             .expect("write canon record");
     }
     println!("oracle-record: wrote the two Canon value records");
+}
+
+/// SPEC-061: ExifTool's reading of each HEIC metadata fixture
+/// (`tests/support/heic_item_shapes.rs`: the 94 shapes of the measured table
+/// and the two real files), one `## <fixture>` section each, in
+/// `tests/oracle-fixtures/exiftool-heic-items/records.txt` (`-a -G1 -s
+/// -IFD0:Artist -XMP-dc:Creator -ICC_Profile:ProfileDescription
+/// -ICC_Profile2:ProfileDescription -GPSLatitude -Warning`; `-m` is never
+/// passed).
+fn record_heic_items(root: &std::path::Path, version: &str) {
+    let dir = root.join("tests/oracle-fixtures/exiftool-heic-items");
+    fs::create_dir_all(&dir).expect("create heic items record dir");
+    let text = heic_item_judge::record_text(version, &heic_item_shapes::rows())
+        .unwrap_or_else(|e| panic!("heic items: {e}"));
+    fs::write(dir.join("records.txt"), text).expect("write heic items record");
+    println!("oracle-record: wrote the heic items record");
 }

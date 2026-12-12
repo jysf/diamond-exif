@@ -1405,7 +1405,7 @@ fn audit_target_is_declared_and_runs_in_ci() {
     let ci = read(".github/workflows/ci.yml");
     assert!(
         ci.contains(
-            "target: [tiff_ifd, jpeg_segments, rewrite_jpeg, rewrite_tiff, rewrite_png, rewrite_webp, exif_block, audit, audit_render, cli_args, png_chunks, webp_riff]"
+            "target: [tiff_ifd, jpeg_segments, rewrite_jpeg, rewrite_tiff, rewrite_png, rewrite_webp, exif_block, audit, audit_render, cli_args, png_chunks, webp_riff, heic_boxes]"
         ),
         "the fuzz-smoke matrix must run the audit target"
     );
@@ -3638,12 +3638,12 @@ fn audit_render_target_is_declared_and_runs_in_ci() {
     }
     let ci = read(".github/workflows/ci.yml");
     assert!(
-        ci.contains("audit_render, cli_args, png_chunks, webp_riff]"),
+        ci.contains("audit_render, cli_args, png_chunks, webp_riff, heic_boxes]"),
         "the fuzz-smoke matrix must run the audit_render target"
     );
     let app = read("app.just");
     assert!(
-        app.contains("audit audit_render cli_args png_chunks webp_riff\"")
+        app.contains("audit audit_render cli_args png_chunks webp_riff heic_boxes\"")
             && app.contains("`audit_render`"),
         "`just fuzz-smoke` must know audit_render"
     );
@@ -3703,6 +3703,7 @@ fn audit_render_seeds_are_committed_and_have_the_shapes_they_claim() {
         assert!(text.contains(c), "{c:?}");
     }
     assert!(by("label-invisible-characters").values);
+    // lossy-ok: not ExifTool output (our own label bytes)
     assert!(String::from_utf8_lossy(&label("label-right-to-left-override")).contains('\u{202E}'));
     assert_eq!(label("label-formula-equals"), b"=cmd|' /C calc'!A0");
     assert_eq!(label("label-formula-at"), b"@SUM(1)");
@@ -5303,10 +5304,11 @@ fn cli_args_target_is_declared_and_runs_in_ci() {
         target.contains("../../src/bin/exif-audit/args.rs"),
         "the target must fuzz the real parser through #[path]"
     );
+    assert!(read(".github/workflows/ci.yml")
+        .contains("audit_render, cli_args, png_chunks, webp_riff, heic_boxes]"));
     assert!(
-        read(".github/workflows/ci.yml").contains("audit_render, cli_args, png_chunks, webp_riff]")
+        read("app.just").contains("audit audit_render cli_args png_chunks webp_riff heic_boxes\"")
     );
-    assert!(read("app.just").contains("audit audit_render cli_args png_chunks webp_riff\""));
 }
 
 #[test]
@@ -7163,8 +7165,10 @@ fn png_chunks_target_is_declared_and_runs_in_ci() {
     assert!(root()
         .join("fuzz/shared/png_metadata_invariants.rs")
         .is_file());
-    assert!(read(".github/workflows/ci.yml").contains("cli_args, png_chunks, webp_riff]"));
-    assert!(read("app.just").contains("cli_args png_chunks webp_riff\""));
+    assert!(
+        read(".github/workflows/ci.yml").contains("cli_args, png_chunks, webp_riff, heic_boxes]")
+    );
+    assert!(read("app.just").contains("cli_args png_chunks webp_riff heic_boxes\""));
 }
 
 #[test]
@@ -7377,8 +7381,8 @@ fn webp_riff_target_is_declared_and_runs_in_ci() {
     assert!(root().join("fuzz/shared/webp_riff_invariants.rs").is_file());
     let target = read("fuzz/fuzz_targets/webp_riff.rs");
     assert!(target.contains("webp_riff_invariants::check"));
-    assert!(read(".github/workflows/ci.yml").contains("png_chunks, webp_riff]"));
-    assert!(read("app.just").contains("png_chunks webp_riff\""));
+    assert!(read(".github/workflows/ci.yml").contains("png_chunks, webp_riff, heic_boxes]"));
+    assert!(read("app.just").contains("png_chunks webp_riff heic_boxes\""));
 }
 
 #[test]
@@ -8199,10 +8203,10 @@ fn rewrite_png_target_is_declared_and_runs_in_ci() {
         .contains("rewrite_tiff, rewrite_png, rewrite_webp, exif_block, audit,"));
     assert!(read("app.just").contains("rewrite_tiff rewrite_png rewrite_webp exif_block audit"));
     let readme = read("README.md");
-    assert!(readme.contains("twelve fuzz targets"));
+    assert!(readme.contains("thirteen fuzz targets"));
     assert!(readme.contains("rewrite_tiff, rewrite_png, rewrite_webp, exif_block, audit"));
-    // Twelve bins in all.
-    assert_eq!(fuzz.matches("[[bin]]").count(), 12);
+    // Thirteen bins in all (twelve, and `heic_boxes` from SPEC-060).
+    assert_eq!(fuzz.matches("[[bin]]").count(), 13);
 }
 
 /// The harness is independent of the writer: no line of code names its module
@@ -8512,7 +8516,7 @@ fn the_rewrite_webp_carrier_table_is_the_measured_table() {
     let want = |region: &str| match region {
         "carrier" => Class::Carrier,
         "other_chunk" => Class::Other,
-        "jumbf" => Class::Jumbf,
+        "jumbf" | "c2pa" => Class::Jumbf,
         other => panic!("region {other}"),
     };
     let mut seen = 0usize;
@@ -9600,4 +9604,443 @@ fn the_exif_block_harness_does_not_read_the_builder() {
         .filter(|l| !l.trim_start().starts_with("//") && l.contains("exif_core::write::"))
         .count();
     assert_eq!(code_uses, 1);
+}
+
+// ── SPEC-060: the `heic_boxes` target (HEIC box walker, DEC-025) ────────────
+
+#[path = "support/heic_item_shapes.rs"]
+mod heic_item_shapes;
+#[path = "support/heic_shapes.rs"]
+mod heic_shapes;
+
+include!("../fuzz/shared/heic_box_invariants.rs");
+
+/// The committed `heic_boxes` seed names, pinned (sorted).
+const HEIC_SEEDS: [&str; 187] = [
+    "brand-avif",
+    "cut-inside-mdat",
+    "cut-inside-meta",
+    "extent-length-zero",
+    "extent-past-eof",
+    "extent-straddles-eof",
+    "ftyp-empty",
+    "ftyp-no-compat",
+    "ftyp-only",
+    "iinf-count-1",
+    "iinf-count-5",
+    "iinf-foreign-child",
+    "iloc-bad-offset-size-3",
+    "iloc-bad-offset-size-9",
+    "iloc-base-100",
+    "iloc-count-65535",
+    "iloc-duplicate-first-bad",
+    "iloc-duplicate-later-bad",
+    "iloc-exif-in-idat",
+    "iloc-index-size-4",
+    "iloc-offset-size-0",
+    "iloc-offset8-length8",
+    "iloc-overflow",
+    "iloc-two-extents",
+    "iloc-unknown-id",
+    "iloc-v1",
+    "iloc-v2",
+    "iloc-version-3",
+    "infe-size-10",
+    "infe-v1-exif",
+    "infe-v3",
+    "ipco-past-iprp",
+    "iref-child-truncated",
+    "iref-v1",
+    "item-budget-edge",
+    "item-budget-over",
+    "item-c1-prof",
+    "item-c1-ricc",
+    "item-c2-prof-prof",
+    "item-c2-ricc-prof",
+    "item-c3-nclx-only",
+    "item-c3-nclx-prof",
+    "item-c4-empty",
+    "item-c4-short",
+    "item-c5-junk",
+    "item-c5-trailing",
+    "item-c6-both",
+    "item-c6-second",
+    "item-cap-16",
+    "item-cap-17",
+    "item-l1-exif",
+    "item-l1-xmp",
+    "item-l10",
+    "item-l11-1-last",
+    "item-l11-1-mid",
+    "item-l11-100-last",
+    "item-l11-100-mid",
+    "item-l11-1000-last",
+    "item-l11-1000-mid",
+    "item-l11-100000-last",
+    "item-l11-100000-mid",
+    "item-l12",
+    "item-l13-exif",
+    "item-l13-xmp",
+    "item-l14",
+    "item-l2",
+    "item-l3",
+    "item-l4",
+    "item-l5",
+    "item-l6-exif",
+    "item-l6-xmp",
+    "item-l7-exif",
+    "item-l7-xmp",
+    "item-l8-three",
+    "item-l8-two-10",
+    "item-l8-two-12",
+    "item-l9-gap",
+    "item-l9-reverse",
+    "item-p1",
+    "item-p10",
+    "item-p11-4",
+    "item-p11-5",
+    "item-p11-8",
+    "item-p12-500",
+    "item-p12-huge",
+    "item-p12-one-past",
+    "item-p13",
+    "item-p2-apple",
+    "item-p3",
+    "item-p4-be",
+    "item-p5-ii",
+    "item-p5-mm",
+    "item-p6",
+    "item-p7",
+    "item-p8-off0",
+    "item-p8-off2",
+    "item-p9",
+    "item-s1",
+    "item-s10-exif-first",
+    "item-s10-mime-first",
+    "item-s11-both",
+    "item-s11-second",
+    "item-s2",
+    "item-s3-cdsc-non-primary",
+    "item-s3-exif-is-primary",
+    "item-s3-no-iref",
+    "item-s4",
+    "item-s5-exif",
+    "item-s5-xmp",
+    "item-s6",
+    "item-s7-no-entry",
+    "item-s7-xmp-no-entry",
+    "item-s7-zero-extents",
+    "item-s8",
+    "item-s9-exif-first",
+    "item-s9-mime-first",
+    "item-two-split-over",
+    "item-v1-infe-v0-xmp",
+    "item-v1-infe-v1-xmp",
+    "item-v1-infe-v1-xmp-split",
+    "item-v2-infe-v0-named-exif",
+    "item-v2-infe-v1-application-xml",
+    "item-v3-16-protected-then-gps",
+    "item-v3-16-unlocated-then-gps",
+    "item-v4-16-junk-then-gps",
+    "item-v5-17-valid-gps-last",
+    "item-v6-xmp-decoy-then-split-exif",
+    "item-v7-exif-extent-twice",
+    "item-v7-xmp-extent-twice",
+    "item-v8-issue-cap-hides-the-flag",
+    "item-v9-issue-cap-split",
+    "item-x1",
+    "item-x2-application-xml",
+    "item-x2-charset",
+    "item-x2-empty",
+    "item-x2-text-xml",
+    "item-x2-trailing-space",
+    "item-x2-upper",
+    "item-x3-mime-exif",
+    "item-x3-xmp-type",
+    "item-x4",
+    "item-x5",
+    "item-x6-plain",
+    "item-x6-raw",
+    "item-x7-gzip",
+    "item-x7-x",
+    "item-x8",
+    "item-z1-protected-no-entry",
+    "item-z10-dref-no-extents",
+    "item-z11-duplicate-iloc",
+    "item-z12-both-kinds-over-cap",
+    "item-z2-protected-method-2",
+    "item-z3-exif-open-mime-protected",
+    "item-z3-exif-protected-mime-open",
+    "item-z3-mime-open-exif-protected",
+    "item-z3-mime-protected-exif-open",
+    "item-z4-zero-extent-between",
+    "item-z5-first-exif-no-extents",
+    "item-z6-first-extent-past-eof",
+    "item-z7-second-extent-past-eof",
+    "item-z8-first-extent-length-0",
+    "item-z9-method-2-no-extents",
+    "item-z9-protected-dref",
+    "largesize-below-16",
+    "largesize-does-not-fit",
+    "largesize-meta",
+    "mdat-past-eof",
+    "meta-after-mdat",
+    "meta-in-free",
+    "meta-past-eof",
+    "meta-version-1",
+    "minimal",
+    "no-ftyp",
+    "real-sips-bare",
+    "real-sips-exif-xmp",
+    "size-zero-in-ipco",
+    "size-zero-mdat",
+    "size4-in-ipco",
+    "stray3-at-eof",
+    "stray3-in-ipco",
+    "trailing-free-largesize",
+    "trailing-largesize-past-eof",
+    "trailing-size4",
+    "two-metas-first-bad",
+    "two-metas-second-bad",
+    "uuid-box",
+    "uuid-size-16-before-meta",
+];
+
+#[test]
+fn heic_boxes_target_is_declared_and_runs_in_ci() {
+    let fuzz = read("fuzz/Cargo.toml");
+    assert!(
+        fuzz.contains("name = \"heic_boxes\"") && fuzz.contains("fuzz_targets/heic_boxes.rs"),
+        "fuzz/Cargo.toml must declare the heic_boxes bin"
+    );
+    assert!(root().join("fuzz/fuzz_targets/heic_boxes.rs").is_file());
+    assert!(root().join("fuzz/shared/heic_box_invariants.rs").is_file());
+    let target = read("fuzz/fuzz_targets/heic_boxes.rs");
+    assert!(target.contains("heic_box_invariants::check"));
+    assert!(target.contains("../shared/heic_box_invariants.rs"));
+    assert!(read(".github/workflows/ci.yml").contains("webp_riff, heic_boxes]"));
+    assert!(read("app.just").contains("webp_riff heic_boxes\""));
+}
+
+#[test]
+fn heic_boxes_seeds_are_the_builders_byte_for_byte() {
+    let dir = root().join("fuzz/seeds/heic_boxes");
+    let mut names: Vec<String> = fs::read_dir(&dir)
+        .expect("heic_boxes seeds")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    let mut want: Vec<String> = HEIC_SEEDS.iter().map(|s| s.to_string()).collect();
+    want.sort();
+    assert_eq!(names, want, "the heic_boxes seed set");
+    // SPEC-060's builders, then SPEC-061's item and metadata shapes.
+    let mut built: Vec<(String, Vec<u8>)> = heic_shapes::seeds()
+        .into_iter()
+        .map(|(n, b)| (n.to_string(), b))
+        .collect();
+    built.extend(heic_item_shapes::seeds());
+    assert_eq!(built.len(), HEIC_SEEDS.len());
+    for (name, bytes) in built {
+        let on_disk = fs::read(dir.join(&name)).expect("seed");
+        assert_eq!(on_disk, bytes, "seed {name} differs from its builder");
+    }
+}
+
+#[test]
+fn heic_seeds_are_at_least_forty_and_include_the_real_files() {
+    assert!(HEIC_SEEDS.len() >= 40);
+    let dir = root().join("fuzz/seeds/heic_boxes");
+    for (name, fixture) in [
+        ("real-sips-bare", "sips-bare.heic"),
+        ("real-sips-exif-xmp", "sips-exif-xmp.heic"),
+    ] {
+        let seed = fs::read(dir.join(name)).expect("seed");
+        let real = fs::read(root().join("tests/fixtures/heic").join(fixture)).expect("fixture");
+        assert_eq!(seed, real, "{name} is the committed fixture");
+    }
+    // The audit corpus is pinned by the inventory and budget records and the
+    // audit cannot read HEIC yet (SPEC-063): no HEIC seed went into it.
+    for e in fs::read_dir(root().join("fuzz/seeds/audit")).expect("audit seeds") {
+        let name = e.expect("entry").file_name().to_string_lossy().into_owned();
+        assert!(!name.contains("heic"), "{name} is in the audit corpus");
+    }
+}
+
+#[test]
+fn heic_harness_holds_on_every_seed_prefix_and_flip() {
+    let dir = root().join("fuzz/seeds/heic_boxes");
+    for name in HEIC_SEEDS {
+        let d = fs::read(dir.join(name)).expect("seed");
+        heic_box_invariants::check(&d);
+        let step = (d.len() / 150).max(1);
+        let mut i = 0;
+        while i <= d.len() {
+            heic_box_invariants::check(&d[..i]);
+            if i < d.len() {
+                let mut m = d.clone();
+                m[i] ^= 0xFF;
+                heic_box_invariants::check(&m);
+            }
+            i += step;
+        }
+    }
+    heic_box_invariants::check(&[]);
+    // A 7-byte input is a fatal Truncated, not a panic.
+    heic_box_invariants::check(&heic_shapes::minimal()[..7]);
+}
+
+/// SPEC-060 AC10: the independent model is compared with the walker on EVERY
+/// committed seed (box list, item IDs, absolute extents, out-of-range count).
+#[test]
+fn heic_model_agrees_with_the_walker_on_every_seed() {
+    let dir = root().join("fuzz/seeds/heic_boxes");
+    let mut parsed = 0;
+    for name in HEIC_SEEDS {
+        let d = fs::read(dir.join(name)).expect("seed");
+        assert!(
+            heic_box_invariants::compare_with(&d, |_| {}, false),
+            "{name}: the model and the walker disagree"
+        );
+        if exif_core::heic::Heic::parse(&d).is_ok() {
+            parsed += 1;
+        }
+    }
+    // Only the no-`ftyp` seed is not ISOBMFF.
+    assert_eq!(parsed, HEIC_SEEDS.len() - 1);
+}
+
+/// SPEC-060 AC11: the model must go red when the observed answer is wrong, a
+/// control first (the untouched answer passes), then the corruptions; and its
+/// own `iloc` reader must disagree when its 4/8 field sizes are swapped.
+#[test]
+fn heic_model_red_proofs() {
+    use std::panic::catch_unwind;
+
+    let dir = root().join("fuzz/seeds/heic_boxes");
+    let seed = |n: &str| fs::read(dir.join(n)).expect("seed");
+    let red = |data: &[u8], tamper: fn(&mut heic_box_invariants::Observed)| {
+        let data = data.to_vec();
+        catch_unwind(move || heic_box_invariants::compare(&data, tamper)).is_err()
+    };
+    let minimal = seed("minimal");
+    let real = seed("real-sips-exif-xmp");
+    let past = seed("extent-past-eof");
+    let two = seed("iloc-two-extents");
+    let wide = seed("iloc-offset8-length8");
+
+    // Controls: the untouched answers are accepted.
+    for d in [&minimal, &real, &past, &two, &wide] {
+        assert!(!red(d, |_| {}));
+    }
+
+    // One extent's offset +1 (the SPEC-060 AC11 red-proof).
+    assert!(red(&minimal, |o| {
+        if let Some(e) = o.metas[0].locs[0].1.get_mut(0) {
+            e.0 = e.0.map(|a| a + 1);
+        }
+    }));
+    assert!(red(&real, |o| {
+        o.metas[0].locs[2].1[0].0 = Some(0);
+    }));
+    // An extent length changed, a dropped extent, a dropped location.
+    assert!(red(&two, |o| {
+        o.metas[0].locs[1].1[1].1 += 1;
+    }));
+    assert!(red(&two, |o| {
+        o.metas[0].locs[1].1.pop();
+    }));
+    assert!(red(&minimal, |o| {
+        o.metas[0].locs.pop();
+    }));
+    // A changed item ID and a dropped one.
+    assert!(red(&minimal, |o| {
+        o.metas[0].item_ids[1] ^= 1;
+    }));
+    assert!(red(&minimal, |o| {
+        o.metas[0].item_ids.pop();
+    }));
+    // A missed box, a box offset shifted by one, a wrong depth, a wrong type.
+    assert!(red(&minimal, |o| {
+        o.boxes.pop();
+    }));
+    assert!(red(&minimal, |o| {
+        o.boxes[2].1 += 1;
+    }));
+    assert!(red(&minimal, |o| {
+        o.boxes[2].0 += 1;
+    }));
+    assert!(red(&minimal, |o| {
+        o.boxes[1].3 = *b"free";
+    }));
+    // A dropped `meta`, and a dropped out-of-range finding.
+    assert!(red(&minimal, |o| {
+        o.metas.pop();
+    }));
+    assert!(red(&past, |o| {
+        o.out_of_range -= 1;
+    }));
+
+    // The model's `iloc` reader with 4 and 8 swapped no longer agrees with
+    // the walker on any file whose `iloc` has such a field; the control (no
+    // swap) agrees.
+    for d in [&minimal, &wide, &real] {
+        assert!(heic_box_invariants::compare_with(d, |_| {}, false));
+        assert!(
+            !heic_box_invariants::compare_with(d, |_| {}, true),
+            "a 4/8 swap went unnoticed"
+        );
+    }
+}
+
+/// SPEC-061 AC11: the independent join model compares every block and region
+/// the library reads, on every `heic_boxes` seed; a seed with an item to read
+/// is compared (a model that compares nothing is red), and each fault in the
+/// model's join or clamp is caught by the seeds built to expose it.
+#[test]
+fn heic_item_model_agrees_and_its_faults_are_caught() {
+    let dir = root().join("fuzz/seeds/heic_boxes");
+    let seed = |n: &str| fs::read(dir.join(n)).expect("seed");
+    let mut compared = 0usize;
+    for name in HEIC_SEEDS {
+        let d = seed(name);
+        match heic_box_invariants::check_items(&d, 0) {
+            Ok(n) => compared += n,
+            Err(e) => panic!("{name}: {e}"),
+        }
+    }
+    println!(
+        "compared {compared} blocks and regions over {} seeds",
+        HEIC_SEEDS.len()
+    );
+    assert!(compared >= 100, "the model compared only {compared}");
+
+    // Control first: the unfaulted model agrees on the seed; then the fault
+    // makes it disagree.
+    for (fault, name) in [
+        (1u8, "item-l9-gap"),
+        (2, "item-l11-100-last"),
+        (3, "item-z11-duplicate-iloc"),
+        // SPEC-061 fix round 1: the cap counts items, not parsed blocks (V4);
+        // one join pass, so an XMP decoy spends the budget first (V6); an
+        // `infe` of version 0 or 1 is never XMP (V1).
+        (4, "item-v4-16-junk-then-gps"),
+        (5, "item-v6-xmp-decoy-then-split-exif"),
+        (6, "item-v1-infe-v1-xmp"),
+        // Fix round 2: the unread count taken from the issue list, which the
+        // issue cap leaves without the refused item's flag (V8).
+        (7, "item-v8-issue-cap-hides-the-flag"),
+        // Fix round 3: a split item refused under `read` is not counted, so
+        // an issue list that is full hides it (PV3-1).
+        (8, "item-v9-issue-cap-split"),
+    ] {
+        let d = seed(name);
+        assert!(
+            heic_box_invariants::check_items(&d, 0).is_ok(),
+            "{name}: control"
+        );
+        assert!(
+            heic_box_invariants::check_items(&d, fault).is_err(),
+            "{name}: fault {fault} went unnoticed"
+        );
+    }
 }

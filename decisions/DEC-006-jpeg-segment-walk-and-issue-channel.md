@@ -88,3 +88,26 @@ Revisit if the writer needs per-segment provenance on issues, if fuzzing finds a
 ## Amendment (2026-11-09, DEC-012)
 
 The JPEG layer now also locates `EmbeddedImage` (Multi-Picture Format), `Comment`, `OtherApp` and `Trailer` regions, and every APP13 `Photoshop 3.0` segment is an `Iptc` region (replacing the `0x0404`-resource rule). See DEC-012 for the rules and bounds; the segment walk, the issue channel and the layering are unchanged.
+
+## Amendment (2026-12-08, SPEC-059): C2PA detection
+
+**Status: proposed (jysf chose detection with today's keep rule on 2026-12-08; accepted when SPEC-059 merges).** It replaces the clause-level note "No C2PA detection is claimed" for JPEG, and it extends DEC-020 clauses 3 (PNG `caBX`) and 2 (WebP `C2PA`) and DEC-010's region names the same way.
+
+1. **The rule.** A JUMBF box is a C2PA manifest store when it is a `jumb` superbox with a 32-bit `LBox` of at least 8 and within its data, whose **first** child is a `jumd` box whose 16-byte type is the C2PA store UUID `63327061-0011-0010-8000-00AA00389B71`. The label, the toggles and the other children are not read. This follows ISO/IEC 19566-5 (the description box is the first child) and the C2PA specification (the store is identified by its type).
+2. **Where it is applied.**
+   - **JPEG:** an APP11 `JP` segment with `Z` = 1 whose box is such a store. The store's segments are that segment followed by the later segments with the same `En` and `Z` = 2, 3, … in that order with no gap, each repeating the 8-byte `LBox`/`TBox` of the `Z` = 1 segment. The run ends at the first segment of that `En` that breaks this: a gap, a duplicate `Z`, a segment that does not repeat the header, or another `Z` = 1. Segments of other `En` values in between do not end it.
+   - The box is reassembled from the run: the `Z` = 1 data, then each continuation's data after its repeated header. Rule 1 is applied to the reassembled box. (A split store's `Z` = 1 segment holds only the first part, so its `LBox` lies beyond that segment's data; found at the SPEC-059 build.)
+   - Every segment of the run is named `c2pa`. Every other segment is `jumbf`. (Chosen by jysf at the SPEC-059 verify, 2026-12-08: the code follows this wording.)
+   - **PNG:** a `caBX` chunk whose data starts with such a box.
+   - **WebP:** a `C2PA` chunk whose data starts with such a box.
+3. **What changes.**
+   - The audit names the region `c2pa` (`RegionKind::C2pa`) instead of `jumbf`.
+   - Its category stays `Jumbf`. Severity, the may-hold relation, every preset's keep-or-remove decision (kept by all but `Everything`, as design §6 says), the writer and the preview are unchanged.
+   - Reports show `"region":"c2pa"`.
+4. **What is not claimed.**
+   - No manifest is parsed or validated.
+   - A JUMBF inside Exif (0xCD41) is not examined.
+   - A box with `LBox` 0 or 1 (to-end or `XLBox`) is not detected. ExifTool 13.55 reads `LBox` 0 as invalid and exits 255 on an `XLBox` JUMBF in APP11, so there is no oracle for either.
+   - A store whose `jumd` is not the first child, or that sits inside another superbox, is reported as `jumbf`. ExifTool still prints its `JUMDType`. This is a measured, recorded difference.
+   - A continuation segment that comes before its `Z` = 1 segment is not joined: both are `jumbf`. ExifTool 13.55 reassembles such a store and reports its C2PA type (measured at the SPEC-059 verify). This is a recorded difference.
+   - Continuations whose `Z` values are out of order (`Z` 1, 3, 2), or that repeat a `Z` before the box is complete (`Z` 1, 2, 2, 3), end the run at the first break, so every segment is `jumbf`. ExifTool 13.55 reassembles both and reports the C2PA type (measured at the SPEC-059 verify, round 2). These are recorded differences. Rule 2 keeps its contiguous-run wording (jysf, 2026-12-08).

@@ -362,7 +362,7 @@ pub fn measure(row: &Row) -> Result<Vec<(String, String)>, tools::ToolError> {
 fn run_for_names(path: &Path) -> Result<Vec<(String, String)>, tools::ToolError> {
     let args: Vec<String> = ARGS.iter().map(|s| s.to_string()).collect();
     let out = tools::run_tool("exiftool", &args, path)?;
-    let mut names = parse_names(&String::from_utf8_lossy(&out.stdout));
+    let mut names = parse_names(&tools::decode_lossless(&out.stdout));
     // Always also the verbose listing: it is the only place a directory tag
     // (XMP, IPTC, Photoshop, ICC) shows the name ExifTool gives the id itself,
     // and for the rest it names the same entry again.
@@ -371,7 +371,7 @@ fn run_for_names(path: &Path) -> Result<Vec<(String, String)>, tools::ToolError>
         .map(|s| s.to_string())
         .collect();
     let out = tools::run_tool("exiftool", &verbose, path)?;
-    names.extend(parse_verbose_names(&String::from_utf8_lossy(&out.stdout)));
+    names.extend(parse_verbose_names(&tools::decode_lossless(&out.stdout)));
     Ok(names)
 }
 

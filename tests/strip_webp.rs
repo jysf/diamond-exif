@@ -266,10 +266,11 @@ fn rows() -> Vec<Part> {
     for row in ROWS {
         let role = match (row.region, row.category) {
             ("carrier", _) => Role::Carrier,
-            ("jumbf", _) => Role::Cat(Category::Jumbf),
+            ("jumbf" | "c2pa", _) => Role::Cat(Category::Jumbf),
             _ => Role::Cat(Category::OtherSegment),
         };
         out.push(part(
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             &String::from_utf8_lossy(&row.code),
             row_chunk(&row.code, row.payload),
             role,
@@ -537,12 +538,14 @@ fn the_case_grid_removes_only_the_measured_spellings_under_every_preset() {
         for sp in spellings(row.code) {
             let known = ROWS.iter().any(|r| r.code == sp);
             let p = part(
+                // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                 &String::from_utf8_lossy(&sp),
                 chunk(&sp, &payload(row.payload)),
                 if known { role } else { Role::Keep },
                 Flag::None,
             );
             let fx = Fixture {
+                // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                 name: format!("case {:?}", String::from_utf8_lossy(&sp)),
                 parts: vec![vp8x_all(), image.clone(), p],
                 declared: Declared::Exact,

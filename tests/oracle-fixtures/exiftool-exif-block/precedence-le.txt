@@ -6,11 +6,11 @@
 ## placed same 8
 # output: 56 1bd2037d96a3ce8d
 [ExifIFD]       0x9286 UserComment                     : \\x07\\x00
-[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 4 bytes, use -b option to extract)
+[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 4 bytes: 00010002)
 ## placed same 1000
 # output: 1048 60c2b473da7e4430
 [ExifIFD]       0x9286 UserComment                     : \\x07\\x00
-[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 4 bytes, use -b option to extract)
+[ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 4 bytes: 00010002)
 ## placed other 8
 # output: 32 1440ee14efa2c4eb
 ## placed other 1000

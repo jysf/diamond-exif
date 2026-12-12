@@ -89,7 +89,7 @@ fn live_lines(bytes: &[u8]) -> Vec<inventory::Line> {
     let run = tools::run_tool("exiftool", &args, &path);
     let _ = std::fs::remove_file(&path);
     let out = run.expect("exiftool runs");
-    inventory::parse_stdout(&String::from_utf8_lossy(&out.stdout)).expect("parses")
+    inventory::parse_stdout(&tools::decode_lossless(&out.stdout)).expect("parses")
 }
 
 fn groups(lines: &[inventory::Line]) -> BTreeSet<String> {

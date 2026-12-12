@@ -124,7 +124,7 @@ fn run(path: &Path) -> Vec<Tag> {
     let args: Vec<String> = ARGS.iter().map(|s| (*s).to_string()).collect();
     let out = tools::run_tool_with_limit("exiftool", &args, path, Duration::from_secs(8))
         .unwrap_or_else(|e| panic!("exiftool on {}: {e:?}", path.display()));
-    parse(&String::from_utf8_lossy(&out.stdout))
+    parse(&tools::decode_lossless(&out.stdout))
 }
 
 /// The shared judge's table (`support/i3_judge.rs`, typed from DEC-008 and
@@ -211,6 +211,7 @@ fn case_grid() -> Vec<(String, Vec<u8>)> {
                 continue;
             }
             for (enc, data) in [("bare", tiff.clone()), ("zlib", zlib_wrapped(&tiff))] {
+                // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                 let name = format!("grid-{}-{enc}", String::from_utf8_lossy(&ty));
                 out.push((name, with(&[oracle_png::chunk(&ty, &data)])));
             }

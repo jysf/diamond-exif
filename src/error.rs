@@ -155,10 +155,13 @@ pub enum Error {
         limit: usize,
     },
 
-    /// An Exif segment beyond the first in one JPEG. The first is the primary
-    /// (DEC-006); each further one costs this JPEG-layer issue.
+    /// An Exif segment, chunk or item beyond the first in one file. The first
+    /// is the primary (DEC-006); each further one costs this container-layer
+    /// issue.
     ExtraExif {
-        /// Input offset of the extra Exif segment's own `FF` marker byte.
+        /// Input offset of the extra Exif segment's own `FF` marker byte (JPEG),
+        /// of the chunk's code (PNG, WebP), or of the item's `iloc` entry, or
+        /// its `infe` box when it has none (HEIC, DEC-026).
         at: usize,
     },
 
@@ -367,6 +370,215 @@ pub enum Error {
         chunk_id: [u8; 4],
         /// Input offset of the chunk.
         at: usize,
+    },
+
+    /// Bytes 4..8 are not `ftyp`, so this is not an ISO base media file (HEIC).
+    /// Fatal (DEC-025).
+    NotIsobmff {
+        /// The four bytes found where `ftyp` should be.
+        mark: [u8; 4],
+    },
+
+    /// A box declares a size that cannot hold its own header: a `size` from 2
+    /// to 7, a `largesize` below 16, or a size below the header of a `uuid`
+    /// box. The container's walk ends there.
+    BadBoxSize {
+        /// The box type.
+        box_type: [u8; 4],
+        /// The size the box declared (the `largesize` when it has one).
+        size: u64,
+        /// Input offset of the box.
+        at: usize,
+    },
+
+    /// An `ftyp` box whose payload is shorter than the 8 bytes (major brand
+    /// and minor version) it needs. The walk continues.
+    BadFtyp {
+        /// The payload length found.
+        length: usize,
+        /// Input offset of the box.
+        at: usize,
+    },
+
+    /// A full box with a version this reader does not know. The box is skipped,
+    /// or (a `meta`) parsed as version 0.
+    UnsupportedBoxVersion {
+        /// The box type.
+        box_type: [u8; 4],
+        /// The version found.
+        version: u8,
+        /// Input offset of the box.
+        at: usize,
+    },
+
+    /// An `iloc` field size other than 0, 4 or 8. No location is read.
+    BadIlocField {
+        /// Which field: `"offset_size"`, `"length_size"`, `"base_offset_size"`
+        /// or `"index_size"`.
+        field: &'static str,
+        /// The size found.
+        size: u8,
+        /// Input offset of the `iloc` box.
+        at: usize,
+    },
+
+    /// An `iinf` declares a different number of entries from the `infe`
+    /// children it holds. Every child is read whatever the count says.
+    ItemCountMismatch {
+        /// The entry count the `iinf` declared.
+        declared: u32,
+        /// The number of `infe` children found.
+        found: usize,
+        /// Input offset of the `iinf` box.
+        at: usize,
+    },
+
+    /// An item ID listed twice in one `iinf` box or one `iloc` box. Both
+    /// entries are recorded, in order. The check is per box: the same ID in two
+    /// `iloc` boxes (or two `iinf` boxes) of one `meta` raises nothing.
+    DuplicateItem {
+        /// The repeated item ID.
+        item_id: u32,
+        /// `infe` or `iloc`: which table repeats it.
+        box_type: [u8; 4],
+        /// Input offset of the second entry.
+        at: usize,
+    },
+
+    /// An `iloc` extent that does not lie inside the data it points into: the
+    /// input (construction method 0), or the `meta`'s `idat` payload (method
+    /// 1, where no `idat` fails every extent), or whose `base + offset +
+    /// length` overflows 64 bits (method 0 and 1 only: a method 2 extent, or
+    /// one with a nonzero data reference index, is recorded and not checked,
+    /// overflow included). The extent is kept.
+    ExtentOutOfRange {
+        /// The item the extent belongs to.
+        item_id: u32,
+        /// The item's construction method.
+        construction_method: u8,
+        /// The item's base offset.
+        base_offset: u64,
+        /// The extent's offset, before the base.
+        offset: u64,
+        /// The extent's length.
+        length: u64,
+        /// The size of the data the extent was checked against.
+        limit: u64,
+        /// Input offset of the item's `iloc` entry.
+        at: usize,
+    },
+
+    /// A second or later top-level `meta` box. Every one is parsed.
+    ExtraMeta {
+        /// Input offset of the box.
+        at: usize,
+    },
+
+    /// The walk ended cleanly without finding a top-level `meta` box.
+    MissingMeta,
+
+    /// The walk reached [`crate::heic::MAX_HEIC_BOXES`] boxes and another
+    /// followed.
+    TooManyBoxes {
+        /// The box-count limit that was reached.
+        limit: usize,
+    },
+
+    /// The walk reached [`crate::heic::MAX_HEIC_ITEMS`] item records, or
+    /// [`crate::heic::MAX_HEIC_EXTENTS`] extents, and another followed.
+    TooManyItems {
+        /// The limit that was reached.
+        limit: usize,
+    },
+
+    /// A HEIC item that must be read has no `iloc` entry, or an entry with no
+    /// extents (DEC-026). Nothing is read.
+    NoItemExtents {
+        /// The item.
+        item_id: u32,
+    },
+
+    /// A HEIC item whose protection index is not 0: it is encrypted or
+    /// otherwise transformed, and is not read (DEC-026).
+    ProtectedItem {
+        /// The item.
+        item_id: u32,
+        /// The protection index found.
+        protection_index: u16,
+    },
+
+    /// A HEIC item whose location this reader cannot resolve: a construction
+    /// method other than 0 or 1, or a data reference index other than 0
+    /// (DEC-026). Nothing is read.
+    UnsupportedItemLocation {
+        /// The item.
+        item_id: u32,
+        /// The construction method found.
+        construction_method: u8,
+        /// The data reference index found.
+        data_reference_index: u16,
+    },
+
+    /// A HEIC item whose extents contribute no bytes: every extent starts at
+    /// or past the end of its source, or has length 0, or the item is in an
+    /// `idat` that does not exist (DEC-026). Nothing is read.
+    EmptyItem {
+        /// The item.
+        item_id: u32,
+    },
+
+    /// A HEIC item whose extents are not end to end, read without a caller
+    /// buffer (`heic::metadata::read`). Nothing is read; `read_with` joins it
+    /// (DEC-026).
+    FragmentedItem {
+        /// The item.
+        item_id: u32,
+        /// How many non-empty pieces the extents give.
+        pieces: usize,
+    },
+
+    /// A HEIC item whose extents are not end to end and whose join would pass
+    /// the join budget (the input's length, shared by every joined item)
+    /// (DEC-026). Nothing is read.
+    ItemTooLarge {
+        /// The item.
+        item_id: u32,
+        /// The joined length the item needs.
+        needed: u64,
+        /// The budget left when the item was reached.
+        budget: u64,
+    },
+
+    /// A HEIC `Exif` item that has no 4-byte offset field: it starts with
+    /// `Exif\0\0` or with a TIFF header (DEC-026). The TIFF data is read
+    /// from there.
+    MissingExifOffset {
+        /// The item.
+        item_id: u32,
+    },
+
+    /// A HEIC `Exif` item whose 4-byte offset puts the TIFF data past the
+    /// item's end, or that is too short to hold the offset (DEC-026). No Exif
+    /// block is made.
+    ExifOffsetOutOfRange {
+        /// The item.
+        item_id: u32,
+        /// The offset field's value (0 when the item is shorter than 4 bytes).
+        offset: u32,
+        /// The item's joined length.
+        len: usize,
+    },
+
+    /// A HEIC `Exif` item after `cap` Exif blocks have parsed (DEC-026,
+    /// difference 9). It is not resolved and gets no block, so the audit can
+    /// tell Exif present but unread from Exif read. It replaces the item's
+    /// `ExtraExif`.
+    TooManyExifBlocks {
+        /// The item.
+        item_id: u32,
+        /// How many parsed blocks end the reading
+        /// (`heic::metadata::MAX_HEIC_EXIF_BLOCKS`).
+        cap: usize,
     },
 }
 
@@ -582,8 +794,149 @@ impl fmt::Display for Error {
                     "chunk at offset {at} has code {chunk_id:02x?}, read as metadata though not canonical"
                 )
             }
+            Error::NotIsobmff { mark } => {
+                write!(f, "not an ISO base media file: bytes 4 to 8 are")?;
+                for b in mark {
+                    write!(f, " {b:02x}")?;
+                }
+                write!(f, ", expected ftyp")
+            }
+            Error::BadBoxSize { box_type, size, at } => {
+                write!(
+                    f,
+                    "box {} at offset {at} declares size {size}, too small for its header",
+                    fourcc(box_type)
+                )
+            }
+            Error::BadFtyp { length, at } => {
+                write!(
+                    f,
+                    "ftyp box at offset {at} has {length} payload bytes, expected at least 8"
+                )
+            }
+            Error::UnsupportedBoxVersion {
+                box_type,
+                version,
+                at,
+            } => {
+                write!(
+                    f,
+                    "box {} at offset {at} has unsupported version {version}",
+                    fourcc(box_type)
+                )
+            }
+            Error::BadIlocField { field, size, at } => {
+                write!(
+                    f,
+                    "iloc box at offset {at} declares {field} {size}, expected 0, 4 or 8"
+                )
+            }
+            Error::ItemCountMismatch {
+                declared,
+                found,
+                at,
+            } => {
+                write!(
+                    f,
+                    "iinf box at offset {at} declares {declared} entries, found {found}"
+                )
+            }
+            Error::DuplicateItem {
+                item_id,
+                box_type,
+                at,
+            } => {
+                write!(
+                    f,
+                    "item {item_id} is listed twice in {} (second entry at offset {at})",
+                    fourcc(box_type)
+                )
+            }
+            Error::ExtentOutOfRange {
+                item_id,
+                construction_method,
+                base_offset,
+                offset,
+                length,
+                limit,
+                at,
+            } => {
+                write!(
+                    f,
+                    "item {item_id} (entry at offset {at}, construction method {construction_method}) has an extent of base {base_offset} + offset {offset}, length {length}, outside its {limit} bytes"
+                )
+            }
+            Error::ExtraMeta { at } => {
+                write!(f, "extra top-level meta box at offset {at}")
+            }
+            Error::MissingMeta => write!(f, "no top-level meta box found"),
+            Error::TooManyBoxes { limit } => {
+                write!(f, "HEIC walk reached the limit of {limit} boxes")
+            }
+            Error::TooManyItems { limit } => {
+                write!(f, "HEIC walk reached the limit of {limit} items or extents")
+            }
+            Error::NoItemExtents { item_id } => {
+                write!(f, "item {item_id} has no location or no extents")
+            }
+            Error::ProtectedItem {
+                item_id,
+                protection_index,
+            } => write!(
+                f,
+                "item {item_id} is protected (protection index {protection_index})"
+            ),
+            Error::UnsupportedItemLocation {
+                item_id,
+                construction_method,
+                data_reference_index,
+            } => write!(
+                f,
+                "item {item_id} has an unsupported location (construction method {construction_method}, data reference {data_reference_index})"
+            ),
+            Error::EmptyItem { item_id } => write!(f, "item {item_id} has no bytes"),
+            Error::FragmentedItem { item_id, pieces } => write!(
+                f,
+                "item {item_id} is split in {pieces} pieces and was not joined (no buffer)"
+            ),
+            Error::ItemTooLarge {
+                item_id,
+                needed,
+                budget,
+            } => write!(
+                f,
+                "item {item_id} needs {needed} joined bytes, over the {budget} left in the budget"
+            ),
+            Error::MissingExifOffset { item_id } => {
+                write!(f, "Exif item {item_id} has no offset field")
+            }
+            Error::ExifOffsetOutOfRange {
+                item_id,
+                offset,
+                len,
+            } => write!(
+                f,
+                "Exif item {item_id} has offset {offset}, past its {len} bytes"
+            ),
+            Error::TooManyExifBlocks { item_id, cap } => write!(
+                f,
+                "Exif item {item_id} was not read: {cap} Exif blocks have already parsed"
+            ),
         }
     }
+}
+
+/// A box type for a message: printable ASCII as is, anything else as `.`.
+fn fourcc(code: &[u8; 4]) -> String {
+    code.iter()
+        .map(|&b| {
+            if (0x20..0x7f).contains(&b) {
+                char::from(b)
+            } else {
+                '.'
+            }
+        })
+        .collect()
 }
 
 impl core::error::Error for Error {}

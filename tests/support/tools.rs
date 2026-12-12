@@ -169,10 +169,49 @@ fn drain<R: std::io::Read + Send + 'static>(pipe: Option<R>) -> std::thread::Joi
     })
 }
 
+/// ExifTool's output as text, without loss. Valid UTF-8 passes through; each
+/// byte of an invalid sequence becomes `\xNN` (two lower-case hex digits); and
+/// a literal backslash becomes `\\`, so a `\xNN` in the result is always one of
+/// ours and the mapping from bytes to text is one to one. (`-ec` makes ExifTool
+/// itself print control characters as `\x01` and a backslash as `\\`; those come
+/// out here as `\\x01` and `\\\\`, still distinct from an escaped byte.)
+pub fn decode_lossless(bytes: &[u8]) -> String {
+    fn push(out: &mut String, text: &str) {
+        for c in text.chars() {
+            if c == '\\' {
+                out.push_str("\\\\");
+            } else {
+                out.push(c);
+            }
+        }
+    }
+    let mut out = String::with_capacity(bytes.len());
+    let mut rest = bytes;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(text) => {
+                push(&mut out, text);
+                return out;
+            }
+            Err(e) => {
+                let (good, bad) = rest.split_at(e.valid_up_to());
+                // `valid_up_to` makes `good` valid UTF-8 by construction.
+                push(&mut out, std::str::from_utf8(good).expect("valid prefix"));
+                // `None`: the input ends inside a sequence; every byte left is bad.
+                let n = e.error_len().unwrap_or(bad.len());
+                for b in &bad[..n] {
+                    out.push_str(&format!("\\x{b:02x}"));
+                }
+                rest = &bad[n..];
+            }
+        }
+    }
+}
+
 /// `exiftool -ver`, trimmed, or the reason it could not be had.
 pub fn exiftool_version() -> Result<String, ToolError> {
     let output = run_tool("exiftool", &["-ver".to_string()], Path::new(""))?;
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    Ok(decode_lossless(&output.stdout).trim().to_string())
 }
 
 /// Whether ExifTool can be run at all.
@@ -205,10 +244,11 @@ pub fn run_exiftool(path: &Path, selectors: &[&str]) -> Result<Vec<Option<String
     parse_fields(selectors, &stdout)
 }
 
-/// ExifTool's stdout, verbatim (lossy UTF-8). The recorder stores this.
+/// ExifTool's stdout, verbatim, decoded by [`decode_lossless`]. The recorder
+/// stores this.
 pub fn run_exiftool_raw(path: &Path, selectors: &[&str]) -> Result<String, ToolError> {
     let output = run_tool("exiftool", &exiftool_args(selectors), path)?;
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(decode_lossless(&output.stdout))
 }
 
 /// A committed record: `#` header lines (command, version, source), then
@@ -220,15 +260,16 @@ pub fn record_text(selectors: &[&str], version: &str, source: &str, stdout: &str
     )
 }
 
-/// ExifTool's stdout and stderr, verbatim (lossy UTF-8), for one run. SPEC-011:
+/// ExifTool's stdout and stderr, verbatim, decoded by [`decode_lossless`], for
+/// one run. SPEC-011:
 /// for JPEG the warning is part of the signal, so the recorder keeps it. Only
 /// stdout is parsed for values; stderr is characterisation. The exit status is
 /// still not looked at.
 pub fn run_exiftool_full(path: &Path, selectors: &[&str]) -> Result<(String, String), ToolError> {
     let output = run_tool("exiftool", &exiftool_args(selectors), path)?;
     Ok((
-        String::from_utf8_lossy(&output.stdout).into_owned(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
+        decode_lossless(&output.stdout),
+        decode_lossless(&output.stderr),
     ))
 }
 
@@ -423,6 +464,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn decode_lossless_passes_valid_utf8_through() {
+        assert_eq!(
+            decode_lossless("caf\u{e9} \u{1f600}".as_bytes()),
+            "caf\u{e9} \u{1f600}"
+        );
+        assert_eq!(decode_lossless(b""), "");
+    }
+
+    #[test]
+    fn decode_lossless_escapes_an_invalid_byte() {
+        assert_eq!(decode_lossless(b"a\xffb"), "a\\xffb");
+        // Two bytes that differ read differently (lossy decoding made both U+FFFD).
+        assert_ne!(decode_lossless(b"\xff\xd8"), decode_lossless(b"\xff\xd9"));
+    }
+
+    #[test]
+    fn decode_lossless_escapes_a_truncated_sequence_at_the_end() {
+        // U+00E9 is C3 A9; the lead byte alone ends the input.
+        assert_eq!(decode_lossless(b"ok\xc3"), "ok\\xc3");
+        // A three-byte sequence cut after two bytes: both are escaped.
+        assert_eq!(decode_lossless(b"\xe2\x82"), "\\xe2\\x82");
+    }
+
+    #[test]
+    fn decode_lossless_doubles_a_backslash() {
+        assert_eq!(decode_lossless(b"a\\b"), "a\\\\b");
+        // A literal `\xff` in the input differs from the byte 0xFF.
+        assert_ne!(decode_lossless(b"\\xff"), decode_lossless(b"\xff"));
+    }
+
+    #[test]
     fn a_perl_warning_does_not_carry_the_install_directory() {
         let mac = "substr outside of string at /opt/homebrew/Cellar/exiftool/13.55_1/libexec/lib/perl5/Image/ExifTool/PNG.pm line 1296.";
         let ci = "substr outside of string at /home/runner/work/x/Image-ExifTool-13.55/lib/Image/ExifTool/PNG.pm line 1296.";
@@ -610,6 +682,7 @@ mod tests {
             .env(TIMEOUT_VAR, "1")
             .output()
             .expect("spawn the test binary");
+        // lossy-ok: not ExifTool output (a timeout test child)
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(out.status.success(), "child failed:\n{stdout}");
         assert!(stdout.contains("TIMEOUT-OK secs=1"), "{stdout}");

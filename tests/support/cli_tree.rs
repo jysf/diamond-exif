@@ -73,10 +73,12 @@ pub struct Out {
 
 impl Out {
     pub fn text(&self) -> String {
+        // lossy-ok: not ExifTool output (our CLI)
         String::from_utf8_lossy(&self.stdout).into_owned()
     }
 
     pub fn err_text(&self) -> String {
+        // lossy-ok: not ExifTool output (our CLI)
         String::from_utf8_lossy(&self.stderr).into_owned()
     }
 }

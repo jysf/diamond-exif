@@ -1,0 +1,316 @@
+# command: exiftool -a -G1 -s -IFD0:Artist -XMP-dc:Creator -ICC_Profile:ProfileDescription -ICC_Profile2:ProfileDescription -GPSLatitude -Warning <file>
+# exiftool-version: 13.55
+## p1
+[IFD0]          Artist                          : Tester
+## p2-apple
+[IFD0]          Artist                          : Tester
+## p3
+[IFD0]          Artist                          : Tester
+## p4-be
+[IFD0]          Artist                          : Tester
+## p5-ii
+[IFD0]          Artist                          : Tester
+[ExifTool]      Warning                         : Missing Exif header
+## p5-mm
+[IFD0]          Artist                          : Tester
+[ExifTool]      Warning                         : Missing Exif header
+## p6
+[IFD0]          Artist                          : Tester
+[ExifTool]      Warning                         : Missing Exif header size
+## p7
+## p8-off0
+## p8-off2
+## p9
+## p10
+## p11-4
+## p11-5
+## p11-8
+## p12-one-past
+[ExifTool]      Warning                         : Invalid EXIF header
+## p12-500
+[ExifTool]      Warning                         : Invalid EXIF header
+## p12-huge
+[ExifTool]      Warning                         : Invalid EXIF header
+## p13
+[ExifTool]      Warning                         : Invalid XMP
+## s1
+[IFD0]          Artist                          : First
+[IFD0]          Artist                          : Second
+## s2
+[IFD0]          Artist                          : Second
+[IFD0]          Artist                          : First
+[ExifTool]      Warning                         : Item info entries are out of order
+## s3-no-iref
+[IFD0]          Artist                          : Tester
+## s3-cdsc-non-primary
+[IFD0]          Artist                          : Tester
+## s3-exif-is-primary
+[IFD0]          Artist                          : Tester
+## s4
+[IFD0]          Artist                          : Tester
+## s5-exif
+[ExifTool]      Warning                         : Can't currently decode protected Exif metadata
+## s5-xmp
+[ExifTool]      Warning                         : Can't currently decode protected application/rdf+xml metadata
+## s6
+## s7-no-entry
+[ExifTool]      Warning                         : No Extents for Exif item
+## s7-zero-extents
+[ExifTool]      Warning                         : No Extents for Exif item
+## s7-xmp-no-entry
+[ExifTool]      Warning                         : No Extents for application/rdf+xml item
+## s8
+## s9-exif-first
+[XMP-dc]        Creator                         : Tester
+[ExifTool]      Warning                         : Item info entries are out of order
+## s9-mime-first
+[XMP-dc]        Creator                         : Tester
+[ExifTool]      Warning                         : Item info entries are out of order
+## s10-exif-first
+[ExifTool]      Warning                         : Item info entries are out of order
+[ExifTool]      Warning                         : [minor] Empty XMP
+## s10-mime-first
+[ExifTool]      Warning                         : Item info entries are out of order
+[ExifTool]      Warning                         : [minor] Empty XMP
+## s11-second
+[IFD0]          Artist                          : Second
+## s11-both
+[IFD0]          Artist                          : First
+[IFD0]          Artist                          : Second
+## l1-exif
+[IFD0]          Artist                          : Tester
+## l1-xmp
+[XMP-dc]        Creator                         : Tester
+## l2
+[IFD0]          Artist                          : Tester
+## l3
+[IFD0]          Artist                          : Tester
+## l4
+[ExifTool]      Warning                         : Invalid EXIF header
+## l5
+[ExifTool]      Warning                         : No 'idat' for Exif object with construction method 1
+## l6-exif
+[ExifTool]      Warning                         : Can't currently extract Exif with construction method 2
+## l6-xmp
+[ExifTool]      Warning                         : Can't currently extract application/rdf+xml with construction method 2
+## l7-exif
+## l7-xmp
+## l8-two-10
+[IFD0]          Artist                          : Tester
+## l8-two-12
+[IFD0]          Artist                          : Tester
+## l8-three
+[IFD0]          Artist                          : Tester
+## l9-gap
+[IFD0]          Artist                          : Tester
+## l9-reverse
+[IFD0]          Artist                          : Tester
+## l10
+[XMP-dc]        Creator                         : Tester
+## l11-1-last
+[IFD0]          Artist                          : Tester
+## l11-1-mid
+[IFD0]          Artist                          : Tester
+## l11-100-last
+[IFD0]          Artist                          : Tester
+## l11-100-mid
+[IFD0]          Artist                          : Tester
+## l11-1000-last
+[IFD0]          Artist                          : Tester
+## l11-1000-mid
+[IFD0]          Artist                          : Tester
+## l11-100000-last
+[IFD0]          Artist                          : Tester
+## l11-100000-mid
+[IFD0]          Artist                          : Tester
+## l12
+## l13-exif
+## l13-xmp
+## l14
+[ExifTool]      Warning                         : Bad IFD0 directory
+[ExifTool]      Warning                         : Truncated 'mdat' data at offset 0x109
+## x1
+[XMP-dc]        Creator                         : Tester
+## x2-upper
+## x2-charset
+## x2-trailing-space
+## x2-application-xml
+## x2-text-xml
+## x2-empty
+## x3-xmp-type
+## x3-mime-exif
+## x4
+[XMP-dc]        Creator                         : First
+[XMP-dc]        Creator                         : Second
+## x5
+[XMP-dc]        Creator                         : Tester
+## x6-raw
+[ExifTool]      Warning                         : Error inflating XMP metadata
+## x6-plain
+[ExifTool]      Warning                         : Error inflating XMP metadata
+## x7-gzip
+[ExifTool]      Warning                         : Can't currently decode gzip encoded application/rdf+xml metadata
+## x7-x
+[ExifTool]      Warning                         : Can't currently decode x encoded application/rdf+xml metadata
+## x8
+[XMP-dc]        Creator                         : Tester
+## c1-prof
+[ICC_Profile]   ProfileDescription              : abcd
+## c1-ricc
+[ICC_Profile]   ProfileDescription              : abcd
+## c2-prof-prof
+[ICC_Profile]   ProfileDescription              : abcd
+[ICC_Profile2]  ProfileDescription              : efgh
+[ICC_Profile2]  ProfileDescription              : efgh
+## c2-ricc-prof
+[ICC_Profile]   ProfileDescription              : abcd
+[ICC_Profile2]  ProfileDescription              : efgh
+[ICC_Profile2]  ProfileDescription              : efgh
+## c3-nclx-prof
+[ICC_Profile]   ProfileDescription              : abcd
+## c3-nclx-only
+## c4-empty
+## c4-short
+## c5-junk
+[ExifTool]      Warning                         : Bad length ICC_Profile (length 1095654248)
+## c5-trailing
+[ICC_Profile]   ProfileDescription              : abcd
+[ExifTool]      Warning                         : Bad length ICC_Profile (length 164)
+## c6-second
+[ICC_Profile]   ProfileDescription              : abcd
+## c6-both
+[ICC_Profile]   ProfileDescription              : efgh
+[ICC_Profile2]  ProfileDescription              : abcd
+[ICC_Profile2]  ProfileDescription              : abcd
+## z1-protected-no-entry
+[ExifTool]      Warning                         : Can't currently decode protected Exif metadata
+## z2-protected-method-2
+[ExifTool]      Warning                         : Can't currently extract Exif with construction method 2
+## z3-exif-open-mime-protected
+[ExifTool]      Warning                         : Item info entries are out of order
+[ExifTool]      Warning                         : Can't currently decode protected application/rdf+xml metadata
+## z3-mime-protected-exif-open
+[XMP-dc]        Creator                         : Tester
+[ExifTool]      Warning                         : Item info entries are out of order
+## z3-mime-open-exif-protected
+[ExifTool]      Warning                         : Item info entries are out of order
+[ExifTool]      Warning                         : Can't currently decode protected application/rdf+xml metadata
+## z3-exif-protected-mime-open
+[XMP-dc]        Creator                         : Tester
+[ExifTool]      Warning                         : Item info entries are out of order
+## z4-zero-extent-between
+## z5-first-exif-no-extents
+[IFD0]          Artist                          : Tester
+[ExifTool]      Warning                         : No Extents for Exif item
+## z6-first-extent-past-eof
+## z7-second-extent-past-eof
+[IFD0]          Artist                          : Tester
+## z8-first-extent-length-0
+## z9-protected-dref
+[ExifTool]      Warning                         : Can't currently decode protected Exif metadata
+## z9-method-2-no-extents
+[ExifTool]      Warning                         : Can't currently extract Exif with construction method 2
+## z11-duplicate-iloc
+[IFD0]          Artist                          : Second
+## z10-dref-no-extents
+## z12-both-kinds-over-cap
+[IFD0]          Artist                          : Art02
+[IFD0]          Artist                          : Art03
+[IFD0]          Artist                          : Art04
+[IFD0]          Artist                          : Art05
+[IFD0]          Artist                          : Art06
+[IFD0]          Artist                          : Art07
+[IFD0]          Artist                          : Art08
+[IFD0]          Artist                          : Art09
+[IFD0]          Artist                          : Art10
+[IFD0]          Artist                          : Art11
+[IFD0]          Artist                          : Art12
+[IFD0]          Artist                          : Art13
+[IFD0]          Artist                          : Art14
+[IFD0]          Artist                          : Art15
+[IFD0]          Artist                          : Art16
+[IFD0]          Artist                          : Art17
+[XMP-dc]        Creator                         : Tester
+[ExifTool]      Warning                         : Item info entries are out of order
+## v1-infe-v1-xmp
+[XMP-dc]        Creator                         : Tester
+## v1-infe-v0-xmp
+[XMP-dc]        Creator                         : Tester
+## v1-infe-v1-xmp-split
+[XMP-dc]        Creator                         : Tester
+## v2-infe-v1-application-xml
+## v2-infe-v0-named-exif
+## v3-16-unlocated-then-gps
+[IFD0]          Artist                          : Hidden
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+[ExifTool]      Warning                         : No Extents for Exif item [x16]
+## v3-16-protected-then-gps
+[IFD0]          Artist                          : Hidden
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+[ExifTool]      Warning                         : Can't currently decode protected Exif metadata [x16]
+## v4-16-junk-then-gps
+[IFD0]          Artist                          : Hidden
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+## v5-17-valid-gps-last
+[IFD0]          Artist                          : Art02
+[IFD0]          Artist                          : Art03
+[IFD0]          Artist                          : Art04
+[IFD0]          Artist                          : Art05
+[IFD0]          Artist                          : Art06
+[IFD0]          Artist                          : Art07
+[IFD0]          Artist                          : Art08
+[IFD0]          Artist                          : Art09
+[IFD0]          Artist                          : Art10
+[IFD0]          Artist                          : Art11
+[IFD0]          Artist                          : Art12
+[IFD0]          Artist                          : Art13
+[IFD0]          Artist                          : Art14
+[IFD0]          Artist                          : Art15
+[IFD0]          Artist                          : Art16
+[IFD0]          Artist                          : Art17
+[IFD0]          Artist                          : Hidden
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+## v6-xmp-decoy-then-split-exif
+[IFD0]          Artist                          : Hidden
+[XMP-dc]        Creator                         : Decoy
+[XMP-dc]        Creator                         : Decoy
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+## v7-exif-extent-twice
+[IFD0]          Artist                          : HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+## v7-xmp-extent-twice
+[XMP-dc]        Creator                         : HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+[XMP-dc]        Creator                         : HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+## v8-issue-cap-hides-the-flag
+[IFD0]          Artist                          : Art602
+[IFD0]          Artist                          : Art603
+[IFD0]          Artist                          : Art604
+[IFD0]          Artist                          : Art605
+[IFD0]          Artist                          : Art606
+[IFD0]          Artist                          : Art607
+[IFD0]          Artist                          : Art608
+[IFD0]          Artist                          : Art609
+[IFD0]          Artist                          : Art610
+[IFD0]          Artist                          : Art611
+[IFD0]          Artist                          : Art612
+[IFD0]          Artist                          : Art613
+[IFD0]          Artist                          : Art614
+[IFD0]          Artist                          : Art615
+[IFD0]          Artist                          : Art616
+[IFD0]          Artist                          : Art617
+[IFD0]          Artist                          : Hidden
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+[ExifTool]      Warning                         : No Extents for Exif item [x600]
+## real-sips-bare
+## real-sips-exif-xmp
+[IFD0]          Artist                          : Tester
+[XMP-dc]        Creator                         : Tester
+[GPS]           GPSLatitude                     : 48 deg 51' 0.00"
+[Composite]     GPSLatitude                     : 48 deg 51' 0.00" N

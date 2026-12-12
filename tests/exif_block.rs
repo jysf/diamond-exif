@@ -1589,10 +1589,16 @@ fn exif_block_judge_is_the_only_copy() {
         "const DNG_SUBIFD_GPS",
         "pub fn judge(",
         "pub fn listing(",
-        "pub fn decode_lossless(",
+        // SPEC-053: the decoder lives in `tests/support/tools.rs`; the judge
+        // re-exports it.
+        "pub use crate::tools::decode_lossless;",
     ] {
         assert!(judge.contains(needle), "the judge lost {needle}");
     }
+    assert!(
+        !judge.contains("pub fn decode_lossless("),
+        "the judge holds its own decode_lossless"
+    );
     // (file, text, how it reaches the judge)
     let others = [
         (
@@ -1697,8 +1703,8 @@ fn block_sweeps_decode_losslessly() {
     }
 }
 
-/// The guard is shown red on each file: one `String::from_utf8_lossy(&x)`
-/// planted in the file's text makes the check fail, naming the file.
+/// The guard is shown red on each file: one planted `String::from_utf8_lossy`
+/// call in the file's text makes the check fail, naming the file.
 #[test]
 fn block_sweeps_guard_is_red_on_a_planted_lossy_decode() {
     for (file, text) in BLOCK_SWEEP_FILES {
@@ -1711,6 +1717,7 @@ fn block_sweeps_guard_is_red_on_a_planted_lossy_decode() {
         };
         assert_eq!(sweep_decode_fault(file, &clean), None, "{file}: control");
         let planted =
+            // lossy-ok: diagnostic only (a planted fault)
             format!("{clean}\nfn plant(x: &[u8]) {{ let _ = String::from_utf8_lossy(&x); }}\n");
         let fault = sweep_decode_fault(file, &planted).expect("the plant must be caught");
         assert!(fault.contains(file), "{fault}");

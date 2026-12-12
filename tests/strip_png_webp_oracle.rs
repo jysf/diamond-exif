@@ -768,7 +768,7 @@ fn a_live_write_to_an_existing_path_is_a_tool_error_and_never_passes_m() {
     let verdict = i3_records::classify_write(
         run.status.code(),
         existing.exists(),
-        &String::from_utf8_lossy(&run.stderr),
+        &tools::decode_lossless(&run.stderr),
         &existing,
     );
     let _ = std::fs::remove_file(&existing);

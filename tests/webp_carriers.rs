@@ -18,6 +18,7 @@ fn kind_of(name: &str) -> RegionKind {
     match name {
         "carrier" => RegionKind::Carrier,
         "jumbf" => RegionKind::Jumbf,
+        "c2pa" => RegionKind::C2pa,
         "other_chunk" => RegionKind::OtherChunk,
         other => panic!("unknown region name {other}"),
     }
@@ -60,6 +61,7 @@ fn every_measured_row_is_located_with_its_kind_and_category() {
             .iter()
             .filter(|r| matches!(r, WebpRegion::Chunk { .. }))
             .collect();
+        // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
         assert_eq!(located.len(), 1, "{:?}", String::from_utf8_lossy(&row.code));
         let a = audit(&bytes);
         assert_eq!(a.kind(), ContainerKind::Webp);
@@ -67,6 +69,7 @@ fn every_measured_row_is_located_with_its_kind_and_category() {
             region_kinds(&bytes),
             vec![kind_of(row.region)],
             "{:?}",
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             String::from_utf8_lossy(&row.code)
         );
         assert_eq!(a.findings().len(), 1);
@@ -74,6 +77,7 @@ fn every_measured_row_is_located_with_its_kind_and_category() {
             a.findings()[0].category,
             category_of(row.category),
             "{:?}",
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             String::from_utf8_lossy(&row.code)
         );
         assert!(!row.prints.is_empty());
@@ -97,7 +101,9 @@ fn a_chunk_code_is_case_sensitive_except_the_two_id3_codes_in_the_table() {
                 located,
                 known,
                 "spelling {:?} of {:?}",
+                // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                 String::from_utf8_lossy(&sp),
+                // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
                 String::from_utf8_lossy(&row.code)
             );
             if !known {
@@ -114,6 +120,7 @@ fn types_that_print_only_unknown_dumps_are_not_located() {
         assert!(
             read(&bytes).unwrap().regions().is_empty(),
             "{:?}",
+            // lossy-ok: not ExifTool output (a chunk code, carrier or canary in a name or message)
             String::from_utf8_lossy(code)
         );
         assert!(audit(&bytes).findings().is_empty());

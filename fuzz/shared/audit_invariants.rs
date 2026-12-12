@@ -552,6 +552,68 @@ mod audit_invariants {
         }
     }
 
+    /// The DEC-006 amendment of 2026-12-08, rule 1, typed again: a `jumb` box of
+    /// a 32-bit length 8 or more that fits `b`, whose first child is a `jumd`
+    /// (length 24 or more, fitting its parent) of the C2PA type UUID.
+    fn model_is_c2pa(b: &[u8]) -> bool {
+        const UUID: [u8; 16] = [
+            0x63, 0x32, 0x70, 0x61, 0x00, 0x11, 0x00, 0x10, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38,
+            0x9B, 0x71,
+        ];
+        if b.len() < 32 || &b[4..8] != b"jumb" || &b[12..16] != b"jumd" {
+            return false;
+        }
+        let len = |at: usize| u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) as usize;
+        let (outer, inner) = (len(0), len(8));
+        outer >= 8 && outer <= b.len() && inner >= 24 && inner <= outer - 8 && b[16..32] == UUID
+    }
+
+    /// Which JUMBF regions of a JPEG are named `c2pa`, typed again from the
+    /// DEC-006 amendment of 2026-12-08, rule 2. A `Z` = 1 segment starts a run:
+    /// the later segments of the same `En` with `Z` = 2, 3, ... in order and
+    /// each beginning with the first segment's 8 header bytes. The run ends at
+    /// the first same-`En` segment that is not the next in it; other `En`
+    /// values in between are skipped. The run is joined (the first segment,
+    /// then each continuation without its repeated header); if that box is a
+    /// store, the whole run is `c2pa`.
+    fn model_c2pa_regions(regions: &[Region<'_>]) -> Vec<bool> {
+        let mut named = vec![false; regions.len()];
+        for (start, r) in regions.iter().enumerate() {
+            let Region::Jumbf {
+                en,
+                z: 1,
+                data: first,
+                ..
+            } = r
+            else {
+                continue;
+            };
+            let mut joined = first.to_vec();
+            let mut members = vec![start];
+            let mut next_z = 2u32;
+            for (at, later) in regions.iter().enumerate().skip(start + 1) {
+                let Region::Jumbf { en: e, z, data, .. } = later else {
+                    continue;
+                };
+                if e != en {
+                    continue;
+                }
+                if *z != next_z || first.len() < 8 || data.len() < 8 || data[..8] != first[..8] {
+                    break;
+                }
+                joined.extend_from_slice(&data[8..]);
+                members.push(at);
+                next_z += 1;
+            }
+            if model_is_c2pa(&joined) {
+                for m in members {
+                    named[m] = true;
+                }
+            }
+        }
+        named
+    }
+
     /// The region kind and category of a located PNG region, typed again from
     /// DEC-020 and DEC-021 clause 4.
     fn png_region_class(r: &PngRegion<'_>) -> (&'static str, &'static str) {
@@ -567,6 +629,7 @@ mod audit_invariants {
                     ("Carrier", "OtherSegment")
                 }
                 b"tXMP" | b"meTa" | b"seAl" => ("Carrier", "OtherSegment"),
+                b"caBX" if model_is_c2pa(r.data()) => ("C2pa", "Jumbf"),
                 b"caBX" => ("Jumbf", "Jumbf"),
                 _ => ("OtherChunk", "OtherSegment"),
             },
@@ -800,6 +863,7 @@ mod audit_invariants {
                 WebpRegion::Chunk {
                     chunk_type, data, ..
                 } => match chunk_type {
+                    b"C2PA" if model_is_c2pa(data) => ("C2pa", "Jumbf"),
                     b"C2PA" => ("Jumbf", "Jumbf"),
                     b"CSET" | b"acid" | b"ds64" | b"fact" | b"fmt " | b"inst" | b"smpl"
                     | b"cue " | b"plst" | b"gsen" => ("OtherChunk", "OtherSegment"),
@@ -875,13 +939,23 @@ mod audit_invariants {
                             }
                         }
                     }
-                    for r in meta.regions() {
+                    // Which JUMBF regions are `c2pa`, typed again from the DEC-006
+                    // amendment of 2026-12-08, rule 2.
+                    let c2pa_regions = model_c2pa_regions(meta.regions());
+                    for (ri, r) in meta.regions().iter().enumerate() {
                         let (name, category) = match r {
                             Region::Xmp { .. } => ("Xmp", "Xmp"),
                             Region::ExtendedXmp { .. } => ("ExtendedXmp", "Xmp"),
                             Region::Icc { .. } => ("Icc", "Icc"),
                             Region::Iptc { .. } => ("Iptc", "Iptc"),
-                            Region::Jumbf { .. } => ("Jumbf", "Jumbf"),
+                            Region::Jumbf { .. } => {
+                                let hit = c2pa_regions[ri];
+                                if hit {
+                                    ("C2pa", "Jumbf")
+                                } else {
+                                    ("Jumbf", "Jumbf")
+                                }
+                            }
                             // DEC-012 section 4, typed again.
                             Region::EmbeddedImage { .. } => ("EmbeddedImage", "EmbeddedImage"),
                             Region::Comment { .. } => ("Comment", "FreeText"),
@@ -1082,7 +1156,7 @@ mod audit_invariants {
                         "Xmp" | "ExtendedXmp" => "Xmp",
                         "Iptc" => "Iptc",
                         "Icc" => "Icc",
-                        "Jumbf" => "Jumbf",
+                        "Jumbf" | "C2pa" => "Jumbf",
                         "EmbeddedImage" => "EmbeddedImage",
                         "Comment" => "FreeText",
                         "JfifThumbnail" => "Thumbnail",

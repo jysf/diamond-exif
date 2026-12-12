@@ -54,10 +54,12 @@
 //! Provenance (DEC-003, class 1): net-new code over this crate's own readers
 //! and the DEC-008 table. No ExifTool source is read.
 
+mod c2pa;
 mod category;
 mod preview;
 mod sniff;
 
+pub use c2pa::{is_c2pa_store, C2PA_STORE_UUID};
 pub use category::{categorize, region_category, text_keyword_category, Category, Severity};
 pub use preview::{preview, Counts, Disposition, Preview};
 pub use sniff::{sniff, Sniffed};
@@ -73,6 +75,9 @@ use crate::webp::{self, WebpRegion};
 /// The most items (and, separately, the most findings) an audit keeps.
 /// Exceeding either sets [`Health::inventory_truncated`].
 pub const MAX_INVENTORY_ITEMS: usize = 1 << 16;
+
+/// The `LBox` and `TBox` that every APP11 segment of a split JUMBF box repeats.
+const JUMBF_REPEATED_HEADER: usize = 8;
 
 /// IFD1 `JPEGInterchangeFormat` (the thumbnail's offset).
 const TAG_JPEG_OFFSET: u16 = 0x0201;
@@ -126,8 +131,18 @@ pub enum RegionKind {
     Iptc,
     /// One ICC profile chunk.
     Icc,
-    /// A JUMBF segment.
+    /// A JUMBF box (a JPEG APP11 segment, a PNG `caBX` or a WebP `C2PA`
+    /// chunk) that is not a C2PA manifest store by the DEC-006 amendment of
+    /// 2026-12-08 ([`is_c2pa_store`]).
     Jumbf,
+    /// A JUMBF box that is a C2PA manifest store by the rule of the DEC-006
+    /// amendment of 2026-12-08 (SPEC-059): a `jumb` superbox whose first child
+    /// is a `jumd` box of the C2PA type UUID ([`is_c2pa_store`]). Reported as
+    /// `c2pa`. Its category is [`Category::Jumbf`] and every preset treats it
+    /// as it treats [`RegionKind::Jumbf`]; no manifest is parsed. A JPEG store
+    /// split over several APP11 segments is `C2pa` in every segment of the
+    /// store's run (rule 2).
+    C2pa,
     /// A Multi-Picture Format image other than the primary (DEC-012).
     EmbeddedImage,
     /// The uncompressed thumbnail of a JFIF APP0 segment (DEC-012 amendment of
@@ -487,13 +502,23 @@ fn audit_jpeg(data: &[u8], embedded: bool) -> FileAudit<'_> {
             Err(_) => failed = failed.saturating_add(1),
         }
     }
-    for region in meta.regions() {
+    // Which JUMBF regions belong to a C2PA store: a `Z` = 1 segment and its
+    // run of continuations (DEC-006 amendment of 2026-12-08, rule 2).
+    let c2pa_regions = c2pa_regions(meta.regions());
+    for (index, region) in meta.regions().iter().enumerate() {
         let (kind, segment) = match *region {
             Region::Xmp { segment, .. } => (RegionKind::Xmp, segment),
             Region::ExtendedXmp { segment, .. } => (RegionKind::ExtendedXmp, segment),
             Region::Icc { segment, .. } => (RegionKind::Icc, segment),
             Region::Iptc { segment, .. } => (RegionKind::Iptc, segment),
-            Region::Jumbf { segment, .. } => (RegionKind::Jumbf, segment),
+            Region::Jumbf { segment, .. } => {
+                let kind = if c2pa_regions.get(index).copied().unwrap_or(false) {
+                    RegionKind::C2pa
+                } else {
+                    RegionKind::Jumbf
+                };
+                (kind, segment)
+            }
             Region::EmbeddedImage { segment, .. } => (RegionKind::EmbeddedImage, segment),
             Region::JfifThumbnail { segment, .. } => (RegionKind::JfifThumbnail, segment),
             Region::Comment { segment, .. } => (RegionKind::Comment, segment),
@@ -534,6 +559,82 @@ fn audit_jpeg(data: &[u8], embedded: bool) -> FileAudit<'_> {
         exif_issues,
         failed,
     )
+}
+
+/// Which of `regions` are the segments of a C2PA manifest store (DEC-006
+/// amendment of 2026-12-08, rule 2). The result has one entry per region.
+///
+/// A `Z` = 1 JUMBF segment starts a run: the later segments of the same `En`
+/// with `Z` = 2, 3, ... in that order, with no gap, each repeating the first
+/// segment's 8-byte `LBox` and `TBox`. The run ends at the first same-`En`
+/// segment that breaks this (a gap, a duplicate, no header, or a new `Z` = 1);
+/// segments of other `En` values do not end it. The box is the first segment
+/// followed by each continuation without its repeated header, judged by rule 1;
+/// when it is a store, every segment of the run is named `c2pa`. A `Z` > 1
+/// segment that is in no run (including one before its `Z` = 1 segment) is not.
+///
+/// ExifTool 13.55 joins parts that this run does not, and reads the store in
+/// all three cases; we name every segment `jumbf` (DEC-006 rule 4, three
+/// recorded split differences): a `Z` = 2 segment before its `Z` = 1 segment
+/// (fixture `jpeg-split-out-of-order`), `Z` = 1, 3, 2 (`jpeg-split-z-out-of-order`)
+/// and `Z` = 1, 2, 2, 3 (`jpeg-split-duplicate-early`).
+///
+/// Only the first [`c2pa::PREFIX_LEN`] bytes of a box and its length are
+/// needed, so no box is copied: at most that many bytes are held at a time.
+/// Time is quadratic in the JUMBF segments (at most `MAX_JPEG_SEGMENTS`).
+fn c2pa_regions(regions: &[Region<'_>]) -> Vec<bool> {
+    let mut named = vec![false; regions.len()];
+    for (start, region) in regions.iter().enumerate() {
+        let Region::Jumbf {
+            en,
+            z: 1,
+            data: first,
+            ..
+        } = *region
+        else {
+            continue;
+        };
+        let header = first.get(..JUMBF_REPEATED_HEADER);
+        let mut total = first.len();
+        let mut prefix: Vec<u8> = first.iter().copied().take(c2pa::PREFIX_LEN).collect();
+        let mut run: Vec<usize> = vec![start];
+        let mut next_z = 2u32;
+        for (at, later) in regions.iter().enumerate().skip(start.saturating_add(1)) {
+            let Region::Jumbf {
+                en: later_en,
+                z,
+                data,
+                ..
+            } = *later
+            else {
+                continue;
+            };
+            if later_en != en {
+                continue;
+            }
+            // The first same-`En` segment that is not the next one, or that
+            // does not repeat the header, ends the run.
+            let Some((repeated, body)) = data.split_at_checked(JUMBF_REPEATED_HEADER) else {
+                break;
+            };
+            if z != next_z || header != Some(repeated) {
+                break;
+            }
+            total = total.saturating_add(body.len());
+            let room = c2pa::PREFIX_LEN.saturating_sub(prefix.len());
+            prefix.extend(body.iter().copied().take(room));
+            run.push(at);
+            next_z = next_z.saturating_add(1);
+        }
+        if c2pa::is_store(&prefix, total) {
+            for member in run {
+                if let Some(slot) = named.get_mut(member) {
+                    *slot = true;
+                }
+            }
+        }
+    }
+    named
 }
 
 /// One located PNG or WebP region, before it becomes an item.
@@ -642,6 +743,7 @@ fn audit_png(data: &[u8]) -> FileAudit<'_> {
                 let kind = match class {
                     ChunkClass::Time => RegionKind::Time,
                     ChunkClass::ExifCarrier | ChunkClass::XmlCarrier => RegionKind::Carrier,
+                    ChunkClass::Jumbf if is_c2pa_store(region.data()) => RegionKind::C2pa,
                     ChunkClass::Jumbf => RegionKind::Jumbf,
                     _ => RegionKind::OtherChunk,
                 };
@@ -767,6 +869,7 @@ fn audit_webp(data: &[u8]) -> FileAudit<'_> {
                     failed = failed.saturating_add(1);
                 }
                 let kind = match class {
+                    webp::ChunkClass::Jumbf if is_c2pa_store(data) => RegionKind::C2pa,
                     webp::ChunkClass::Jumbf => RegionKind::Jumbf,
                     webp::ChunkClass::Other => RegionKind::OtherChunk,
                     _ => RegionKind::Carrier,
