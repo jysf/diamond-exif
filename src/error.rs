@@ -155,10 +155,13 @@ pub enum Error {
         limit: usize,
     },
 
-    /// An Exif segment beyond the first in one JPEG. The first is the primary
-    /// (DEC-006); each further one costs this JPEG-layer issue.
+    /// An Exif segment, chunk or item beyond the first in one file. The first
+    /// is the primary (DEC-006); each further one costs this container-layer
+    /// issue.
     ExtraExif {
-        /// Input offset of the extra Exif segment's own `FF` marker byte.
+        /// Input offset of the extra Exif segment's own `FF` marker byte (JPEG),
+        /// of the chunk's code (PNG, WebP), or of the item's `iloc` entry, or
+        /// its `infe` box when it has none (HEIC, DEC-026).
         at: usize,
     },
 
@@ -487,6 +490,96 @@ pub enum Error {
         /// The limit that was reached.
         limit: usize,
     },
+
+    /// A HEIC item that must be read has no `iloc` entry, or an entry with no
+    /// extents (DEC-026). Nothing is read.
+    NoItemExtents {
+        /// The item.
+        item_id: u32,
+    },
+
+    /// A HEIC item whose protection index is not 0: it is encrypted or
+    /// otherwise transformed, and is not read (DEC-026).
+    ProtectedItem {
+        /// The item.
+        item_id: u32,
+        /// The protection index found.
+        protection_index: u16,
+    },
+
+    /// A HEIC item whose location this reader cannot resolve: a construction
+    /// method other than 0 or 1, or a data reference index other than 0
+    /// (DEC-026). Nothing is read.
+    UnsupportedItemLocation {
+        /// The item.
+        item_id: u32,
+        /// The construction method found.
+        construction_method: u8,
+        /// The data reference index found.
+        data_reference_index: u16,
+    },
+
+    /// A HEIC item whose extents contribute no bytes: every extent starts at
+    /// or past the end of its source, or has length 0, or the item is in an
+    /// `idat` that does not exist (DEC-026). Nothing is read.
+    EmptyItem {
+        /// The item.
+        item_id: u32,
+    },
+
+    /// A HEIC item whose extents are not end to end, read without a caller
+    /// buffer (`heic::metadata::read`). Nothing is read; `read_with` joins it
+    /// (DEC-026).
+    FragmentedItem {
+        /// The item.
+        item_id: u32,
+        /// How many non-empty pieces the extents give.
+        pieces: usize,
+    },
+
+    /// A HEIC item whose extents are not end to end and whose join would pass
+    /// the join budget (the input's length, shared by every joined item)
+    /// (DEC-026). Nothing is read.
+    ItemTooLarge {
+        /// The item.
+        item_id: u32,
+        /// The joined length the item needs.
+        needed: u64,
+        /// The budget left when the item was reached.
+        budget: u64,
+    },
+
+    /// A HEIC `Exif` item that has no 4-byte offset field: it starts with
+    /// `Exif\0\0` or with a TIFF header (DEC-026). The TIFF data is read
+    /// from there.
+    MissingExifOffset {
+        /// The item.
+        item_id: u32,
+    },
+
+    /// A HEIC `Exif` item whose 4-byte offset puts the TIFF data past the
+    /// item's end, or that is too short to hold the offset (DEC-026). No Exif
+    /// block is made.
+    ExifOffsetOutOfRange {
+        /// The item.
+        item_id: u32,
+        /// The offset field's value (0 when the item is shorter than 4 bytes).
+        offset: u32,
+        /// The item's joined length.
+        len: usize,
+    },
+
+    /// A HEIC `Exif` item after `cap` Exif blocks have parsed (DEC-026,
+    /// difference 9). It is not resolved and gets no block, so the audit can
+    /// tell Exif present but unread from Exif read. It replaces the item's
+    /// `ExtraExif`.
+    TooManyExifBlocks {
+        /// The item.
+        item_id: u32,
+        /// How many parsed blocks end the reading
+        /// (`heic::metadata::MAX_HEIC_EXIF_BLOCKS`).
+        cap: usize,
+    },
 }
 
 impl fmt::Display for Error {
@@ -783,6 +876,52 @@ impl fmt::Display for Error {
             Error::TooManyItems { limit } => {
                 write!(f, "HEIC walk reached the limit of {limit} items or extents")
             }
+            Error::NoItemExtents { item_id } => {
+                write!(f, "item {item_id} has no location or no extents")
+            }
+            Error::ProtectedItem {
+                item_id,
+                protection_index,
+            } => write!(
+                f,
+                "item {item_id} is protected (protection index {protection_index})"
+            ),
+            Error::UnsupportedItemLocation {
+                item_id,
+                construction_method,
+                data_reference_index,
+            } => write!(
+                f,
+                "item {item_id} has an unsupported location (construction method {construction_method}, data reference {data_reference_index})"
+            ),
+            Error::EmptyItem { item_id } => write!(f, "item {item_id} has no bytes"),
+            Error::FragmentedItem { item_id, pieces } => write!(
+                f,
+                "item {item_id} is split in {pieces} pieces and was not joined (no buffer)"
+            ),
+            Error::ItemTooLarge {
+                item_id,
+                needed,
+                budget,
+            } => write!(
+                f,
+                "item {item_id} needs {needed} joined bytes, over the {budget} left in the budget"
+            ),
+            Error::MissingExifOffset { item_id } => {
+                write!(f, "Exif item {item_id} has no offset field")
+            }
+            Error::ExifOffsetOutOfRange {
+                item_id,
+                offset,
+                len,
+            } => write!(
+                f,
+                "Exif item {item_id} has offset {offset}, past its {len} bytes"
+            ),
+            Error::TooManyExifBlocks { item_id, cap } => write!(
+                f,
+                "Exif item {item_id} was not read: {cap} Exif blocks have already parsed"
+            ),
         }
     }
 }

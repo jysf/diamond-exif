@@ -45,6 +45,8 @@ mod heic_box_invariants {
     pub(super) struct ObsMeta {
         pub(super) item_ids: Vec<u32>,
         pub(super) locs: Vec<(u32, Vec<ExtentRow>)>,
+        /// `(from item, target count)` of each `iref` child (SPEC-061).
+        pub(super) refs: Vec<(u32, usize)>,
     }
 
     /// Big-endian unsigned integer of `n` (at most 8) bytes at `at`.
@@ -116,6 +118,7 @@ mod heic_box_invariants {
         Ipco,
     }
 
+    #[derive(Clone)]
     struct Loc {
         id: u32,
         method: u16,
@@ -124,11 +127,30 @@ mod heic_box_invariants {
         extents: Vec<(u64, u64)>,
     }
 
-    #[derive(Default)]
+    /// One `infe`, as the model reads it.
+    #[derive(Clone)]
+    struct Info {
+        id: u32,
+        item_type: Option<[u8; 4]>,
+        content_type: Option<Vec<u8>>,
+        encoding: Option<Vec<u8>>,
+        protection: u16,
+        /// Version 0 or 1: no item type.
+        legacy: bool,
+    }
+
+    #[derive(Default, Clone)]
     struct MetaState {
         item_ids: Vec<u32>,
         locs: Vec<Loc>,
         idat: Option<usize>,
+        /// Input range of the last `idat` payload.
+        idat_range: Option<(usize, usize)>,
+        infos: Vec<Info>,
+        /// `(box offset, payload start, payload end)` of each `colr` among
+        /// the `ipco` children.
+        colrs: Vec<(usize, usize, usize)>,
+        refs: Vec<(u32, usize)>,
     }
 
     struct Model<'d> {
@@ -137,6 +159,8 @@ mod heic_box_invariants {
         swap: bool,
         boxes: Vec<BoxRow>,
         metas: Vec<ObsMeta>,
+        /// Each parsed `meta`'s full state, for the item model.
+        states: Vec<MetaState>,
         items: usize,
         extents: usize,
         halted: bool,
@@ -186,13 +210,15 @@ mod heic_box_invariants {
                     (Ctx::Meta, b"idat") => {
                         // The last `idat` wins.
                         ms.idat = Some(payload.len());
+                        ms.idat_range = Some((inner, next));
                     }
                     (Ctx::Iprp, b"ipco") => {
                         self.container(Ctx::Ipco, inner, next, depth + 1, ms);
                     }
+                    (Ctx::Ipco, b"colr") => ms.colrs.push((p, inner, next)),
                     (Ctx::Iinf, b"infe") => self.infe(payload, ms),
                     (Ctx::Iref { wide }, _) => {
-                        let keep = self.iref_child(payload, wide);
+                        let keep = self.iref_child(payload, wide, ms);
                         if !keep {
                             return;
                         }
@@ -229,7 +255,7 @@ mod heic_box_invariants {
                     }
                 }
             }
-            let item_ids = ms.item_ids;
+            let item_ids = ms.item_ids.clone();
             let locs = ms
                 .locs
                 .iter()
@@ -242,7 +268,12 @@ mod heic_box_invariants {
                     (l.id, ex)
                 })
                 .collect();
-            self.metas.push(ObsMeta { item_ids, locs });
+            self.metas.push(ObsMeta {
+                item_ids,
+                locs,
+                refs: ms.refs.clone(),
+            });
+            self.states.push(ms);
         }
 
         fn bump_item(&mut self) -> bool {
@@ -271,10 +302,48 @@ mod heic_box_invariants {
                 return;
             }
             ms.item_ids.push(id.unwrap_or(0) as u32);
+            let protection = be(payload, if v >= 3 { 8 } else { 6 }, 2).unwrap_or(0) as u16;
+            let item_type = if v >= 2 {
+                let o = if v >= 3 { 10 } else { 8 };
+                payload.get(o..o + 4).map(|t| [t[0], t[1], t[2], t[3]])
+            } else {
+                None
+            };
+            // NUL-terminated strings from `at`; a missing NUL ends at the end.
+            let cstr = |pos: &mut usize| -> Vec<u8> {
+                let rest = payload.get(*pos..).unwrap_or(&[]);
+                match rest.iter().position(|&b| b == 0) {
+                    Some(i) => {
+                        *pos += i + 1;
+                        rest[..i].to_vec()
+                    }
+                    None => {
+                        *pos = payload.len();
+                        rest.to_vec()
+                    }
+                }
+            };
+            let mut pos = need;
+            let _name = cstr(&mut pos);
+            let (content_type, encoding) = if v < 2 || item_type == Some(*b"mime") {
+                let ct = (pos < payload.len()).then(|| cstr(&mut pos));
+                let en = (pos < payload.len()).then(|| cstr(&mut pos));
+                (ct, en)
+            } else {
+                (None, None)
+            };
+            ms.infos.push(Info {
+                id: id.unwrap_or(0) as u32,
+                item_type,
+                content_type,
+                encoding,
+                protection,
+                legacy: v < 2,
+            });
         }
 
         /// One `iref` child; `false` ends the `iref`.
-        fn iref_child(&mut self, payload: &[u8], wide: bool) -> bool {
+        fn iref_child(&mut self, payload: &[u8], wide: bool, ms: &mut MetaState) -> bool {
             let w = if wide { 4 } else { 2 };
             if payload.len() < w + 2 {
                 return false;
@@ -283,7 +352,9 @@ mod heic_box_invariants {
             if payload.len() < w + 2 + count * w {
                 return false;
             }
-            self.bump_item();
+            if self.bump_item() {
+                ms.refs.push((be(payload, 0, w).unwrap_or(0) as u32, count));
+            }
             true
         }
 
@@ -381,11 +452,16 @@ mod heic_box_invariants {
 
     /// The model's answer for `d`, which must start with `size` + `ftyp`.
     fn model(d: &[u8], swap: bool) -> Observed {
+        model_full(d, swap).0
+    }
+
+    fn model_full(d: &[u8], swap: bool) -> (Observed, Vec<MetaState>) {
         let mut m = Model {
             d,
             swap,
             boxes: Vec::new(),
             metas: Vec::new(),
+            states: Vec::new(),
             items: 0,
             extents: 0,
             halted: false,
@@ -393,11 +469,14 @@ mod heic_box_invariants {
         };
         let mut ms = MetaState::default();
         m.container(Ctx::Top, 0, d.len(), 0, &mut ms);
-        Observed {
-            boxes: m.boxes,
-            metas: m.metas,
-            out_of_range: m.out_of_range,
-        }
+        (
+            Observed {
+                boxes: m.boxes,
+                metas: m.metas,
+                out_of_range: m.out_of_range,
+            },
+            m.states,
+        )
     }
 
     fn observe(h: &Heic<'_>) -> Observed {
@@ -422,6 +501,11 @@ mod heic_box_invariants {
                             .collect();
                         (l.item_id(), ex)
                     })
+                    .collect(),
+                refs: m
+                    .references()
+                    .iter()
+                    .map(|r| (r.from_id(), r.to_ids().count()))
                     .collect(),
             })
             .collect();
@@ -488,6 +572,520 @@ mod heic_box_invariants {
             compare_with(data, tamper, false),
             "the walker disagrees with the independent model"
         );
+    }
+
+    /// One piece of an item's bytes the model keeps: a range of the input, or
+    /// bytes it joined itself.
+    enum Bytes {
+        In(usize, usize),
+        Own(Vec<u8>),
+    }
+
+    impl Bytes {
+        fn view<'x>(&'x self, d: &'x [u8]) -> &'x [u8] {
+            match self {
+                Bytes::In(a, b) => &d[*a..*b],
+                Bytes::Own(v) => v,
+            }
+        }
+    }
+
+    /// What the model says one block or region is: `(meta, id, bytes,
+    /// joined, encoding)`; for an ICC region `id` is the `colr` offset.
+    type Want = (usize, u32, Vec<u8>, bool, Option<Vec<u8>>);
+
+    struct Items {
+        blocks: Vec<Want>,
+        xmps: Vec<(u8, Want)>,
+        issues: Vec<Error>,
+        /// The items present but refused by the block cap or the join
+        /// budget, counted from the rules (not from the issue list).
+        unread: usize,
+    }
+
+    /// One item of the model, with what happens to it. Slots are kept in the
+    /// reporting order (each `meta`'s items by ID, then its `colr` boxes); the
+    /// joins run in two passes over them (DEC-026 "Budget").
+    enum Slot<'i> {
+        Item(Work<'i>),
+        Colrs(usize),
+    }
+
+    struct Work<'i> {
+        mi: usize,
+        id: u32,
+        infos: Vec<&'i Info>,
+        is_exif: bool,
+        xmp: Option<&'i Info>,
+        /// The location, found once.
+        loc: Option<&'i Loc>,
+        /// The `idat` range of its `meta`.
+        idat: Option<(usize, usize)>,
+        /// What happened to the item, in order.
+        issues: Vec<Error>,
+        /// Refused by the block cap or the join budget.
+        unread: bool,
+        /// Its joined bytes, once resolved: `(bytes, joined)`.
+        bytes: Option<(Bytes, bool)>,
+        /// The TIFF data of its Exif block.
+        block: Option<Vec<u8>>,
+    }
+
+    /// The model's DEC-026: every item of every parsed `meta`, written from
+    /// the decision text over owned copies (no call into `src/heic`).
+    /// `fault` plants a bug: 1 a join that drops its last piece, 2 an extent
+    /// running past its source is skipped instead of cut, 3 the first `iloc`
+    /// entry of an ID wins instead of the last, 4 the Exif cap counts items
+    /// instead of parsed blocks, 5 the joins run in one pass (the order the
+    /// build had, XMP decoys first), 6 an `infe` of version 0 or 1 is never XMP,
+    /// 7 the unread count is taken from the recorded issues, so the issue cap
+    /// hides what it dropped, 8 a split item refused under `read` is not
+    /// counted.
+    fn model_items(
+        d: &[u8],
+        states: &[MetaState],
+        walker_issues: usize,
+        can_join: bool,
+        fault: u8,
+    ) -> Items {
+        let mut slots: Vec<Slot<'_>> = Vec::new();
+        for (mi, ms) in states.iter().enumerate() {
+            let mut ids: Vec<u32> = ms.infos.iter().map(|i| i.id).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            for id in ids {
+                let infos: Vec<&Info> = ms.infos.iter().filter(|i| i.id == id).collect();
+                let is_exif = infos.iter().any(|i| i.item_type == Some(*b"Exif"));
+                // XMP: the content type exactly, and item type `mime` or an
+                // `infe` of version 0 or 1 (which has no item type).
+                let xmp = infos.iter().rev().copied().find(|i| {
+                    (i.item_type == Some(*b"mime") || (i.legacy && fault != 6))
+                        && i.content_type.as_deref() == Some(&b"application/rdf+xml"[..])
+                });
+                let loc = if fault == 3 {
+                    ms.locs.iter().find(|l| l.id == id)
+                } else {
+                    ms.locs.iter().rev().find(|l| l.id == id)
+                };
+                slots.push(Slot::Item(Work {
+                    mi,
+                    id,
+                    infos,
+                    is_exif,
+                    xmp,
+                    loc,
+                    idat: ms.idat_range,
+                    issues: Vec::new(),
+                    unread: false,
+                    bytes: None,
+                    block: None,
+                }));
+            }
+            slots.push(Slot::Colrs(mi));
+        }
+
+        // Pass 1: Exif items, in the reporting order. Pass 2: the others
+        // with XMP. (Fault 5: one pass over all of them.)
+        let mut used = 0usize;
+        let mut exif_seen = 0usize;
+        let mut parsed = 0usize;
+        for pass in 1..=2 {
+            for slot in slots.iter_mut() {
+                let Slot::Item(w) = slot else { continue };
+                let in_pass = if fault == 5 {
+                    pass == 1
+                } else {
+                    (pass == 1) == w.is_exif
+                };
+                if !in_pass || (!w.is_exif && w.xmp.is_none()) {
+                    continue;
+                }
+                let mut want_exif = false;
+                if w.is_exif {
+                    let counted = if fault == 4 { exif_seen } else { parsed };
+                    if exif_seen > 0 {
+                        if counted >= 16 {
+                            w.issues.push(Error::TooManyExifBlocks {
+                                item_id: w.id,
+                                cap: 16,
+                            });
+                        } else {
+                            w.issues.push(Error::ExtraExif { at: 0 });
+                        }
+                    }
+                    want_exif = counted < 16;
+                    // Over the cap the item is refused, counted once
+                    // whatever else happens to it (Z12 reads its XMP).
+                    if !want_exif {
+                        w.unread = true;
+                    }
+                    exif_seen += 1;
+                }
+                if !want_exif && w.xmp.is_none() {
+                    continue;
+                }
+                if !model_resolve(d, w, can_join, fault, &mut used) {
+                    continue;
+                }
+                if want_exif {
+                    let Some((bytes, _)) = w.bytes.as_ref() else {
+                        continue;
+                    };
+                    let b = bytes.view(d);
+                    let id = w.id;
+                    let tiff: Option<Vec<u8>> = if b.starts_with(b"Exif\0\0") {
+                        w.issues.push(Error::MissingExifOffset { item_id: id });
+                        Some(b[6..].to_vec())
+                    } else if b.starts_with(b"II*\0") || b.starts_with(b"MM\0*") {
+                        w.issues.push(Error::MissingExifOffset { item_id: id });
+                        Some(b.to_vec())
+                    } else {
+                        let o = be(b, 0, 4);
+                        match o {
+                            Some(o) if 4 + o <= b.len() as u64 => {
+                                Some(b[4 + o as usize..].to_vec())
+                            }
+                            _ => {
+                                w.issues.push(Error::ExifOffsetOutOfRange {
+                                    item_id: id,
+                                    offset: o.unwrap_or(0) as u32,
+                                    len: b.len(),
+                                });
+                                None
+                            }
+                        }
+                    };
+                    if let Some(t) = tiff {
+                        // Only a block whose TIFF parsed counts toward the cap.
+                        if exif_core::tiff::Container::parse(&t).is_ok() {
+                            parsed += 1;
+                        }
+                        w.block = Some(t);
+                    }
+                }
+            }
+        }
+
+        // Report in the reporting order, through the issue cap.
+        let mut out = Items {
+            blocks: Vec::new(),
+            xmps: Vec::new(),
+            issues: Vec::new(),
+            unread: 0,
+        };
+        let mut halted = false;
+        let note = |out: &mut Items, halted: &mut bool, e: Error| {
+            if *halted {
+                return;
+            }
+            if walker_issues + out.issues.len() >= ISSUES {
+                out.issues.push(Error::TooManyIssues { limit: ISSUES });
+                *halted = true;
+                return;
+            }
+            out.issues.push(e);
+        };
+        for slot in slots {
+            match slot {
+                Slot::Item(w) => {
+                    out.unread += usize::from(w.unread);
+                    for e in w.issues {
+                        note(&mut out, &mut halted, e);
+                    }
+                    if let (Some(x), Some((bytes, joined))) = (w.xmp, w.bytes.as_ref()) {
+                        out.xmps.push((
+                            1,
+                            (
+                                w.mi,
+                                w.id,
+                                bytes.view(d).to_vec(),
+                                *joined,
+                                x.encoding.clone().filter(|e| !e.is_empty()),
+                            ),
+                        ));
+                    }
+                    if let (Some(t), Some((_, joined))) = (w.block, w.bytes.as_ref()) {
+                        out.blocks.push((w.mi, w.id, t, *joined, None));
+                    }
+                }
+                Slot::Colrs(mi) => {
+                    for &(at, a, b) in &states[mi].colrs {
+                        let p = &d[a..b];
+                        if p.len() >= 4 && (&p[..4] == b"prof" || &p[..4] == b"rICC") && p.len() > 4
+                        {
+                            out.xmps
+                                .push((2, (mi, at as u32, p[4..].to_vec(), false, None)));
+                        }
+                    }
+                }
+            }
+        }
+        if fault == 7 {
+            // The count taken from the recorded issues: the issue cap hides
+            // the items it dropped.
+            out.unread = out
+                .issues
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        Error::TooManyExifBlocks { .. } | Error::ItemTooLarge { .. }
+                    )
+                })
+                .count();
+        }
+        out
+    }
+
+    /// Resolve one item's location and join its bytes (DEC-026 "When an item
+    /// is not read" and "Joining extents"): the reason it is not read goes to
+    /// `w.issues`, and `false` is returned; otherwise `w.bytes` is set.
+    fn model_resolve(
+        d: &[u8],
+        w: &mut Work<'_>,
+        can_join: bool,
+        fault: u8,
+        used: &mut usize,
+    ) -> bool {
+        let id = w.id;
+        let loc = w.loc;
+        // Method, protection, data reference, then extents.
+        if let Some(l) = loc {
+            if l.method > 1 {
+                w.issues.push(Error::UnsupportedItemLocation {
+                    item_id: id,
+                    construction_method: l.method as u8,
+                    data_reference_index: l.dref,
+                });
+                return false;
+            }
+        }
+        let prot = w.infos.last().map_or(0, |i| i.protection);
+        if prot != 0 {
+            w.issues.push(Error::ProtectedItem {
+                item_id: id,
+                protection_index: prot,
+            });
+            return false;
+        }
+        if let Some(l) = loc {
+            if l.dref != 0 {
+                w.issues.push(Error::UnsupportedItemLocation {
+                    item_id: id,
+                    construction_method: l.method as u8,
+                    data_reference_index: l.dref,
+                });
+                return false;
+            }
+        }
+        let Some(l) = loc.filter(|l| !l.extents.is_empty()) else {
+            w.issues.push(Error::NoItemExtents { item_id: id });
+            return false;
+        };
+        // The source and the pieces.
+        let (sbase, slen) = if l.method == 0 {
+            (0usize, d.len())
+        } else {
+            match w.idat {
+                Some((a, b)) => (a, b - a),
+                None => (0, 0),
+            }
+        };
+        let mut pieces: Vec<(usize, usize)> = Vec::new();
+        for &(off, length) in &l.extents {
+            let Some(start) = l.base.checked_add(off) else {
+                continue;
+            };
+            if start >= slen as u64 {
+                continue;
+            }
+            let start = start as usize;
+            let want_end = (start as u64).saturating_add(length);
+            if fault == 2 && want_end > slen as u64 {
+                continue;
+            }
+            let end = want_end.min(slen as u64) as usize;
+            if end > start {
+                pieces.push((start, end));
+            }
+        }
+        if pieces.is_empty() {
+            w.issues.push(Error::EmptyItem { item_id: id });
+            return false;
+        }
+        let end_to_end = pieces.windows(2).all(|p| p[0].1 == p[1].0);
+        if end_to_end {
+            w.bytes = Some((
+                Bytes::In(sbase + pieces[0].0, sbase + pieces[pieces.len() - 1].1),
+                false,
+            ));
+            return true;
+        }
+        if !can_join {
+            // Refused as split under `read`: counted once, whether or not
+            // the issue is recorded (DEC-026).
+            if fault != 8 {
+                w.unread = true;
+            }
+            w.issues.push(Error::FragmentedItem {
+                item_id: id,
+                pieces: pieces.len(),
+            });
+            return false;
+        }
+        let needed: u64 = pieces.iter().map(|p| (p.1 - p.0) as u64).sum();
+        let budget = (d.len() - *used) as u64;
+        if needed > budget {
+            w.unread = true;
+            w.issues.push(Error::ItemTooLarge {
+                item_id: id,
+                needed,
+                budget,
+            });
+            return false;
+        }
+        *used += needed as usize;
+        let mut v = Vec::new();
+        let keep = if fault == 1 {
+            pieces.len() - 1
+        } else {
+            pieces.len()
+        };
+        for &(a, b) in &pieces[..keep] {
+            v.extend_from_slice(&d[sbase + a..sbase + b]);
+        }
+        w.bytes = Some((Bytes::Own(v), true));
+        true
+    }
+
+    /// SPEC-061: the library's blocks, regions and extraction issues equal the
+    /// model's, under `read` and `read_with`. `fault` plants a bug in the model
+    /// (see [`model_items`]). Returns how many blocks and regions it
+    /// compared; `Err` names the first difference.
+    pub(super) fn check_items(data: &[u8], fault: u8) -> Result<usize, String> {
+        use exif_core::heic::metadata::{read, read_with, HeicRegion};
+        let Ok(h) = Heic::parse(data) else {
+            return Ok(0);
+        };
+        let walker = h.issues().len();
+        let halting = h.issues().iter().any(|i| {
+            matches!(
+                i.error(),
+                Error::TooManyIssues { .. }
+                    | Error::TooManyBoxes { .. }
+                    | Error::TooManyItems { .. }
+            )
+        });
+        let mut scratch = Vec::new();
+        let with = read_with(data, &mut scratch).map_err(|e| format!("read_with: {e}"))?;
+        let plain = read(data).map_err(|e| format!("read: {e}"))?;
+        if with.heic_issues().len() > MAX_HEIC_ISSUES + 1
+            || plain.heic_issues().len() > MAX_HEIC_ISSUES + 1
+        {
+            return Err("more issues than the cap allows".into());
+        }
+        if halting {
+            // A halted walk is extracted but records nothing more.
+            if with.heic_issues().len() != walker || plain.heic_issues().len() != walker {
+                return Err("an extraction issue after a halt".into());
+            }
+            return Ok(0);
+        }
+        let (_, states) = model_full(data, false);
+        let mut compared = 0usize;
+        for (can_join, m) in [(true, &with), (false, &plain)] {
+            let want = model_items(data, &states, walker, can_join, fault);
+            let got_issues: Vec<&Error> = m
+                .heic_issues()
+                .iter()
+                .skip(walker)
+                .map(|i| i.error())
+                .collect();
+            let want_issues: Vec<&Error> = want.issues.iter().collect();
+            // `ExtraExif` carries an offset the model does not track.
+            let norm = |e: &Error| match e {
+                Error::ExtraExif { .. } => "ExtraExif".to_string(),
+                e => format!("{e:?}"),
+            };
+            let g: Vec<String> = got_issues.iter().map(|e| norm(e)).collect();
+            let w: Vec<String> = want_issues.iter().map(|e| norm(e)).collect();
+            if g != w {
+                return Err(format!(
+                    "extraction issues differ (join {can_join}): library {g:?}, model {w:?}"
+                ));
+            }
+            if m.unread_items() != want.unread {
+                return Err(format!(
+                    "unread_items() is {} (join {can_join}), the model has {}",
+                    m.unread_items(),
+                    want.unread
+                ));
+            }
+            if m.exif_blocks().len() != want.blocks.len() {
+                return Err(format!(
+                    "{} blocks, the model has {}",
+                    m.exif_blocks().len(),
+                    want.blocks.len()
+                ));
+            }
+            for (b, w) in m.exif_blocks().iter().zip(&want.blocks) {
+                if (b.meta(), b.item_id(), b.tiff(), b.joined()) != (w.0, w.1, &w.2[..], w.3) {
+                    return Err(format!("block of item {} differs", w.1));
+                }
+                if b.joined() == b.tiff_at().is_some() {
+                    return Err("tiff_at and joined disagree".into());
+                }
+                // A joined block borrows the buffer (the borrow checker holds
+                // the buffer; the input check is for the other kind).
+                if !b.joined() && !inside(data, b.tiff()) {
+                    return Err("a block does not borrow the input".into());
+                }
+            }
+            if m.regions().len() != want.xmps.len() {
+                return Err(format!(
+                    "{} regions, the model has {}",
+                    m.regions().len(),
+                    want.xmps.len()
+                ));
+            }
+            for (r, (kind, w)) in m.regions().iter().zip(&want.xmps) {
+                let ok = match (r, kind) {
+                    (
+                        HeicRegion::Xmp {
+                            meta,
+                            item_id,
+                            data: bytes,
+                            encoding,
+                            joined,
+                        },
+                        1,
+                    ) => {
+                        (
+                            *meta,
+                            *item_id,
+                            *bytes,
+                            *joined,
+                            encoding.map(|e| e.to_vec()),
+                        ) == (w.0, w.1, &w.2[..], w.3, w.4.clone())
+                    }
+                    (
+                        HeicRegion::Icc {
+                            meta,
+                            offset,
+                            data: bytes,
+                            ..
+                        },
+                        2,
+                    ) => (*meta, *offset as u32, *bytes) == (w.0, w.1, &w.2[..]),
+                    _ => false,
+                };
+                if !ok {
+                    return Err(format!("region of meta {} item {} differs", w.0, w.1));
+                }
+            }
+            compared += want.blocks.len() + want.xmps.len();
+        }
+        Ok(compared)
     }
 
     fn inside(outer: &[u8], inner: &[u8]) -> bool {
@@ -592,5 +1190,8 @@ mod heic_box_invariants {
         }
 
         compare(data, |_| {});
+        if let Err(e) = check_items(data, 0) {
+            panic!("{e}");
+        }
     }
 }

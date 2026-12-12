@@ -50,6 +50,12 @@ mod exif_block_shapes;
 mod exif_layout;
 #[path = "../tests/support/exif_records.rs"]
 mod exif_records;
+#[path = "../tests/support/heic_item_judge.rs"]
+mod heic_item_judge;
+#[path = "../tests/support/heic_item_shapes.rs"]
+mod heic_item_shapes;
+#[path = "../tests/support/heic_shapes.rs"]
+mod heic_shapes;
 #[path = "../tests/support/hostile.rs"]
 mod hostile;
 #[path = "../tests/support/i3_records.rs"]
@@ -248,6 +254,7 @@ fn main() {
     record_exif_block(&root, &version);
     record_passthrough(&root, &version);
     record_c2pa(&root, &version);
+    record_heic_items(&root, &version);
 }
 
 /// SPEC-059: ExifTool's first `JUMDType` for each of the C2PA fixtures
@@ -753,4 +760,20 @@ fn record_inventory(root: &std::path::Path, version: &str) {
             .expect("write canon record");
     }
     println!("oracle-record: wrote the two Canon value records");
+}
+
+/// SPEC-061: ExifTool's reading of each HEIC metadata fixture
+/// (`tests/support/heic_item_shapes.rs`: the 94 shapes of the measured table
+/// and the two real files), one `## <fixture>` section each, in
+/// `tests/oracle-fixtures/exiftool-heic-items/records.txt` (`-a -G1 -s
+/// -IFD0:Artist -XMP-dc:Creator -ICC_Profile:ProfileDescription
+/// -ICC_Profile2:ProfileDescription -GPSLatitude -Warning`; `-m` is never
+/// passed).
+fn record_heic_items(root: &std::path::Path, version: &str) {
+    let dir = root.join("tests/oracle-fixtures/exiftool-heic-items");
+    fs::create_dir_all(&dir).expect("create heic items record dir");
+    let text = heic_item_judge::record_text(version, &heic_item_shapes::rows())
+        .unwrap_or_else(|e| panic!("heic items: {e}"));
+    fs::write(dir.join("records.txt"), text).expect("write heic items record");
+    println!("oracle-record: wrote the heic items record");
 }

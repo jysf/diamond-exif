@@ -9608,13 +9608,15 @@ fn the_exif_block_harness_does_not_read_the_builder() {
 
 // ── SPEC-060: the `heic_boxes` target (HEIC box walker, DEC-025) ────────────
 
+#[path = "support/heic_item_shapes.rs"]
+mod heic_item_shapes;
 #[path = "support/heic_shapes.rs"]
 mod heic_shapes;
 
 include!("../fuzz/shared/heic_box_invariants.rs");
 
 /// The committed `heic_boxes` seed names, pinned (sorted).
-const HEIC_SEEDS: [&str; 58] = [
+const HEIC_SEEDS: [&str; 187] = [
     "brand-avif",
     "cut-inside-mdat",
     "cut-inside-meta",
@@ -9649,6 +9651,135 @@ const HEIC_SEEDS: [&str; 58] = [
     "ipco-past-iprp",
     "iref-child-truncated",
     "iref-v1",
+    "item-budget-edge",
+    "item-budget-over",
+    "item-c1-prof",
+    "item-c1-ricc",
+    "item-c2-prof-prof",
+    "item-c2-ricc-prof",
+    "item-c3-nclx-only",
+    "item-c3-nclx-prof",
+    "item-c4-empty",
+    "item-c4-short",
+    "item-c5-junk",
+    "item-c5-trailing",
+    "item-c6-both",
+    "item-c6-second",
+    "item-cap-16",
+    "item-cap-17",
+    "item-l1-exif",
+    "item-l1-xmp",
+    "item-l10",
+    "item-l11-1-last",
+    "item-l11-1-mid",
+    "item-l11-100-last",
+    "item-l11-100-mid",
+    "item-l11-1000-last",
+    "item-l11-1000-mid",
+    "item-l11-100000-last",
+    "item-l11-100000-mid",
+    "item-l12",
+    "item-l13-exif",
+    "item-l13-xmp",
+    "item-l14",
+    "item-l2",
+    "item-l3",
+    "item-l4",
+    "item-l5",
+    "item-l6-exif",
+    "item-l6-xmp",
+    "item-l7-exif",
+    "item-l7-xmp",
+    "item-l8-three",
+    "item-l8-two-10",
+    "item-l8-two-12",
+    "item-l9-gap",
+    "item-l9-reverse",
+    "item-p1",
+    "item-p10",
+    "item-p11-4",
+    "item-p11-5",
+    "item-p11-8",
+    "item-p12-500",
+    "item-p12-huge",
+    "item-p12-one-past",
+    "item-p13",
+    "item-p2-apple",
+    "item-p3",
+    "item-p4-be",
+    "item-p5-ii",
+    "item-p5-mm",
+    "item-p6",
+    "item-p7",
+    "item-p8-off0",
+    "item-p8-off2",
+    "item-p9",
+    "item-s1",
+    "item-s10-exif-first",
+    "item-s10-mime-first",
+    "item-s11-both",
+    "item-s11-second",
+    "item-s2",
+    "item-s3-cdsc-non-primary",
+    "item-s3-exif-is-primary",
+    "item-s3-no-iref",
+    "item-s4",
+    "item-s5-exif",
+    "item-s5-xmp",
+    "item-s6",
+    "item-s7-no-entry",
+    "item-s7-xmp-no-entry",
+    "item-s7-zero-extents",
+    "item-s8",
+    "item-s9-exif-first",
+    "item-s9-mime-first",
+    "item-two-split-over",
+    "item-v1-infe-v0-xmp",
+    "item-v1-infe-v1-xmp",
+    "item-v1-infe-v1-xmp-split",
+    "item-v2-infe-v0-named-exif",
+    "item-v2-infe-v1-application-xml",
+    "item-v3-16-protected-then-gps",
+    "item-v3-16-unlocated-then-gps",
+    "item-v4-16-junk-then-gps",
+    "item-v5-17-valid-gps-last",
+    "item-v6-xmp-decoy-then-split-exif",
+    "item-v7-exif-extent-twice",
+    "item-v7-xmp-extent-twice",
+    "item-v8-issue-cap-hides-the-flag",
+    "item-v9-issue-cap-split",
+    "item-x1",
+    "item-x2-application-xml",
+    "item-x2-charset",
+    "item-x2-empty",
+    "item-x2-text-xml",
+    "item-x2-trailing-space",
+    "item-x2-upper",
+    "item-x3-mime-exif",
+    "item-x3-xmp-type",
+    "item-x4",
+    "item-x5",
+    "item-x6-plain",
+    "item-x6-raw",
+    "item-x7-gzip",
+    "item-x7-x",
+    "item-x8",
+    "item-z1-protected-no-entry",
+    "item-z10-dref-no-extents",
+    "item-z11-duplicate-iloc",
+    "item-z12-both-kinds-over-cap",
+    "item-z2-protected-method-2",
+    "item-z3-exif-open-mime-protected",
+    "item-z3-exif-protected-mime-open",
+    "item-z3-mime-open-exif-protected",
+    "item-z3-mime-protected-exif-open",
+    "item-z4-zero-extent-between",
+    "item-z5-first-exif-no-extents",
+    "item-z6-first-extent-past-eof",
+    "item-z7-second-extent-past-eof",
+    "item-z8-first-extent-length-0",
+    "item-z9-method-2-no-extents",
+    "item-z9-protected-dref",
     "largesize-below-16",
     "largesize-does-not-fit",
     "largesize-meta",
@@ -9702,10 +9833,15 @@ fn heic_boxes_seeds_are_the_builders_byte_for_byte() {
     let mut want: Vec<String> = HEIC_SEEDS.iter().map(|s| s.to_string()).collect();
     want.sort();
     assert_eq!(names, want, "the heic_boxes seed set");
-    let built = heic_shapes::seeds();
+    // SPEC-060's builders, then SPEC-061's item and metadata shapes.
+    let mut built: Vec<(String, Vec<u8>)> = heic_shapes::seeds()
+        .into_iter()
+        .map(|(n, b)| (n.to_string(), b))
+        .collect();
+    built.extend(heic_item_shapes::seeds());
     assert_eq!(built.len(), HEIC_SEEDS.len());
     for (name, bytes) in built {
-        let on_disk = fs::read(dir.join(name)).expect("seed");
+        let on_disk = fs::read(dir.join(&name)).expect("seed");
         assert_eq!(on_disk, bytes, "seed {name} differs from its builder");
     }
 }
@@ -9852,6 +9988,59 @@ fn heic_model_red_proofs() {
         assert!(
             !heic_box_invariants::compare_with(d, |_| {}, true),
             "a 4/8 swap went unnoticed"
+        );
+    }
+}
+
+/// SPEC-061 AC11: the independent join model compares every block and region
+/// the library reads, on every `heic_boxes` seed; a seed with an item to read
+/// is compared (a model that compares nothing is red), and each fault in the
+/// model's join or clamp is caught by the seeds built to expose it.
+#[test]
+fn heic_item_model_agrees_and_its_faults_are_caught() {
+    let dir = root().join("fuzz/seeds/heic_boxes");
+    let seed = |n: &str| fs::read(dir.join(n)).expect("seed");
+    let mut compared = 0usize;
+    for name in HEIC_SEEDS {
+        let d = seed(name);
+        match heic_box_invariants::check_items(&d, 0) {
+            Ok(n) => compared += n,
+            Err(e) => panic!("{name}: {e}"),
+        }
+    }
+    println!(
+        "compared {compared} blocks and regions over {} seeds",
+        HEIC_SEEDS.len()
+    );
+    assert!(compared >= 100, "the model compared only {compared}");
+
+    // Control first: the unfaulted model agrees on the seed; then the fault
+    // makes it disagree.
+    for (fault, name) in [
+        (1u8, "item-l9-gap"),
+        (2, "item-l11-100-last"),
+        (3, "item-z11-duplicate-iloc"),
+        // SPEC-061 fix round 1: the cap counts items, not parsed blocks (V4);
+        // one join pass, so an XMP decoy spends the budget first (V6); an
+        // `infe` of version 0 or 1 is never XMP (V1).
+        (4, "item-v4-16-junk-then-gps"),
+        (5, "item-v6-xmp-decoy-then-split-exif"),
+        (6, "item-v1-infe-v1-xmp"),
+        // Fix round 2: the unread count taken from the issue list, which the
+        // issue cap leaves without the refused item's flag (V8).
+        (7, "item-v8-issue-cap-hides-the-flag"),
+        // Fix round 3: a split item refused under `read` is not counted, so
+        // an issue list that is full hides it (PV3-1).
+        (8, "item-v9-issue-cap-split"),
+    ] {
+        let d = seed(name);
+        assert!(
+            heic_box_invariants::check_items(&d, 0).is_ok(),
+            "{name}: control"
+        );
+        assert!(
+            heic_box_invariants::check_items(&d, fault).is_err(),
+            "{name}: fault {fault} went unnoticed"
         );
     }
 }
