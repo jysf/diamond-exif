@@ -75,7 +75,7 @@ cost:
     session_count: 0
 ---
 
-# SPEC-056: The page: drop, inventory by category, policy preview, download, the `exif-audit` command shown per result, the `file://` guard, the serve script; honest about any format the page cannot strip
+# SPEC-056: The page `diamond-exif/index.html` and its landing card: drop, inventory by category, policy preview, download, the `exif-audit` command shown per result, the `file://` guard, wired into `build.sh`
 
 > **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
 > siblings can declare `depends_on: [SPEC-056]`. Capture **scope** (Context /
@@ -84,11 +84,11 @@ cost:
 
 ## Context
 
-Third spec of STAGE-012: the static page over SPEC-055's package. It is both the demo of the core's claims and a no-install tool, and every result points at the matching `exif-audit` command for a whole folder. Lessons from crustyimg's demo carried in the stage's Design Notes: `wasm-pack build --target web` with no bundler, the package copied into a gitignored `vendor/`, and a page that must be served (ES modules and `instantiateStreaming` fail on `file://`).
+Third spec of STAGE-012: the page over SPEC-055's module, in rust-imaging-demos, built the way the lut-rs page is (one `index.html` loading its `.wasm` by a relative path, copied into `_site/diamond-exif/` by `build.sh`, a card on `site/index.html`). It is both the demo of the core's claims and a no-install tool, and every result points at the matching `exif-audit` command for a whole folder. From crustyimg's demo: the page must be served, since ES modules and `instantiateStreaming` fail on `file://`.
 
 ## Goal
 
-A page (`index.html`, one ES module, one stylesheet) where a visitor drops a JPEG, TIFF/DNG, PNG or WebP file, sees its inventory and findings grouped by the same categories and severities as `exif-audit --json`, previews a strip policy, downloads the stripped copy, and sees the equivalent `exif-audit` command; plus a `file://` guard that says why it cannot run, and a small `node:http` serve script that sends `.wasm` as `application/wasm`.
+A page `diamond-exif/index.html` where a visitor drops a JPEG, TIFF/DNG, PNG or WebP file, sees its inventory and findings grouped by the same categories and severities as `exif-audit --json`, previews a strip policy, downloads the stripped copy, and sees the equivalent `exif-audit` command; plus a `file://` guard that says why it cannot run, the `build.sh` copy step and a landing-page card.
 
 ## Inputs
 
@@ -134,8 +134,8 @@ happen, they should create a new spec (in this stage's backlog), not
 expand this one.
 
 - Upload, storage, analytics, cookies or telemetry
-- Any format or operation the audit does not mark strippable; `set` operations; HEIC
-- The deploy and its smoke test (SPEC-057)
+- Any format or operation the audit does not mark strippable; `set` operations; HEIC strip
+- The smoke test (SPEC-057)
 - Pricing or compliance pages from design §10
 
 ## Notes for the Implementer

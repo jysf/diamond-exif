@@ -75,7 +75,7 @@ cost:
     session_count: 0
 ---
 
-# SPEC-057: Pages deploy gated on a headless-Chrome smoke test whose stripped output is checked by ExifTool
+# SPEC-057: Smoke test in rust-imaging-demos' Pages build: headless Chrome strips a fixture per format through the page, ExifTool checks the downloads; red blocks the deploy
 
 > **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
 > siblings can declare `depends_on: [SPEC-057]`. Capture **scope** (Context /
@@ -84,11 +84,11 @@ cost:
 
 ## Context
 
-Last spec of STAGE-012. A page that renders but cannot instantiate its wasm, or strips wrongly, must not deploy. The check uses a reader other than the engine: ExifTool, pinned and sha256-verified in CI as the oracle jobs already do (13.55). crustyimg's `.github/workflows/pages.yml` is the precedent.
+Last spec of STAGE-012. A page that renders but cannot instantiate its wasm, or strips wrongly, must not deploy. rust-imaging-demos' `pages.yml` already builds on every PR and deploys `_site/` only from `main`, with no test step; this spec adds one to the build job, before the upload. The check uses a reader other than the engine: ExifTool, pinned and sha256-verified as diamond-exif's oracle jobs do (13.55). crustyimg's `.github/workflows/pages.yml` is the smoke-test precedent.
 
 ## Goal
 
-A GitHub Pages workflow that deploys only after a headless-Chrome smoke test loads the served page, strips one fixture per format through the UI, and checks each downloaded file with ExifTool: the bytes equal native `exif_core::strip` for the same file and policy, and ExifTool shows none of what the policy removed. The smoke test also runs on every PR that touches the page, the bindings or `src/`, and a red run blocks the deploy.
+A smoke test in rust-imaging-demos' Pages build that serves `_site/`, loads the diamond-exif page in headless Chrome, strips one fixture per format through the UI, and checks each downloaded file with ExifTool: the bytes equal native `exif_core::strip` for the same file and policy, and ExifTool shows none of what the policy removed. It runs on every PR (and so on every exif-core pin bump), and a red run blocks the deploy.
 
 ## Inputs
 
@@ -135,7 +135,8 @@ expand this one.
 
 - A custom domain
 - Cross-browser coverage beyond headless Chrome
-- Any change to the existing oracle jobs beyond reusing their ExifTool install
+- Smoke tests for the other demos in that repo
+- Any change to diamond-exif's own oracle jobs
 
 ## Notes for the Implementer
 

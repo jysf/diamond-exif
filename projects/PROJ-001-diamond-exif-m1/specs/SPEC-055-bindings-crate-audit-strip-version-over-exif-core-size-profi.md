@@ -75,7 +75,7 @@ cost:
     session_count: 0
 ---
 
-# SPEC-055: Bindings crate: `audit`, `strip`, `version` over exif-core; size profile (fat LTO, one codegen unit, strip; `wasm-opt` measured, not assumed); Node round-trip test; wasm32 check in CI
+# SPEC-055: Demo crate `rust-imaging-demos/diamond-exif/`: `audit`, `strip`, `version` over a pinned exif-core; `.wasm` size under the workspace profile, with and without `wasm-opt`; a round-trip check that strip output equals native; a wasm32 build check in diamond-exif's CI
 
 > **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
 > siblings can declare `depends_on: [SPEC-055]`. Capture **scope** (Context /
@@ -84,11 +84,11 @@ cost:
 
 ## Context
 
-Second spec of STAGE-012. The glue between exif-core and the page: the core keeps its API, its empty dependency tree and its `include` list, and the bindings carry no logic of their own. The entry points already exist in the core: the audit/report path behind `exif-audit --json`, `exif_core::strip` and `sanitize`, and the DEC-009 presets on `StripPolicy` (`Gps`, `GpsAndDevice`, `AllPii`, `All`, `Everything`, `Custom`). A panic in wasm kills the page's instance, so the no-panic contract matters more here than natively. Closes the wasm32 build check left open in `guidance/questions.yaml` (`Who owns Rust CI jobs`).
+Second spec of STAGE-012. The glue between exif-core and the page, built as a workspace member in jysf/rust-imaging-demos (`diamond-exif/`, beside `lut-rs/`), in the export style SPEC-054 picks. The core keeps its API, its empty dependency tree and its `include` list, and the demo crate carries no logic of its own. The entry points already exist in the core: the audit/report path behind `exif-audit --json`, `exif_core::strip` and `sanitize`, and the DEC-009 presets on `StripPolicy` (`Gps`, `GpsAndDevice`, `AllPii`, `All`, `Everything`, `Custom`). rust-imaging-demos has no tests yet, so the round-trip check is its first. The wasm32 build check in this repo's CI closes the item left open in `guidance/questions.yaml` (`Who owns Rust CI jobs`).
 
 ## Goal
 
-A bindings crate exposing `audit(bytes)` (the same report JSON `exif-audit --json` gives), `strip(bytes, policy)` (bytes plus preview) and `version()`, returning `Result<_, JsError>`; a Node round-trip test run through plain `cargo test` with the wasm test runner showing strip output byte-identical to native; a wasm32 build check in CI; and the `.wasm` size measured under the release profile, with and without `wasm-opt`.
+A `cdylib` crate in rust-imaging-demos exposing `audit` (the same report JSON `exif-audit --json` gives), `strip` (bytes plus preview, by policy) and `version`, with every failure a typed error the page can show; a round-trip check in that repo's CI showing wasm strip output byte-identical to native exif-core; the `.wasm` size measured under the workspace profile, with and without `wasm-opt`; and a wasm32 build check in diamond-exif's CI.
 
 ## Inputs
 
@@ -135,8 +135,8 @@ expand this one.
 
 - Any change to exif-core's API, dependencies or `include` list
 - A Web Worker or a size fight borrowed from crustyimg before a measurement asks for one
-- `set` operations, HEIC
-- The page (SPEC-056) and the deploy (SPEC-057)
+- `set` operations, HEIC strip
+- The page (SPEC-056) and the smoke test (SPEC-057)
 
 ## Notes for the Implementer
 

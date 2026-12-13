@@ -75,7 +75,7 @@ cost:
     session_count: 0
 ---
 
-# SPEC-054: DEC: the bindings crate's home, the scope amendment (M1 or M2), Pages hosting, the pinned `wasm-bindgen` dependency, a write surface ahead of the CLI
+# SPEC-054: DEC: the demo's home in rust-imaging-demos and how a spec here ships through a PR there, M1 or M2, the exif-core pin, the export style (raw `extern "C"` as lut-rs does, or `wasm-bindgen`) against the no-unsafe rule, a write surface ahead of the CLI
 
 > **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
 > siblings can declare `depends_on: [SPEC-054]`. Capture **scope** (Context /
@@ -84,16 +84,17 @@ cost:
 
 ## Context
 
-STAGE-012's first spec, and the stage does not start any other spec until it lands. The PROJ-001 brief puts "workspace promotion, `exif-pro` and the site" out of scope as M2, and design §10 says the site has no JS; this stage needs JS and a second crate. It also gives users a stripped file before the CLI writes anything (`exif-audit` only reports).
+STAGE-012's first spec, and the stage does not start any other spec until it lands. On 2026-12-13 jysf created jysf/rust-imaging-demos (browser demos of pure-Rust imaging libraries, one Pages site, the lut-rs demo first) and moved this demo there; the stage's Design Notes record that repo's pattern. The move takes the page, JS and the demo crate out of this repo, which shrinks the original scope question: the PROJ-001 brief puts the site in M2 and design §10 says it has no JS, but this repo now gains only a wasm32 build check. It also gives users a stripped file before the CLI writes anything (`exif-audit` only reports).
 
-Facts that changed since the stage was written (2026-11-24), checked at frame on 2026-12-07:
-- SPEC-039 shipped on 2026-11-27 (STAGE-010), so `exif-audit` previews JPEG, TIFF/DNG, PNG and WebP as strippable; the stage's day-one condition is met.
-- exif-core is on crates.io (0.2.0-alpha.2, DEC-024). The bindings crate can depend on it by path or by an exact published version; the stage text predates that choice.
-- `cargo build --lib --release --target wasm32-unknown-unknown` with rustup's stable toolchain still succeeds unchanged (2.3 s). `wasm-pack` (Homebrew), `wasm-bindgen` and `wasm-bindgen-test-runner` (`~/.cargo/bin`) are installed on the dev host; their versions are a design-time probe, not recorded here.
+Questions the move raises, found at re-scope (2026-12-13):
+- Work crosses repos: specs, handoffs and verify live here; code lands as PRs in rust-imaging-demos.
+- Pin form: exif-core is on crates.io (0.2.0-alpha.2, DEC-024); rust-imaging-demos' CLAUDE.md prescribes a git `rev` for lut-rs, which is not published.
+- Export style: lut-rs uses raw `extern "C"` exports with `#[unsafe(no_mangle)]` and JSON in memory, no `wasm-bindgen`. This project's non-negotiables include `#![forbid(unsafe_code)]` everywhere; whether that binds a demo crate in another repo, and whether `unsafe(no_mangle)` is acceptable there, is this DEC's call.
+- `panic = "abort"` in that workspace's release profile: a panic traps the instance.
 
 ## Goal
 
-A DEC (number assigned at design; DEC-026 was the latest on 2026-12-11) that settles: M1 or M2 for this stage, with the brief and design §10 amendment text; where the bindings crate lives (separate package or an early workspace) and whether it depends on exif-core by path or by an exact crates.io version; GitHub Pages hosting; the exact `wasm-bindgen` pin, wasm-only; and whether a page that writes stripped files may ship ahead of a CLI that only reports.
+A DEC (number assigned at design; DEC-026 was the latest on 2026-12-11) that settles: the home in rust-imaging-demos and the cross-repo cycle (who opens the PR there, what verify reads, how the spec records it); M1 or M2 for this stage, with any brief or design §10 note; the exif-core pin form; the export style and its relation to the no-unsafe rule; and whether a page that writes stripped files may ship ahead of a CLI that only reports.
 
 ## Inputs
 
@@ -138,9 +139,10 @@ Explicit scope limits. If the implementer thinks any of these need to
 happen, they should create a new spec (in this stage's backlog), not
 expand this one.
 
-- Any code, the page, or the bindings API beyond naming its three entry points
+- Any code, the page, or the export ABI beyond naming the three entry points
+- Changes to rust-imaging-demos' shared files (workspace, `build.sh`, `pages.yml`) beyond saying which spec makes them
 - An npm package
-- A combined demo with crustyimg and irradiance: a separate repo later, consuming this page's package, not part of this stage
+- Moving irradiance-demo or crustyimg's demo into rust-imaging-demos, or the combined demo
 - The rest of the design §10 site
 
 ## Notes for the Implementer
