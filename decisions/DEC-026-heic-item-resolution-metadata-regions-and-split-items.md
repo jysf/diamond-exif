@@ -32,7 +32,7 @@ tags:
 ---
 # DEC-026: HEIC item resolution, metadata regions and split items
 
-**Status: proposed (SPEC-061 design, 2026-12-09). Accepted when SPEC-061 merges.** jysf chose the split-item rule (a caller buffer) at design on 2026-12-09.
+**Status: accepted (proposed at the SPEC-061 design, 2026-12-09; accepted when PR #106 merged).** jysf chose the split-item rule (a caller buffer) at design on 2026-12-09.
 
 ## Decision
 
@@ -193,4 +193,4 @@ The build decided these where the text above was silent. Each was measured where
 
 ## Amendment (2026-12-16, SPEC-064): no new difference
 
-**Status: proposed (accepted when SPEC-064 merges).** The SPEC-064 design proposed a difference 11 here, for a non-zero `iloc` base of a size other than 4 or 8, which we would have decoded and ExifTool 13.55 takes as 0. The SPEC-064 verify showed that decoding reads less than ExifTool when the extents are absolute offsets beside such a base, and jysf chose (2026-12-16) to take the base as 0 as ExifTool does (DEC-025, amendment of 2026-12-16). There is therefore no difference 11, and the list stays at ten.
+**Status: accepted (proposed at the SPEC-064 verify, 2026-12-16; accepted when PR #107 merged, 2026-12-16).** The SPEC-064 design proposed a difference 11 here, for a non-zero `iloc` base of a size other than 4 or 8, which we would have decoded and ExifTool 13.55 takes as 0. The SPEC-064 verify showed that decoding reads less than ExifTool when the extents are absolute offsets beside such a base, and jysf chose (2026-12-16) to take the base as 0 as ExifTool does (DEC-025, amendment of 2026-12-16). There is therefore no difference 11, and the list stays at ten.
