@@ -109,10 +109,20 @@ cost:
       duration_minutes: 19
       recorded_at: 2026-12-17
       notes: "Verify round 2 cost from the harness agent result (final task notification): 229,758 subagent tokens, 84 tool uses, 1,103,830 ms (19 min, rounded up). Punch list: 1 L (QuickTime GPS atoms in moov read by ExifTool, uncounted), 3 S. estimated_usd left null."
+    - cycle: build
+      handoff: HANDOFF-177
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 160287
+      estimated_usd: null
+      duration_minutes: 34
+      recorded_at: 2026-12-17
+      notes: "Fix round 2 cost from the harness agent result (final task notification): 160,287 subagent tokens, 51 tool uses, 2,034,914 ms (34 min, rounded up). estimated_usd left null."
   totals:
-    tokens_total: 1116945
+    tokens_total: 1277232
     estimated_usd: 0.00
-    session_count: 4
+    session_count: 5
 ---
 
 # SPEC-062: HEIC read parity against ExifTool: sips + ExifTool fixtures (both byte orders, GPS, XMP), code-built ICC, records, comparator rows, divergences, live and replay comparison, replay-and-perturb red-proof (applies the SPEC-031/034 apparatus; the mutated-copy red-proofs are SPEC-065)

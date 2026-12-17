@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 160287               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 34
   branch: chore/spec-062-heic-read-parity
   pr: 108
   completed_at: 2026-12-17               # YYYY-MM-DD
-  notes: "tokens_total and duration are null: the orchestrator records them from the harness result; the agent does not estimate. "                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Fix round 2 cost from the harness agent result (final task notification): 160,287 subagent tokens, 51 tool uses, 2,034,914 ms (34 min, rounded up). estimated_usd left null."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-177: HEIC read parity against ExifTool (SPEC-062) (build, fix round 2)
