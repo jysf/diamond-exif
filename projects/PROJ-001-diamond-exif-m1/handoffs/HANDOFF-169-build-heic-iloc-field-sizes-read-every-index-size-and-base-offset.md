@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-16
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-064
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: harness
+  tokens_total: null               # the orchestrator records it from the harness; none estimated here
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  branch: chore/spec-064-heic-iloc-field-sizes
+  pr: "107"
+  completed_at: 2026-12-16
+  notes: "tokens_total and duration are left null on purpose: the orchestrator records them from the harness. Nothing estimated."
+  synced_at: null
 ---
 
 # HANDOFF-169: HEIC iloc field sizes (SPEC-064) (build, fix round 1)
@@ -170,10 +169,60 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-064-heic-iloc-field-sizes`, PR #107.
+- **Completed at:** 2026-12-16
+- **All acceptance criteria met?** yes.
+- **SHAs:** red `29b583ee`, green `21b7df1f` (then a lint-only edit and this handback in the commit that follows).
+
+**1. Red failures (at `29b583ee`, old walker, ExifTool 13.55, `DIAMOND_EXIF_REQUIRE_ORACLE=1`)**
+- `heic_walk::nonstandard_base_and_index_sizes_are_read`: `assertion left == right failed: v0 base_offset_size 1  left: 3  right: 0`.
+- `heic_walk::wide_base_and_index_decode`: `v1 size 12 lead [] value 40: base  left: 40  right: 0`.
+- `heic_metadata::iloc_size_rows_fi1_to_fl1`: `f-b2-base-2-nonzero: read_with: block count  left: 1  right: 0`.
+- `heic_items_oracle::heic_items_records_replay`: `assertion left == right failed: sections` (FB7 and FB8 not recorded yet).
+- `heic_items_oracle::heic_items_oracle_live`: `f-b2-base-2-nonzero: J1 our reading: ours Ours { artists: ["Tester"], ... }, want Ours { artists: [], ...`, and the same J3 agree line for FB3 and FB4.
+- `heic_items_oracle::committed_records_match_live`: `the committed record is stale (run \`just oracle-record\`)`.
+- `heic_items_oracle::red_j3_a_decoded_nonstandard_base_misses_b7_and_b8`: `no section f-b7-base-2-absolute`.
+- `heic_items_oracle::stderr_uninitialized_value_is_tolerated_only_when_declared`: `assertion failed: heic_item_judge::stray_stderr(uninit, false)` (the red commit has the old tolerance for every row).
+- `heic_items_oracle::a_row_without_the_flag_fails_on_the_uninitialized_value_line`: `an undeclared uninitialized-value line must fail: Reading { lines: [] }`.
+- `fuzz_layout::heic_model_agrees_with_the_walker_on_every_seed`: `iloc-base-size-12-overflow-absolute: the model and the walker disagree`.
+- `fuzz_layout::heic_item_model_agrees_and_its_faults_are_caught`: `iloc-base-size-12-overflow-absolute: extraction issues differ (join true): library ["EmptyItem { item_id: 2 }", "EmptyItem { item_id: 3 }"], model []`.
+- `fuzz_layout::heic_model_decoded_base_is_caught_by_the_base_seeds` and `heic_model_old_size_rule_is_caught_by_the_size_seeds`: `iloc-base-size-2-nonzero: control`; `heic_harness_holds_on_every_seed_prefix_and_flip`: `the walker disagrees with the independent model`.
+
+**2. The change**
+- P1: `src/heic/walk.rs` `read_loc_entry` (about line 964): the base field is read with `Cur::field` (entry stays aligned) and its value is used only at size 0, 4 or 8; otherwise 0. The index is unchanged. `NonstandardIlocFieldSize` stays.
+- Fuzz model: `fuzz/shared/heic_box_invariants.rs` `iloc` takes the base as 0 at a nonstandard size, written independently; new planted fault `decode_base` and `compare_decoding_base` (cfg(test)). Test `fuzz_layout::heic_model_decoded_base_is_caught_by_the_base_seeds` (control first: unplanted model agrees; the planted model disagrees on eight seeds and agrees on eight whose base is 0 or standard).
+- Judge rows: FB2 to FB4 `Agree`, our reading empty; FB7 (2-byte base 40, absolute offset) and FB8 (12-byte zero-led base `u64::MAX - 15`, absolute offset) added as `Agree`, both Artist. `Rel::OursReadsMore` doc no longer names difference 11. `heic_metadata.rs` row count 21 to 23, FB7 and FB8 in the group list.
+- Seeds: `iloc-base-size-2-absolute`, `iloc-base-size-12-overflow-absolute` (builders in `heic_shapes.rs`) and, from the rows, `item-f-b7-base-2-absolute`, `item-f-b8-base-12-overflow-absolute`. 214 to 218.
+- Tests: `red_j3_difference_11_flipped_to_agree` replaced by `red_j3_a_decoded_nonstandard_base_misses_b7_and_b8` (control first); `nonstandard_base_and_index_sizes_are_read` and `wide_base_and_index_decode` updated (base is 0 at every nonstandard size, exactly one issue, entry stays aligned).
+- P2: `Row::uninit_stderr` flag (set on FO1 only); `heic_item_judge::stray_stderr(stderr, tolerate)`, `read_file(path, uninit_stderr)`. Tests: `stderr_uninitialized_value_is_tolerated_only_when_declared` (pure, control first), `only_the_offset_size_row_declares_uninitialized_stderr`, `a_row_without_the_flag_fails_on_the_uninitialized_value_line` (live, control first).
+- Nit: `src/error.rs` `size` doc "1 to 15, not 4 or 8"; the variant doc now says the base is taken as 0.
+- Docs: difference 11 removed from the CHANGELOG line, code comments and the `Rel` doc; CHANGELOG now says 23 rows, 31 seeds.
+
+**3. Mutants (formed in scratch, reverted)**
+- Decode a nonstandard base (round 1 rule), in the walker: fails `heic_walk::nonstandard_base_and_index_sizes_are_read`, `heic_walk::wide_base_and_index_decode`, `heic_metadata::iloc_size_rows_fi1_to_fl1`, `heic_items_oracle::{heic_items_records_replay, heic_items_oracle_live}`, the five `fuzz_layout` heic model tests, and `heic_items_oracle::red_j3_a_decoded_nonstandard_base_misses_b7_and_b8` (its library-reading lines).
+- The old refusal (return after recording a base or index issue): fails `heic_metadata::iloc_size_rows_fi1_to_fl1` and `heic_walk::{nonstandard_base_and_index_sizes_are_read, wide_base_and_index_decode, base_and_index_both_nonstandard_give_two_issues_in_order}`.
+- P2 tolerance for every row, in `stray_stderr`: fails `stderr_uninitialized_value_is_tolerated_only_when_declared` and `a_row_without_the_flag_fails_on_the_uninitialized_value_line`. With `Row::new` defaulting the flag to true: fails `only_the_offset_size_row_declares_uninitialized_stderr`. Gap: a `read_bytes` that passes `true` for every row is not caught by a named test (the record would still be made; nothing asserts which flag it used).
+
+**4. Existing expectations that changed**
+- FB2, FB3, FB4: `Rel::OursReadsMore(11)` to `Agree`; our artists empty (was `Tester`); issues `[NonstandardIlocFieldSize, ExifOffsetOutOfRange]` (the Exif offset read from the wrong bytes is past the item, not in the old table); warn mapping `("Invalid EXIF header", "ExifOffsetOutOfRange")` (was `"none"`). The handoff said "issue only"; the second issue is what the walker records, and the warn mapping follows it.
+- `heic_walk` two tests: base expectation 0, absolute `offset` not `base + offset`, one issue.
+- `heic_metadata` row count 21 to 23; `fuzz_layout` `HEIC_SEEDS` 214 to 218.
+
+**5. AC4 evidence**
+- `git diff --stat origin/main -- tests/oracle-fixtures tests/golden fuzz/seeds`: additions only (the four new seeds; `records.txt` +4 lines).
+- `records.txt` against `ec505429`: `1 file changed, 4 insertions(+)`, the sections `f-b7-base-2-absolute` and `f-b8-base-12-overflow-absolute` only.
+- `just oracle-record` run twice: no diff the second time. No existing record section changed.
+
+**6. Decided where the DEC is silent**
+- FB2 to FB4 issue list includes `ExifOffsetOutOfRange` (above).
+- FB8's base is `u64::MAX - 15` in 12 bytes (zero-led, low 8 bytes overflow when added to any offset).
+- Proposed wording for DEC-025's amendment, if the orchestrator wants it explicit: "A base of a size other than 0, 4 or 8 has its bytes read and its value is 0; the wrong place it then reads can add `ExifOffsetOutOfRange`."
+
+**7. Gates (run after the last code edit; the commit after them changes only this handback, the spec and the timeline)**
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 2122 passed, 0 failed, 30 ignored (the pre-existing `#[ignore]`s), 0 `SKIP`.
+- `just lint`, `just lint-fuzz` (tree clean after), `cargo fmt --check`, `cargo +stable clippy --all-targets -- -D warnings`, `just forbid-unsafe`, `just validate` (63 artifacts): all pass.
+- `just fuzz-smoke heic_boxes`: `Done 44752 runs in 61 second(s)`, no crash (run before a lint-only test-support edit; no fuzz code changed after).
+- Seeds in `fuzz/seeds/heic_boxes`: 218; `git status --short fuzz/seeds fuzz/Cargo.lock` is empty after commit.
 
 ### Cost self-report
 
@@ -181,27 +230,26 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the orchestrator records it from the harness
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to me; not estimated
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - FB2 to FB4 also expect `ExifOffsetOutOfRange` (see Execution notes 4).
+  - The red commit carries the old P2 tolerance in `stray_stderr`, so P2's tests are red there; the green commit fixes it.
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — "Issue only" for FB2 to FB4: the walker also records `ExifOffsetOutOfRange`; found at the live run.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the clippy lint right after writing the new boolean helper, and `touch` a file restored from a backup before the next cargo run.
