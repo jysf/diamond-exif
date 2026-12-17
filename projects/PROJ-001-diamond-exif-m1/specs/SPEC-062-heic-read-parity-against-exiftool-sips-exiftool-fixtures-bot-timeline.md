@@ -10,5 +10,6 @@ Cycle prompts live in `prompts/SPEC-062-<cycle>.md`.
 - [x] frame — 2026-12-11 (claude-opus-5-5): framed at the SPEC-061 ship; split by jysf on 2026-12-16 (mutated-copy red-proofs to SPEC-065, iloc field sizes to SPEC-064 first)
 - [x] design — 2026-12-16 (claude-opus-5-5): measured on eb3e309 with ExifTool 13.55 and sips (macOS 26.6.2): six sips + ExifTool fixtures committed (both byte orders, other values, tiled grid, XMP only, Exif removed), all agreeing on the 20 selectors; the several-Exif model is WebP's, by item ID; header shapes H1–H5, ICC C1–C2, XMP X1–X2; 218 seeds: 210 agree, 8 are DEC-026 differences (the 3 reads-less ones counted); T1 pinned for SPEC-066
 - [x] build — HANDOFF-173 (claude-sonnet-5-5): 61 fixtures, 218 seeds, 280 records, 30 pinned entries (5 questions), 28-row warning table, perturb red-proof; no reader bug; spec table wrong in 4 places (see handback)
-- [ ] verify
+- [x] verify — HANDOFF-174 (claude-opus-5-5): ⚠ PUNCH LIST at 925b4f6 (handback 027ba27); L: XMP in a top-level uuid box and moov/udta/XMP_ read by ExifTool, uncounted (jysf: SPEC-067, before SPEC-063); S: wildcard pin never shown red, difference 7 partial read not pinned, an unrecorded reads-more idat shape; fallback to be shared
+- [ ] build (fix round 1) — HANDOFF-175 (claude-sonnet-5-5)
 - [ ] ship

@@ -6,19 +6,19 @@
 task:
   id: SPEC-062
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 49
       recorded_at: 2026-12-16
       notes: "Build cost from the harness agent result (final task notification): 370,515 subagent tokens, 87 tool uses, 2,889,285 ms (49 min, rounded up). estimated_usd left null."
+    - cycle: verify
+      handoff: HANDOFF-174
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 264371
+      estimated_usd: null
+      duration_minutes: 45
+      recorded_at: 2026-12-17
+      notes: "Verify cost from the harness agent result (final task notification): 264,371 subagent tokens, 96 tool uses, 2,690,930 ms (45 min, rounded up). Punch list: 1 L (XMP in a top-level uuid box and moov/udta/XMP_ read by ExifTool, uncounted), 3 S. estimated_usd left null."
   totals:
-    tokens_total: 370515
+    tokens_total: 634886
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-062: HEIC read parity against ExifTool: sips + ExifTool fixtures (both byte orders, GPS, XMP), code-built ICC, records, comparator rows, divergences, live and replay comparison, replay-and-perturb red-proof (applies the SPEC-031/034 apparatus; the mutated-copy red-proofs are SPEC-065)
@@ -257,3 +267,17 @@ All in `tests/heic_oracle.rs` unless named otherwise. Each is written red first,
 - **The 218 seeds take about a minute live.** One ExifTool run per file is fine. The replay is the default path.
 - **`sips-exif-xmp.heic`'s packet has `dc:creator` and no CreatorTool.** Expect a pinned XMP divergence there, not a dropped selector.
 - **If a measurement contradicts this spec's table,** the record wins. Report it in the handback, under "Decided where the spec is wrong".
+
+
+## Changed at the verify (2026-12-17)
+
+Verify round 1 (HANDOFF-174, ⚠ punch list at `925b4f65`) found one L item and three S items, and confirmed the build's four corrections to the measured table. DEC-026's text for differences 1 and 7 is reworded, and its amendment of 2026-12-17 is proposed.
+
+- **XMP outside items (L).** ExifTool reads XMP from a top-level XMP `uuid` box and from `moov/udta/XMP_`. We locate nothing there, and `unread_items()` stays 0. jysf chose (2026-12-17) a spec of its own, SPEC-067, before SPEC-063. Here:
+  - add shapes `heic-uuid-xmp` and `heic-moov-udta-xmp`;
+  - pin them under a new question id;
+  - name them, beside `heic-tiff-ifd-without-next-pointer`, as the uncounted exceptions the reads-less test allows, each with the spec that removes it (SPEC-067, SPEC-066).
+- **The wildcard pin is shown red (S).** A perturb test over the pinned fixtures (`HEIC_PINS`) perturbs our value, sets our value to `None`, and perturbs ExifTool's value. Each must name exactly that selector, control first.
+- **Difference 7's partial read is pinned (S).** `heic-exif-zero-extent-between` must record exactly the 10 IFD0 selectors, equal to `heic-exif-basic`'s. A missing one fails.
+- **A reads-more shape DEC-026 did not record (S).** `iloc` v2, method 1, two `idat` boxes: ExifTool warns "ExifIFD pointer references previous EXIF directory" and prints no ExifIFD selector. Add the shape, pin it, and add a question entry (DEC-026 amendment of 2026-12-17).
+- **The numeric fallback is shared (S, the verifier's recommendation).** FLOAT falls back to RATIONAL and signed to unsigned, in `read_one` for every format, not only HEIC. The verifier measured 2,190 passed with no record changed.

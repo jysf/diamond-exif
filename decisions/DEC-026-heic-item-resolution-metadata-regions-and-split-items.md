@@ -129,13 +129,13 @@ Measured:
 
 Differences 1 to 8 read at least as much as ExifTool, or differ only in a warning, except difference 6 under `read`, which reads less and always counts in `unread_items()`. Differences 9 and 10 read less, are bounded by design, and always count in `unread_items()`, with their issue when the list has room. SPEC-063 must treat a non-zero `unread_items()` as metadata present but unread.
 
-1. A duplicate `infe` ID with an `Exif` entry is also tried as Exif. ExifTool reads it only as XMP when the other entry is `mime` `application/rdf+xml`.
+1. A duplicate `infe` ID with an `Exif` and a `mime` `application/rdf+xml` entry is read as both. ExifTool treats it as XMP only: when the bytes are Exif it reads nothing, and warns "Item info entries are out of order" and "[minor] Empty XMP". We read every Exif selector, and locate an XMP region ExifTool cannot parse (reworded at the SPEC-062 verify, 2026-12-17).
 2. An XMP item with a content encoding is located, not inflated. ExifTool inflates `deflate`. The audit (SPEC-063) can flag the region as encoded.
 3. A data reference index other than 0 gives `UnsupportedItemLocation`. ExifTool is silent. Neither reads.
 4. A 2-byte Exif item gives `ExifOffsetOutOfRange`. ExifTool warns "Invalid XMP". Neither reads.
 5. A second Exif item gives `ExtraExif`. ExifTool is silent and reads both, as we do.
 6. `read` (no buffer) does not read a split item; `read_with` does. Under `read` the item gets `FragmentedItem` and counts in `unread_items()`. The parity and audit paths use `read_with`.
-7. An extent of length 0 first, or between two end-to-end extents, is skipped and the rest read; ExifTool reads nothing (build clarification 6).
+7. A length-0 extent is skipped and the extents after it are read. ExifTool stops at the first length-0 extent and reads only the extents before it, wherever the empty extent points. When it is first, ExifTool reads nothing. When it sits between two extents, the TIFF is cut there: ExifTool reads the tags whose data lies before the cut, with the same values as ours, and warns "Bad ExifIFD directory" or "Bad GPSInfo SubDirectory start". We read a superset. A length-0 extent last changes nothing on either side (build clarification 6; reworded at the SPEC-062 verify, 2026-12-17).
 8. A first extent starting past the end is skipped and the rest read; ExifTool reads nothing (build clarification 6).
 9. **Reads less, flagged.** A valid Exif item after 16 parsed blocks is not read; it gets `TooManyExifBlocks`. ExifTool reads it. Sixteen bare 8-byte TIFF headers count as parsed blocks, so a 192-byte decoy is enough to push a later GPS item over the cap. It is flagged and counted.
 10. **Reads less, flagged.** A split item whose join would pass the budget is not read; it gets `ItemTooLarge`. ExifTool reads it: an extent listed twice over more than half the file; an XMP item whose bytes exceed what is left; a split junk Exif item that uses up the budget before a split Exif item. The two passes protect Exif only from XMP decoys.
@@ -176,7 +176,7 @@ The build decided these where the text above was silent. Each was measured where
 4. **A content encoding with several qualifying `infe`** is the last one's. **An item that is both Exif and XMP** gets one location issue, and both kinds share the joined bytes. **An item with no `iloc` entry** takes its issue offset from its first `infe` box.
 5. **Two `iloc` entries for one ID** give the walker's `DuplicateItem`, and the last wins (Z11; ExifTool reads the later).
 6. **Extents ExifTool refuses where we read the rest** (recorded differences 7 and 8; each reads more):
-   - **Difference 7:** ExifTool reads nothing from the item when its first extent has length 0 (Z8), or when a length-0 extent sits between two end-to-end extents (Z4). We skip the empty extent and read the rest, so in Z4 the item stays one borrowed slice.
+   - **Difference 7:** ExifTool reads only the extents before the first length-0 extent. In Z8 the empty extent is first, so it reads nothing. In Z4 the extent before the empty one holds 10 bytes, not a TIFF, so it reads nothing there either; with a whole IFD0 before the cut (SPEC-062's `heic-exif-zero-extent-between`) it reads IFD0. We skip the empty extent and read the rest, so in Z4 the item stays one borrowed slice (reworded at the SPEC-062 verify).
    - **Difference 8:** ExifTool reads nothing when the first extent starts past the end (Z6). We read the later extents.
    - **Not a difference:** a later extent past the end is skipped, and ExifTool still reads the rest (Z7).
 7. **`infe` versions 0 and 1** are never Exif (no item type), but are XMP when their content type is exactly `application/rdf+xml` (reworded at the SPEC-061 verify: the build said never XMP, which read less than ExifTool).
@@ -194,3 +194,11 @@ The build decided these where the text above was silent. Each was measured where
 ## Amendment (2026-12-16, SPEC-064): no new difference
 
 **Status: accepted (proposed at the SPEC-064 verify, 2026-12-16; accepted when PR #107 merged, 2026-12-16).** The SPEC-064 design proposed a difference 11 here, for a non-zero `iloc` base of a size other than 4 or 8, which we would have decoded and ExifTool 13.55 takes as 0. The SPEC-064 verify showed that decoding reads less than ExifTool when the extents are absolute offsets beside such a base, and jysf chose (2026-12-16) to take the base as 0 as ExifTool does (DEC-025, amendment of 2026-12-16). There is therefore no difference 11, and the list stays at ten.
+
+## Amendment (2026-12-17, SPEC-062): one more reads-more shape, and XMP outside items
+
+**Status: proposed (accepted when SPEC-062 merges).** The SPEC-062 verify (HANDOFF-174) re-measured differences 1 and 7; their wording above is corrected. It also measured two things this DEC did not cover:
+
+- **Not numbered, we read more:** with `iloc` version 2, construction method 1, and two `idat` boxes, ExifTool warns "ExifIFD pointer references previous EXIF directory" and prints none of the ExifIFD selectors; we read all 20. The same layout with `iloc` version 1 agrees. It looks like an address collision inside ExifTool. Pinned in SPEC-062 with a question entry.
+- **XMP outside items, ExifTool reads more, uncounted today:** ExifTool reads XMP (CreatorTool, and GPS in `XMP-exif`) from a top-level `uuid` box with the XMP UUID `BE7ACFCB-97A9-42E8-9C71-999491E3AFAC` (before or after `meta`, or with no `meta`), and from `moov/udta/XMP_`. The walker does not enter `uuid` or `moov` (DEC-025), so we locate nothing and `unread_items()` stays 0. jysf chose on 2026-12-17 to locate both in a spec of their own, which must ship before SPEC-063 wires HEIC into the audit. SPEC-062 pins the two shapes as a named exception that the new spec removes. Measured to agree, as neither tool reads them: `moov/uuid`, `moov/udta/meta/XMP_`, a top-level `udta/XMP_`, and a `meta`/`xml ` box.
+
