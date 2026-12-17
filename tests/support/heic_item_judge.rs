@@ -266,7 +266,7 @@ pub fn read_file(path: &std::path::Path) -> Result<Reading, String> {
         // nothing is recorded from them; any other stderr text still fails.
         let stray = tools::decode_lossless(&out.stderr)
             .lines()
-            .any(|l| !l.trim().is_empty() && !l.contains("uninitialized value"));
+            .any(|l| !l.trim().is_empty() && !l.starts_with("Use of uninitialized value"));
         if !out.status.success() || stray {
             return Err(format!(
                 "{}: exiftool run {run} exited {} with stderr {:?}",

@@ -1291,7 +1291,12 @@ fn nonstandard_base_and_index_sizes_are_read() {
                     let e = l.extents()[0];
                     assert_eq!((e.offset, e.length), (40 + k, 10 + k), "{what}");
                     assert_eq!(e.absolute(), Some(base + 40 + k), "{what}");
-                    assert_eq!(e.index, (v >= 1 && n > 0).then_some(index), "{what}");
+                    // The index is read only when `index_size` is the field under test.
+                    assert_eq!(
+                        e.index,
+                        (v >= 1 && field == "index_size").then_some(index),
+                        "{what}"
+                    );
                 }
                 files += 1;
             }
@@ -1305,8 +1310,9 @@ fn nonstandard_base_and_index_sizes_are_read() {
 fn wide_base_and_index_decode() {
     // A field of 9 to 15 bytes is the last 8 when the leading bytes are zero,
     // and 0 otherwise (it does not fit 64 bits).
-    let cases: [(u8, &[(usize, u8)], u64, u64); 9] = [
-        // (size, bytes set before the last 8, expected value)
+    // (size, bytes set before the last 8, the value in the last 8, expected)
+    type Wide = (u8, &'static [(usize, u8)], u64, u64);
+    let cases: [Wide; 9] = [
         (12, &[], 40, 40),
         (12, &[(0, 1)], 40, 0),
         (12, &[(3, 1)], 40, 0),

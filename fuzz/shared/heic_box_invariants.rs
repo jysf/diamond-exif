@@ -473,10 +473,6 @@ mod heic_box_invariants {
     }
 
     /// The model's answer for `d`, which must start with `size` + `ftyp`.
-    fn model(d: &[u8], swap: bool) -> Observed {
-        model_full(d, swap).0
-    }
-
     fn model_full(d: &[u8], swap: bool) -> (Observed, Vec<MetaState>) {
         model_with(d, swap, false)
     }
@@ -558,6 +554,8 @@ mod heic_box_invariants {
     /// Whether the walker agrees with the model that has today's pre-SPEC-064
     /// rule planted: it refuses an `iloc` whose base or index size is not 0, 4
     /// or 8. A red-proof, true only on a file that has no such size.
+    // Used by the layout test only; the fuzz target never plants a fault.
+    #[cfg(test)]
     pub(super) fn compare_refusing(data: &[u8]) -> bool {
         compare_planted(data, |_| {}, false, true)
     }
