@@ -14,4 +14,5 @@ Cycle prompts live in `prompts/SPEC-064-<cycle>.md`.
 - [x] build (fix round 1) — HANDOFF-169 (claude-sonnet-5-5): 2026-12-16, red 29b583ee, green 21b7df1f; P1 base of a nonstandard size taken as 0 (FB7, FB8 added, FB2 to FB4 Agree, difference 11 withdrawn), P2 stderr tolerance only on FO1, doc nit
 - [x] verify (round 2) — HANDOFF-170 (claude-opus-5-5): ⚠ PUNCH LIST at 47d51f1 (handback b7fe145); P1 closed: 7,947 files, none reads less or more than live ExifTool; P2-a (S): the judge's stderr flag untested through record_text
 - [x] build (fix round 2) — HANDOFF-171 (claude-sonnet-5-5): 2026-12-16, red 9cd514d6, green b88aae45; P2-a record_text row flag tested (W3b caught); 2123 passed 0 SKIP
-- [ ] ship
+- [x] verify (round 3, narrow) — HANDOFF-172 (claude-opus-5-5): ✅ APPROVED at eaea06c (handback d493460); P2-a closed, W3b caught, 2,123 passed 0 SKIP, 29/29 checks
+- [x] ship — 2026-12-16 (claude-opus-5-5): complexity S → L, 1,028,349 tokens over 6 metered sessions; DEC-025 and DEC-026 amendments accepted on merge

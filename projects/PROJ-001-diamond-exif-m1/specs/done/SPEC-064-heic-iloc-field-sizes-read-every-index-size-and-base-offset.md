@@ -6,19 +6,19 @@
 task:
   id: SPEC-064
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -119,10 +119,30 @@ cost:
       duration_minutes: 11
       recorded_at: 2026-12-16
       notes: "Fix round 2 cost from the harness agent result (final task notification): 83,940 subagent tokens, 18 tool uses, 645,294 ms (11 min, rounded up). estimated_usd left null."
+    - cycle: verify
+      handoff: HANDOFF-172
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 98279
+      estimated_usd: null
+      duration_minutes: 16
+      recorded_at: 2026-12-16
+      notes: "Verify round 3 (narrow) cost from the harness agent result (final task notification): 98,279 subagent tokens, 25 tool uses, 955,476 ms (16 min, rounded up). Approved at eaea06c5. estimated_usd left null."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-16
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-020's orchestration cost at its close)."
   totals:
-    tokens_total: 930070
+    tokens_total: 1028349
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 7
+shipped_at: 2026-12-16
 ---
 
 # SPEC-064: HEIC iloc field sizes: read every index_size and base_offset_size ExifTool reads
@@ -299,31 +319,26 @@ One S item remains, **P2-a**. The judge's per-row stderr flag is passed to `read
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — When a rule decodes a value that ExifTool ignores, build files the way a writer that follows ExifTool would lay them out, not only the way the standard would. The design measured the base only with extents lowered by it (B2 to B4), so "decode, read at least what ExifTool reads" looked safe. Verify round 1 built the other layout, absolute extents, and found we read less on 99 of 111 files. The design's other measurements held: index sizes, offset and length sizes, and the wide decode. The spec was sized S. It took 1,028,349 tokens over three verify rounds, about 3.4 times the estimate and the size of an L.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Two amendments are proposed, to be accepted when this PR merges:
+   - **DEC-025, amendment of 2026-12-16:** at a nonstandard size the base's bytes are read and its value is taken as 0. The index is decoded.
+   - **DEC-026, amendment of 2026-12-16:** no new difference; difference 11 is withdrawn.
+
+   For the STAGE-020 close's signals walk:
+   - **New candidate, N=1:** when a rule departs from ExifTool, measure both layouts a writer could produce, here extents relative to the value and absolute extents. This is close to "builder-decided gaps need an oracle check" (N=2), but this gap was the designer's.
+   - **Process debt:**
+     - A builder wrote a cost `basis` of `harness`, which is not an allowed value, and `just validate` flagged it only as an advisory.
+     - `handback-sync` exited 1 again.
+     - A builder's BSD `sed -i` mutant silently did not apply. It was caught because the test stayed green on it.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec; the follow-up goes to a framed one.
+   - **SPEC-062:** verify round 2 found 134 XMP files whose item runs past the end of the file at the standard sizes. Both tools read the same truncated bytes, and ExifTool's XMP parser recovers the creator from them. Measure and record this shape in the parity fixtures.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — `exif-core` users can now read the metadata of a HEIC file whose `iloc` declares a `base_offset_size` or `index_size` other than 0, 4 or 8. Before, the walker refused the whole `iloc`, and the items went unread without being counted. Now it reads exactly what ExifTool 13.55 reads on every shape measured (7,947 files at verify round 2), with one `NonstandardIlocFieldSize` issue per such field.

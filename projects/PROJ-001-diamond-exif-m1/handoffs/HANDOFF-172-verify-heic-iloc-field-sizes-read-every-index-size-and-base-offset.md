@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 98279               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 16
   branch: chore/spec-064-heic-iloc-field-sizes
   pr: 107
   completed_at: 2026-12-16               # YYYY-MM-DD
-  notes: "Approved at eaea06c5. tokens_total is null: the orchestrator records it from the harness agent result; tokens and duration not estimated by the verifier."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify round 3 (narrow) cost from the harness agent result (final task notification): 98,279 subagent tokens, 25 tool uses, 955,476 ms (16 min, rounded up). Approved at eaea06c5. estimated_usd left null."
+  synced_at: 2026-12-16
 ---
 
 # HANDOFF-172: HEIC iloc field sizes (SPEC-064) (verify, round 3: narrow)
