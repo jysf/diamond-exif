@@ -204,7 +204,7 @@ All eight are in `UNCOUNTED` (SPEC-067). New tests assert, per shape, what ExifT
 
 **Diffs.** `git diff --stat 8cead98a -- tests/oracle-fixtures` shows only added files (8 new records, 0 changed). `git diff --stat origin/main -- src fuzz` is empty. `just oracle-record` run after the green commit, twice: no diff either time.
 
-**Gates:** see the final comment block of the report below this section (filled after the last edit).
+**Gates** (after the last code edit, foreground, tip 4f6586cb): `just lint`, `just lint-fuzz` (clean after), `cargo fmt --check`, stable clippy `-D warnings`, `just validate` (64 artifacts, 296 parse), `just cost-audit`, `just forbid-unsafe`, `just lint-no-allow`: all exit 0. `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, 2176 passed, 0 failed, 31 ignored (pre-existing `#[ignore]`), 0 `SKIP` lines (ExifTool 13.55 present).
 
 ### Cost self-report
 
