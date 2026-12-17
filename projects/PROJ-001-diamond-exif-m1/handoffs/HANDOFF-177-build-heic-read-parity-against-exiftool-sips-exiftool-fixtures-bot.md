@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-062
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-062-heic-read-parity
+  pr: 108
+  completed_at: 2026-12-17               # YYYY-MM-DD
+  notes: "tokens_total and duration are null: the orchestrator records them from the harness result; the agent does not estimate. "                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -170,10 +170,31 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-062-heic-read-parity`, PR #108.
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes
+- **SHAs:** red `ac96ce4b` (tests for the three shapes, the ours-None arm), red `4607c54b` (the v1 23-byte layout test), green `06d7caf3`.
+
+**Red failures (printed):**
+- `ac96ce4b`: `missing fixture heic-moov-trak-udta-xmp` (heic_oracle.rs:239); `missing divergence heic-xmp-outside-items on heic-moov-trak-udta-xmp` (:1047); `cannot read .../heic-moov-udta-gps-coordinates.txt (No such file or directory ...; run just oracle-record)`; `reads-less selectors, uncounted left: (28, 5) right: (28, 10)` (:1150). 44 passed, 5 failed.
+- `4607c54b`: `missing fixture heic-exif-iloc-v1-idat-two-boxes-23`; `missing divergence heic-exiftool-idat-address-collision on heic-exif-iloc-v1-idat-two-boxes-23`; `cannot read .../heic-exif-iloc-v1-idat-two-boxes-23.txt`; `heic-warnings.txt must hold the table's fixtures`. 45 passed, 4 failed.
+
+**Items:**
+1. Three shapes in `tests/support/oracle_heic.rs` `shapes()`: `moov-udta-gps-coordinates`, `moov-udta-meta-ilst-gps-coordinates` (ISO 6709 `+37.4175-122.1000/`, from vb9/vb10) and `moov-trak-udta-xmp`. Measured live: ExifTool prints `Composite:GPSLatitude` 37.4175 and `GPSLongitude` -122.1 on the two GPS ones and `XMP-xmp:CreatorTool` DiamondTool on the third, nothing else; we read nothing, `unread_items() == 0`, no regions. GPS pair is pinned under new question `heic-quicktime-gps-outside-items` (4 entries); the trak XMP under `heic-xmp-outside-items` (1 entry). All three are in `UNCOUNTED` to SPEC-067; count is `(28, 5)` to `(28, 10)` (measured). `HEIC_OUTSIDE_MEASURED` widened and `HEIC_QT_GPS_*` added in `tests/support/oracle.rs`. New test `quicktime_gps_outside_the_items_is_read_by_exiftool_and_not_located_by_us`; the XMP test covers the third fixture.
+2. Perturb test (`tests/heic_oracle.rs`) gains the arm "ours None, ExifTool Some: set ours to `perturb(theirs)`, require exactly that selector".
+3. `guidance/questions.yaml`: the idat question now says the trigger is the layout, not the version (v2 warns at a 17-byte first idat, v1 at 23, 6-byte gap), and that the v1 17-byte file is a layout control. Optional fixture added: `exif-iloc-v1-idat-two-boxes-23` (measured: warns "ExifIFD pointer references previous EXIF directory", prints exactly the twelve non-ExifIFD selectors); pinned under the same question with the `exif:*` wildcard to `heic-exif-basic`; a `heic-warnings.txt` row and a warning-table row added. The idat test is now `the_idat_collision_depends_on_the_layout_and_its_v1_17_byte_control_agrees`; `HEIC_IDAT_MEASURED` reworded.
+4. Nit: "Difference 11" replaced with "The unnumbered `idat` collision (DEC-026 amendment of 2026-12-17)".
+
+**Mutants** (formed with perl, confirmed by diff, reverted with `git checkout`; each fails only `oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture`, 48 passed, 1 failed):
+- F: `EXIF_ANY` clause without `&& m.theirs.is_none()`.
+- F': `EXIF_UNREAD` clause without `m.ours.is_none() &&`. Fails at the new arm: `heic-exif-extent-twice IFD0:ImageWidth (ours absent, ExifTool's present: ours set): stale []  left: [] right: ["IFD0:ImageWidth"]`. Before the arm: all 48 passed (verify round 2).
+- G: the pin `diff` in `compare_heic` replaced by `let _ = (s, p);`.
+
+**Counts, before (7731481e) to after:** fixtures 65 to 69; heic records 284 to 288; `KNOWN_DIVERGENCES` HEIC entries 33 to 39; question ids 7 to 8; warning rows 30 to 31; `heic_oracle` tests 48 to 49 passed (+1 ignored both times); `(less, gap)` (28, 5) to (28, 10).
+
+**Diffs:** `git diff --stat 7731481e -- tests/oracle-fixtures`: 5 files, 19 insertions, 1 deletion (4 new records plus `heic-warnings.txt`: `fixtures 30` to `31` and one new section). No existing record changed. `git diff --stat origin/main -- src fuzz` is empty. `cargo run --example oracle_record` run twice after green: no diff either time (and a third run: none).
+
+**Gates (after the last code edit):** `just lint` 0, `just lint-fuzz` 0 (tree clean after), `cargo fmt --check` 0, stable `cargo clippy --all-targets -- -D warnings` 0, `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` 0 (2172 passed, 0 failed, 31 ignored, 0 SKIP lines), `just forbid-unsafe` 0, `just validate` 0, `just cost-audit` 0.
 
 ### Cost self-report
 
@@ -181,19 +202,19 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the orchestrator records it from the harness result
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the agent (harness report, recorded by the orchestrator)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
   - `DEC-NNN` — <title> (if any)
 - **Deviations from spec:**
-  - [list]
+  - None. No `src/` change. Optional v1-23 fixture added (the handoff offered it). The perturb arm's count assertion is `>= 1`, not a fixed number.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - SPEC-067 must locate `moov/udta/©xyz`, `moov/udta/meta/ilst/©xyz` and `moov/trak/udta/XMP_` and remove 5 `UNCOUNTED` rows (the two GPS fixtures, and the uuid, udta and trak XMP ones) and their 7 `KNOWN_DIVERGENCES` entries (4 GPS, 3 XMP), and the question ids `heic-quicktime-gps-outside-items` and `heic-xmp-outside-items`.
 
 ### Reflection (3 questions, short answers)
 
