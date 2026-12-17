@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-16
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-062
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: null               # not estimated: the orchestrator records it from the harness
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  branch: chore/spec-062-heic-read-parity
+  pr: 108
+  completed_at: 2026-12-16
+  notes: "tokens_total is null on purpose: the harness reports the agent total to the orchestrator, which records it. No token or duration estimate was made."
+  synced_at: null                  # stamped by `just handback-sync` - do not edit
 ---
 
 # HANDOFF-173: HEIC read parity against ExifTool (SPEC-062) (build)
@@ -171,38 +170,71 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** chore/spec-062-heic-read-parity, PR #108
+- **Completed at:** 2026-12-16
+- **All acceptance criteria met?** yes (see below; the table of the spec was wrong in four places, listed under "Decided where the spec is wrong")
+
+**Commits (red, then green):**
+
+| Checkpoint | Red | Green |
+|---|---|---|
+| 1 builder and fixture list | 96744249: `error: couldn't read tests/support/oracle_heic.rs: No such file or directory (os error 2)` | 464a872d |
+| 2-3 comparator, recorder, replay, live, skip | 86153baa: `error[E0425]: cannot find function read_heic_all in module oracle` | fac184b5 (records; replay still red: `heic-xmp-cut-to-40: unexplained [XMP-xmp:CreatorTool: ours=Some("present") theirs=None]`) |
+| 4 model, header rules, real files, regions | (inside 12c21683) | 12c21683 |
+| 5 divergences, warning table | e8592e67: `every_known_divergence_has_a_question_entry: assertion failed: !entries.is_empty()`; `every_divergence_where_exiftool_reads_more_is_counted_in_unread_items: 0 0 0` | 6006279a |
+| 6 replay-and-perturb | mutants shown red (diff of region selectors disabled: `heic-xmp-in-idat field 20`; Make comparison loosened: `heic-exif-basic field 2`) | bb6b76f8 |
+
+**Counts:** 61 fixtures (12 wrapped TIFFs, 41 shapes, 8 committed files), 218 seeds, 280 record files (61 + 218 + `heic-warnings.txt`), 28 warning-table rows, 30 `KNOWN_DIVERGENCES` entries.
+
+**Real encoder files:** `heic-file-sips-full-ii`, `-full-mm`, `-other-ii`, `-grid-full` agree on all 20 Exif selectors and CreatorTool, no divergence. `sips-bare`, `-xmp-only`, `-exif-removed` agree. `sips-exif-xmp` has the XMP divergence (dc:creator only).
+
+**Shapes beside the spec's table:** all as the table, except the four items under "Decided where the spec is wrong".
+
+**KNOWN_DIVERGENCES** (fixture, selector, which side reads more, `unread_items()`, question):
+- `heic-icc-junk`, `-stub-132`, `-header-only`: ICC signature; we read more (locate); 0; `heic-icc-profile-not-validated`.
+- `heic-xmp-garbage`, `-xmp-cut-to-40`, `heic-file-sips-exif-xmp`, `heic-dup-infe-exif-then-mime`, `-mime-then-exif`: CreatorTool; we read more; 0; `heic-xmp-content-not-parsed`.
+- `heic-dup-infe-exif-then-mime`, `-mime-then-exif`, `heic-exif-zero-extent-first`, `-zero-extent-between`, `-first-extent-past-eof`: `exif:*` wildcard pinned to `heic-exif-basic`; we read more; 0; `heic-dec026-reads-more`.
+- Seeds `item-s10-exif-first`, `item-s10-mime-first`, `item-z4-zero-extent-between`, `item-z6-first-extent-past-eof`, `item-z8-first-extent-length-0`: `IFD0:Artist`; we read more; 0; `heic-dec026-reads-more`.
+- `heic-exif-extent-twice`: `exif:unread` wildcard (pinned to `heic-exif-basic`); ExifTool reads more; 1; `heic-dec026-reads-less-counted`.
+- `heic-exif-17-items-gps-last`: `Composite:GPSLatitude`, `Composite:GPSLongitude`; ExifTool reads more; 1; `heic-dec026-reads-less-counted`.
+- Seeds `item-v5-17-valid-gps-last`, `item-v7-exif-extent-twice`, `item-v8-issue-cap-hides-the-flag`: `IFD0:Artist` and `Composite:GPSLatitude` each; ExifTool reads more; 1; `heic-dec026-reads-less-counted`.
+- `heic-ifd0-without-next-pointer`: `IFD0:Make`, `IFD0:Model`, `IFD0:Orientation`; ExifTool reads more; 0 (the one uncounted, named in the test); `heic-tiff-ifd-without-next-pointer`.
+
+**Warning table** (ours / ExifTool), pinned in `warning_table_pins_our_issue_kinds_beside_exiftools_warnings`: H4 `ExifOffsetOutOfRange` / "Invalid EXIF header"; H5 `MissingExifOffset` / "Missing Exif header"; H1, H2 silent both; H3 failed block / silent; two Exif items `ExtraExif` / silent; M3 `ExtraExif` / "Item info entries are out of order"; R6 `EmptyItem` / silent; icc-junk, -stub-132, -header-only silent / "Bad length ICC_Profile"; X1 `ExtentOutOfRange` / silent; X2 `ExtentOutOfRange,Truncated` / "[minor] Empty XMP" + "Truncated 'mdat' data"; xmp-garbage silent / "[minor] Empty XMP"; meta cut `Truncated` / "Truncated 'meta' data"; brand `avif` silent / silent; dup infe `DuplicateItem` / out-of-order + "[minor] Empty XMP"; zero-extent-between silent / "Bad ExifIFD directory" + "Bad GPSInfo SubDirectory start"; first-extent-past-eof `ExtentOutOfRange` / silent; 17 items `ExtraExif*15,TooManyExifBlocks` / silent; extent twice `ItemTooLarge` / silent; T1 failed block / silent.
+
+**Reader bugs:** none. The real files first showed `ExposureTime`, `ExposureProgram`, `FocalLength` and `ExifImageWidth` unread (`unread_items()` 0): that is the comparator's typed selectors (FLOAT, signed), not the reader. `oracle::read_ours_heic` reads a FLOAT selector as RATIONAL and a signed one as unsigned when the typed reading fails (HEIC only, so the WebP/JPEG/PNG records are untouched).
+
+**Decided where the spec is wrong:**
+1. Table row X1 (`xmp-past-eof`): ExifTool is silent (no "Truncated 'mdat' data"); the warning appears only on `xmp-cut-to-40`, where the file really ends early.
+2. Difference 7, `zero-extent-between`: ExifTool does not read nothing; it reads the 10 IFD0 selectors before the empty extent and warns "Bad ExifIFD directory" and "Bad GPSInfo SubDirectory start". Pinned with the wildcard.
+3. Real files "agree on all 22 selectors" only with a numeric-type-tolerant harness reading (above); the typed selectors alone gave 4 mismatches on each of four files.
+4. Table row H5 and the camera prefix: `exif-camera-prefix` (offset 6 + `Exif\0\0`) raises no `MissingExifOffset` on our side (the offset is valid); only `exif-no-offset` does. The `dup-infe` shapes: ExifTool prints nothing at all (not even an XMP field) and warns "Item info entries are out of order".
+5. S1 holds exactly: 210 of 218 agree, 8 differ as the spec lists.
+
+**Added beyond the spec's list:** `exif-iloc-v0`, `exif-in-second-meta` (read by both; we add `ExtraMeta`), `xmp-empty-item`, `icc-empty` (empty regions: ours locates none, ExifTool none), `meta-truncated`, `brand-avif`.
+
+**AC evidence:** `just oracle-record` run twice, `git status` clean after the second; `git diff --stat origin/main -- fuzz/seeds tests/oracle-fixtures/exiftool-heic-items` is empty; `fuzz/Cargo.lock` unchanged; no `#[allow]` added. Perturb control-first output: `oracle_names_the_one_field_perturbed_in_a_heic_record` passes (each record field changed, exactly that selector named).
+
+**Proposed wording for DEC-026 (not edited):** difference 7 should read "an empty extent between two end-to-end extents: ExifTool reads the bytes before it and fails the rest ("Bad ExifIFD directory"); we read the whole item". Difference 1: "ExifTool reads the item as XMP only and prints nothing from it when the bytes are Exif".
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: not estimated; the orchestrator records it from the harness
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** the numeric-type-tolerant reading for HEIC in the harness; the shared several-block helper `read_ours_first_or_last` (WebP now calls it, behaviour unchanged); three extra shapes. The probe crate was not changed.
+- **Follow-up work identified:** SPEC-066 removes the three `heic-tiff-ifd-without-next-pointer` entries; SPEC-063 must use `unread_items()`.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
+   - "Real files agree on all 22 selectors" did not say the typed selectors would not read RATIONAL/unsigned values; found only by running.
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
+   - The rule that test-support files may carry no `#[allow(dead_code)]` forced every helper into either both crates or the test.
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   - Record once with the full shape list first, then write expectations; I re-recorded three times (about 3 minutes each).
