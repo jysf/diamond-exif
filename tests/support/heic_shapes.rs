@@ -232,12 +232,15 @@ pub fn loc(id: u32, offset: u64, length: u64) -> LocItem {
     }
 }
 
-/// `value` as exactly `n` big-endian bytes (the low `n` when it is wider;
-/// nothing for `n` = 0).
+/// `value` as exactly `n` big-endian bytes: the low `n` when it is wider than
+/// `n` bytes, leading zeros when `n` is above 8 (up to 15); nothing for
+/// `n` = 0.
 fn be_n(value: u64, n: u8) -> Vec<u8> {
     let all = value.to_be_bytes();
-    let n = (n as usize).min(8);
-    all[8 - n..].to_vec()
+    let n = usize::from(n).min(15);
+    let mut out = vec![0u8; n.saturating_sub(8)];
+    out.extend_from_slice(&all[8 - n.min(8)..]);
+    out
 }
 
 /// The `iloc` of version `v` (0, 1 or 2) with field sizes `s` over `items`,
@@ -279,6 +282,50 @@ pub fn iloc_declaring(v: u8, s: Sizes, declared: Option<u32>, items: &[LocItem])
 /// The `iloc` of version `v` (0, 1 or 2) with field sizes `s` over `items`.
 pub fn iloc(v: u8, s: Sizes, items: &[LocItem]) -> Vec<u8> {
     iloc_declaring(v, s, None, items)
+}
+
+/// An `iloc` of version `v` with one item (`id`, method 0, data reference 0,
+/// one extent) whose base and index are the raw bytes given, so a value too
+/// wide for 64 bits can be written. `sizes.base` and `sizes.index` are the
+/// declared sizes; the raw bytes are written as given, whatever their
+/// length. The version-0 index is not written.
+pub fn iloc_wide(
+    v: u8,
+    sizes: Sizes,
+    id: u32,
+    base: &[u8],
+    index: &[u8],
+    offset: u64,
+    length: u64,
+) -> Vec<u8> {
+    let mut body = vec![
+        (sizes.offset << 4) | sizes.length,
+        (sizes.base << 4) | if v == 0 { 0 } else { sizes.index },
+    ];
+    if v < 2 {
+        body.extend_from_slice(&1u16.to_be_bytes());
+        body.extend_from_slice(&(id as u16).to_be_bytes());
+    } else {
+        body.extend_from_slice(&1u32.to_be_bytes());
+        body.extend_from_slice(&id.to_be_bytes());
+    }
+    if v >= 1 {
+        body.extend_from_slice(&0u16.to_be_bytes());
+    }
+    body.extend_from_slice(&0u16.to_be_bytes());
+    body.extend_from_slice(base);
+    body.extend_from_slice(&1u16.to_be_bytes());
+    if v >= 1 {
+        body.extend_from_slice(index);
+    }
+    body.extend_from_slice(&be_n(offset, sizes.offset));
+    body.extend_from_slice(&be_n(length, sizes.length));
+    full_box(b"iloc", v, &body)
+}
+
+/// `value` as exactly `n` big-endian bytes, for building a base or index.
+pub fn wide_n(value: u64, n: u8) -> Vec<u8> {
+    be_n(value, n)
 }
 
 /// An `iloc` whose two size bytes are `b0` and `b1` exactly, then `rest`.
@@ -1080,6 +1127,69 @@ pub fn iloc_bad_offset_size(n: u8) -> Vec<u8> {
     with_iloc(move |_| iloc_raw(0, (n << 4) | 4, 0x00, &[0, 0, 0, 0, 0, 0, 0, 0]))
 }
 
+/// The three items of the minimal file located in an `iloc` of version `v`
+/// with `sizes`, every item at `base` and every extent at `index`, the
+/// extent offsets lowered by `base` so each item still lands on its bytes.
+fn iloc_all_items(v: u8, sizes: Sizes, base: u64, index: u64) -> impl Fn(&Offsets) -> Vec<u8> {
+    move |o: &Offsets| {
+        let item = |id, at: u64, len| LocItem {
+            id,
+            method: 0,
+            dref: 0,
+            base,
+            extents: vec![Ext {
+                index,
+                offset: at.saturating_sub(base),
+                length: len,
+            }],
+        };
+        iloc(
+            v,
+            sizes,
+            &[
+                item(1, o.hvc1, HVC1_LEN),
+                item(2, o.exif, EXIF_LEN),
+                item(3, o.xmp, XMP_LEN),
+            ],
+        )
+    }
+}
+
+/// `index_size` 2 (SPEC-064): not 0, 4 or 8, read as 2 bytes.
+pub fn iloc_index_size_2() -> Vec<u8> {
+    with_iloc(iloc_all_items(1, Sizes::new(4, 4, 0, 2), 0, 0))
+}
+
+/// `index_size` 12 with a non-zero index of 3 in the last byte.
+pub fn iloc_index_size_12_wide() -> Vec<u8> {
+    with_iloc(iloc_all_items(1, Sizes::new(4, 4, 0, 12), 0, 3))
+}
+
+/// An `iloc` of version 2 (32-bit IDs) with `index_size` 2.
+pub fn iloc_v2_index_size_2() -> Vec<u8> {
+    with_iloc(iloc_all_items(2, Sizes::new(4, 4, 0, 2), 0, 0))
+}
+
+/// `base_offset_size` 2, every base 0.
+pub fn iloc_base_size_2() -> Vec<u8> {
+    with_iloc(iloc_all_items(1, Sizes::new(4, 4, 2, 0), 0, 0))
+}
+
+/// `base_offset_size` 2, every base 40, extent offsets lowered by 40.
+pub fn iloc_base_size_2_nonzero() -> Vec<u8> {
+    with_iloc(iloc_all_items(1, Sizes::new(4, 4, 2, 0), 40, 0))
+}
+
+/// `base_offset_size` 12 whose base is `01 00 .. 00` (2^88: it does not fit
+/// 64 bits, so it reads as 0), the Exif item only, at its absolute offset.
+pub fn iloc_base_size_12_overflow() -> Vec<u8> {
+    with_iloc(|o| {
+        let mut base = vec![0u8; 12];
+        base[0] = 1;
+        iloc_wide(1, Sizes::new(4, 4, 12, 0), 2, &base, &[], o.exif, EXIF_LEN)
+    })
+}
+
 /// A base offset and extent offset whose sum overflows 64 bits.
 pub fn iloc_overflow() -> Vec<u8> {
     with_iloc(|o| {
@@ -1200,6 +1310,12 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("extent-length-zero", extent_length_zero()),
         ("iloc-bad-offset-size-3", iloc_bad_offset_size(3)),
         ("iloc-bad-offset-size-9", iloc_bad_offset_size(9)),
+        ("iloc-index-size-2", iloc_index_size_2()),
+        ("iloc-index-size-12-wide", iloc_index_size_12_wide()),
+        ("iloc-v2-index-size-2", iloc_v2_index_size_2()),
+        ("iloc-base-size-2", iloc_base_size_2()),
+        ("iloc-base-size-2-nonzero", iloc_base_size_2_nonzero()),
+        ("iloc-base-size-12-overflow", iloc_base_size_12_overflow()),
         ("iloc-overflow", iloc_overflow()),
         ("largesize-does-not-fit", largesize_does_not_fit()),
         ("largesize-below-16", largesize_below_16()),

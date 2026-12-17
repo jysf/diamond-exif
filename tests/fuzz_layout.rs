@@ -9616,7 +9616,7 @@ mod heic_shapes;
 include!("../fuzz/shared/heic_box_invariants.rs");
 
 /// The committed `heic_boxes` seed names, pinned (sorted).
-const HEIC_SEEDS: [&str; 187] = [
+const HEIC_SEEDS: [&str; 214] = [
     "brand-avif",
     "cut-inside-mdat",
     "cut-inside-meta",
@@ -9632,10 +9632,15 @@ const HEIC_SEEDS: [&str; 187] = [
     "iloc-bad-offset-size-3",
     "iloc-bad-offset-size-9",
     "iloc-base-100",
+    "iloc-base-size-12-overflow",
+    "iloc-base-size-2",
+    "iloc-base-size-2-nonzero",
     "iloc-count-65535",
     "iloc-duplicate-first-bad",
     "iloc-duplicate-later-bad",
     "iloc-exif-in-idat",
+    "iloc-index-size-12-wide",
+    "iloc-index-size-2",
     "iloc-index-size-4",
     "iloc-offset-size-0",
     "iloc-offset8-length8",
@@ -9644,6 +9649,7 @@ const HEIC_SEEDS: [&str; 187] = [
     "iloc-unknown-id",
     "iloc-v1",
     "iloc-v2",
+    "iloc-v2-index-size-2",
     "iloc-version-3",
     "infe-size-10",
     "infe-v1-exif",
@@ -9667,6 +9673,27 @@ const HEIC_SEEDS: [&str; 187] = [
     "item-c6-second",
     "item-cap-16",
     "item-cap-17",
+    "item-f-b1-base-2",
+    "item-f-b2-base-2-nonzero",
+    "item-f-b3-base-1-nonzero",
+    "item-f-b4-base-12-fits",
+    "item-f-b5-base-12-overflow",
+    "item-f-b6-base-4-nonzero",
+    "item-f-i1-index-2",
+    "item-f-i2-index-1",
+    "item-f-i2-index-15",
+    "item-f-i2-index-3",
+    "item-f-i2-index-5",
+    "item-f-i2-index-7",
+    "item-f-i2-index-9",
+    "item-f-i3-index-2-ffff",
+    "item-f-i4-index-12-wide",
+    "item-f-i5-v2-index-2",
+    "item-f-i6-v0-reserved-nibble",
+    "item-f-l1-length-2",
+    "item-f-o1-offset-2",
+    "item-f-o2-offset-0",
+    "item-f-x1-base-2-index-2",
     "item-l1-exif",
     "item-l1-xmp",
     "item-l10",
@@ -9988,6 +10015,49 @@ fn heic_model_red_proofs() {
         assert!(
             !heic_box_invariants::compare_with(d, |_| {}, true),
             "a 4/8 swap went unnoticed"
+        );
+    }
+}
+
+/// SPEC-064: the model reads a base or index size of 0 to 15, as the walker
+/// does. With the old rule planted in the model (refuse a size other than 0, 4
+/// or 8) the model no longer agrees with the walker on a seed that has one; a
+/// control first (the unplanted model agrees), and on a seed with only
+/// standard sizes the planted model still agrees.
+#[test]
+fn heic_model_old_size_rule_is_caught_by_the_size_seeds() {
+    let dir = root().join("fuzz/seeds/heic_boxes");
+    let seed = |n: &str| fs::read(dir.join(n)).expect("seed");
+    for name in [
+        "iloc-index-size-2",
+        "iloc-index-size-12-wide",
+        "iloc-v2-index-size-2",
+        "iloc-base-size-2",
+        "iloc-base-size-2-nonzero",
+        "iloc-base-size-12-overflow",
+        "item-f-b2-base-2-nonzero",
+        "item-f-x1-base-2-index-2",
+    ] {
+        let d = seed(name);
+        assert!(
+            heic_box_invariants::compare_with(&d, |_| {}, false),
+            "{name}: control"
+        );
+        assert!(
+            !heic_box_invariants::compare_refusing(&d),
+            "{name}: the old rule went unnoticed"
+        );
+    }
+    for name in [
+        "minimal",
+        "iloc-v2",
+        "iloc-offset8-length8",
+        "iloc-bad-offset-size-3",
+        "item-f-i6-v0-reserved-nibble",
+    ] {
+        assert!(
+            heic_box_invariants::compare_refusing(&seed(name)),
+            "{name}: no nonstandard size, the old rule agrees"
         );
     }
 }

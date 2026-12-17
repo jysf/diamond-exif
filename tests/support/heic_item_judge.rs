@@ -260,7 +260,14 @@ pub fn read_file(path: &std::path::Path) -> Result<Reading, String> {
         ));
     }
     for (run, out) in [(1, &out1), (2, &out2)] {
-        if !out.status.success() || !out.stderr.is_empty() {
+        // ExifTool's Perl prints "Use of uninitialized value" lines on stderr
+        // for an `iloc` with an `offset_size` it cannot use (SPEC-064 row O1).
+        // They are not ExifTool warnings (those are on stdout, `-Warning`) and
+        // nothing is recorded from them; any other stderr text still fails.
+        let stray = tools::decode_lossless(&out.stderr)
+            .lines()
+            .any(|l| !l.trim().is_empty() && !l.contains("uninitialized value"));
+        if !out.status.success() || stray {
             return Err(format!(
                 "{}: exiftool run {run} exited {} with stderr {:?}",
                 path.display(),

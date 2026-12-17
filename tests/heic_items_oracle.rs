@@ -446,3 +446,28 @@ fn red_j3_no_other_difference_may_read_less() {
     let err = judge(row, &ours, &issues, &got).expect_err("an Agree row must not read less");
     assert!(err.contains("v4-16-junk-then-gps: J3 agree"), "{err}");
 }
+
+#[test]
+fn red_j3_difference_11_flipped_to_agree() {
+    // B2 to B4 (SPEC-064, DEC-026 difference 11): ExifTool skips a base offset
+    // field of a size other than 0, 4 or 8 and reads the wrong place, so it
+    // reads no Artist; we add the base and read it. Record the Artist (the
+    // control is the committed section, judged Ok by `red`) and the two agree,
+    // so the difference row must fail J3 naming difference 11.
+    for fixture in [
+        "f-b2-base-2-nonzero",
+        "f-b3-base-1-nonzero",
+        "f-b4-base-12-fits",
+    ] {
+        assert_eq!(
+            row_of(fixture).rel,
+            heic_item_shapes::Rel::OursReadsMore(11)
+        );
+        red(fixture, "J3 difference 11", |text| {
+            edit(text, fixture, |mut lines| {
+                lines.push("[IFD0]          Artist                          : Tester".to_string());
+                lines
+            })
+        });
+    }
+}

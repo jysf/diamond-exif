@@ -411,12 +411,25 @@ pub enum Error {
         at: usize,
     },
 
-    /// An `iloc` field size other than 0, 4 or 8. No location is read.
+    /// An `iloc` `offset_size` or `length_size` other than 0, 4 or 8. No
+    /// location is read.
     BadIlocField {
-        /// Which field: `"offset_size"`, `"length_size"`, `"base_offset_size"`
-        /// or `"index_size"`.
+        /// Which field: `"offset_size"` or `"length_size"`.
         field: &'static str,
         /// The size found.
+        size: u8,
+        /// Input offset of the `iloc` box.
+        at: usize,
+    },
+
+    /// An `iloc` `base_offset_size` or `index_size` other than 0, 4 or 8
+    /// (ISO 14496-12 allows only those). Non-halting, and the locations are
+    /// still read: the field is decoded as that many bytes. One issue per
+    /// such field, `base_offset_size` before `index_size`.
+    NonstandardIlocFieldSize {
+        /// Which field: `"base_offset_size"` or `"index_size"`.
+        field: &'static str,
+        /// The size found (1 to 15).
         size: u8,
         /// Input offset of the `iloc` box.
         at: usize,
@@ -829,6 +842,12 @@ impl fmt::Display for Error {
                 write!(
                     f,
                     "iloc box at offset {at} declares {field} {size}, expected 0, 4 or 8"
+                )
+            }
+            Error::NonstandardIlocFieldSize { field, size, at } => {
+                write!(
+                    f,
+                    "iloc box at offset {at} declares {field} {size}, read as {size} bytes; ISO 14496-12 allows 0, 4 or 8"
                 )
             }
             Error::ItemCountMismatch {

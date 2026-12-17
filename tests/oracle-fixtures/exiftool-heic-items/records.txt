@@ -314,3 +314,43 @@
 [XMP-dc]        Creator                         : Tester
 [GPS]           GPSLatitude                     : 48 deg 51' 0.00"
 [Composite]     GPSLatitude                     : 48 deg 51' 0.00" N
+## f-i1-index-2
+[IFD0]          Artist                          : Tester
+## f-i2-index-1
+[IFD0]          Artist                          : Tester
+## f-i2-index-3
+[IFD0]          Artist                          : Tester
+## f-i2-index-5
+[IFD0]          Artist                          : Tester
+## f-i2-index-7
+[IFD0]          Artist                          : Tester
+## f-i2-index-9
+[IFD0]          Artist                          : Tester
+## f-i2-index-15
+[IFD0]          Artist                          : Tester
+## f-i3-index-2-ffff
+[IFD0]          Artist                          : Tester
+## f-i4-index-12-wide
+[IFD0]          Artist                          : Tester
+## f-i5-v2-index-2
+[IFD0]          Artist                          : Tester
+## f-i6-v0-reserved-nibble
+[IFD0]          Artist                          : Tester
+## f-b1-base-2
+[IFD0]          Artist                          : Tester
+## f-b2-base-2-nonzero
+[ExifTool]      Warning                         : Invalid EXIF header
+## f-b3-base-1-nonzero
+[ExifTool]      Warning                         : Invalid EXIF header
+## f-b4-base-12-fits
+[ExifTool]      Warning                         : Invalid EXIF header
+## f-b5-base-12-overflow
+[IFD0]          Artist                          : Tester
+## f-b6-base-4-nonzero
+[IFD0]          Artist                          : Tester
+## f-x1-base-2-index-2
+[IFD0]          Artist                          : Tester
+## f-o1-offset-2
+## f-o2-offset-0
+## f-l1-length-2
+[ExifTool]      Warning                         : No Extents for Exif item
