@@ -50,14 +50,14 @@ handback:
   agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model)
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # the orchestrator records it from the harness agent result
+  tokens_total: 229758               # the orchestrator records it from the harness agent result
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 19
   branch: chore/spec-062-heic-read-parity
   pr: 108
   completed_at: 2026-12-17
-  notes: "Verify round 2 at 7731481e: punch list, 1 L (QuickTime GPS in moov/udta read by ExifTool as Composite:GPSLatitude/Longitude, uncounted) and 3 S. tokens_total and duration left null: the orchestrator records them from the harness agent result; not estimated."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify round 2 cost from the harness agent result (final task notification): 229,758 subagent tokens, 84 tool uses, 1,103,830 ms (19 min, rounded up). Punch list: 1 L (QuickTime GPS atoms in moov read by ExifTool, uncounted), 3 S. estimated_usd left null."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-176: HEIC read parity against ExifTool (SPEC-062) (verify, round 2)

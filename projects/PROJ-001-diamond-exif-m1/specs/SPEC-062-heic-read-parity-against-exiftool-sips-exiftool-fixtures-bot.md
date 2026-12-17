@@ -6,7 +6,7 @@
 task:
   id: SPEC-062
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,20 @@ cost:
       duration_minutes: 51
       recorded_at: 2026-12-17
       notes: "Fix round 1 cost from the harness agent result (final task notification): 252,301 subagent tokens, 77 tool uses, 3,029,694 ms (51 min, rounded up). estimated_usd left null."
+    - cycle: verify
+      handoff: HANDOFF-176
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 229758
+      estimated_usd: null
+      duration_minutes: 19
+      recorded_at: 2026-12-17
+      notes: "Verify round 2 cost from the harness agent result (final task notification): 229,758 subagent tokens, 84 tool uses, 1,103,830 ms (19 min, rounded up). Punch list: 1 L (QuickTime GPS atoms in moov read by ExifTool, uncounted), 3 S. estimated_usd left null."
   totals:
-    tokens_total: 887187
+    tokens_total: 1116945
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-062: HEIC read parity against ExifTool: sips + ExifTool fixtures (both byte orders, GPS, XMP), code-built ICC, records, comparator rows, divergences, live and replay comparison, replay-and-perturb red-proof (applies the SPEC-031/034 apparatus; the mutated-copy red-proofs are SPEC-065)
@@ -291,3 +301,15 @@ Verify round 1 (HANDOFF-174, ⚠ punch list at `925b4f65`) found one L item and 
 - **Difference 7's partial read is pinned (S).** `heic-exif-zero-extent-between` must record exactly the 10 IFD0 selectors, equal to `heic-exif-basic`'s. A missing one fails.
 - **A reads-more shape DEC-026 did not record (S).** `iloc` v2, method 1, two `idat` boxes: ExifTool warns "ExifIFD pointer references previous EXIF directory" and prints no ExifIFD selector. Add the shape, pin it, and add a question entry (DEC-026 amendment of 2026-12-17).
 - **The numeric fallback is shared (S, the verifier's recommendation).** FLOAT falls back to RATIONAL and signed to unsigned, in `read_one` for every format, not only HEIC. The verifier measured 2,190 passed with no record changed.
+
+### Verify round 2 (HANDOFF-176, ⚠ punch list at `7731481e`)
+
+All five round-1 items are closed.
+
+- **New L: QuickTime GPS.** ExifTool reads GPS from `moov/udta/©xyz` and `moov/udta/meta/ilst/©xyz`, and XMP from `moov/trak/udta/XMP_`. We count nothing in either. jysf chose (2026-12-17) to widen SPEC-067 to cover both. Here:
+  - add shapes `moov-udta-gps-coordinates`, `moov-udta-meta-ilst-gps-coordinates` and `moov-trak-udta-xmp`;
+  - pin them under a new question id;
+  - add them to the named uncounted exceptions (→ SPEC-067).
+- **S, mutant F′:** the `EXIF_UNREAD` clause loosened. The perturb test gains an arm for "ours `None`, ExifTool `Some`".
+- **S, wording:** the `idat` collision depends on layout, not version. Version 1 warns at 23 bytes. Fix the wording in `questions.yaml` and the test.
+- **Nits:** the "Difference 11" comment, and `HEIC_OUTSIDE_MEASURED`.

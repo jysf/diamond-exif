@@ -82,7 +82,7 @@ Every file exited 0. The findings that set the policy are below; the spec's meas
   - `meta` (full box);
   - inside `meta`: `iinf` (full box, then `infe` children), `iref` (full box, then reference boxes) and `iprp`, then `ipco`.
 
-  Every other box is recorded and not entered: `mdat`, `free`, `skip`, `uuid`, `dinf`, `moov`, and unknown types. A `meta` inside another box is not entered. Measured: ExifTool reads nothing from a `meta` wrapped in `free`.
+  Every other box is recorded and not entered: `mdat`, `free`, `skip`, `uuid`, `dinf`, `moov`, and unknown types. ExifTool reads XMP and QuickTime user data from some of these (DEC-026 amendment of 2026-12-17; SPEC-067). A `meta` inside another box is not entered. Measured: ExifTool reads nothing from a `meta` wrapped in `free`.
 - **`ftyp`:**
   - Records the major brand, minor version and compatible brands (a borrowed slice).
   - The brand is **not judged**: `avif` and `mif1` walk like `heic`. Whether a brand is read is the audit's call (SPEC-063). ExifTool reads Exif and XMP from an `avif`-branded copy.

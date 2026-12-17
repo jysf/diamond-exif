@@ -12,4 +12,6 @@ Cycle prompts live in `prompts/SPEC-062-<cycle>.md`.
 - [x] build — HANDOFF-173 (claude-sonnet-5-5): 61 fixtures, 218 seeds, 280 records, 30 pinned entries (5 questions), 28-row warning table, perturb red-proof; no reader bug; spec table wrong in 4 places (see handback)
 - [x] verify — HANDOFF-174 (claude-opus-5-5): ⚠ PUNCH LIST at 925b4f6 (handback 027ba27); L: XMP in a top-level uuid box and moov/udta/XMP_ read by ExifTool, uncounted (jysf: SPEC-067, before SPEC-063); S: wildcard pin never shown red, difference 7 partial read not pinned, an unrecorded reads-more idat shape; fallback to be shared
 - [x] build (fix round 1) — HANDOFF-175 (claude-sonnet-5-5): red 8287cc4, green c3dccb6; XMP outside items pinned as named uncounted exceptions (SPEC-067), the wildcard pin shown red (mutants F and G), difference 7 pinned to its ten, the idat address-collision shape added (it needs a 17-byte first idat), the numeric fallback shared; 65 fixtures, 284 records, 33 entries, 7 question ids, 30 warning rows; no existing record changed
+- [x] verify (round 2) — HANDOFF-176 (claude-opus-5-5): ⚠ PUNCH LIST at 7731481 (handback 7106a99); round-1 items closed; L: QuickTime ©xyz GPS and moov/trak/udta/XMP_ read by ExifTool, uncounted (jysf: widen SPEC-067); S: mutant F′, idat wording (layout not version)
+- [ ] build (fix round 2) — HANDOFF-177 (claude-sonnet-5-5)
 - [ ] ship

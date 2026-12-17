@@ -75,7 +75,7 @@ cost:
     session_count: 0
 ---
 
-# SPEC-067: HEIC XMP outside items: locate a top-level XMP uuid box and moov/udta/XMP_
+# SPEC-067: HEIC metadata outside items: locate the XMP and GPS ExifTool reads from a top-level XMP `uuid` box and from `moov` (`udta/XMP_`, `trak/udta/XMP_`, QuickTime `©xyz`)
 
 ## Context
 
@@ -90,9 +90,28 @@ Measured to agree, because neither tool reads them: `moov/uuid`, `moov/udta/meta
 
 jysf chose on 2026-12-17 to locate both shapes in this spec, which must ship before SPEC-063 wires HEIC into the audit. SPEC-062 pins the two shapes as a named exception, and this spec removes the pin. Scratch builders that reproduce the shapes are at `/private/tmp/claude-501/spec062-verify/vb2.py` and `vb3.py`.
 
+## Widened at the SPEC-062 verify round 2 (2026-12-17)
+
+HANDOFF-176 found two more places ExifTool reads, and jysf chose to widen this spec to cover them:
+- **GPS** from Apple's QuickTime location atom `©xyz`, at `moov/udta/©xyz` and `moov/udta/meta/ilst/©xyz`. ExifTool fills `Composite:GPSLatitude` and `GPSLongitude` from them.
+- **XMP** from `moov/trak/udta/XMP_`.
+
+Verifier builders: `/private/tmp/claude-501/spec062-verify2/tools/vb9.py` and `vb10.py`.
+
+This spec's design must survey every place under `moov`, and every `uuid`, from which ExifTool 13.55 reads XMP or GPS in a HEIC. It must also check other QuickTime user data that matters for privacy, such as `©mak`, `©mod` and `©day`. It should then decide what to locate and what to count.
+
+**Note for the design:** a packet that holds only GPS reads as `XMP-exif:GPSLatitude` but leaves `Composite:GPSLatitude` empty. Test GPS-only packets directly, rather than relying on CreatorTool presence.
+
 ## Goal
 
-The HEIC reader locates the XMP in a top-level XMP `uuid` box and in `moov/udta/XMP_` as XMP regions, wherever ExifTool 13.55 reads them, with a DEC-025/026 amendment. SPEC-062's pinned exception is removed, and both shapes agree in its parity records.
+The HEIC reader locates, as regions or counted unread metadata, every place outside items where ExifTool 13.55 reads XMP or GPS:
+- a top-level XMP `uuid` box;
+- `moov/udta/XMP_`;
+- `moov/trak/udta/XMP_`;
+- the `©xyz` atoms;
+- whatever else the design's survey finds.
+
+It comes with a DEC-025/026 amendment. SPEC-062's pinned exceptions are removed, and those shapes agree in its parity records.
 
 ## Non-Goals
 
