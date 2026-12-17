@@ -89,10 +89,20 @@ cost:
       duration_minutes: 41
       recorded_at: 2026-12-16
       notes: "Verify cost from the harness agent result (final task notification): 182,035 subagent tokens, 85 tool uses, 2,455,891 ms (41 min, rounded up). Punch list: P1 (L, design) reads less with a non-zero nonstandard-size base and absolute extents. estimated_usd left null."
+    - cycle: build
+      handoff: HANDOFF-169
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: harness
+      tokens_total: 224397
+      estimated_usd: null
+      duration_minutes: 45
+      recorded_at: 2026-12-16
+      notes: "Fix round 1 cost from the harness agent result (final task notification): 224,397 subagent tokens, 84 tool uses, 2,690,700 ms (45 min, rounded up). estimated_usd left null."
   totals:
-    tokens_total: 430955
+    tokens_total: 655352
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-064: HEIC iloc field sizes: read every index_size and base_offset_size ExifTool reads

@@ -199,7 +199,7 @@ These were decided in the build, where the text above was silent. Each has a tes
 2. **The rule.**
    - `offset_size` and `length_size` are unchanged: 0, 4 or 8, and any other value gives `BadIlocField` with no location read.
    - `base_offset_size` and `index_size` (versions 1 and 2) may be any value from 0 to 15. The field's bytes are always read, so the entry stays aligned.
-   - **The base** is decoded big-endian only at 4 or 8 bytes (and is 0 at size 0), as today. At any other size its value is taken as 0, as ExifTool 13.55 takes it, whatever the bytes hold.
+   - **The base** is decoded big-endian only at 4 or 8 bytes (and is 0 at size 0), as today. At any other size its value is taken as 0, as ExifTool 13.55 takes it, whatever the bytes hold. When the writer lowered the extents by that base, the item is then looked for in the wrong place, and its resolution can add an issue of its own (`ExifOffsetOutOfRange` on rows B2 to B4), as DEC-026 says for any Exif payload.
    - **The index** is decoded big-endian as ISO 14496-12 defines it (`unsigned int(size*8)`). A field of 9 to 15 bytes whose leading bytes are all zero is the value of its last 8 bytes; one whose leading bytes are not all zero is taken as 0. The index locates nothing for construction methods 0 and 1, so its value never changes what is read.
    - A size other than 0, 4 or 8 gives one non-halting `NonstandardIlocFieldSize { field, size, at }` per field, at the `iloc` box, base before index. The locations are read as usual.
    - Version 0's low nibble of byte 1 stays reserved and ignored.

@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: harness
-  tokens_total: null               # the orchestrator records it from the harness; none estimated here
+  tokens_total: 224397               # the orchestrator records it from the harness; none estimated here
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 45
   branch: chore/spec-064-heic-iloc-field-sizes
   pr: "107"
   completed_at: 2026-12-16
-  notes: "tokens_total and duration are left null on purpose: the orchestrator records them from the harness. Nothing estimated."
-  synced_at: null
+  notes: "Fix round 1 cost from the harness agent result (final task notification): 224,397 subagent tokens, 84 tool uses, 2,690,700 ms (45 min, rounded up). estimated_usd left null."
+  synced_at: 2026-12-16
 ---
 
 # HANDOFF-169: HEIC iloc field sizes (SPEC-064) (build, fix round 1)
