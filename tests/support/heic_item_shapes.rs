@@ -217,6 +217,9 @@ pub enum At {
     Raw(u64),
     /// The file's length plus this (may be negative).
     FromEof(i64),
+    /// `offset` bytes into the `mdat` payload `index`, less `less` (an extent
+    /// offset lowered by the item's base offset; SPEC-064).
+    Below(usize, u64, u64),
 }
 
 /// One extent: where, and how long.
@@ -347,6 +350,122 @@ pub struct MetaSpec {
     pub ipma: bool,
     pub locs: Vec<Loc>,
     pub idat: Option<Vec<u8>>,
+    /// How the `iloc` is written (SPEC-064). The default is the one every
+    /// SPEC-061 row has: version 1, sizes 4/4/0/0, base 0.
+    pub iloc: IlocCfg,
+}
+
+/// The `iloc` a [`MetaSpec`] is written with.
+#[derive(Clone, Debug)]
+pub struct IlocCfg {
+    pub version: u8,
+    pub sizes: h::Sizes,
+    /// The raw base bytes of an item ID (written as given, whatever their
+    /// length); an item not listed has a base of zero bytes.
+    pub bases: Vec<(u32, Vec<u8>)>,
+    /// The raw index bytes of every extent; `None` is zero bytes.
+    pub index: Option<Vec<u8>>,
+    /// The low nibble of byte 1 of a version 0 `iloc`, which is reserved.
+    pub reserved: u8,
+}
+
+impl IlocCfg {
+    pub fn standard() -> IlocCfg {
+        IlocCfg {
+            version: 1,
+            sizes: h::Sizes::new(4, 4, 0, 0),
+            bases: Vec::new(),
+            index: None,
+            reserved: 0,
+        }
+    }
+
+    /// Version `v` with sizes `os`, `ls`, `bs`, `is` (offset, length, base,
+    /// index) and nothing else changed.
+    pub fn sized(v: u8, os: u8, ls: u8, bs: u8, is: u8) -> IlocCfg {
+        IlocCfg {
+            version: v,
+            sizes: h::Sizes::new(os, ls, bs, is),
+            ..IlocCfg::standard()
+        }
+    }
+
+    /// Whether the walker refuses the whole `iloc` (an `offset_size` or
+    /// `length_size` other than 0, 4 or 8): no item is located.
+    fn refused(&self) -> bool {
+        !matches!(self.sizes.offset, 0 | 4 | 8) || !matches!(self.sizes.length, 0 | 4 | 8)
+    }
+
+    fn is_standard(&self) -> bool {
+        let s = self.sizes;
+        self.version == 1
+            && (s.offset, s.length, s.base, s.index) == (4, 4, 0, 0)
+            && self.bases.is_empty()
+            && self.index.is_none()
+            && self.reserved == 0
+    }
+
+    /// The bytes of one entry's base.
+    fn base_of(&self, id: u32) -> Vec<u8> {
+        self.bases
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map_or_else(|| h::wide_n(0, self.sizes.base), |(_, b)| b.clone())
+    }
+
+    /// The `iloc` box for `locs`, extents already resolved to `items`.
+    fn write(&self, items: &[h::LocItem]) -> Vec<u8> {
+        let v = self.version;
+        let s = self.sizes;
+        let mut body = vec![
+            (s.offset << 4) | s.length,
+            (s.base << 4) | if v == 0 { self.reserved } else { s.index },
+        ];
+        if v < 2 {
+            body.extend_from_slice(&(items.len() as u16).to_be_bytes());
+        } else {
+            body.extend_from_slice(&(items.len() as u32).to_be_bytes());
+        }
+        for it in items {
+            if v < 2 {
+                body.extend_from_slice(&(it.id as u16).to_be_bytes());
+            } else {
+                body.extend_from_slice(&it.id.to_be_bytes());
+            }
+            if v >= 1 {
+                body.extend_from_slice(&(u16::from(it.method) & 0x0F).to_be_bytes());
+            }
+            body.extend_from_slice(&it.dref.to_be_bytes());
+            body.extend_from_slice(&self.base_of(it.id));
+            body.extend_from_slice(&(it.extents.len() as u16).to_be_bytes());
+            for e in &it.extents {
+                if v >= 1 {
+                    match &self.index {
+                        Some(raw) => body.extend_from_slice(raw),
+                        None => body.extend_from_slice(&h::wide_n(0, s.index)),
+                    }
+                }
+                body.extend_from_slice(&h::wide_n(e.offset, s.offset));
+                body.extend_from_slice(&h::wide_n(e.length, s.length));
+            }
+        }
+        h::full_box(b"iloc", v, &body)
+    }
+
+    /// The bytes of one `iloc` entry before its extents, and of each extent.
+    fn entry_sizes(&self) -> (usize, usize) {
+        let s = self.sizes;
+        let id = if self.version < 2 { 2 } else { 4 };
+        let method = if self.version >= 1 { 2 } else { 0 };
+        let index = if self.version >= 1 {
+            self.index.as_ref().map_or(usize::from(s.index), Vec::len)
+        } else {
+            0
+        };
+        let base_fixed = id + method + 2 + 2;
+        let ext = index + usize::from(s.offset) + usize::from(s.length);
+        (base_fixed, ext)
+    }
 }
 
 impl MetaSpec {
@@ -365,6 +484,7 @@ impl MetaSpec {
                 exts: vec![ex(At::Payload(0, 0), 20)],
             }],
             idat: None,
+            iloc: IlocCfg::standard(),
         }
     }
 }
@@ -492,7 +612,11 @@ fn meta_box(m: &MetaSpec, resolve: &dyn Fn(&At) -> u64) -> (Vec<u8>, MetaLayout)
                 .collect(),
         })
         .collect();
-    let iloc = h::iloc(1, h::Sizes::new(4, 4, 0, 0), &items);
+    let iloc = if m.iloc.is_standard() {
+        h::iloc(1, h::Sizes::new(4, 4, 0, 0), &items)
+    } else {
+        m.iloc.write(&items)
+    };
     let idat = m.idat.as_ref().map(|d| h::bx(b"idat", d));
 
     let hdlr = h::hdlr(b"pict");
@@ -519,10 +643,17 @@ fn meta_box(m: &MetaSpec, resolve: &dyn Fn(&At) -> u64) -> (Vec<u8>, MetaLayout)
         lay.colr_at.push(p);
         p += c.len();
     }
-    let mut p = starts[5] + 8 + 4 + 2 + 2; // iloc header, ver/flags, sizes, count
+    // iloc header, version/flags, two size bytes, then the count (2 bytes, 4
+    // for version 2).
+    let count_len = if m.iloc.version < 2 { 2 } else { 4 };
+    let mut p = starts[5] + 8 + 4 + 2 + count_len;
+    let (fixed, per_ext) = m.iloc.entry_sizes();
     for l in &m.locs {
-        lay.entry_at.push((l.id, p));
-        p += 8 + 8 * l.exts.len(); // id, method, dref, count; two 4-byte fields
+        if !m.iloc.refused() {
+            lay.entry_at.push((l.id, p));
+        }
+        // id, method, dref, base, count, then each extent's fields.
+        p += fixed + m.iloc.base_of(l.id).len() + per_ext * l.exts.len();
     }
     if m.idat.is_some() {
         lay.idat_at = Some(starts[6] + 8);
@@ -601,6 +732,9 @@ impl Spec {
                 At::Payload(i, o) => payload_at.get(*i).map_or(0, |&b| b as u64 + o),
                 At::Idat(o) | At::Raw(o) => *o,
                 At::FromEof(d) => (len as i64 + d).max(0) as u64,
+                At::Below(i, o, less) => payload_at
+                    .get(*i)
+                    .map_or(0, |&b| (b as u64 + o).saturating_sub(*less)),
             }
         };
         let mut bytes = ftyp;
@@ -936,6 +1070,10 @@ pub struct Row {
     pub warns: Vec<(&'static str, &'static str)>,
     /// Whether the row's file is one of the two real files.
     pub real: bool,
+    /// Whether ExifTool's Perl prints "Use of uninitialized value" lines on
+    /// stderr for this file (an `iloc` `offset_size` it cannot use, O1). Only
+    /// a row that declares it may; every other stderr line fails the judge.
+    pub uninit_stderr: bool,
 }
 
 impl Row {
@@ -951,7 +1089,15 @@ impl Row {
             rel: Rel::Agree,
             warns: Vec::new(),
             real: false,
+            uninit_stderr: false,
         }
+    }
+
+    /// Declare that ExifTool's stderr holds "Use of uninitialized value" lines
+    /// for this row (and only those).
+    fn uninit_stderr(mut self) -> Row {
+        self.uninit_stderr = true;
+        self
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -2468,8 +2614,222 @@ fn verify_rows(v: &mut Vec<Row>) {
     v.push(row);
 }
 
+// ── iloc field sizes (SPEC-064, DEC-025 amendment) ──
+
+/// A file with one `Exif` item 2 (the usual payload) located through an
+/// `iloc` written as `cfg`. The extent starts `below` bytes under the item,
+/// for a row whose base offset makes up the difference.
+fn size_file(cfg: IlocCfg, below: u64) -> Built {
+    let item = std_item();
+    let n = item.len() as u64;
+    let mut s = Spec::new();
+    let ix = s.put(item);
+    s.located(Info::exif(2), 0, 0, vec![ex(At::Below(ix, 0, below), n)]);
+    s.m().iloc = cfg;
+    s.build()
+}
+
+/// A size row whose item is read: block, Artist `Tester`, ExifTool too, and
+/// the named walker issues in order.
+fn size_read_row(
+    name: &'static str,
+    id: &'static str,
+    cfg: IlocCfg,
+    below: u64,
+    issues: &[&'static str],
+) -> Row {
+    Row::new(name, id, size_file(cfg, below))
+        .blocks(vec![Bk::ok(2, TESTER, tester())])
+        .issues(issues.iter().map(|n| Ix::name(n)).collect())
+        .both(&[TESTER], &[], &[], 0, 0)
+}
+
+const NONSTANDARD: &str = "NonstandardIlocFieldSize";
+
+/// Rows `FI1` to `FL1`: every size ExifTool 13.55 reads through (the measured
+/// table of SPEC-064, where they are `I1` to `L1`; the group letter `F` keeps
+/// them from `X1` and `L1` of the XMP and location groups).
+fn size_rows(v: &mut Vec<Row>) {
+    // I1: index_size 2, index 0.
+    v.push(size_read_row(
+        "f-i1-index-2",
+        "FI1",
+        IlocCfg::sized(1, 4, 4, 0, 2),
+        0,
+        &[NONSTANDARD],
+    ));
+    // I2: index_size 1, 3, 5, 7, 9 and 15, index 0.
+    for (name, n) in [
+        ("f-i2-index-1", 1u8),
+        ("f-i2-index-3", 3),
+        ("f-i2-index-5", 5),
+        ("f-i2-index-7", 7),
+        ("f-i2-index-9", 9),
+        ("f-i2-index-15", 15),
+    ] {
+        v.push(size_read_row(
+            name,
+            "FI2",
+            IlocCfg::sized(1, 4, 4, 0, n),
+            0,
+            &[NONSTANDARD],
+        ));
+    }
+    // I3: index_size 2, index 0xFFFF.
+    let mut cfg = IlocCfg::sized(1, 4, 4, 0, 2);
+    cfg.index = Some(vec![0xFF, 0xFF]);
+    v.push(size_read_row(
+        "f-i3-index-2-ffff",
+        "FI3",
+        cfg,
+        0,
+        &[NONSTANDARD],
+    ));
+    // I4: index_size 12, index 2^88 (it does not fit 64 bits).
+    let mut cfg = IlocCfg::sized(1, 4, 4, 0, 12);
+    let mut wide = vec![0u8; 12];
+    wide[0] = 1;
+    cfg.index = Some(wide);
+    v.push(size_read_row(
+        "f-i4-index-12-wide",
+        "FI4",
+        cfg,
+        0,
+        &[NONSTANDARD],
+    ));
+    // I5: version 2 (32-bit IDs), index_size 2.
+    v.push(size_read_row(
+        "f-i5-v2-index-2",
+        "FI5",
+        IlocCfg::sized(2, 4, 4, 0, 2),
+        0,
+        &[NONSTANDARD],
+    ));
+    // I6: version 0, the low nibble of byte 1 is 2 (reserved, ignored): no
+    // issue, as before.
+    let mut cfg = IlocCfg::sized(0, 4, 4, 0, 0);
+    cfg.reserved = 2;
+    v.push(size_read_row("f-i6-v0-reserved-nibble", "FI6", cfg, 0, &[]));
+
+    // B1: base_offset_size 2, base 0.
+    v.push(size_read_row(
+        "f-b1-base-2",
+        "FB1",
+        IlocCfg::sized(1, 4, 4, 2, 0),
+        0,
+        &[NONSTANDARD],
+    ));
+    // B2 to B4: a base offset of 40 in a field ExifTool skips and takes as 0,
+    // the extent offset 40 lower. ExifTool reads the wrong place and so do we
+    // (the base is 0 for us too, DEC-025 amendment as changed at the verify):
+    // neither reads an Artist. ExifTool says "Invalid EXIF header"; we record
+    // the nonstandard size and then `ExifOffsetOutOfRange`, the Exif offset
+    // field of those wrong bytes being past the item.
+    for (name, id, size) in [
+        ("f-b2-base-2-nonzero", "FB2", 2u8),
+        ("f-b3-base-1-nonzero", "FB3", 1),
+        ("f-b4-base-12-fits", "FB4", 12),
+    ] {
+        let mut cfg = IlocCfg::sized(1, 4, 4, size, 0);
+        cfg.bases = vec![(2, h::wide_n(40, size))];
+        v.push(
+            Row::new(name, id, size_file(cfg, 40))
+                .issues(vec![
+                    Ix::name(NONSTANDARD),
+                    Ix::name("ExifOffsetOutOfRange"),
+                ])
+                .both(&[], &[], &[], 0, 0)
+                .warns(&[("Invalid EXIF header", "ExifOffsetOutOfRange")]),
+        );
+    }
+    // B5: base_offset_size 12, base 2^88 (does not fit): read as 0, with an
+    // absolute extent offset. ExifTool reads the Artist too.
+    let mut cfg = IlocCfg::sized(1, 4, 4, 12, 0);
+    let mut over = vec![0u8; 12];
+    over[0] = 1;
+    cfg.bases = vec![(2, over)];
+    v.push(size_read_row(
+        "f-b5-base-12-overflow",
+        "FB5",
+        cfg,
+        0,
+        &[NONSTANDARD],
+    ));
+    // B6: base_offset_size 4, base 40, extent offset 40 lower: unchanged.
+    let mut cfg = IlocCfg::sized(1, 4, 4, 4, 0);
+    cfg.bases = vec![(2, h::wide_n(40, 4))];
+    v.push(size_read_row("f-b6-base-4-nonzero", "FB6", cfg, 40, &[]));
+    // B7: base_offset_size 2, base 40, an absolute extent offset. ExifTool
+    // takes the base as 0 and reads the Artist; so do we.
+    let mut cfg = IlocCfg::sized(1, 4, 4, 2, 0);
+    cfg.bases = vec![(2, h::wide_n(40, 2))];
+    v.push(size_read_row(
+        "f-b7-base-2-absolute",
+        "FB7",
+        cfg,
+        0,
+        &[NONSTANDARD],
+    ));
+    // B8: base_offset_size 12, a zero-led base whose low 8 bytes overflow when
+    // added to the extent offset, the offset absolute. Both read the Artist
+    // (a decoded base would put the extent out of range).
+    let mut cfg = IlocCfg::sized(1, 4, 4, 12, 0);
+    cfg.bases = vec![(2, h::wide_n(u64::MAX - 15, 12))];
+    v.push(size_read_row(
+        "f-b8-base-12-overflow-absolute",
+        "FB8",
+        cfg,
+        0,
+        &[NONSTANDARD],
+    ));
+
+    // X1: base_offset_size 2 and index_size 2: two issues, base first.
+    v.push(size_read_row(
+        "f-x1-base-2-index-2",
+        "FX1",
+        IlocCfg::sized(1, 4, 4, 2, 2),
+        0,
+        &[NONSTANDARD, NONSTANDARD],
+    ));
+
+    // O1, O2, L1: offset_size and length_size are unchanged. A size of 2
+    // refuses the whole `iloc` (ExifTool reads nothing, and for a length size
+    // says "No Extents"); an offset size of 0 reads every extent at offset 0.
+    v.push(
+        Row::new(
+            "f-o1-offset-2",
+            "FO1",
+            size_file(IlocCfg::sized(1, 2, 4, 0, 0), 0),
+        )
+        .issues(vec![Ix::name("BadIlocField"), Ix::no_extents(2)])
+        .both(&[], &[], &[], 0, 0)
+        .uninit_stderr(),
+    );
+    // The extent is `[0, n)`: the start of the file, which is not an Exif
+    // item. Its offset field reads the `ftyp` size, 24, and the TIFF data
+    // would start at byte 28 of the item: `heic` of the `ftyp`.
+    let o2 = size_file(IlocCfg::sized(1, 0, 4, 0, 0), 0);
+    let n = std_item().len();
+    let tiff = o2.bytes.get(4 + 24..n).unwrap_or_default().to_vec();
+    v.push(
+        Row::new("f-o2-offset-0", "FO2", o2)
+            .blocks(vec![Bk::err(2, tiff)])
+            .both(&[], &[], &[], 0, 0),
+    );
+    v.push(
+        Row::new(
+            "f-l1-length-2",
+            "FL1",
+            size_file(IlocCfg::sized(1, 4, 2, 0, 0), 0),
+        )
+        .issues(vec![Ix::name("BadIlocField"), Ix::no_extents(2)])
+        .both(&[], &[], &[], 0, 0)
+        .warns(&[("No Extents", "NoItemExtents")]),
+    );
+}
+
 /// Every fixture of the measured table, in table order, then the cases the
-/// DEC is silent on, then the two real files.
+/// DEC is silent on, then the two real files, then SPEC-064's size rows.
 pub fn rows() -> Vec<Row> {
     let mut v = Vec::new();
     exif_rows(&mut v);
@@ -2480,6 +2840,8 @@ pub fn rows() -> Vec<Row> {
     silent_rows(&mut v);
     verify_rows(&mut v);
     real_rows(&mut v);
+    // SPEC-064: appended last, so every earlier record section keeps its place.
+    size_rows(&mut v);
     v
 }
 

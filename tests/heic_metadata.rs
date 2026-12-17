@@ -460,6 +460,20 @@ fn verify_rows_v1_to_v8() {
     run_group('V', &["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"]);
 }
 
+/// SPEC-064: the `iloc` base and index sizes ExifTool reads at any size (the
+/// ids are the measured table's I1 to L1 behind an `F`: the plain `X1` and `L1`
+/// belong to the XMP and location groups).
+#[test]
+fn iloc_size_rows_fi1_to_fl1() {
+    run_group(
+        'F',
+        &[
+            "FI1", "FI2", "FI3", "FI4", "FI5", "FI6", "FB1", "FB2", "FB3", "FB4", "FB5", "FB6",
+            "FB7", "FB8", "FX1", "FO1", "FO2", "FL1",
+        ],
+    );
+}
+
 /// PL-1: an `infe` of version 0 or 1 is XMP when its content type is exactly
 /// `application/rdf+xml`, never Exif, and not XMP with another type.
 #[test]
@@ -499,8 +513,9 @@ fn the_table_has_every_shape_named_once() {
     assert_eq!(names.len(), n, "a fixture name is repeated");
     // 94 shapes of the measured table's 13 + 11 + 14 + 8 + 6 rows, 16 more
     // for the cases DEC-026 is silent on (Z1 to Z12), 13 for the shapes the
-    // verify added (V1 to V8), and the two real files.
-    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 16 + 13);
+    // verify added (V1 to V8), 21 for the iloc field sizes (SPEC-064: FI1 to
+    // FL1, FI2 being six), and the two real files.
+    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 16 + 13 + 23);
     assert_eq!(rows.iter().filter(|r| r.real).count(), 2);
 }
 

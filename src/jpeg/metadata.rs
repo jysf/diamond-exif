@@ -2047,6 +2047,7 @@ mod tests {
                 Error::MissingExifOffset { .. } => 65,
                 Error::ExifOffsetOutOfRange { .. } => 66,
                 Error::TooManyExifBlocks { .. } => 67,
+                Error::NonstandardIlocFieldSize { .. } => 68,
             }
         }
         let indices: Vec<usize> = errors.iter().map(index).collect();

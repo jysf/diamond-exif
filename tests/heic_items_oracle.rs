@@ -112,7 +112,7 @@ fn a_non_image_reads_as_an_error() {
     }
     let junk = tools::temp_file_with_ext("not_an_image", "heic", b"not an image at all")
         .expect("temp file");
-    let result = heic_item_judge::read_file(&junk);
+    let result = heic_item_judge::read_file(&junk, false);
     let _ = std::fs::remove_file(&junk);
     let err = result.expect_err("a non-image must not read as an empty reading");
     println!("{err}");
@@ -445,4 +445,142 @@ fn red_j3_no_other_difference_may_read_less() {
     ours.artists.clear();
     let err = judge(row, &ours, &issues, &got).expect_err("an Agree row must not read less");
     assert!(err.contains("v4-16-junk-then-gps: J3 agree"), "{err}");
+}
+
+/// SPEC-064 verify, P1: ExifTool takes the base of a nonstandard size as 0, so
+/// on a file with absolute extent offsets beside a non-zero base it reads the
+/// item. A reading that decodes the base misses it. B7 and B8 are `Agree` rows:
+/// both tools read Artist. The control is the committed section judged against
+/// the row's own reading (`Ok`); the same section judged against what a decoded
+/// base reads (no block, the extent out of range) fails J3 agree. The real
+/// walker is held to the row by `iloc_size_rows_fi1_to_fl1` in
+/// `heic_metadata.rs`.
+#[test]
+fn red_j3_a_decoded_nonstandard_base_misses_b7_and_b8() {
+    let text = committed();
+    for fixture in ["f-b7-base-2-absolute", "f-b8-base-12-overflow-absolute"] {
+        let row = row_of(fixture);
+        assert_eq!(row.rel, heic_item_shapes::Rel::Agree, "{fixture}");
+        let issues: Vec<String> = row
+            .exp
+            .issues
+            .iter()
+            .map(|i| i.variant().to_string())
+            .collect();
+        let got = section_reading(&text, fixture);
+        assert_eq!(
+            got.artists(),
+            ["Tester"],
+            "{fixture}: ExifTool reads Artist"
+        );
+        assert_eq!(
+            judge(row, &row.ours, &issues, &got),
+            Ok(()),
+            "{fixture}: the control (the base read as 0) must judge Ok"
+        );
+        // A decoded base: the extent is out of range, nothing is read.
+        let mut decoded = row.ours.clone();
+        decoded.artists.clear();
+        let mut with_range = issues.clone();
+        with_range.push("ExtentOutOfRange".to_string());
+        let err = judge(row, &decoded, &with_range, &got)
+            .expect_err("a reading that decodes the base must fail");
+        println!("{err}");
+        assert!(
+            err.lines()
+                .any(|l| l.starts_with(&format!("{fixture}: J3 agree"))),
+            "the failure must name {fixture} and J3 agree: {err}"
+        );
+    }
+    // The library reads Artist on both, with the one nonstandard-size issue.
+    for fixture in ["f-b7-base-2-absolute", "f-b8-base-12-overflow-absolute"] {
+        let (ours, issues) = ours_reading(row_of(fixture).bytes());
+        assert_eq!(ours.artists, ["Tester"], "{fixture}");
+        assert_eq!(issues, ["NonstandardIlocFieldSize"], "{fixture}");
+    }
+    // B2 to B4 agree too: the wrong place is read by both, no Artist.
+    for fixture in [
+        "f-b2-base-2-nonzero",
+        "f-b3-base-1-nonzero",
+        "f-b4-base-12-fits",
+    ] {
+        assert_eq!(
+            row_of(fixture).rel,
+            heic_item_shapes::Rel::Agree,
+            "{fixture}"
+        );
+        assert!(row_of(fixture).ours.artists.is_empty(), "{fixture}");
+    }
+}
+
+// ── P2: Perl's "uninitialized value" stderr only where a row declares it ────
+
+#[test]
+fn stderr_uninitialized_value_is_tolerated_only_when_declared() {
+    let uninit = "Use of uninitialized value $x in addition (+) at exiftool line 1.\n";
+    // Control: a declaring row tolerates them.
+    assert!(!heic_item_judge::stray_stderr(uninit, true));
+    // A row that does not declare them fails on that line.
+    assert!(heic_item_judge::stray_stderr(uninit, false));
+    // Any other stderr text fails on every row, and silence passes on every row.
+    for declared in [false, true] {
+        assert!(heic_item_judge::stray_stderr("Error: boom\n", declared));
+        assert!(heic_item_judge::stray_stderr(
+            &format!("{uninit}Error: boom\n"),
+            declared
+        ));
+        assert!(!heic_item_judge::stray_stderr("", declared));
+    }
+}
+
+#[test]
+fn only_the_offset_size_row_declares_uninitialized_stderr() {
+    let declared: Vec<&str> = all_rows()
+        .iter()
+        .filter(|r| r.uninit_stderr)
+        .map(|r| r.name)
+        .collect();
+    assert_eq!(declared, ["f-o1-offset-2"]);
+}
+
+#[test]
+fn a_row_without_the_flag_fails_on_the_uninitialized_value_line() {
+    if !live_gate("a_row_without_the_flag_fails_on_the_uninitialized_value_line") {
+        return;
+    }
+    let row = row_of("f-o1-offset-2");
+    assert!(row.uninit_stderr);
+    // Control: with the declaration the file reads.
+    let path = tools::temp_file_with_ext("o1_control", "heic", row.bytes()).expect("temp file");
+    let control = heic_item_judge::read_file(&path, true);
+    let _ = std::fs::remove_file(&path);
+    control.expect("the declaring row must read");
+    // Without it the same file fails on the stderr line.
+    let path = tools::temp_file_with_ext("o1_undeclared", "heic", row.bytes()).expect("temp file");
+    let result = heic_item_judge::read_file(&path, false);
+    let _ = std::fs::remove_file(&path);
+    let err = result.expect_err("an undeclared uninitialized-value line must fail");
+    println!("{err}");
+    assert!(err.contains("Use of uninitialized value"), "{err}");
+}
+
+#[test]
+fn the_record_path_passes_each_rows_own_uninitialized_flag() {
+    if !live_gate("the_record_path_passes_each_rows_own_uninitialized_flag") {
+        return;
+    }
+    let version = tools::exiftool_version().expect("exiftool -ver");
+    let declaring = row_of("f-o1-offset-2").clone();
+    assert!(declaring.uninit_stderr);
+    // Control: the declaring row records.
+    heic_item_judge::record_text(&version, std::slice::from_ref(&declaring))
+        .expect("the declaring row must record");
+    // The same row without the declaration fails on the stderr line, through
+    // the record path (not read_file directly).
+    let mut undeclared = declaring;
+    undeclared.uninit_stderr = false;
+    let err = heic_item_judge::record_text(&version, &[undeclared])
+        .expect_err("an undeclared uninitialized-value line must fail the record");
+    println!("{err}");
+    assert!(err.contains("Use of uninitialized value"), "{err}");
 }

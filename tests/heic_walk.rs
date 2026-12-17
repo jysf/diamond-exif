@@ -1175,9 +1175,12 @@ fn iloc_construction_method_and_data_reference_are_recorded() {
 }
 
 #[test]
-fn bad_iloc_field_sizes() {
+fn bad_iloc_offset_and_length_sizes() {
     // Byte 0 is offset_size << 4 | length_size, byte 1 is base_offset_size
-    // << 4 | index_size. An empty table follows (count 0).
+    // << 4 | index_size. An empty table follows (count 0). Only the offset
+    // and length sizes still refuse the `iloc` (DEC-025 amendment of
+    // 2026-12-16: the base and index sizes are read, see
+    // `nonstandard_base_and_index_sizes_are_read`).
     let table = [0u8, 0, 0, 0, 0, 0];
     let build = |v: u8, b0: u8, b1: u8| {
         let iloc = s::iloc_raw(v, b0, b1, &table);
@@ -1186,29 +1189,21 @@ fn bad_iloc_field_sizes() {
     let mut seen = 0;
     for bad in [1u8, 2, 3, 5, 6, 7, 9, 12, 15] {
         for v in 0u8..=2 {
-            let cases: [(&str, u8, u8); 4] = [
+            let cases: [(&str, u8, u8); 2] = [
                 ("offset_size", (bad << 4) | 4, 0x44 & 0xF0),
                 ("length_size", (4 << 4) | bad, 0x40),
-                ("base_offset_size", 0x44, bad << 4),
-                ("index_size", 0x44, 0x40 | bad),
             ];
             for (field, b0, b1) in cases {
                 let d = build(v, b0, b1);
                 let h = walk(&d);
                 let at = nth(&h, b"iloc", 0).offset();
-                if field == "index_size" && v == 0 {
-                    // The low nibble of byte 1 is reserved in version 0.
-                    assert!(h.is_clean(), "{:?}", h.issues());
-                    continue;
-                }
                 assert_eq!(
                     errors(&h),
                     [Error::BadIlocField {
-                        field: match field {
-                            "offset_size" => "offset_size",
-                            "length_size" => "length_size",
-                            "base_offset_size" => "base_offset_size",
-                            _ => "index_size",
+                        field: if field == "offset_size" {
+                            "offset_size"
+                        } else {
+                            "length_size"
                         },
                         size: bad,
                         at
@@ -1221,11 +1216,202 @@ fn bad_iloc_field_sizes() {
             }
         }
     }
-    assert_eq!(seen, 9 * (3 + 3 + 3 + 2));
+    assert_eq!(seen, 9 * (3 + 3));
     // Above 8 in a single nibble is impossible, but 8 itself and 0 and 4 are fine.
     for good in [0u8, 4, 8] {
         let d = build(1, (good << 4) | good, (good << 4) | good);
         assert!(walk(&d).is_clean());
+    }
+}
+
+/// The three items of the minimal file in an `iloc` of version `v` with
+/// `sizes`, every base `base` and every extent index `index`, the extent
+/// offsets as they are (so a non-zero base is added to them).
+fn items_with(base: u64, index: u64) -> Vec<s::LocItem> {
+    (0..3u32)
+        .map(|k| s::LocItem {
+            id: 10 + k,
+            method: 0,
+            dref: 0,
+            base,
+            extents: vec![s::Ext {
+                index,
+                offset: 40 + u64::from(k),
+                length: 10 + u64::from(k),
+            }],
+        })
+        .collect()
+}
+
+#[test]
+fn nonstandard_base_and_index_sizes_are_read() {
+    let mut files = 0;
+    for v in 0u8..=2 {
+        for field in ["base_offset_size", "index_size"] {
+            // The version 0 `iloc` has no index field.
+            if v == 0 && field == "index_size" {
+                continue;
+            }
+            for n in (1u8..=15).filter(|n| !matches!(n, 4 | 8)) {
+                let sizes = if field == "base_offset_size" {
+                    s::Sizes::new(4, 4, n, 0)
+                } else {
+                    s::Sizes::new(4, 4, 0, n)
+                };
+                let (base, index) = if field == "base_offset_size" {
+                    (3, 0)
+                } else {
+                    (0, 5)
+                };
+                let items = items_with(base, index);
+                let d = s::with_iloc(move |_| s::iloc(v, sizes, &items));
+                let h = walk(&d);
+                let what = format!("v{v} {field} {n}");
+                let at = nth(&h, b"iloc", 0).offset();
+                // One issue, for the field, at the `iloc` box; the locations
+                // are read all the same.
+                assert_eq!(
+                    errors(&h),
+                    [Error::NonstandardIlocFieldSize {
+                        field: if field == "base_offset_size" {
+                            "base_offset_size"
+                        } else {
+                            "index_size"
+                        },
+                        size: n,
+                        at
+                    }],
+                    "{what}"
+                );
+                let m = meta0(&h);
+                assert_eq!(loc_ids(m), [10, 11, 12], "{what}");
+                for (k, l) in m.locations().iter().enumerate() {
+                    let k = k as u64;
+                    // The base is 0 at every nonstandard size (its bytes are
+                    // read, as ExifTool does, and its value is not used); the
+                    // written base 3 shows only under a standard size.
+                    assert_eq!(l.base_offset(), 0, "{what}");
+                    let e = l.extents()[0];
+                    assert_eq!((e.offset, e.length), (40 + k, 10 + k), "{what}");
+                    assert_eq!(e.absolute(), Some(40 + k), "{what}");
+                    // The index is read only when `index_size` is the field under test.
+                    assert_eq!(
+                        e.index,
+                        (v >= 1 && field == "index_size").then_some(index),
+                        "{what}"
+                    );
+                }
+                files += 1;
+            }
+        }
+    }
+    // Base: 13 sizes x 3 versions; index: 13 sizes x 2 versions.
+    assert_eq!(files, 13 * 3 + 13 * 2);
+}
+
+#[test]
+fn wide_base_and_index_decode() {
+    // An index of 9 to 15 bytes is the last 8 when the leading bytes are zero,
+    // and 0 otherwise (it does not fit 64 bits). A base of that size is 0
+    // whatever its bytes hold; the bytes are still read (the entry after it
+    // stays aligned: the next extent's offset is read from the right place).
+    // (size, bytes set before the last 8, the value in the last 8, expected)
+    type Wide = (u8, &'static [(usize, u8)], u64, u64);
+    let cases: [Wide; 9] = [
+        (12, &[], 40, 40),
+        (12, &[(0, 1)], 40, 0),
+        (12, &[(3, 1)], 40, 0),
+        (15, &[], 40, 40),
+        (15, &[(0, 1)], 40, 0),
+        (15, &[(6, 0x80)], 40, 0),
+        (9, &[], u64::MAX, u64::MAX),
+        (9, &[(0, 1)], u64::MAX, 0),
+        (9, &[(0, 1)], 0, 0),
+    ];
+    for (n, lead, value, want) in cases {
+        let mut bytes = s::wide_n(value, n);
+        for &(i, b) in lead {
+            bytes[i] = b;
+        }
+        for v in 1u8..=2 {
+            let what = format!("v{v} size {n} lead {lead:?} value {value}");
+            // As the base: a nonstandard size is read and its value is 0
+            // whatever the bytes hold (DEC-025 amendment as changed at the
+            // verify), so the item's absolute offset is its offset.
+            let b = bytes.clone();
+            let d =
+                s::with_iloc(move |_| s::iloc_wide(v, s::Sizes::new(4, 4, n, 0), 2, &b, &[], 7, 9));
+            let h = walk(&d);
+            let l = &meta0(&h).locations()[0];
+            assert_eq!(l.base_offset(), 0, "{what}: base");
+            assert_eq!(l.extents()[0].absolute(), Some(7), "{what}");
+            // The nonstandard size is the one issue: the base is 0, so no
+            // extent runs out of range or overflows.
+            assert!(
+                matches!(errors(&h).as_slice(), [Error::NonstandardIlocFieldSize { size, .. }] if *size == n),
+                "{what}: {:?}",
+                h.issues()
+            );
+            // As the index.
+            let b = bytes.clone();
+            let d =
+                s::with_iloc(move |_| s::iloc_wide(v, s::Sizes::new(4, 4, 0, n), 2, &[], &b, 7, 9));
+            let h = walk(&d);
+            let l = &meta0(&h).locations()[0];
+            assert_eq!(l.extents()[0].index, Some(want), "{what}: index");
+            assert_eq!(errors(&h).len(), 1, "{what}: {:?}", h.issues());
+        }
+    }
+}
+
+#[test]
+fn base_and_index_both_nonstandard_give_two_issues_in_order() {
+    // X1: base_offset_size 2 and index_size 2 in one `iloc`.
+    for v in 1u8..=2 {
+        let items = items_with(3, 5);
+        let d = s::with_iloc(move |_| s::iloc(v, s::Sizes::new(4, 4, 2, 2), &items));
+        let h = walk(&d);
+        let at = nth(&h, b"iloc", 0).offset();
+        assert_eq!(
+            errors(&h),
+            [
+                Error::NonstandardIlocFieldSize {
+                    field: "base_offset_size",
+                    size: 2,
+                    at
+                },
+                Error::NonstandardIlocFieldSize {
+                    field: "index_size",
+                    size: 2,
+                    at
+                },
+            ],
+            "v{v}"
+        );
+        assert_eq!(loc_ids(meta0(&h)), [10, 11, 12], "v{v}");
+    }
+}
+
+#[test]
+fn v0_reserved_nibble_is_still_ignored() {
+    // I6: version 0, the low nibble of byte 1 is reserved. Every value reads
+    // the locations and records nothing.
+    for reserved in 0u8..=15 {
+        let d = s::with_iloc(move |_| {
+            let mut body = vec![0x44, reserved];
+            body.extend_from_slice(&1u16.to_be_bytes());
+            body.extend_from_slice(&2u16.to_be_bytes());
+            body.extend_from_slice(&0u16.to_be_bytes());
+            body.extend_from_slice(&1u16.to_be_bytes());
+            body.extend_from_slice(&7u32.to_be_bytes());
+            body.extend_from_slice(&9u32.to_be_bytes());
+            s::full_box(b"iloc", 0, &body)
+        });
+        let h = walk(&d);
+        assert!(h.is_clean(), "reserved {reserved}: {:?}", h.issues());
+        let l = &meta0(&h).locations()[0];
+        assert_eq!(l.extents()[0].absolute(), Some(7), "reserved {reserved}");
+        assert_eq!(l.extents()[0].index, None, "reserved {reserved}");
     }
 }
 

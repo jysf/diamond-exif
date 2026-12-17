@@ -43,7 +43,7 @@ references:
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
 # (`just ready`) and safe fan-out. Optional; [] = no blockers.
-depends_on: []                     # e.g. [SPEC-002]
+depends_on: [SPEC-064]
 
 # Fan-out lease — who/what holds this spec now (`just claim` / `just unclaim`).
 # Advisory; null = free. The hard lock for parallel agents is the worktree/branch.
@@ -84,10 +84,7 @@ cost:
 
 ## Context
 
-Why does this spec exist? What problem does it solve? Link to:
-- The parent `STAGE-020` and this spec's place in its backlog
-- The project `PROJ-001`
-- Any related discussions, issues, or prior decisions
+STAGE-020 (PROJ-001). Split by jysf at the design on 2026-12-16: this spec keeps the fixtures (`sips` + ExifTool bytes in both byte orders; ICC from a code-built `colr prof`, since neither `sips` nor ExifTool 13.55 writes an ICC profile into HEIC, measured), records, comparator rows, divergences, live and replay comparison and the replay-and-perturb red-proof. The mutated-copy red-proofs move to SPEC-065. The `iloc` field-size rule found at the SPEC-061 verify moves to SPEC-064, which ships first. Still here from the SPEC-061 ship: compare DEC-026 recorded differences 7 to 11 in the comparator.
 
 ## Goal
 

@@ -55,6 +55,20 @@ mod heic_box_invariants {
         Some(s.iter().fold(0u64, |a, &b| (a << 8) | u64::from(b)))
     }
 
+    /// A base or index field of `n` (0 to 15) bytes at `at` (SPEC-064): 1 to 8
+    /// bytes read big-endian, 9 to 15 bytes read as the last 8 when the
+    /// leading bytes are all zero and as 0 when one is not (the value does not
+    /// fit 64 bits). `None` when the bytes run out.
+    fn be_field(d: &[u8], at: usize, n: usize) -> Option<u64> {
+        let s = d.get(at..at.checked_add(n)?)?;
+        let split = s.len().saturating_sub(8);
+        let (lead, low) = s.split_at(split);
+        if lead.iter().any(|&b| b != 0) {
+            return Some(0);
+        }
+        Some(low.iter().fold(0u64, |a, &b| (a << 8) | u64::from(b)))
+    }
+
     enum Hdr {
         /// Fewer than 8 bytes left: stray bytes, the container ends quietly.
         End,
@@ -157,6 +171,12 @@ mod heic_box_invariants {
         d: &'d [u8],
         /// Exchange field sizes 4 and 8 when reading `iloc` (a red-proof).
         swap: bool,
+        /// Refuse an `iloc` whose base or index size is not 0, 4 or 8, the
+        /// rule before SPEC-064 (a red-proof).
+        refuse: bool,
+        /// Decode a base field of a size other than 0, 4 or 8 instead of
+        /// taking it as 0, the rule of SPEC-064 round 1 (a red-proof).
+        decode_base: bool,
         boxes: Vec<BoxRow>,
         metas: Vec<ObsMeta>,
         /// Each parsed `meta`'s full state, for the item model.
@@ -374,7 +394,12 @@ mod heic_box_invariants {
             }
             let (b0, b1) = (payload[4], payload[5]);
             let raw = [b0 >> 4, b0 & 15, b1 >> 4, if v >= 1 { b1 & 15 } else { 0 }];
-            if raw.iter().any(|n| !matches!(n, 0 | 4 | 8)) {
+            // `offset_size` and `length_size` refuse the whole `iloc` outside
+            // {0, 4, 8}; the base and index sizes are read at any size from
+            // 0 to 15 (SPEC-064), unless the planted fault restores the old
+            // rule.
+            let strict = if self.refuse { 4 } else { 2 };
+            if raw[..strict].iter().any(|n| !matches!(n, 0 | 4 | 8)) {
                 return;
             }
             let (os, ls, bs, is) = (
@@ -405,8 +430,15 @@ mod heic_box_invariants {
                     return;
                 };
                 at += 2;
-                let Some(base) = be(payload, at, bs) else {
+                // The base's bytes are always read; its value is 0 at a size
+                // other than 0, 4 or 8 (ExifTool takes such a base as 0).
+                let Some(read) = be_field(payload, at, bs) else {
                     return;
+                };
+                let base = if matches!(raw[2], 0 | 4 | 8) || self.decode_base {
+                    read
+                } else {
+                    0
                 };
                 at += bs;
                 let Some(n_ext) = be(payload, at, 2) else {
@@ -420,7 +452,7 @@ mod heic_box_invariants {
                         return;
                     }
                     if v >= 1 && is > 0 {
-                        if be(payload, at, is).is_none() {
+                        if be_field(payload, at, is).is_none() {
                             return;
                         }
                         at += is;
@@ -451,14 +483,21 @@ mod heic_box_invariants {
     }
 
     /// The model's answer for `d`, which must start with `size` + `ftyp`.
-    fn model(d: &[u8], swap: bool) -> Observed {
-        model_full(d, swap).0
+    fn model_full(d: &[u8], swap: bool) -> (Observed, Vec<MetaState>) {
+        model_with(d, swap, false, false)
     }
 
-    fn model_full(d: &[u8], swap: bool) -> (Observed, Vec<MetaState>) {
+    fn model_with(
+        d: &[u8],
+        swap: bool,
+        refuse: bool,
+        decode_base: bool,
+    ) -> (Observed, Vec<MetaState>) {
         let mut m = Model {
             d,
             swap,
+            refuse,
+            decode_base,
             boxes: Vec::new(),
             metas: Vec::new(),
             states: Vec::new(),
@@ -525,12 +564,41 @@ mod heic_box_invariants {
     /// with the model (read with swapped `iloc` field sizes when `swap`). A
     /// non-HEIC input has nothing to compare and agrees.
     pub(super) fn compare_with(data: &[u8], tamper: fn(&mut Observed), swap: bool) -> bool {
+        compare_planted(data, tamper, swap, false, false)
+    }
+
+    /// Whether the walker agrees with the model that has today's pre-SPEC-064
+    /// rule planted: it refuses an `iloc` whose base or index size is not 0, 4
+    /// or 8. A red-proof, true only on a file that has no such size.
+    // Used by the layout test only; the fuzz target never plants a fault.
+    #[cfg(test)]
+    pub(super) fn compare_refusing(data: &[u8]) -> bool {
+        compare_planted(data, |_| {}, false, true, false)
+    }
+
+    /// Whether the walker agrees with the model that has the SPEC-064 round 1
+    /// rule planted: it decodes a base of a size other than 0, 4 or 8 instead
+    /// of taking it as 0. A red-proof, true only on a file whose such base is
+    /// 0 (the extents are the same either way).
+    // Used by the layout test only; the fuzz target never plants a fault.
+    #[cfg(test)]
+    pub(super) fn compare_decoding_base(data: &[u8]) -> bool {
+        compare_planted(data, |_| {}, false, false, true)
+    }
+
+    fn compare_planted(
+        data: &[u8],
+        tamper: fn(&mut Observed),
+        swap: bool,
+        refuse: bool,
+        decode_base: bool,
+    ) -> bool {
         let Ok(h) = Heic::parse(data) else {
             return true;
         };
         let mut seen = observe(&h);
         tamper(&mut seen);
-        let want = model(data, swap);
+        let want = model_with(data, swap, refuse, decode_base).0;
         let issue_cap = h
             .issues()
             .iter()
