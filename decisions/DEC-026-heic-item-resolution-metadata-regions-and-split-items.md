@@ -191,8 +191,6 @@ The build decided these where the text above was silent. Each was measured where
     - A halted walk still counts, because the extraction runs.
     - The judge treats the issue list as full when it ends in `TooManyIssues` or holds `TooManyBoxes` or `TooManyItems`. Then the named issue may be missing, but the count may not.
 
-## Amendment (2026-12-16, SPEC-064): recorded difference 11
+## Amendment (2026-12-16, SPEC-064): no new difference
 
-**Status: proposed (accepted when SPEC-064 merges).** It adds one difference to "Recorded differences from ExifTool 13.55". It reads more, so the opening "Where we differ" paragraph and the closing paragraph of that section hold as written.
-
-11. **A non-zero `iloc` base offset of a size other than 4 or 8** is decoded and used (DEC-025, amendment of 2026-12-16). ExifTool 13.55 takes such a base as 0, so it looks for the item's extents at absolute offsets and reads nothing there, or the wrong bytes. We read the item. Measured at the SPEC-064 design on bases of 1, 2 and 12 bytes.
+**Status: proposed (accepted when SPEC-064 merges).** The SPEC-064 design proposed a difference 11 here, for a non-zero `iloc` base of a size other than 4 or 8, which we would have decoded and ExifTool 13.55 takes as 0. The SPEC-064 verify showed that decoding reads less than ExifTool when the extents are absolute offsets beside such a base, and jysf chose (2026-12-16) to take the base as 0 as ExifTool does (DEC-025, amendment of 2026-12-16). There is therefore no difference 11, and the list stays at ten.

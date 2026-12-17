@@ -6,19 +6,19 @@
 task:
   id: SPEC-064
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 47
       recorded_at: 2026-12-16
       notes: "Build cost from the harness agent result (final task notification): 248,920 subagent tokens, 95 tool uses, 2,780,663 ms (47 min, rounded up), including one resume after the first hand-back stopped before the green commit; it supersedes interim notifications of 231,249 and 235,232. estimated_usd left null."
+    - cycle: verify
+      handoff: HANDOFF-168
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 182035
+      estimated_usd: null
+      duration_minutes: 41
+      recorded_at: 2026-12-16
+      notes: "Verify cost from the harness agent result (final task notification): 182,035 subagent tokens, 85 tool uses, 2,455,891 ms (41 min, rounded up). Punch list: P1 (L, design) reads less with a non-zero nonstandard-size base and absolute extents. estimated_usd left null."
   totals:
-    tokens_total: 248920
+    tokens_total: 430955
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-064: HEIC iloc field sizes: read every index_size and base_offset_size ExifTool reads
@@ -93,11 +103,11 @@ STAGE-020 (PROJ-001, M1e) gives HEIC the read path PNG and WebP got in STAGE-008
 
 The SPEC-061 verify found that ExifTool 13.55 reads an item whose `iloc` declares an `index_size` of 2. The walker refuses the whole `iloc` (`BadIlocField`), so the item gets `NoItemExtents`. DEC-026 treats that issue as a case where ExifTool reads nothing too, so `HeicMetadata::unread_items()` stays 0. We read less than ExifTool, and nothing counts it.
 
-At the SPEC-062 design (2026-12-16), jysf split the HEIC parity work. This rule is fixed first, in its own small spec, so that SPEC-062 records the fixed walker. jysf then chose the rule: decode the field and read at least what ExifTool reads.
+At the SPEC-062 design (2026-12-16), jysf split the HEIC parity work. This rule is fixed first, in its own small spec, so that SPEC-062 records the fixed walker. jysf then chose the rule: decode the field and read at least what ExifTool reads. At the verify (HANDOFF-168) that rule proved to read less on files with absolute extents beside a non-zero base, and jysf changed it for the base: mirror ExifTool (see "Changed at the verify").
 
 ## Goal
 
-The HEIC walker reads an `iloc` whose `base_offset_size` or `index_size` is any value from 0 to 15. It decodes the field, records one non-halting `NonstandardIlocFieldSize` issue for each size other than 0, 4 or 8, and so reads every item ExifTool 13.55 reads through such an `iloc`. The rule is DEC-025's amendment of 2026-12-16, and the one place we read more is DEC-026 difference 11.
+The HEIC walker reads an `iloc` whose `base_offset_size` or `index_size` is any value from 0 to 15. It records one non-halting `NonstandardIlocFieldSize` issue for each size other than 0, 4 or 8, and reads exactly what ExifTool 13.55 reads through such an `iloc`: a base of a nonstandard size is taken as 0, as ExifTool takes it, and an index is decoded. The rule is DEC-025's amendment of 2026-12-16 as changed at the verify. There is no new recorded difference.
 
 ## Measured at design (ExifTool 13.55, macOS, 2026-12-16)
 
@@ -112,11 +122,13 @@ Every file is a minimal HEIC: `ftyp`, then a `meta` holding `hdlr`, `pitm` 1, `i
 | I5 | `iloc` version 2 (32-bit IDs), `index_size` 2 | Artist | `BadIlocField`, nothing | Artist, issue |
 | I6 | version 0, low nibble of byte 1 = 2 (reserved) | Artist | Artist | Artist, no issue (unchanged) |
 | B1 | `base_offset_size` 2, base 0 | Artist | `BadIlocField`, nothing | Artist, issue |
-| B2 | `base_offset_size` 2, base 40, extent offset 40 lower | nothing, no warning | `BadIlocField`, nothing | Artist, issue: **difference 11** |
-| B3 | `base_offset_size` 1, base 40, extent offset 40 lower | "Invalid EXIF header" | `BadIlocField`, nothing | Artist, issue: **difference 11** |
-| B4 | `base_offset_size` 12, base 40 (fits), extent offset 40 lower | nothing, no warning | `BadIlocField`, nothing | Artist, issue: **difference 11** |
+| B2 | `base_offset_size` 2, base 40, extent offset 40 lower | nothing ("Invalid EXIF header" on the build's files) | `BadIlocField`, nothing | nothing, issue (agree; was difference 11 at design) |
+| B3 | `base_offset_size` 1, base 40, extent offset 40 lower | "Invalid EXIF header" | `BadIlocField`, nothing | nothing, issue (agree; was difference 11 at design) |
+| B4 | `base_offset_size` 12, base 40 (fits), extent offset 40 lower | nothing ("Invalid EXIF header" on the build's files) | `BadIlocField`, nothing | nothing, issue (agree; was difference 11 at design) |
 | B5 | `base_offset_size` 12, base `01 00…00` (does not fit), absolute extent offset | Artist | `BadIlocField`, nothing | Artist, issue, base 0 |
 | B6 | `base_offset_size` 4, base 40, extent offset 40 lower | Artist | Artist | Artist (unchanged) |
+| B7 | `base_offset_size` 2, base 40, **absolute** extent offset (added at the verify) | Artist | `BadIlocField`, nothing | Artist, issue, base 0 |
+| B8 | `base_offset_size` 12, zero-led base whose low 8 bytes overflow when added to the offset, **absolute** extent offset (added at the verify) | Artist | `BadIlocField`, nothing | Artist, issue, base 0 |
 | X1 | `base_offset_size` 2 and `index_size` 2, both 0 | Artist | `BadIlocField`, nothing | Artist, two issues (base, then index) |
 | O1 | `offset_size` 2 | nothing (Perl "uninitialized value" on stderr) | `BadIlocField`, nothing | unchanged |
 | O2 | `offset_size` 0 | nothing | nothing | unchanged |
@@ -137,7 +149,7 @@ Not reproducible with `sips` or ExifTool's writer: these are code-built files. I
 
 - **Read first:**
   - DEC-025, its `iloc` bullet and its amendment of 2026-12-16 (this spec's rule);
-  - DEC-026 difference 11 (amendment of 2026-12-16) and its "Issues, halts and bounds" section.
+  - DEC-026's amendment of 2026-12-16 (no new difference) and its "Issues, halts and bounds" section.
 - **The walker:**
   - `src/heic/walk.rs`: `read_iloc` (the size check, about line 840) and `read_loc_entry` (about line 905);
   - `be_bytes` (line 30) and `Cur::uint` (line 87). `be_bytes` rotates, so a field wider than 8 bytes would be scrambled: wide fields need their own decode.
@@ -180,12 +192,11 @@ Not reproducible with `sips` or ExifTool's writer: these are code-built files. I
   - `offset_size` and `length_size` outside {0, 4, 8} still give `BadIlocField` with no location.
   - v0's reserved nibble gives no issue.
 - [ ] **AC2, the values.**
-  - A base or index of 1 to 8 bytes decodes big-endian.
-  - 9 to 15 bytes with zero leading bytes decode to the last 8.
-  - 9 to 15 bytes with a non-zero leading byte decode to 0.
+  - A base of size 4 or 8 decodes big-endian; a base of any other size is 0, whatever its bytes (changed at the verify).
+  - An index of 1 to 8 bytes decodes big-endian; 9 to 15 bytes with zero leading bytes decode to the last 8; with a non-zero leading byte, 0.
   - `Extent::absolute()` is `base + offset`, as before.
 - [ ] **AC3, oracle rows.** Every new row passes J1 to J4 against the committed records (replay) and live ExifTool (`DIAMOND_EXIF_REQUIRE_ORACLE=1`).
-  - B2, B3 and B4 are `OursReadsMore(11)`. Every other new row is `Agree`.
+  - Every new row is `Agree`, B2 to B4 and the verify's B7 and B8 included (changed at the verify).
   - `unread_items()` is 0 on every new row.
 - [ ] **AC4, nothing else moved.**
   - Every existing judge row, record section, golden file and seed is byte-identical, which `git diff --stat origin/main -- tests/oracle-fixtures tests/golden fuzz/seeds` shows (additions only).
@@ -197,7 +208,7 @@ Not reproducible with `sips` or ExifTool's writer: these are code-built files. I
   - recording one issue for both fields;
   - recording the issue for v0's reserved nibble.
 
-  The model fault is caught by a new seed. A judge row flipped from `OursReadsMore(11)` to `Agree` fails J3 (a `red_*` test, control first).
+  The model fault is caught by a new seed. Decoding a nonstandard-size base fails B7 and B8 (changed at the verify).
 - [ ] **AC6, fuzz.** A 60 s `heic_boxes` smoke runs with no crash, and the model agrees on every seed.
 - [ ] **AC7, gates.**
   - `just lint`, `just lint-fuzz` (clean after), `cargo fmt --check`, stable clippy and `just validate`;
@@ -233,6 +244,16 @@ Written in the build's red commit, before the change.
 - **The judge builder must stay byte-identical for every existing row.** Check `records.txt` and the replay test before adding rows.
 - **ExifTool 13.55:** run it, never read its source, never pass `-m`, and run every call under `perl -e 'alarm 20; exec @ARGV' --`. Its Perl "uninitialized value" lines on stderr (O1) are not ExifTool warnings and are not recorded.
 - **Where DEC-025's amendment is silent,** list each choice under "Decided where the DEC is silent" in the handback, and measure it if ExifTool can show it.
+
+## Changed at the verify (2026-12-16)
+
+Verify round 1 (HANDOFF-168, ⚠ punch list at `89373242`) found P1. With a non-zero base at a nonstandard size and absolute extent offsets, ExifTool reads the item, because it takes the base as 0. Decoding the base misses the item, and `unread_items()` stays 0. This held on 99 of 111 such files across versions 0 to 2 and every nonstandard size.
+
+The design built only files whose extents were lowered by the base (B2 to B4), where ExifTool reads nothing. jysf chose (2026-12-16) to mirror ExifTool for the base. This overrides the passages above:
+- **The base:** at a size other than 0, 4 or 8, its bytes are read and its value is 0. Its issue stays. A wide base needs no decode; the index still uses it.
+- **Difference 11 is withdrawn.** B2, B3 and B4 become `Agree`: both tools read nothing. B7 and B8 are added as `Agree`: both read Artist. `red_j3_difference_11_flipped_to_agree` is replaced by a test that a decoded nonstandard base fails B7 and B8.
+- **Taken from the verify's P2 (optional, S):** the judge tolerates Perl's "Use of uninitialized value" stderr only on rows that declare it (O1), not on every row.
+- **Nits:** the error doc says `size` is "1 to 15, not 4 or 8". The table above notes the "Invalid EXIF header" text on B2 and B4.
 
 ## Reflection
 
