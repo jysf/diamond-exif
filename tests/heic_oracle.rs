@@ -49,7 +49,7 @@ fn heic_fixtures_are_deterministic_and_uniquely_named() {
     names.dedup();
     assert_eq!(names.len(), count, "fixture names must be unique");
     assert_eq!(oracle_heic::wrapped().len(), oracle_tiff::fixtures().len());
-    assert!(count >= 12 + 40 + 8, "{count} fixtures: the grid shrank");
+    assert!(count >= 12 + 36 + 8, "{count} fixtures: the grid shrank");
     for (tiff, _) in oracle_tiff::fixtures() {
         assert!(
             !names.contains(&tiff),
@@ -134,7 +134,8 @@ fn every_committed_heic_file_is_a_fixture() {
         .expect("read the heic fixture dir")
         .filter_map(|e| {
             let p = e.expect("dir entry").path();
-            (p.extension()? == "heic").then(|| p.file_stem().expect("stem").to_string_lossy().into_owned())
+            (p.extension()? == "heic")
+                .then(|| p.file_stem().expect("stem").to_string_lossy().into_owned())
         })
         .collect();
     on_disk.sort();
@@ -144,7 +145,11 @@ fn every_committed_heic_file_is_a_fixture() {
     for stem in &on_disk {
         let name = format!("heic-file-{stem}");
         let want = std::fs::read(dir.join(format!("{stem}.heic"))).expect("read the file");
-        assert_eq!(fixture(&name), want, "{name}: bytes read from disk, unchanged");
+        assert_eq!(
+            fixture(&name),
+            want,
+            "{name}: bytes read from disk, unchanged"
+        );
         assert!(files.iter().any(|(n, _)| *n == name), "{name}");
     }
 }

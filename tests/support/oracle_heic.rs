@@ -1,0 +1,650 @@
+//! HEIC fixtures for the ExifTool parity oracle (SPEC-062).
+//!
+//! Tier A: every byte is written here from ISO/IEC 14496-12 (boxes: a 4-byte
+//! big-endian size, a four-character type, the body; full boxes carry a version
+//! byte and three flag bytes; `ftyp`, `meta`, `hdlr`, `pitm`, `iinf` with `infe`
+//! v2, `iloc` v0/v1/v2, `idat`, `mdat`) and ISO/IEC 23008-12 (the `Exif` item
+//! with its 4-byte offset, `mime` items, `iprp` with `ipco` and `ipma`, `colr`
+//! with the colour types `prof` and `rICC`). No code is shared with `src/`, with
+//! `examples/fuzz_seeds.rs`, with `tests/support/heic_shapes.rs`, with
+//! `tests/support/heic_item_shapes.rs` or with the fuzz models: the oracle must
+//! not share a bug with the thing it checks. The TIFF blobs come from
+//! `oracle_tiff` and the ICC profile and XMP packet bytes from `oracle_png`;
+//! both are oracle-layer files, independent of `src/`.
+//!
+//! The real-encoder files are not built here: [`files`] reads the committed
+//! `tests/fixtures/heic/*.heic` (`sips` + ExifTool, see its README), and the bytes
+//! are the fixture.
+//!
+//! [`fixtures`] is a pure function of this file, of `oracle_tiff::fixtures()` and
+//! of the committed files; it is the single named list used by the recorder, the
+//! live tests and the replay tests. Names are normative (SPEC-062): `heic-<tiff
+//! fixture name>` for the wrapped TIFFs, `heic-file-<stem>` for the real files and
+//! the `heic-...` shape names below. What ExifTool and `exif-core` read from them
+//! is measured, never assumed (`tests/oracle-fixtures/exiftool/heic-*.txt`).
+
+use crate::oracle_png;
+use crate::oracle_tiff as t;
+
+/// A box: size, type, body.
+fn bx(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut v = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+    v.extend_from_slice(kind);
+    v.extend_from_slice(body);
+    v
+}
+
+/// A full box: a version byte and 24 bits of flags before the body.
+fn full(kind: &[u8; 4], version: u8, flags: u32, body: &[u8]) -> Vec<u8> {
+    let mut b = vec![version];
+    b.extend_from_slice(&flags.to_be_bytes()[1..]);
+    b.extend_from_slice(body);
+    bx(kind, &b)
+}
+
+/// Where the bytes of an item are, one extent per entry in a list of these.
+#[derive(Clone, Debug)]
+pub enum Piece {
+    /// The next `n` bytes of the payload, placed in the data box.
+    Data(usize),
+    /// Every byte of the payload not yet placed.
+    Rest,
+    /// Every byte not yet placed, with an extent length that claims this many more.
+    RestOver(u64),
+    /// An extent of length 0 at the current position.
+    Zero,
+    /// An extent that starts far past the end of the file.
+    PastEof(u64),
+    /// This many bytes of filler in the data box that no extent covers.
+    Gap(usize),
+    /// The previous extent again.
+    Again,
+}
+
+/// One item: its `infe` (twice for a duplicate ID), its bytes and its extents.
+#[derive(Clone, Debug)]
+pub struct Item {
+    id: u32,
+    kind: [u8; 4],
+    content_type: Option<Vec<u8>>,
+    encoding: Option<Vec<u8>>,
+    /// A second `infe` with the same ID: item type and content type.
+    dup: Option<([u8; 4], Option<Vec<u8>>)>,
+    payload: Vec<u8>,
+    pieces: Vec<Piece>,
+    /// Stored in the `meta`'s `idat` (construction method 1).
+    idat: bool,
+}
+
+impl Item {
+    fn new(id: u32, kind: &[u8; 4], payload: Vec<u8>) -> Item {
+        Item {
+            id,
+            kind: *kind,
+            content_type: None,
+            encoding: None,
+            dup: None,
+            payload,
+            pieces: vec![Piece::Rest],
+            idat: false,
+        }
+    }
+
+    /// An `Exif` item: the 4-byte offset 0, then the TIFF.
+    fn exif(id: u32, tiff: &[u8]) -> Item {
+        Item::new(id, b"Exif", exif_payload(tiff))
+    }
+
+    /// An XMP item: type `mime`, content type `application/rdf+xml`.
+    fn xmp(id: u32, packet: &[u8]) -> Item {
+        let mut i = Item::new(id, b"mime", packet.to_vec());
+        i.content_type = Some(b"application/rdf+xml".to_vec());
+        i
+    }
+
+    fn with_pieces(mut self, pieces: &[Piece]) -> Item {
+        self.pieces = pieces.to_vec();
+        self
+    }
+
+    fn in_idat(mut self) -> Item {
+        self.idat = true;
+        self
+    }
+}
+
+/// The primary item: an `hvc1` item with 16 bytes of stand-in payload.
+fn hvc1() -> Item {
+    Item::new(1, b"hvc1", (1..=16u8).collect())
+}
+
+/// How the `meta` is laid out.
+#[derive(Clone, Debug)]
+struct Cfg {
+    brand: [u8; 4],
+    iloc_version: u8,
+    offset_size: usize,
+    length_size: usize,
+    base_size: usize,
+    /// Subtracted from every method-0 offset and stored as the base offset.
+    base: u64,
+    /// The `colr` bodies: a colour type and the profile, all of one `ipco`.
+    colr: Vec<Vec<u8>>,
+}
+
+impl Cfg {
+    fn new() -> Cfg {
+        Cfg {
+            brand: *b"heic",
+            iloc_version: 1,
+            offset_size: 4,
+            length_size: 4,
+            base_size: 0,
+            base: 0,
+            colr: Vec::new(),
+        }
+    }
+}
+
+fn be(value: u64, size: usize) -> Vec<u8> {
+    let all = value.to_be_bytes();
+    all.get(8usize.saturating_sub(size)..)
+        .unwrap_or_default()
+        .to_vec()
+}
+
+/// An `infe` of version 2: ID, protection 0, type, an empty name, then for a
+/// `mime` item its content type and, if any, its content encoding.
+fn infe(id: u32, kind: &[u8; 4], content_type: Option<&[u8]>, encoding: Option<&[u8]>) -> Vec<u8> {
+    let mut b = (id as u16).to_be_bytes().to_vec();
+    b.extend_from_slice(&[0, 0]);
+    b.extend_from_slice(kind);
+    b.push(0);
+    if kind == b"mime" {
+        b.extend_from_slice(content_type.unwrap_or_default());
+        b.push(0);
+        if let Some(e) = encoding {
+            b.extend_from_slice(e);
+            b.push(0);
+        }
+    }
+    full(b"infe", 2, 0, &b)
+}
+
+/// The extents of one item, relative to the start of its data box, and the bytes
+/// it adds to that box.
+struct Placed {
+    extents: Vec<(u64, u64)>,
+}
+
+fn place(item: &Item, data: &mut Vec<u8>) -> Placed {
+    let mut at = 0usize;
+    let mut extents: Vec<(u64, u64)> = Vec::new();
+    for p in &item.pieces {
+        match p {
+            Piece::Data(n) => {
+                let end = (at + n).min(item.payload.len());
+                extents.push((data.len() as u64, (end - at) as u64));
+                data.extend_from_slice(&item.payload[at..end]);
+                at = end;
+            }
+            Piece::Rest | Piece::RestOver(_) => {
+                let over = if let Piece::RestOver(o) = p { *o } else { 0 };
+                let n = item.payload.len() - at;
+                extents.push((data.len() as u64, n as u64 + over));
+                data.extend_from_slice(&item.payload[at..]);
+                at = item.payload.len();
+            }
+            Piece::Zero => extents.push((data.len() as u64, 0)),
+            Piece::PastEof(len) => extents.push((1_000_000, *len)),
+            Piece::Gap(n) => data.extend(std::iter::repeat_n(0xEE, *n)),
+            Piece::Again => {
+                let last = *extents.last().expect("an extent to repeat");
+                extents.push(last);
+            }
+        }
+    }
+    Placed { extents }
+}
+
+/// A HEIC file: `ftyp`, `meta` (`hdlr`, `pitm` 1, `iinf`, `iloc`, `idat` when an
+/// item is stored there, `iprp` when there is a `colr`) and `mdat`.
+fn build(cfg: &Cfg, items: &[Item]) -> Vec<u8> {
+    let ftyp = bx(
+        b"ftyp",
+        &[&cfg.brand[..], &[0, 0, 0, 0], b"mif1", &cfg.brand[..]].concat(),
+    );
+    let mut mdat: Vec<u8> = Vec::new();
+    let mut idat: Vec<u8> = Vec::new();
+    let placed: Vec<Placed> = items
+        .iter()
+        .map(|i| place(i, if i.idat { &mut idat } else { &mut mdat }))
+        .collect();
+
+    let hdlr = full(
+        b"hdlr",
+        0,
+        0,
+        &[&[0u8; 4][..], b"pict", &[0u8; 13]].concat(),
+    );
+    let pitm = full(b"pitm", 0, 0, &1u16.to_be_bytes());
+    let mut entries: Vec<Vec<u8>> = Vec::new();
+    for i in items {
+        entries.push(infe(
+            i.id,
+            &i.kind,
+            i.content_type.as_deref(),
+            i.encoding.as_deref(),
+        ));
+        if let Some((kind, ct)) = &i.dup {
+            entries.push(infe(i.id, kind, ct.as_deref(), None));
+        }
+    }
+    let mut iinf_body = (entries.len() as u16).to_be_bytes().to_vec();
+    for e in &entries {
+        iinf_body.extend_from_slice(e);
+    }
+    let iinf = full(b"iinf", 0, 0, &iinf_body);
+
+    let iloc = |mdat_start: u64| -> Vec<u8> {
+        let v = cfg.iloc_version;
+        let mut b = vec![
+            ((cfg.offset_size << 4) | cfg.length_size) as u8,
+            (cfg.base_size << 4) as u8,
+        ];
+        if v == 2 {
+            b.extend_from_slice(&(items.len() as u32).to_be_bytes());
+        } else {
+            b.extend_from_slice(&(items.len() as u16).to_be_bytes());
+        }
+        for (i, p) in items.iter().zip(&placed) {
+            if v == 2 {
+                b.extend_from_slice(&i.id.to_be_bytes());
+            } else {
+                b.extend_from_slice(&(i.id as u16).to_be_bytes());
+            }
+            if v >= 1 {
+                b.extend_from_slice(&u16::from(i.idat).to_be_bytes());
+            }
+            b.extend_from_slice(&[0, 0]);
+            let base = if i.idat { 0 } else { cfg.base };
+            b.extend_from_slice(&be(base, cfg.base_size));
+            b.extend_from_slice(&(p.extents.len() as u16).to_be_bytes());
+            for (off, len) in &p.extents {
+                let start = if i.idat { *off } else { off + mdat_start };
+                let abs = start.saturating_sub(base);
+                b.extend_from_slice(&be(abs, cfg.offset_size));
+                b.extend_from_slice(&be(*len, cfg.length_size));
+            }
+        }
+        full(b"iloc", v, 0, &b)
+    };
+    let iprp = if cfg.colr.is_empty() {
+        Vec::new()
+    } else {
+        let ipco: Vec<u8> = cfg.colr.iter().flat_map(|c| bx(b"colr", c)).collect();
+        // One association entry: item 1, every property, each marked essential.
+        let mut ipma = 1u32.to_be_bytes().to_vec();
+        ipma.extend_from_slice(&1u16.to_be_bytes());
+        ipma.push(cfg.colr.len() as u8);
+        ipma.extend((1..=cfg.colr.len() as u8).map(|n| 0x80 | n));
+        bx(
+            b"iprp",
+            &[bx(b"ipco", &ipco), full(b"ipma", 0, 0, &ipma)].concat(),
+        )
+    };
+    let idat_box = if idat.is_empty() {
+        Vec::new()
+    } else {
+        bx(b"idat", &idat)
+    };
+    let meta = |mdat_start: u64| {
+        full(
+            b"meta",
+            0,
+            0,
+            &[&hdlr[..], &pitm, &iinf, &iloc(mdat_start), &idat_box, &iprp].concat(),
+        )
+    };
+    // The field widths are fixed, so the `meta` has the same length whatever the
+    // offsets are: size it with a dummy start, then write the real one.
+    let start = (ftyp.len() + meta(0).len() + 8) as u64;
+    let meta = meta(start);
+    [ftyp, meta, bx(b"mdat", &mdat)].concat()
+}
+
+fn exif_payload(tiff: &[u8]) -> Vec<u8> {
+    [&[0u8; 4][..], tiff].concat()
+}
+
+/// A tiny TIFF whose IFD0 holds the given ASCII `(tag, text)` entries.
+fn tiff_of(entries: &[(u16, &str)]) -> Vec<u8> {
+    let ents: Vec<t::Ent> = entries
+        .iter()
+        .map(|(tag, text)| t::ascii(*tag, &[text.as_bytes(), b"\0"].concat()))
+        .collect();
+    t::assemble(false, &[t::ifd(ents)])
+}
+
+/// A decoy block: Make `AlphaCam` and Model `OnlyInA`.
+fn tiff_decoy() -> Vec<u8> {
+    tiff_of(&[(t::T_MAKE, "AlphaCam"), (t::T_MODEL, "OnlyInA")])
+}
+
+/// A block that carries only GPS: IFD0 holds just the GPS pointer.
+fn tiff_gps_only() -> Vec<u8> {
+    t::assemble(
+        false,
+        &[
+            t::ifd(vec![t::ptr(t::T_GPS_IFD, 1)]),
+            t::ifd(vec![
+                t::ascii(t::T_GPS_LAT_REF, b"N\0"),
+                t::rational(false, t::T_GPS_LAT, &[(37, 1), (25, 1), (3075, 100)]),
+                t::ascii(t::T_GPS_LON_REF, b"E\0"),
+                t::rational(false, t::T_GPS_LON, &[(122, 1), (5, 1), (4890, 100)]),
+            ]),
+        ],
+    )
+}
+
+/// T1: an IFD0 of three inline entries whose table ends where the data ends, with
+/// no 4-byte next-IFD pointer after it.
+fn tiff_without_next_pointer() -> Vec<u8> {
+    let mut v = b"II*\0".to_vec();
+    v.extend_from_slice(&8u32.to_le_bytes());
+    v.extend_from_slice(&3u16.to_le_bytes());
+    // Make, ASCII, 4 bytes inline.
+    v.extend_from_slice(&271u16.to_le_bytes());
+    v.extend_from_slice(&2u16.to_le_bytes());
+    v.extend_from_slice(&4u32.to_le_bytes());
+    v.extend_from_slice(b"Dia\0");
+    // Model, ASCII, 4 bytes inline.
+    v.extend_from_slice(&272u16.to_le_bytes());
+    v.extend_from_slice(&2u16.to_le_bytes());
+    v.extend_from_slice(&4u32.to_le_bytes());
+    v.extend_from_slice(b"M1\0\0");
+    // Orientation, SHORT 6.
+    v.extend_from_slice(&274u16.to_le_bytes());
+    v.extend_from_slice(&3u16.to_le_bytes());
+    v.extend_from_slice(&1u32.to_le_bytes());
+    v.extend_from_slice(&[6, 0, 0, 0]);
+    v
+}
+
+fn packet() -> Vec<u8> {
+    oracle_png::xmp_packet()
+}
+
+fn profile() -> Vec<u8> {
+    oracle_png::icc_profile()
+}
+
+/// A `colr` body: the colour type, then the profile.
+fn colr(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    [&kind[..], data].concat()
+}
+
+/// A file with one `Exif` item (ID 2) holding `payload`, after the `hvc1`.
+fn one_exif(payload: Vec<u8>) -> Vec<u8> {
+    build(&Cfg::new(), &[hvc1(), Item::new(2, b"Exif", payload)])
+}
+
+/// A file with just an ICC profile (`colr`, type `prof`) and nothing else.
+fn with_colr(colrs: Vec<Vec<u8>>) -> Vec<u8> {
+    let mut cfg = Cfg::new();
+    cfg.colr = colrs;
+    build(&cfg, &[hvc1()])
+}
+
+/// The shape for difference 10: one `Exif` item whose only extent is listed twice,
+/// so its join needs more bytes than the file has. The TIFF is padded (a TIFF
+/// reader ignores trailing bytes) until twice the item is longer than the file.
+fn exif_extent_twice() -> Vec<u8> {
+    let mut tiff = t::tiff_full(1);
+    loop {
+        let item = Item::exif(2, &tiff).with_pieces(&[Piece::Rest, Piece::Again]);
+        let file = build(&Cfg::new(), &[hvc1(), item]);
+        if 2 * (tiff.len() + 4) > file.len() {
+            return file;
+        }
+        tiff.extend_from_slice(&[0u8; 32]);
+    }
+}
+
+/// Every shape, as `(name without the heic- prefix, bytes)`, from one table.
+pub fn shapes() -> Vec<(String, Vec<u8>)> {
+    let x = t::tiff_full(1);
+    let y = t::tiff_full(2);
+    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut add = |name: &str, bytes: Vec<u8>| out.push((name.to_string(), bytes));
+    let exif_file = |items: Vec<Item>| {
+        let mut all = vec![hvc1()];
+        all.extend(items);
+        build(&Cfg::new(), &all)
+    };
+
+    // The Exif item header (H1 to H5).
+    add("exif-basic", exif_file(vec![Item::exif(2, &x)]));
+    add(
+        "exif-camera-prefix",
+        one_exif([&6u32.to_be_bytes()[..], b"Exif\0\0", &x].concat()),
+    );
+    add(
+        "exif-offset-4",
+        one_exif([&4u32.to_be_bytes()[..], &[0u8; 4], &x].concat()),
+    );
+    add(
+        "exif-prefix-plus-junk",
+        one_exif([&6u32.to_be_bytes()[..], b"Exif\0\0", &[0u8; 4], &x].concat()),
+    );
+    add(
+        "exif-offset-past-item",
+        one_exif([&4000u32.to_be_bytes()[..], &x].concat()),
+    );
+    add("exif-no-offset", one_exif(x.clone()));
+
+    // Several Exif items (M1 to M3).
+    add(
+        "two-exif-ab",
+        exif_file(vec![Item::exif(2, &x), Item::exif(3, &y)]),
+    );
+    add(
+        "two-exif-ba",
+        exif_file(vec![Item::exif(2, &y), Item::exif(3, &x)]),
+    );
+    // Listed with ID 3 first: ID order puts B (ID 2) first and A last.
+    add(
+        "two-exif-ids-out-of-order",
+        exif_file(vec![Item::exif(3, &x), Item::exif(2, &y)]),
+    );
+
+    // Where the item is.
+    let cut = (x.len() + 4) / 2;
+    add(
+        "exif-split-two-extents",
+        exif_file(vec![Item::exif(2, &x).with_pieces(&[
+            Piece::Data(cut),
+            Piece::Gap(3),
+            Piece::Rest,
+        ])]),
+    );
+    add("exif-in-idat", exif_file(vec![Item::exif(2, &x).in_idat()]));
+    add(
+        "xmp-in-idat",
+        exif_file(vec![Item::xmp(2, &packet()).in_idat()]),
+    );
+    for (name, version) in [("exif-iloc-v0", 0u8), ("exif-iloc-v2", 2)] {
+        let mut cfg = Cfg::new();
+        cfg.iloc_version = version;
+        add(name, build(&cfg, &[hvc1(), Item::exif(2, &x)]));
+    }
+    let mut cfg = Cfg::new();
+    cfg.iloc_version = 1;
+    cfg.base_size = 4;
+    cfg.base = 4;
+    add(
+        "exif-base-offset-4",
+        build(&cfg, &[hvc1(), Item::exif(2, &x)]),
+    );
+
+    // XMP.
+    add("xmp-basic", exif_file(vec![Item::xmp(2, &packet())]));
+    let mut deflated = Item::xmp(2, &oracle_png::zlib_stored(&packet()));
+    deflated.encoding = Some(b"deflate".to_vec());
+    add("xmp-deflate", exif_file(vec![deflated]));
+    add(
+        "xmp-past-eof",
+        exif_file(vec![
+            Item::xmp(2, &packet()).with_pieces(&[Piece::RestOver(200)])
+        ]),
+    );
+    let whole = exif_file(vec![Item::xmp(2, &packet())]);
+    // The packet is the last thing in the file: cut so 40 bytes of it remain.
+    let keep = whole.len() - packet().len() + 40;
+    add("xmp-cut-to-40", whole[..keep].to_vec());
+    add(
+        "xmp-garbage",
+        exif_file(vec![Item::xmp(2, b"not xml at all, just bytes")]),
+    );
+
+    // ICC (C1, C2).
+    let p = profile();
+    add("icc-valid", with_colr(vec![colr(b"prof", &p)]));
+    add("icc-rICC", with_colr(vec![colr(b"rICC", &p)]));
+    add(
+        "icc-two-profiles",
+        with_colr(vec![colr(b"prof", &p), colr(b"prof", &p)]),
+    );
+    add("icc-junk", with_colr(vec![colr(b"prof", &[1u8; 200])]));
+    add("icc-stub-132", with_colr(vec![colr(b"prof", &[0u8; 132])]));
+    add("icc-header-only", with_colr(vec![colr(b"prof", &p[..128])]));
+
+    // Together, and an empty item.
+    let mut cfg = Cfg::new();
+    cfg.colr = vec![colr(b"prof", &p)];
+    add(
+        "exif-xmp-icc",
+        build(&cfg, &[hvc1(), Item::exif(2, &x), Item::xmp(3, &packet())]),
+    );
+    add(
+        "exif-empty-item",
+        exif_file(vec![Item::exif(2, &x).with_pieces(&[Piece::Zero])]),
+    );
+
+    // The recorded differences of DEC-026, each with all 20 selectors set.
+    // Difference 1: one ID with two `infe`, an `Exif` and an XMP `mime`.
+    for (name, exif_first) in [
+        ("dup-infe-exif-then-mime", true),
+        ("dup-infe-mime-then-exif", false),
+    ] {
+        let mut item = Item::exif(2, &x);
+        let mime = (*b"mime", Some(b"application/rdf+xml".to_vec()));
+        if exif_first {
+            item.dup = Some(mime);
+        } else {
+            item.kind = *b"mime";
+            item.content_type = Some(b"application/rdf+xml".to_vec());
+            item.dup = Some((*b"Exif", None));
+        }
+        add(name, exif_file(vec![item]));
+    }
+    // Difference 7: an empty extent first, and between two end-to-end extents.
+    add(
+        "exif-zero-extent-first",
+        exif_file(vec![
+            Item::exif(2, &x).with_pieces(&[Piece::Zero, Piece::Rest])
+        ]),
+    );
+    add(
+        "exif-zero-extent-between",
+        exif_file(vec![Item::exif(2, &x).with_pieces(&[
+            Piece::Data(cut),
+            Piece::Zero,
+            Piece::Rest,
+        ])]),
+    );
+    // Difference 8: the first extent starts past the end of the file.
+    add(
+        "exif-first-extent-past-eof",
+        exif_file(vec![
+            Item::exif(2, &x).with_pieces(&[Piece::PastEof(16), Piece::Rest])
+        ]),
+    );
+    // Difference 9: sixteen blocks that parse, then a 17th that only has GPS.
+    let mut many: Vec<Item> = (0..16).map(|i| Item::exif(2 + i, &tiff_decoy())).collect();
+    many.push(Item::exif(18, &tiff_gps_only()));
+    add("exif-17-items-gps-last", exif_file(many));
+    // Difference 10: an extent listed twice over more than half the file.
+    add("exif-extent-twice", exif_extent_twice());
+
+    // SPEC-066's shape (T1).
+    add(
+        "ifd0-without-next-pointer",
+        one_exif(exif_payload(&tiff_without_next_pointer())),
+    );
+
+    // The warning table's other rows: a cut `meta`, and a brand that is not `heic`.
+    let basic = exif_file(vec![Item::exif(2, &x)]);
+    let meta_at = basic.windows(4).position(|w| w == b"meta").unwrap_or(0);
+    add("meta-truncated", basic[..meta_at + 60].to_vec());
+    let mut cfg = Cfg::new();
+    cfg.brand = *b"avif";
+    add("brand-avif", build(&cfg, &[hvc1(), Item::exif(2, &x)]));
+    out
+}
+
+/// Every TIFF fixture, wrapped as one `Exif` item (offset 0) of a minimal HEIC,
+/// named `heic-<tiff-name>`.
+pub fn wrapped() -> Vec<(String, Vec<u8>)> {
+    t::fixtures()
+        .into_iter()
+        .map(|(name, tiff)| {
+            (
+                format!("heic-{name}"),
+                build(&Cfg::new(), &[hvc1(), Item::exif(2, &tiff)]),
+            )
+        })
+        .collect()
+}
+
+/// The committed real-encoder files, `heic-file-<stem>`, sorted by name. The
+/// bytes are read from disk unchanged.
+pub fn files() -> Vec<(String, Vec<u8>)> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/heic");
+    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("read {}: {e}", dir.display()))
+        .filter_map(|e| {
+            let path = e.ok()?.path();
+            if path.extension()? != "heic" {
+                return None;
+            }
+            let stem = path.file_stem()?.to_string_lossy().into_owned();
+            let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            Some((format!("heic-file-{stem}"), bytes))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The single named list: the wrapped TIFF fixtures, then the shapes, then the
+/// real files. Order and names are stable; the committed records are keyed by name.
+pub fn fixtures() -> Vec<(String, Vec<u8>)> {
+    let mut out = wrapped();
+    out.extend(shapes().into_iter().map(|(n, b)| (format!("heic-{n}"), b)));
+    out.extend(files());
+    out
+}
+
+/// The fixtures whose ExifTool warnings are recorded in `heic-warnings.txt` (a
+/// second ExifTool run per fixture: `-a -G1 -s -n -Warning -Error`), in the order
+/// of the warning table in `tests/heic_oracle.rs`, which pins this list.
+pub const WARNING_FIXTURES: &[&str] = &[];
+
+/// The record of those warnings: this file name, in the record directory.
+pub const WARNINGS_RECORD: &str = "heic-warnings.txt";
+
+/// The name of the TIFF fixture a wrapped fixture was built from.
+pub fn unwrapped_name(heic_name: &str) -> Option<&str> {
+    heic_name.strip_prefix("heic-")
+}
