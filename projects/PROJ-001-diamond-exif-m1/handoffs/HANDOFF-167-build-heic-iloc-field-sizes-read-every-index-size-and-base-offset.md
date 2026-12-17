@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-16
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-064
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  branch: chore/spec-064-heic-iloc-field-sizes
+  pr: 107
+  completed_at: 2026-12-16
+  notes: "tokens_total is null: the implementer has no token count; the orchestrator records it from the harness. Duration not estimated."
+  synced_at: null
 ---
 
 # HANDOFF-167: HEIC iloc field sizes (SPEC-064) (build)
@@ -160,10 +159,55 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** chore/spec-064-heic-iloc-field-sizes, PR #107
+- **Completed at:** 2026-12-16
+- **All acceptance criteria met?** yes
+- **SHAs:** red 3eab59a7, green 981ff5d8.
+
+**Red (3eab59a7).** The `NonstandardIlocFieldSize` variant (Display, index 68 in the three tables) is in the red commit so the tests compile; the walker rule is not. Printed failures:
+- `nonstandard_base_and_index_sizes_are_read`: "v0 base_offset_size 1 left: [BadIlocField { field: "base_offset_size", size: 1, at: 291 }] right: [NonstandardIlocFieldSize ...]"
+- `base_and_index_both_nonstandard_give_two_issues_in_order`: left one BadIlocField, right two NonstandardIlocFieldSize.
+- `wide_base_and_index_decode`: "index out of bounds: the len is 0 but the index is 0".
+- `iloc_size_rows_fi1_to_fl1`: "f-i1-index-2: read_with: block count left 0 right 1".
+- `heic_items_records_replay` / `heic_items_oracle_live`: "f-i1-index-2: J1 our reading ... want artists [Tester]"; "J1 our issues: ours [BadIlocField, NoItemExtents], want [NonstandardIlocFieldSize]"; "J3 agree".
+- `heic_model_agrees_with_the_walker_on_every_seed`: "iloc-base-size-12-overflow: the model and the walker disagree"; `heic_harness_holds_on_every_seed_prefix_and_flip`, `heic_item_model_agrees_and_its_faults_are_caught` and `heic_model_old_size_rule_is_caught_by_the_size_seeds` ("iloc-index-size-2: control") also red.
+- `v0_reserved_nibble_is_still_ignored` and `red_j3_difference_11_flipped_to_agree` pass at red: they guard mutants, and the second is itself a control-then-edit red-proof.
+
+**The change.**
+- `src/heic/walk.rs`: `read_iloc` refuses only offset and length sizes outside {0,4,8}; base then index each record one non-halting issue and the walk reads on (returns if the issue cap halted); new `Cur::field` decodes 1 to 8 bytes big-endian, 9 to 15 bytes as the last 8 when the leading bytes are zero, else 0; used for the base and the index.
+- `src/error.rs`: variant, Display, `BadIlocField` doc; index 68 in `src/jpeg/mod.rs`, `src/jpeg/metadata.rs`, `src/tiff/mod.rs`.
+- Builders: `be_n` writes up to 15 bytes; `iloc_wide`, `wide_n` and six seed builders in `tests/support/heic_shapes.rs`; `IlocCfg`, `At::Below` and `size_rows` in `tests/support/heic_item_shapes.rs` (21 rows, ids FI1..FL1; B2 to B4 are `OursReadsMore(11)`).
+- Model: `be_field`, the new rule, a `refuse` plant and `compare_refusing` in `fuzz/shared/heic_box_invariants.rs`.
+- 27 seeds in `fuzz/seeds/heic_boxes` (6 named, 21 `item-f-*`); `HEIC_SEEDS` 187 -> 214. CHANGELOG line.
+
+**Mutants** (each formed in scratch, reverted, walk.rs diffed identical):
+- M1 today's size check on all four nibbles: `nonstandard_base_and_index_sizes_are_read`, `base_and_index_both_nonstandard_give_two_issues_in_order`, `wide_base_and_index_decode`, `iloc_size_rows_fi1_to_fl1`, `heic_items_records_replay`, the model and harness tests.
+- M2 `be_bytes` for wide fields: `wide_base_and_index_decode`, `iloc_size_rows_fi1_to_fl1`, `heic_items_records_replay`, the model and harness tests.
+- M3 a fitting wide value taken as 0: `wide_base_and_index_decode`, `nonstandard_base_and_index_sizes_are_read`, `iloc_size_rows_fi1_to_fl1`, `heic_items_records_replay`, the model tests.
+- M4 one issue for both fields: `base_and_index_both_nonstandard_give_two_issues_in_order`, `iloc_size_rows_fi1_to_fl1`, `heic_items_records_replay`.
+- M5 issue for v0's reserved nibble: `v0_reserved_nibble_is_still_ignored`, `iloc_size_rows_fi1_to_fl1`, `heic_items_records_replay`.
+- Model fault (old rule planted in the model): `heic_model_old_size_rule_is_caught_by_the_size_seeds`, control first. `red_j3_difference_11_flipped_to_agree` for the judge.
+
+**AC4.** `git diff --stat origin/main -- tests/oracle-fixtures tests/golden fuzz/seeds`: 28 files, 40 insertions, 0 deletions (records.txt +40, 27 new seed files). `just oracle-record` run twice after green: no diff either time (records were also identical to the red commit's). `git status --short fuzz/Cargo.lock` is empty.
+
+**Existing expectations changed.**
+- `tests/heic_walk.rs`: `bad_iloc_field_sizes` became `bad_iloc_offset_and_length_sizes` (offset and length only, `seen` 9*(3+3)).
+- `tests/heic_metadata.rs`: non-real row count `94+16+13` became `94+16+13+21`.
+- `tests/fuzz_layout.rs`: `HEIC_SEEDS` additions only.
+
+**Gates.**
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 2118 passed, 0 failed, 30 ignored, 0 SKIP lines. It ran before two small last edits (items a and b below); after them `just lint`, `just lint-fuzz`, `heic_items_oracle` (30 passed), `heic_walk` (50) and the `fuzz_layout` heic tests (8) were rerun green.
+- `just lint`, `just lint-fuzz` (clean after), `cargo fmt --check`, stable clippy, `just lint-no-allow`, `just forbid-unsafe`, `just validate`: pass.
+- `just fuzz-smoke heic_boxes` 60 s: 45,824 runs, no crash. Seeds: 214. `fuzz/Cargo.lock` unchanged.
+
+**Decided where the DEC is silent.**
+- Row ids carry an `F` prefix because the spec's X1 and L1 collide with the existing X and L groups; the size rows are appended after the real rows so every earlier record section keeps its place.
+- ExifTool's text for B2 and B4 on these files is "Invalid EXIF header" (the design-time files were silent: the bytes 40 before the item differ). All of B2 to B4 map that warning to "none".
+- O1's issues are BadIlocField then NoItemExtents(2); the layout drops entries for a refused iloc so offsets are right.
+- a) `compare_refusing` is `#[cfg(test)]` in the shared fuzz file: it is used only by the layout test, so no `#[allow]` is needed (my earlier `#[allow(dead_code)]` was removed).
+- b) The judge's `read_file` tolerates only stderr lines that start with "Use of uninitialized value" (tightened from a substring match); any other non-empty stderr line, or a failed exit status, still fails.
+
+**Proposed DEC wording.** None needed beyond the proposed amendments already in the design commit.
 
 ### Cost self-report
 
@@ -171,27 +215,28 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the orchestrator records it from the harness
+- **Estimated USD:** null
+- **Duration (minutes):** not estimated
+- **Source of the number:** none available to the implementer
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - The red commit carries the `Error` variant so the tests compile.
+  - The spec's row ids X1 and L1 became FX1 and FL1.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — see the verify notes; nothing blocking.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — see the verify notes; nothing blocking.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — see the verify notes; nothing blocking.
