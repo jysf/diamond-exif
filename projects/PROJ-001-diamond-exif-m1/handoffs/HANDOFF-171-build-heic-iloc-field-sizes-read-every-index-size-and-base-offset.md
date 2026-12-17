@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-16
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-064
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                   # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-064-heic-iloc-field-sizes
+  pr: 107
+  completed_at: 2026-12-16             # YYYY-MM-DD
+  notes: "tokens_total is null: the orchestrator records it from the harness. No estimate made."                    # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -131,38 +131,36 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** chore/spec-064-heic-iloc-field-sizes, PR #107
+- **Completed at:** 2026-12-16
+- **All acceptance criteria met?** yes
+- **Red / green:** red `9cd514d6` (test added, `record_text` temporarily passing `true`), green `b88aae45` (`tests/support/heic_item_judge.rs` restored to its `da7babc7` content).
+- **Printed red line:** `thread 'the_record_path_passes_each_rows_own_uninitialized_flag' panicked at tests/heic_items_oracle.rs:583:10: an undeclared uninitialized-value line must fail the record: "# command: ... # exiftool-version: 13.55\n## f-o1-offset-2\n"` (the undeclared clone recorded Ok).
+- **Test change:** `tests/heic_items_oracle.rs`, new `the_record_path_passes_each_rows_own_uninitialized_flag` after line 560. Live-gated. Control: `record_text` on f-o1-offset-2 is Ok. Then a clone with `uninit_stderr = false` is an Err containing "Use of uninitialized value".
+- **W3b:** the red commit is the W3b mutant (`read_bytes(row.name, row.bytes(), true)` in `record_text`); the new test fails on it with the oracle required, and passes on the restored code.
+- **Gates (after last code edit):** `just lint`, `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `just validate` all exit 0. `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, 2123 passed, 0 failed, 0 SKIP.
+- **No change outside tests:** `git diff --stat da7babc7 -- src tests/oracle-fixtures fuzz` is empty.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records it from the harness
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   Nothing. A BSD `sed` failure left the mutant unapplied on the first try; the test passing on it showed that, so I applied it with perl.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   Apply the mutant with perl first and check `git diff` before the first run.
