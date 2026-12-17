@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null               # the orchestrator records it from the harness; not estimated here
+  tokens_total: 181281               # the orchestrator records it from the harness; not estimated here
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 29
   branch: chore/spec-062-heic-read-parity
   pr: 108
   completed_at: 2026-12-17
-  notes: "tokens_total and duration are null on purpose: the implementer has no token count, and the orchestrator records them from the harness. Three shapes measured differently from the handoff table (see Deviations)."
-  synced_at: null
+  notes: "Fix round 3 cost from the harness agent result (final task notification): 181,281 subagent tokens, 54 tool uses, 1,690,455 ms (29 min, rounded up). The builder reported a non-empty src/fuzz diff against origin/main; the orchestrator re-checked after git fetch and both the tip and merge-base diffs are empty (stale ref). estimated_usd left null."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-179: HEIC read parity against ExifTool (SPEC-062) (build, fix round 3)

@@ -129,10 +129,20 @@ cost:
       duration_minutes: 29
       recorded_at: 2026-12-17
       notes: "Verify round 3 cost from the harness agent result (final task notification): 211,118 subagent tokens, 85 tool uses, 1,696,525 ms (29 min, rounded up). Punch list: 1 L (seven more families outside items read by ExifTool, uncounted), 2 S. estimated_usd left null."
+    - cycle: build
+      handoff: HANDOFF-179
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 181281
+      estimated_usd: null
+      duration_minutes: 29
+      recorded_at: 2026-12-17
+      notes: "Fix round 3 cost from the harness agent result (final task notification): 181,281 subagent tokens, 54 tool uses, 1,690,455 ms (29 min, rounded up). The builder reported a non-empty src/fuzz diff against origin/main; the orchestrator re-checked after git fetch and both the tip and merge-base diffs are empty (stale ref). estimated_usd left null."
   totals:
-    tokens_total: 1488350
+    tokens_total: 1669631
     estimated_usd: 0.00
-    session_count: 6
+    session_count: 7
 ---
 
 # SPEC-062: HEIC read parity against ExifTool: sips + ExifTool fixtures (both byte orders, GPS, XMP), code-built ICC, records, comparator rows, divergences, live and replay comparison, replay-and-perturb red-proof (applies the SPEC-031/034 apparatus; the mutated-copy red-proofs are SPEC-065)
