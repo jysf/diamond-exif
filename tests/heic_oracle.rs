@@ -919,3 +919,193 @@ fn empty_regions_never_count_as_present() {
         assert_clean(name);
     }
 }
+
+// ── Divergences ────────────────────────────────────────────────────────────
+
+const READS_MORE: &str = "heic-dec026-reads-more";
+const READS_LESS: &str = "heic-dec026-reads-less-counted";
+const TIFF_GAP: &str = "heic-tiff-ifd-without-next-pointer";
+
+/// Every `KNOWN_DIVERGENCES` entry of a HEIC fixture or seed.
+fn heic_entries() -> Vec<&'static oracle::Divergence> {
+    oracle::KNOWN_DIVERGENCES
+        .iter()
+        .filter(|d| d.fixture.starts_with("heic-"))
+        .collect()
+}
+
+/// `(ours, theirs)` for a fixture, or a seed (`heic-seed-<name>`).
+fn readings(name: &str) -> (Vec<Option<String>>, Vec<Option<String>>) {
+    match name.strip_prefix("heic-seed-") {
+        Some(seed) => {
+            let bytes = heic_seed_files()
+                .into_iter()
+                .find(|(n, _)| n == seed)
+                .map(|(_, b)| b)
+                .unwrap_or_else(|| panic!("no seed {seed}"));
+            (ours_seed(&bytes), theirs_seed(seed))
+        }
+        None => (ours_fixture(&fixture(name)), theirs_fixture(name)),
+    }
+}
+
+fn input_bytes(name: &str) -> Vec<u8> {
+    match name.strip_prefix("heic-seed-") {
+        Some(seed) => heic_seed_files()
+            .into_iter()
+            .find(|(n, _)| n == seed)
+            .map(|(_, b)| b)
+            .unwrap_or_else(|| panic!("no seed {seed}")),
+        None => fixture(name),
+    }
+}
+
+/// Every divergence is tracked: its `question_id` is a question in
+/// `guidance/questions.yaml` (process rule 2 of SPEC-011).
+#[test]
+fn every_known_divergence_has_a_question_entry() {
+    let questions = std::fs::read_to_string(root().join("guidance/questions.yaml"))
+        .expect("read guidance/questions.yaml");
+    let entries = heic_entries();
+    assert!(!entries.is_empty());
+    for d in &entries {
+        assert!(
+            questions.contains(&format!("- id: {}\n", d.question_id)),
+            "{} {}: no question `{}` in guidance/questions.yaml",
+            d.fixture,
+            d.selector,
+            d.question_id
+        );
+        assert!(!d.command.is_empty() && !d.measured_stdout.is_empty() && !d.right_side.is_empty());
+        assert_eq!(d.exiftool_version, "13.55");
+        // The recorded command is the one the records carry.
+        let want = if d.fixture.starts_with("heic-seed-") {
+            tools::exiftool_command_line(&oracle::names(SELECTORS))
+        } else {
+            tools::exiftool_command_line(&oracle::heic_names())
+        };
+        assert_eq!(d.command, want, "{}: command", d.fixture);
+        assert_eq!(read_record(d.fixture).command, d.command, "{}", d.fixture);
+    }
+    // The ones the spec names are present, with the fixtures it names.
+    for (id, fixture) in [
+        ("heic-icc-profile-not-validated", "heic-icc-junk"),
+        ("heic-icc-profile-not-validated", "heic-icc-stub-132"),
+        ("heic-icc-profile-not-validated", "heic-icc-header-only"),
+        ("heic-xmp-content-not-parsed", "heic-xmp-garbage"),
+        ("heic-xmp-content-not-parsed", "heic-xmp-cut-to-40"),
+        ("heic-xmp-content-not-parsed", "heic-file-sips-exif-xmp"),
+        (READS_MORE, "heic-dup-infe-exif-then-mime"),
+        (READS_MORE, "heic-dup-infe-mime-then-exif"),
+        (READS_MORE, "heic-exif-zero-extent-first"),
+        (READS_MORE, "heic-exif-zero-extent-between"),
+        (READS_MORE, "heic-exif-first-extent-past-eof"),
+        (READS_MORE, "heic-seed-item-s10-exif-first"),
+        (READS_MORE, "heic-seed-item-s10-mime-first"),
+        (READS_MORE, "heic-seed-item-z4-zero-extent-between"),
+        (READS_MORE, "heic-seed-item-z6-first-extent-past-eof"),
+        (READS_MORE, "heic-seed-item-z8-first-extent-length-0"),
+        (READS_LESS, "heic-exif-17-items-gps-last"),
+        (READS_LESS, "heic-exif-extent-twice"),
+        (READS_LESS, "heic-seed-item-v5-17-valid-gps-last"),
+        (READS_LESS, "heic-seed-item-v7-exif-extent-twice"),
+        (READS_LESS, "heic-seed-item-v8-issue-cap-hides-the-flag"),
+        (TIFF_GAP, "heic-ifd0-without-next-pointer"),
+    ] {
+        assert!(
+            entries
+                .iter()
+                .any(|d| d.question_id == id && d.fixture == fixture),
+            "missing divergence {id} on {fixture}"
+        );
+    }
+}
+
+#[test]
+fn a_divergence_that_stops_being_one_fails() {
+    let mut names: Vec<&str> = heic_entries().iter().map(|d| d.fixture).collect();
+    names.dedup();
+    names.sort_unstable();
+    names.dedup();
+    for name in names {
+        let (ours, theirs) = readings(name);
+        let honest = compare(name, &ours, &theirs);
+        assert!(
+            honest.is_clean() && !honest.explained.is_empty(),
+            "{name}: {honest:?}"
+        );
+        // Flip: ExifTool is made to agree with us (as if it were fixed).
+        let flipped = compare(name, &ours, &ours);
+        assert!(!flipped.is_clean(), "{name}: the list must not rot");
+        assert!(!flipped.stale.is_empty(), "{name}");
+        // The same difference on a fixture with NO entry is just a failure.
+        let stranger = compare("heic-exif-basic", &ours, &theirs);
+        assert!(
+            !stranger.unexplained.is_empty(),
+            "{name}: not covered elsewhere"
+        );
+    }
+}
+
+/// Reads-less is always counted: for every pinned divergence where ExifTool reads
+/// a selector we do not (or reads another value), `unread_items()` is not zero on
+/// our reading. The one exception is SPEC-066's TIFF-engine gap. The other
+/// direction: where we read more, ExifTool reads nothing for that selector.
+#[test]
+fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
+    let (mut less, mut more, mut gap) = (0usize, 0usize, 0usize);
+    for d in heic_entries() {
+        let name = d.fixture;
+        let (ours, theirs) = readings(name);
+        let bytes = input_bytes(name);
+        let mut scratch = Vec::new();
+        let unread = read_with(&bytes, &mut scratch)
+            .map(|m| m.unread_items())
+            .unwrap_or(0);
+        let n = SELECTORS.len();
+        let cmp = compare(name, &ours, &theirs);
+        assert!(cmp.is_clean(), "{name}");
+        for m in &cmp.explained {
+            let covered = heic_entries().into_iter().any(|e| {
+                e.fixture == name
+                    && (e.selector == m.selector
+                        || (e.selector == oracle::EXIF_ANY
+                            && m.ours.is_some()
+                            && m.theirs.is_none())
+                        || (e.selector == oracle::EXIF_UNREAD
+                            && m.ours.is_none()
+                            && m.theirs.is_some()))
+            });
+            assert!(covered, "{name} {}", m.selector);
+            let theirs_reads_more = m.theirs.is_some() && m.ours != m.theirs;
+            if theirs_reads_more {
+                if d.question_id == TIFF_GAP {
+                    // SPEC-066's: nothing is counted, and the entry says so.
+                    assert_eq!(unread, 0, "{name}");
+                    gap += 1;
+                } else {
+                    assert!(
+                        unread > 0,
+                        "{name} {}: ExifTool reads more, unread_items() is 0",
+                        m.selector
+                    );
+                    less += 1;
+                }
+            } else {
+                more += 1;
+            }
+        }
+        let _ = n;
+        match d.question_id {
+            READS_MORE => assert!(
+                cmp.explained
+                    .iter()
+                    .all(|m| m.theirs.is_none() && m.ours.is_some()),
+                "{name}: reads-more means ExifTool prints nothing for the selector"
+            ),
+            READS_LESS => assert!(unread > 0, "{name}: reads-less is counted"),
+            _ => {}
+        }
+    }
+    assert!(less >= 10 && more >= 10 && gap == 3, "{less} {more} {gap}");
+}
