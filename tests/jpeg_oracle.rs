@@ -481,6 +481,7 @@ fn tiff_records_are_byte_identical_to_the_committed_set() {
             !n.starts_with("jpeg-")
                 && !n.starts_with("png-")
                 && !n.starts_with("webp-")
+                && !n.starts_with("heic-")
                 && n != "audit-tag-names.txt"
         })
         .count();

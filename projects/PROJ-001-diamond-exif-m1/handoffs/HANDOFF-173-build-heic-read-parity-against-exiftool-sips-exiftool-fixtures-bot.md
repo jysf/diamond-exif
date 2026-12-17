@@ -227,7 +227,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 ### Drift and new artifacts
 
 - **New decisions emitted:** none
-- **Deviations from spec:** the numeric-type-tolerant reading for HEIC in the harness; the shared several-block helper `read_ours_first_or_last` (WebP now calls it, behaviour unchanged); three extra shapes. The probe crate was not changed.
+- **Deviations from spec:** the numeric-type-tolerant reading for HEIC in the harness; the shared several-block helper `read_ours_first_or_last` (WebP now calls it, behaviour unchanged); six extra shapes. The probe crate was not changed. Three existing tests that count the files in `tests/oracle-fixtures/exiftool` (`budget_oracle`, `jpeg_oracle`, `inventory_oracle`) got one more `!n.starts_with("heic-")` in their filter, as `png-` and `webp-` have.
 - **Follow-up work identified:** SPEC-066 removes the three `heic-tiff-ifd-without-next-pointer` entries; SPEC-063 must use `unread_items()`.
 
 ### Reflection (3 questions, short answers)
