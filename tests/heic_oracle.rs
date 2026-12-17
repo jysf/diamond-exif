@@ -1291,3 +1291,112 @@ fn exif_in_a_second_meta_is_read_by_both() {
     assert_eq!(our_heic_issue_kinds(&fixture(name)), "ExtraMeta");
     assert_clean(name);
 }
+
+// ── Replay-and-perturb ─────────────────────────────────────────────────────
+
+/// A committed record's ExifTool fields with field `i` changed to `value` (`None`
+/// is ExifTool printing `-`), re-parsed from the record's own stdout text.
+fn perturbed_record(name: &str, i: usize, value: Option<&str>) -> Vec<Option<String>> {
+    let rec = read_record(name);
+    let line = rec.stdout.strip_suffix('\n').unwrap_or(&rec.stdout);
+    let mut fields: Vec<String> = line.split('\t').map(str::to_string).collect();
+    fields[i] = value.unwrap_or("-").to_string();
+    let text = format!("{}\n", fields.join("\t"));
+    tools::parse_fields(&oracle::heic_names(), &text).expect("a perturbed record parses")
+}
+
+/// Replay-and-perturb: for every field of a committed record, change exactly that
+/// field of the RECORD (a value, or, for a region, whether ExifTool printed one)
+/// and require the comparison to go red naming exactly that selector. Control
+/// first: the unmodified record is clean. Fixtures with a pinned divergence are
+/// left out (their reading is by design not equal to the record).
+#[test]
+fn oracle_names_the_one_field_perturbed_in_a_heic_record() {
+    let mut perturbed_fields = 0usize;
+    let mut norms_seen: Vec<std::mem::Discriminant<oracle::Norm>> = Vec::new();
+    for (name, bytes) in oracle_heic::fixtures() {
+        if oracle::KNOWN_DIVERGENCES.iter().any(|d| d.fixture == name) {
+            continue;
+        }
+        let theirs = theirs_fixture(&name);
+        let ours = ours_fixture(&bytes);
+        // Control: the record, unmodified, is clean.
+        assert!(compare(&name, &ours, &theirs).is_clean(), "control {name}");
+        for (i, v) in theirs.iter().enumerate() {
+            let Some(v) = v else { continue };
+            let new = if i < SELECTORS.len() {
+                norms_seen.push(std::mem::discriminant(&SELECTORS[i].norm));
+                oracle::perturb(SELECTORS[i].norm, v)
+            } else {
+                // ExifTool printed a region field: the record now says it did not.
+                String::new()
+            };
+            let p = perturbed_record(&name, i, (i < SELECTORS.len()).then_some(new.as_str()));
+            let cmp = compare(&name, &ours, &p);
+            assert_eq!(
+                named(&cmp.unexplained),
+                vec![oracle::heic_names()[i]],
+                "{name} field {i}: {}",
+                describe(&cmp.unexplained)
+            );
+            perturbed_fields += 1;
+        }
+    }
+    assert!(
+        perturbed_fields > 150,
+        "only {perturbed_fields} fields perturbed"
+    );
+    for needed in [
+        oracle::Norm::Ascii,
+        oracle::Norm::Uint,
+        oracle::Norm::Sint,
+        oracle::Norm::Float,
+        oracle::Norm::Rational,
+        oracle::Norm::SRational,
+        oracle::Norm::GpsCoord { ref_tag: 1 },
+    ] {
+        assert!(
+            norms_seen.contains(&std::mem::discriminant(&needed)),
+            "no HEIC record exercised {needed:?}"
+        );
+    }
+    // The two region selectors, in both directions, on real records. Control first.
+    let xmp = index_of("XMP-xmp:CreatorTool");
+    let icc = index_of("ICC-header:ProfileFileSignature");
+    for (name, idx) in [
+        ("heic-file-sips-full-ii", xmp),
+        ("heic-xmp-basic", xmp),
+        ("heic-icc-valid", icc),
+    ] {
+        let ours = ours_fixture(&fixture(name));
+        assert!(
+            compare(name, &ours, &theirs_fixture(name)).is_clean(),
+            "control {name}"
+        );
+        // ExifTool no longer prints it: only that selector is named.
+        let cmp = compare(name, &ours, &perturbed_record(name, idx, None));
+        assert_eq!(
+            named(&cmp.unexplained),
+            vec![oracle::heic_names()[idx]],
+            "{name}"
+        );
+    }
+    for (name, idx) in [
+        ("heic-exif-basic", xmp),
+        ("heic-file-sips-full-ii", icc),
+        ("heic-exif-basic", icc),
+    ] {
+        let ours = ours_fixture(&fixture(name));
+        assert!(
+            compare(name, &ours, &theirs_fixture(name)).is_clean(),
+            "control {name}"
+        );
+        // ExifTool now prints one, we locate none: only that selector is named.
+        let cmp = compare(name, &ours, &perturbed_record(name, idx, Some("x")));
+        assert_eq!(
+            named(&cmp.unexplained),
+            vec![oracle::heic_names()[idx]],
+            "{name}"
+        );
+    }
+}
