@@ -645,14 +645,56 @@ pub fn shapes() -> Vec<(String, Vec<u8>)> {
     add("brand-avif", build(&cfg, &[hvc1(), Item::exif(2, &x)]));
 
     // XMP outside the items (SPEC-067 locates these; SPEC-062 pins that we do not):
-    // a top-level `uuid` box with the XMP UUID, and `moov`/`udta`/`XMP_`, each
-    // after the `meta` and each holding the packet with `xmp:CreatorTool`.
+    // a top-level `uuid` box with the XMP UUID, `moov`/`udta`/`XMP_` and
+    // `moov`/`trak`/`udta`/`XMP_`, each after the `meta` and each holding the packet
+    // with `xmp:CreatorTool`.
     let mut cfg = Cfg::new();
     cfg.after_meta = bx(b"uuid", &[&XMP_UUID[..], &packet()].concat());
     add("uuid-xmp", build(&cfg, &[hvc1()]));
     let mut cfg = Cfg::new();
     cfg.after_meta = bx(b"moov", &bx(b"udta", &bx(b"XMP_", &packet())));
     add("moov-udta-xmp", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moov", &bx(b"trak", &bx(b"udta", &bx(b"XMP_", &packet()))));
+    add("moov-trak-udta-xmp", build(&cfg, &[hvc1()]));
+
+    // QuickTime GPS outside the items (SPEC-067 locates these; SPEC-062 pins that
+    // we do not): `moov`/`udta`/`©xyz`, and the same atom inside
+    // `moov`/`udta`/`meta`/`ilst`. ExifTool 13.55 reads both as
+    // `UserData:GPSCoordinates` and fills `Composite:GPSLatitude` and
+    // `GPSLongitude`. The ISO 6709 string is the one the verifier measured.
+    let iso6709: &[u8] = b"+37.4175-122.1000/";
+    let mut atom = (iso6709.len() as u16).to_be_bytes().to_vec();
+    atom.extend_from_slice(&0x15c7u16.to_be_bytes());
+    atom.extend_from_slice(iso6709);
+    let xyz = bx(b"\xa9xyz", &atom);
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moov", &bx(b"udta", &xyz));
+    add("moov-udta-gps-coordinates", build(&cfg, &[hvc1()]));
+    // The `ilst` form: a `data` box (type 1 UTF-8, locale 0) under the atom, in a
+    // `meta` with an `mdir` handler.
+    let mut data = 1u32.to_be_bytes().to_vec();
+    data.extend_from_slice(&0u32.to_be_bytes());
+    data.extend_from_slice(iso6709);
+    let mut mdir = vec![0u8; 4];
+    mdir.extend_from_slice(b"mdir");
+    mdir.extend_from_slice(&[0u8; 13]);
+    let ilst_meta = full(
+        b"meta",
+        0,
+        0,
+        &[
+            full(b"hdlr", 0, 0, &mdir),
+            bx(b"ilst", &bx(b"\xa9xyz", &bx(b"data", &data))),
+        ]
+        .concat(),
+    );
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moov", &bx(b"udta", &ilst_meta));
+    add(
+        "moov-udta-meta-ilst-gps-coordinates",
+        build(&cfg, &[hvc1()]),
+    );
 
     // Two `idat` boxes, the items in the second. `iloc` v2 (ExifTool warns and
     // prints no ExifIFD selector, we read all 20) and its v1 control (they agree).
@@ -660,13 +702,16 @@ pub fn shapes() -> Vec<(String, Vec<u8>)> {
     // sweep of the decoy length (5 to 39) on `tiff_full(1)`, whose ExifIFD is at
     // TIFF offset 230, warned only at 17, and a sweep of the ExifIFD pointer at a
     // decoy of 5 only at 218 (and 8, IFD0 itself, and 376); 17 + 213 = 230.
-    for (name, version) in [
-        ("exif-iloc-v2-idat-two-boxes", 2u8),
-        ("exif-iloc-v1-idat-two-boxes", 1),
+    // Version 1 warns too, at a 23-byte first `idat` (the 6-byte gap is how much
+    // longer version 2's `iloc` is): the trigger is the layout, not the version.
+    for (name, version, decoy) in [
+        ("exif-iloc-v2-idat-two-boxes", 2u8, 17),
+        ("exif-iloc-v1-idat-two-boxes", 1, 17),
+        ("exif-iloc-v1-idat-two-boxes-23", 1, 23),
     ] {
         let mut cfg = Cfg::new();
         cfg.iloc_version = version;
-        cfg.idat_decoy = 17;
+        cfg.idat_decoy = decoy;
         add(name, build(&cfg, &[hvc1(), Item::exif(2, &x).in_idat()]));
     }
     out
@@ -749,6 +794,7 @@ pub const WARNING_FIXTURES: &[&str] = &[
     "heic-ifd0-without-next-pointer",
     "heic-exif-iloc-v2-idat-two-boxes",
     "heic-exif-iloc-v1-idat-two-boxes",
+    "heic-exif-iloc-v1-idat-two-boxes-23",
 ];
 
 /// The record of those warnings: this file name, in the record directory.

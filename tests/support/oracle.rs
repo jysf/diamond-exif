@@ -947,7 +947,61 @@ pub const KNOWN_DIVERGENCES: &[Divergence] = &[
         question_id: "heic-xmp-outside-items",
     },
     Divergence {
+        fixture: "heic-moov-trak-udta-xmp",
+        selector: "XMP-xmp:CreatorTool",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_OUTSIDE_MEASURED,
+        right_side: HEIC_OUTSIDE_RIGHT,
+        question_id: "heic-xmp-outside-items",
+    },
+    Divergence {
+        fixture: "heic-moov-udta-gps-coordinates",
+        selector: "Composite:GPSLatitude",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_QT_GPS_MEASURED,
+        right_side: HEIC_QT_GPS_RIGHT,
+        question_id: "heic-quicktime-gps-outside-items",
+    },
+    Divergence {
+        fixture: "heic-moov-udta-gps-coordinates",
+        selector: "Composite:GPSLongitude",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_QT_GPS_MEASURED,
+        right_side: HEIC_QT_GPS_RIGHT,
+        question_id: "heic-quicktime-gps-outside-items",
+    },
+    Divergence {
+        fixture: "heic-moov-udta-meta-ilst-gps-coordinates",
+        selector: "Composite:GPSLatitude",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_QT_GPS_MEASURED,
+        right_side: HEIC_QT_GPS_RIGHT,
+        question_id: "heic-quicktime-gps-outside-items",
+    },
+    Divergence {
+        fixture: "heic-moov-udta-meta-ilst-gps-coordinates",
+        selector: "Composite:GPSLongitude",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_QT_GPS_MEASURED,
+        right_side: HEIC_QT_GPS_RIGHT,
+        question_id: "heic-quicktime-gps-outside-items",
+    },
+    Divergence {
         fixture: "heic-exif-iloc-v2-idat-two-boxes",
+        selector: EXIF_ANY,
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_IDAT_MEASURED,
+        right_side: HEIC_IDAT_RIGHT,
+        question_id: "heic-exiftool-idat-address-collision",
+    },
+    Divergence {
+        fixture: "heic-exif-iloc-v1-idat-two-boxes-23",
         selector: EXIF_ANY,
         command: HEIC_COMMAND,
         exiftool_version: "13.55",
@@ -1818,11 +1872,15 @@ const HEIC_LESS_MEASURED: &str = "ExifTool reads an Exif item that exif-core ref
 const HEIC_LESS_RIGHT: &str = "neither: the block cap and the join budget are bounded-work policies of ours (DEC-026 differences 9 and 10), not format rules. The audit must treat a non-zero unread_items() as metadata present but unread.";
 
 /// XMP that ExifTool reads from a place outside the meta items.
-const HEIC_OUTSIDE_MEASURED: &str = "ExifTool prints XMP-xmp:CreatorTool from a packet that is not an item: in a top-level uuid box with the XMP UUID (BE7ACFCB-97A9-42E8-9C71-999491E3AFAC), or in moov/udta/XMP_. exif-core locates no region there, so the selector reads absent on our side, and unread_items() is 0.";
-const HEIC_OUTSIDE_RIGHT: &str = "ExifTool: the packet is XMP, and a reader of a HEIC finds XMP where the format puts it. SPEC-067 locates both places and removes these entries.";
+const HEIC_OUTSIDE_MEASURED: &str = "ExifTool prints XMP-xmp:CreatorTool from a packet that is not an item: in a top-level uuid box with the XMP UUID (BE7ACFCB-97A9-42E8-9C71-999491E3AFAC), in moov/udta/XMP_, or in moov/trak/udta/XMP_. exif-core locates no region there, so the selector reads absent on our side, and unread_items() is 0.";
+const HEIC_OUTSIDE_RIGHT: &str = "ExifTool: the packet is XMP, and a reader of a HEIC finds XMP where the format puts it. SPEC-067 locates these places and removes these entries.";
 
-/// `iloc` v2, construction method 1, two `idat` boxes.
-const HEIC_IDAT_MEASURED: &str = "ExifTool warns 'ExifIFD pointer references previous EXIF directory' and prints no ExifIFD selector (it prints the ten IFD0 selectors and the two GPS ones); exif-core reads all 20. The warning depends on the layout: here a 17-byte first idat puts the ExifIFD (TIFF offset 230) where ExifTool believes an earlier directory is. The iloc v1 control of the same layout is read by both.";
+/// QuickTime GPS that ExifTool reads from a place outside the meta items.
+const HEIC_QT_GPS_MEASURED: &str = "ExifTool prints Composite:GPSLatitude and Composite:GPSLongitude (from UserData:GPSCoordinates) for an ISO 6709 string in a QuickTime atom that is not an item: moov/udta/©xyz, or moov/udta/meta/ilst/©xyz. exif-core locates no region there, so both selectors read absent on our side, and unread_items() is 0.";
+const HEIC_QT_GPS_RIGHT: &str = "ExifTool: the atom is the GPS position of the file, and a reader of a HEIC finds it where QuickTime puts it. SPEC-067 locates these places and removes these entries.";
+
+/// Construction method 1, two `idat` boxes (`iloc` v2 at 17 bytes, v1 at 23).
+const HEIC_IDAT_MEASURED: &str = "ExifTool warns 'ExifIFD pointer references previous EXIF directory' and prints no ExifIFD selector (it prints the ten IFD0 selectors and the two GPS ones); exif-core reads all 20. The warning depends on where the ExifIFD lands in the file, not on the iloc version: with the same TIFF, iloc v2 warns at a 17-byte first idat (ExifIFD at TIFF offset 230) and iloc v1 at 23. The iloc v1 file with a 17-byte first idat is a layout control: both read all 20.";
 const HEIC_IDAT_RIGHT: &str = "exif-core: the ExifIFD is where its pointer says, inside the item; ExifTool's address bookkeeping takes it for a directory it already read. We read at least what ExifTool reads, the safe side for an audit.";
 
 /// SPEC-066's TIFF-engine gap.
@@ -1949,6 +2007,7 @@ pub const HEIC_PINS: &[(&str, &str)] = &[
     ("heic-exif-first-extent-past-eof", "heic-exif-basic"),
     ("heic-exif-extent-twice", "heic-exif-basic"),
     ("heic-exif-iloc-v2-idat-two-boxes", "heic-exif-basic"),
+    ("heic-exif-iloc-v1-idat-two-boxes-23", "heic-exif-basic"),
 ];
 
 /// The record name that pins `fixture`, if it has a wildcard divergence.
