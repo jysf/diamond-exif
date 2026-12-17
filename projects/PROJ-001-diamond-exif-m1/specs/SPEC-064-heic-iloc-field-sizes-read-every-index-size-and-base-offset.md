@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 300000          # S: one walker rule, a new non-halting issue, judge rows, model and seeds; HEIC specs ran one size over (SPEC-060 M→L, SPEC-061 L→XL)
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-167
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 248920
+      estimated_usd: null
+      duration_minutes: 47
+      recorded_at: 2026-12-16
+      notes: "Build cost from the harness agent result (final task notification): 248,920 subagent tokens, 95 tool uses, 2,780,663 ms (47 min, rounded up), including one resume after the first hand-back stopped before the green commit; it supersedes interim notifications of 231,249 and 235,232. estimated_usd left null."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 248920
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-064: HEIC iloc field sizes: read every index_size and base_offset_size ExifTool reads
