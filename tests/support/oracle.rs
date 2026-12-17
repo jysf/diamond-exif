@@ -9,6 +9,7 @@
 
 #![allow(dead_code)]
 
+use exif_core::heic::metadata::{HeicMetadata, HeicRegion};
 use exif_core::jpeg::{JpegMetadata, Region};
 use exif_core::png::{PngMetadata, PngRegion};
 use exif_core::tiff::{Container, IfdKind};
@@ -892,6 +893,10 @@ pub enum RegionKind {
     WebpXmp,
     /// WebP (SPEC-034): any located NON-EMPTY `ICCP` chunk.
     WebpIcc,
+    /// HEIC (SPEC-062): any located NON-EMPTY XMP item.
+    HeicXmp,
+    /// HEIC (SPEC-062): any located NON-EMPTY `colr` profile (`prof` or `rICC`).
+    HeicIcc,
 }
 
 /// `XMP-xmp:CreatorTool` <-> a located XMP packet, `IPTC:ObjectName` <-> a
@@ -1311,13 +1316,26 @@ pub const WEBP_FIRST_BLOCK_WINS: &[&str] = &[
 /// This is the harness's model, not a library feature: the library keeps "the
 /// first block is primary" (DEC-019).
 pub fn read_ours_webp(meta: &WebpMetadata<'_>, selectors: &[Selector]) -> Vec<Option<String>> {
+    let containers: Vec<&Container<'_>> = meta
+        .exif_blocks()
+        .iter()
+        .filter_map(|b| b.container().ok())
+        .collect();
+    read_ours_first_or_last(&containers, selectors)
+}
+
+/// The per-selector several-block model shared by WebP and HEIC (both measured
+/// to behave alike, SPEC-034 and SPEC-062): over the blocks whose TIFF parsed,
+/// in order, the FIRST block that has the tag for the four selectors in
+/// [`WEBP_FIRST_BLOCK_WINS`], the LAST block that has it for the other 16.
+pub fn read_ours_first_or_last(
+    containers: &[&Container<'_>],
+    selectors: &[Selector],
+) -> Vec<Option<String>> {
     selectors
         .iter()
         .map(|s| {
-            let mut read = meta
-                .exif_blocks()
-                .iter()
-                .filter_map(|b| b.container().ok().and_then(|c| read_one(c, s)));
+            let mut read = containers.iter().filter_map(|c| read_one(c, s));
             if WEBP_FIRST_BLOCK_WINS.contains(&s.exiftool) {
                 read.next()
             } else {
@@ -1434,6 +1452,212 @@ pub fn compare_webp(
         .filter(|d| d.fixture == name && d.selector != "*")
     {
         if !cmp.explained.iter().any(|m| m.selector == d.selector) {
+            cmp.stale.push(format!(
+                "{} {}: the divergence ({}) is no longer present",
+                d.fixture, d.selector, d.question_id
+            ));
+        }
+    }
+    cmp
+}
+
+// ── HEIC (SPEC-062) ─────────────────────────────────────────────────────────
+
+/// The command line of a hand-built HEIC fixture's ExifTool run (SPEC-062);
+/// the HEIC divergences on fixtures below were measured with it.
+const HEIC_COMMAND: &str = "exiftool -T -n -s3 -IFD0:ImageWidth -IFD0:ImageHeight -IFD0:Make \
+     -IFD0:Model -IFD0:Orientation -IFD0:XResolution -IFD0:Software -IFD0:ModifyDate -IFD0:Artist \
+     -IFD0:Copyright -ExifIFD:FNumber -ExifIFD:ISO -ExifIFD:DateTimeOriginal \
+     -ExifIFD:ExposureCompensation -ExifIFD:ExposureTime -ExifIFD:ExposureProgram \
+     -ExifIFD:FocalLength -ExifIFD:ExifImageWidth -Composite:GPSLatitude -Composite:GPSLongitude \
+     -XMP-xmp:CreatorTool -ICC-header:ProfileFileSignature <file>";
+
+/// The command line of a committed `heic_boxes` seed's ExifTool run: the 20 Exif
+/// selectors only.
+const HEIC_SEED_COMMAND: &str = "exiftool -T -n -s3 -IFD0:ImageWidth -IFD0:ImageHeight -IFD0:Make \
+     -IFD0:Model -IFD0:Orientation -IFD0:XResolution -IFD0:Software -IFD0:ModifyDate -IFD0:Artist \
+     -IFD0:Copyright -ExifIFD:FNumber -ExifIFD:ISO -ExifIFD:DateTimeOriginal \
+     -ExifIFD:ExposureCompensation -ExifIFD:ExposureTime -ExifIFD:ExposureProgram \
+     -ExifIFD:FocalLength -ExifIFD:ExifImageWidth -Composite:GPSLatitude -Composite:GPSLongitude \
+     <file>";
+
+/// Our reading of every selector from a HEIC, modelled on what ExifTool 13.55
+/// was measured to do with several `Exif` items (SPEC-062 M1 to M3, records
+/// `heic-two-exif-ab`, `-ba`, `-ids-out-of-order`): over the Exif items in
+/// item-ID order (`HeicMetadata::exif_blocks`), the tags MERGE, a block whose TIFF
+/// did not parse is ignored, and the winner is PER SELECTOR, exactly as for WebP
+/// ([`read_ours_webp`]): the FIRST block that has the tag for the four selectors
+/// in [`WEBP_FIRST_BLOCK_WINS`], the LAST block that has it for the other 16. It
+/// is neither the PNG model ([`read_ours_png`]: the first block only) nor a
+/// "last block wins" one.
+///
+/// This is the harness's model, not a library feature: the library hands over
+/// every block and `HeicMetadata::exif` is the first one that parsed.
+pub fn read_ours_heic(meta: &HeicMetadata<'_>, selectors: &[Selector]) -> Vec<Option<String>> {
+    let containers: Vec<&Container<'_>> = meta
+        .exif_blocks()
+        .iter()
+        .filter_map(|b| b.container().ok())
+        .collect();
+    read_ours_first_or_last(&containers, selectors)
+}
+
+/// `XMP-xmp:CreatorTool` <-> a located NON-EMPTY XMP item; `ICC-header:
+/// ProfileFileSignature` <-> a located NON-EMPTY `colr` profile. Empty regions
+/// never count. Fixtures that are meant to read carry a `xmp:CreatorTool` packet
+/// and a valid profile; ExifTool PARSES the packet and VALIDATES the profile, we
+/// only LOCATE them, so garbage is a recorded divergence.
+pub const HEIC_REGION_SELECTORS: &[RegionSelector] = &[
+    RegionSelector {
+        exiftool: "XMP-xmp:CreatorTool",
+        kind: RegionKind::HeicXmp,
+    },
+    RegionSelector {
+        exiftool: "ICC-header:ProfileFileSignature",
+        kind: RegionKind::HeicIcc,
+    },
+];
+
+/// The ExifTool selector strings of [`SELECTORS`] then [`HEIC_REGION_SELECTORS`].
+pub fn heic_names() -> Vec<&'static str> {
+    let mut v = names(SELECTORS);
+    v.extend(HEIC_REGION_SELECTORS.iter().map(|r| r.exiftool));
+    v
+}
+
+/// Our HEIC region presence, one entry per [`HEIC_REGION_SELECTORS`].
+pub fn read_heic_regions(meta: &HeicMetadata<'_>) -> Vec<Option<String>> {
+    HEIC_REGION_SELECTORS
+        .iter()
+        .map(|r| {
+            let found = meta.regions().iter().any(|region| match (r.kind, region) {
+                (RegionKind::HeicXmp, HeicRegion::Xmp { data, .. }) => !data.is_empty(),
+                (RegionKind::HeicIcc, HeicRegion::Icc { data, .. }) => !data.is_empty(),
+                _ => false,
+            });
+            found.then(|| PRESENT.to_string())
+        })
+        .collect()
+}
+
+/// Our whole HEIC reading: the Exif selectors (the model above), then the region
+/// presence.
+pub fn read_heic_all(meta: &HeicMetadata<'_>) -> Vec<Option<String>> {
+    let mut v = read_ours_heic(meta, SELECTORS);
+    v.extend(read_heic_regions(meta));
+    v
+}
+
+/// [`diff_webp`] for HEIC: value comparison for the Exif selectors, presence for
+/// the region selectors. Nothing is filtered.
+pub fn diff_heic(ours: &[Option<String>], theirs: &[Option<String>]) -> Vec<Mismatch> {
+    let n = SELECTORS.len();
+    assert_eq!(ours.len(), n + HEIC_REGION_SELECTORS.len(), "ours length");
+    assert_eq!(
+        theirs.len(),
+        n + HEIC_REGION_SELECTORS.len(),
+        "theirs length"
+    );
+    let mut out = diff(
+        ours.get(..n).unwrap_or_default(),
+        theirs.get(..n).unwrap_or_default(),
+        SELECTORS,
+    );
+    let (o, t) = (
+        ours.get(n..).unwrap_or_default(),
+        presence(theirs.get(n..).unwrap_or_default()),
+    );
+    for ((r, a), b) in HEIC_REGION_SELECTORS.iter().zip(o).zip(&t) {
+        if a != b {
+            out.push(Mismatch {
+                selector: r.exiftool,
+                ours: a.clone(),
+                theirs: b.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// ExifTool's warnings for a HEIC as recorded: the lines that start `Warning: `
+/// or `Error: ` (stderr of a `-T` run). Applied to `tools::warning_lines`.
+pub fn heic_warning_lines(lines: Vec<String>) -> Vec<String> {
+    lines
+        .into_iter()
+        .filter(|l| l.starts_with("Warning: ") || l.starts_with("Error: "))
+        .collect()
+}
+
+/// For a fixture covered by an [`EXIF_ANY`] or [`EXIF_UNREAD`] HEIC divergence:
+/// the committed record of the SAME TIFF in a place both tools read. With
+/// [`EXIF_ANY`] our Exif reading must equal that record's ExifTool fields; with
+/// [`EXIF_UNREAD`] ExifTool's own Exif fields must. Without it the wildcard
+/// would let any value pass.
+pub const HEIC_PINS: &[(&str, &str)] = &[];
+
+/// The record name that pins `fixture`, if it has a wildcard divergence.
+pub fn heic_pin_record(fixture: &str) -> Option<&'static str> {
+    HEIC_PINS
+        .iter()
+        .find(|(f, _)| *f == fixture)
+        .map(|(_, r)| *r)
+}
+
+/// Whether the divergence `d` covers the mismatch `m`: an exact selector, an
+/// [`EXIF_ANY`] entry for an Exif selector where ours reads a value and ExifTool
+/// none, or an [`EXIF_UNREAD`] entry for the opposite.
+fn heic_entry_covers(d: &Divergence, m: &Mismatch) -> bool {
+    if d.selector == m.selector {
+        return true;
+    }
+    if !is_exif_selector(m.selector) {
+        return false;
+    }
+    (d.selector == EXIF_ANY && m.ours.is_some() && m.theirs.is_none())
+        || (d.selector == EXIF_UNREAD && m.ours.is_none() && m.theirs.is_some())
+}
+
+/// [`diff_heic`] plus the known-divergence accounting for fixture `name`, in both
+/// directions as [`compare_jpeg_pinned`] does: every mismatch must be covered by
+/// an entry, and every entry must still be exercised. The wildcard entries need
+/// `pin` (see [`HEIC_PINS`]).
+pub fn compare_heic(
+    name: &str,
+    ours: &[Option<String>],
+    theirs: &[Option<String>],
+    pin: Option<&[Option<String>]>,
+) -> JpegComparison {
+    let mut cmp = JpegComparison::default();
+    let entries: Vec<&Divergence> = KNOWN_DIVERGENCES
+        .iter()
+        .filter(|d| d.fixture == name && d.selector != "*")
+        .collect();
+    for m in diff_heic(ours, theirs) {
+        if entries.iter().any(|d| heic_entry_covers(d, &m)) {
+            cmp.explained.push(m);
+        } else {
+            cmp.unexplained.push(m);
+        }
+    }
+    let n = SELECTORS.len();
+    for (wildcard, ours_side) in [(EXIF_ANY, true), (EXIF_UNREAD, false)] {
+        if !entries.iter().any(|d| d.selector == wildcard) {
+            continue;
+        }
+        let side = if ours_side { ours } else { theirs };
+        match (pin, side.get(..n)) {
+            (Some(p), Some(s)) if p.len() >= n => {
+                cmp.unexplained
+                    .extend(diff(s, p.get(..n).unwrap_or_default(), SELECTORS));
+            }
+            _ => cmp.stale.push(format!(
+                "{name}: a wildcard ({wildcard}) divergence needs the pinned reading of {:?}",
+                heic_pin_record(name)
+            )),
+        }
+    }
+    for d in entries {
+        if !cmp.explained.iter().any(|m| heic_entry_covers(d, m)) {
             cmp.stale.push(format!(
                 "{} {}: the divergence ({}) is no longer present",
                 d.fixture, d.selector, d.question_id

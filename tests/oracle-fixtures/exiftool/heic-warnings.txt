@@ -1,0 +1,3 @@
+# command: exiftool -a -G1 -s -n -Warning -Error <file>
+# exiftool-version: 13.55
+# source: fixtures 0
