@@ -236,6 +236,14 @@ fn heic_fixtures_are_deterministic_and_uniquely_named() {
         "heic-exif-iloc-v2-idat-two-boxes",
         "heic-exif-iloc-v1-idat-two-boxes",
         "heic-exif-iloc-v1-idat-two-boxes-23",
+        "heic-moov-uuid-canon-cmt1",
+        "heic-moov-uuid-canon-cmt1-beside-exif-item",
+        "heic-moov-udta-rmkn",
+        "heic-meta-keys-location-iso6709",
+        "heic-moov-meta-ilst-xyz",
+        "heic-moov-udta-at-xyz",
+        "heic-moov-udta-loci",
+        "heic-moov-trak-uuid-spherical-xmp",
     ] {
         assert!(names.contains(&shape), "missing fixture {shape}");
     }
@@ -935,6 +943,7 @@ const READS_LESS: &str = "heic-dec026-reads-less-counted";
 const TIFF_GAP: &str = "heic-tiff-ifd-without-next-pointer";
 const XMP_OUTSIDE: &str = "heic-xmp-outside-items";
 const QT_GPS_OUTSIDE: &str = "heic-quicktime-gps-outside-items";
+const QT_EXIF_OUTSIDE: &str = "heic-quicktime-exif-outside-items";
 const IDAT_COLLISION: &str = "heic-exiftool-idat-address-collision";
 
 /// The reads-less divergences that are NOT counted by `unread_items()`, by name,
@@ -951,6 +960,23 @@ const UNCOUNTED: &[(&str, &str, &str)] = &[
         QT_GPS_OUTSIDE,
         "SPEC-067",
     ),
+    // Verify round 3: one pinned shape per family of places outside the items.
+    ("heic-moov-uuid-canon-cmt1", QT_EXIF_OUTSIDE, "SPEC-067"),
+    (
+        "heic-moov-uuid-canon-cmt1-beside-exif-item",
+        QT_EXIF_OUTSIDE,
+        "SPEC-067",
+    ),
+    ("heic-moov-udta-rmkn", QT_EXIF_OUTSIDE, "SPEC-067"),
+    (
+        "heic-meta-keys-location-iso6709",
+        QT_GPS_OUTSIDE,
+        "SPEC-067",
+    ),
+    ("heic-moov-meta-ilst-xyz", QT_GPS_OUTSIDE, "SPEC-067"),
+    ("heic-moov-udta-at-xyz", QT_GPS_OUTSIDE, "SPEC-067"),
+    ("heic-moov-udta-loci", QT_GPS_OUTSIDE, "SPEC-067"),
+    ("heic-moov-trak-uuid-spherical-xmp", XMP_OUTSIDE, "SPEC-067"),
 ];
 
 /// Every `KNOWN_DIVERGENCES` entry of a HEIC fixture or seed.
@@ -1043,6 +1069,17 @@ fn every_known_divergence_has_a_question_entry() {
         (XMP_OUTSIDE, "heic-moov-trak-udta-xmp"),
         (QT_GPS_OUTSIDE, "heic-moov-udta-gps-coordinates"),
         (QT_GPS_OUTSIDE, "heic-moov-udta-meta-ilst-gps-coordinates"),
+        (QT_EXIF_OUTSIDE, "heic-moov-uuid-canon-cmt1"),
+        (
+            QT_EXIF_OUTSIDE,
+            "heic-moov-uuid-canon-cmt1-beside-exif-item",
+        ),
+        (QT_EXIF_OUTSIDE, "heic-moov-udta-rmkn"),
+        (QT_GPS_OUTSIDE, "heic-meta-keys-location-iso6709"),
+        (QT_GPS_OUTSIDE, "heic-moov-meta-ilst-xyz"),
+        (QT_GPS_OUTSIDE, "heic-moov-udta-at-xyz"),
+        (QT_GPS_OUTSIDE, "heic-moov-udta-loci"),
+        (XMP_OUTSIDE, "heic-moov-trak-uuid-spherical-xmp"),
         (IDAT_COLLISION, "heic-exif-iloc-v2-idat-two-boxes"),
         (IDAT_COLLISION, "heic-exif-iloc-v1-idat-two-boxes-23"),
     ] {
@@ -1148,8 +1185,13 @@ fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
         }
     }
     // SPEC-066: 3 selectors of one fixture. SPEC-067: 1 selector on each of the 3
-    // XMP fixtures, and 2 (latitude and longitude) on each of the 2 GPS ones.
-    assert_eq!((less, gap), (28, 10), "reads-less selectors, uncounted");
+    // XMP fixtures, and 2 (latitude and longitude) on each of the 2 GPS ones; then
+    // the verify round 3 families: 20 selectors (Canon `CMT1`), 16 (`CMT1` beside
+    // an Exif item: the four first-block-wins ones agree), 20 (`RMKN`), 2 + 2 + 1 +
+    // 2 (the GPS pair in a `keys`/`ilst` of the `meta`, a plain `moov/meta`,
+    // `@xyz` which prints only a latitude, and `loci`), and 1 (`CreatorTool` in a
+    // `trak/uuid`).
+    assert_eq!((less, gap), (28, 74), "reads-less selectors, uncounted");
     uncounted_seen.sort_unstable();
     uncounted_seen.dedup();
     let mut named_ones: Vec<&str> = UNCOUNTED.iter().map(|(f, _, _)| *f).collect();
@@ -1698,6 +1740,140 @@ fn quicktime_gps_outside_the_items_is_read_by_exiftool_and_not_located_by_us() {
         assert!(entries.iter().all(|d| d.question_id == QT_GPS_OUTSIDE));
         assert_clean(name);
     }
+}
+
+/// What every "outside the items" shape shares: we read nothing and locate
+/// nothing, `unread_items()` is 0, the shape is a named [`UNCOUNTED`] exception
+/// under `question` (removed by SPEC-067), and its entries are exactly
+/// `selectors`, each an exact selector (no wildcard).
+fn assert_outside_pinned(name: &str, question: &str, selectors: &[&str], ours_reads_nothing: bool) {
+    let bytes = fixture(name);
+    if ours_reads_nothing {
+        assert!(
+            ours_fixture(&bytes).iter().all(Option::is_none),
+            "{name}: ours"
+        );
+    }
+    let mut scratch = Vec::new();
+    let meta = read_with(&bytes, &mut scratch).expect("a HEIC");
+    assert!(meta.regions().is_empty(), "{name}: located regions");
+    assert_eq!(meta.unread_items(), 0, "{name}");
+    assert!(
+        UNCOUNTED
+            .iter()
+            .any(|(f, q, s)| *f == name && *q == question && *s == "SPEC-067"),
+        "{name}: a named uncounted exception"
+    );
+    let mut got: Vec<&str> = heic_entries()
+        .into_iter()
+        .filter(|d| d.fixture == name)
+        .inspect(|d| assert_eq!(d.question_id, question, "{name}"))
+        .map(|d| d.selector)
+        .collect();
+    got.sort_unstable();
+    let mut want = selectors.to_vec();
+    want.sort_unstable();
+    assert_eq!(got, want, "{name}: exact-selector entries, no wildcard");
+    assert_clean(name);
+}
+
+/// A TIFF that ExifTool reads from Canon's `moov/uuid` `CMT1` box and from
+/// `moov/udta/RMKN`: all 20 selectors, equal to the same TIFF read from an Exif
+/// item (`heic-exif-basic`). We read none of them. Pinned under
+/// `heic-quicktime-exif-outside-items`; SPEC-067 removes the entries.
+#[test]
+fn exif_outside_the_items_is_read_by_exiftool_and_not_located_by_us() {
+    let basic = theirs_fixture("heic-exif-basic");
+    let all: Vec<&str> = oracle::heic_names().into_iter().take(20).collect();
+    for name in ["heic-moov-uuid-canon-cmt1", "heic-moov-udta-rmkn"] {
+        assert_eq!(
+            printed(name),
+            (0..20).collect::<Vec<_>>(),
+            "{name}: ExifTool prints the 20 Exif selectors and nothing else"
+        );
+        assert_eq!(&theirs_fixture(name)[..20], &basic[..20], "{name}");
+        assert_outside_pinned(name, QT_EXIF_OUTSIDE, &all, true);
+    }
+}
+
+/// The same `CMT1` beside a real Exif item whose 20 values all differ. ExifTool
+/// merges the two blocks per selector, as for several Exif items (the item is
+/// the first block): the four first-block-wins selectors keep the item's value,
+/// the other 16 take the outside box's. Ours is the item's for all 20, so the 16
+/// are value conflicts, not reads-less ones. SPEC-067 must resolve them.
+#[test]
+fn canon_cmt1_beside_an_exif_item_gives_exiftools_outside_values_for_sixteen_selectors() {
+    let name = "heic-moov-uuid-canon-cmt1-beside-exif-item";
+    let outside = theirs_fixture("heic-exif-basic");
+    let ours = ours_fixture(&fixture(name));
+    let theirs = theirs_fixture(name);
+    let names = oracle::heic_names();
+    let mut conflicts: Vec<&str> = Vec::new();
+    for i in 0..20 {
+        assert!(
+            ours[i].is_some(),
+            "{name}: ours reads the item: {}",
+            names[i]
+        );
+        if oracle::WEBP_FIRST_BLOCK_WINS.contains(&names[i]) {
+            assert_eq!(theirs[i], ours[i], "{}: the item's value wins", names[i]);
+        } else {
+            assert_eq!(theirs[i], outside[i], "{}: the outside value", names[i]);
+            assert_ne!(theirs[i], ours[i], "{}: ours is the item's", names[i]);
+            conflicts.push(names[i]);
+        }
+    }
+    assert_eq!(conflicts.len(), 16);
+    assert_eq!(printed(name), (0..20).collect::<Vec<_>>());
+    assert_outside_pinned(name, QT_EXIF_OUTSIDE, &conflicts, false);
+}
+
+/// QuickTime GPS in four more places: `keys`/`ilst` inside the HEIC's own
+/// `meta`, a plain `moov/meta` with `ilst/©xyz`, 3GPP `moov/udta/loci`, and
+/// `moov/udta/@xyz`. ExifTool fills `Composite:GPSLatitude` and `GPSLongitude`
+/// from the first three; from `@xyz` it prints only the raw string as the
+/// latitude (the verifier's atom has no Composite). Pinned under
+/// `heic-quicktime-gps-outside-items`.
+#[test]
+fn quicktime_gps_in_more_places_is_read_by_exiftool_and_not_located_by_us() {
+    let lat = index_of("Composite:GPSLatitude");
+    let lon = index_of("Composite:GPSLongitude");
+    for (name, la, lo) in [
+        ("heic-meta-keys-location-iso6709", "37.4175", "-122.1"),
+        ("heic-moov-meta-ilst-xyz", "37.4175", "-122.1"),
+        ("heic-moov-udta-loci", "37.41750", "-122.09999"),
+    ] {
+        assert_eq!(printed(name), vec![lat, lon], "{name}");
+        assert_eq!(theirs_fixture(name)[lat].as_deref(), Some(la), "{name}");
+        assert_eq!(theirs_fixture(name)[lon].as_deref(), Some(lo), "{name}");
+        assert_outside_pinned(
+            name,
+            QT_GPS_OUTSIDE,
+            &["Composite:GPSLatitude", "Composite:GPSLongitude"],
+            true,
+        );
+    }
+    let name = "heic-moov-udta-at-xyz";
+    assert_eq!(printed(name), vec![lat], "{name}: a latitude only");
+    assert!(
+        theirs_fixture(name)[lat]
+            .as_deref()
+            .is_some_and(|v| v.ends_with("+37.4175-122.1000/")),
+        "{name}: the raw ISO 6709 string"
+    );
+    assert_outside_pinned(name, QT_GPS_OUTSIDE, &["Composite:GPSLatitude"], true);
+}
+
+/// XMP that ExifTool reads from a `uuid` box of a `trak` (the SphericalVideoXML
+/// UUID): `CreatorTool`, which we do not locate. Pinned under
+/// `heic-xmp-outside-items`.
+#[test]
+fn xmp_in_a_trak_uuid_is_read_by_exiftool_and_not_located_by_us() {
+    let name = "heic-moov-trak-uuid-spherical-xmp";
+    let xmp = index_of("XMP-xmp:CreatorTool");
+    assert_eq!(printed(name), vec![xmp], "{name}");
+    assert_eq!(theirs_fixture(name)[xmp].as_deref(), Some("DiamondTool"));
+    assert_outside_pinned(name, XMP_OUTSIDE, &["XMP-xmp:CreatorTool"], true);
 }
 
 /// The wildcard pins are shown red. For every pinned fixture and every Exif

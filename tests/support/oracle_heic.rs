@@ -137,6 +137,8 @@ struct Cfg {
     /// The length of a decoy `idat` before the one that holds the items (two
     /// `idat` boxes in the `meta`); 0 is none.
     idat_decoy: usize,
+    /// Boxes appended inside the `meta`, after `iprp` (a `keys` and an `ilst`).
+    meta_extra: Vec<u8>,
 }
 
 impl Cfg {
@@ -152,6 +154,7 @@ impl Cfg {
             leading_meta: false,
             after_meta: Vec::new(),
             idat_decoy: 0,
+            meta_extra: Vec::new(),
         }
     }
 }
@@ -316,7 +319,16 @@ fn build(cfg: &Cfg, items: &[Item]) -> Vec<u8> {
             b"meta",
             0,
             0,
-            &[&hdlr[..], &pitm, &iinf, &iloc(mdat_start), &idat_box, &iprp].concat(),
+            &[
+                &hdlr[..],
+                &pitm,
+                &iinf,
+                &iloc(mdat_start),
+                &idat_box,
+                &iprp,
+                &cfg.meta_extra,
+            ]
+            .concat(),
         )
     };
     // The field widths are fixed, so the `meta` has the same length whatever the
@@ -408,6 +420,18 @@ fn tiff_without_next_pointer() -> Vec<u8> {
 /// part 3: BE7ACFCB-97A9-42E8-9C71-999491E3AFAC).
 const XMP_UUID: [u8; 16] = [
     0xBE, 0x7A, 0xCF, 0xCB, 0x97, 0xA9, 0x42, 0xE8, 0x9C, 0x71, 0x99, 0x94, 0x91, 0xE3, 0xAF, 0xAC,
+];
+
+/// The UUID of Canon's `CMT1` to `CMT4` container (ExifTool's QuickTime table):
+/// 85C0B687-820F-11E0-8111-F4CE462B6A48.
+const CANON_UUID: [u8; 16] = [
+    0x85, 0xC0, 0xB6, 0x87, 0x82, 0x0F, 0x11, 0xE0, 0x81, 0x11, 0xF4, 0xCE, 0x46, 0x2B, 0x6A, 0x48,
+];
+
+/// The UUID of the SphericalVideoXML packet in a `uuid` box:
+/// FFCC8263-F855-4A93-8814-587A02521FDD.
+const SPHERICAL_UUID: [u8; 16] = [
+    0xFF, 0xCC, 0x82, 0x63, 0xF8, 0x55, 0x4A, 0x93, 0x88, 0x14, 0x58, 0x7A, 0x02, 0x52, 0x1F, 0xDD,
 ];
 
 fn packet() -> Vec<u8> {
@@ -714,6 +738,73 @@ pub fn shapes() -> Vec<(String, Vec<u8>)> {
         cfg.idat_decoy = decoy;
         add(name, build(&cfg, &[hvc1(), Item::exif(2, &x).in_idat()]));
     }
+
+    // The families of places outside the items that ExifTool 13.55 reads in a file
+    // it calls HEIC (verify round 3, HANDOFF-178): one pinned shape per family,
+    // SPEC-067 reads them all. Each is a valid HEIC (an `hvc1` item) plus the one
+    // extra box, so the 20 selectors, the GPS pair or `CreatorTool` can only come
+    // from that box.
+    let canon_cmt1 = |tiff: &[u8]| bx(b"uuid", &[&CANON_UUID[..], &bx(b"CMT1", tiff)].concat());
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moov", &canon_cmt1(&x));
+    add("moov-uuid-canon-cmt1", build(&cfg, &[hvc1()]));
+    // The same, beside a real Exif item whose values all differ.
+    add(
+        "moov-uuid-canon-cmt1-beside-exif-item",
+        build(&cfg, &[hvc1(), Item::exif(2, &y)]),
+    );
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moov", &bx(b"udta", &bx(b"RMKN", &x)));
+    add("moov-udta-rmkn", build(&cfg, &[hvc1()]));
+
+    // QuickTime GPS: the ISO 6709 string in a `keys`/`ilst` pair inside the
+    // HEIC's own `meta`, in a plain `moov/meta` with `ilst/©xyz`, in `moov/udta/@xyz`
+    // and as a 3GPP `loci` box.
+    let key = b"com.apple.quicktime.location.ISO6709";
+    let mut keys_body = 1u32.to_be_bytes().to_vec();
+    keys_body.extend_from_slice(&((key.len() + 8) as u32).to_be_bytes());
+    keys_body.extend_from_slice(b"mdta");
+    keys_body.extend_from_slice(key);
+    let keys = full(b"keys", 0, 0, &keys_body);
+    let ilst = bx(b"ilst", &bx(&1u32.to_be_bytes(), &bx(b"data", &data)));
+    let mut cfg = Cfg::new();
+    cfg.meta_extra = [keys, ilst].concat();
+    add("meta-keys-location-iso6709", build(&cfg, &[hvc1()]));
+    let mut plain_meta_body = full(
+        b"hdlr",
+        0,
+        0,
+        &[&[0u8; 4][..], b"mdir", b"appl", &[0u8; 9]].concat(),
+    );
+    plain_meta_body.extend_from_slice(&bx(b"ilst", &bx(b"\xa9xyz", &bx(b"data", &data))));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moov", &bx(b"meta", &plain_meta_body));
+    add("moov-meta-ilst-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moov", &bx(b"udta", &bx(b"@xyz", &atom)));
+    add("moov-udta-at-xyz", build(&cfg, &[hvc1()]));
+    // `loci`: language, name, role, longitude, latitude, altitude (16.16 fixed),
+    // body and notes.
+    let mut loci = 0x15c7u16.to_be_bytes().to_vec();
+    loci.extend_from_slice(b"Somewhere\0\0");
+    for v in [-122.1f64, 37.4175, 0.0] {
+        loci.extend_from_slice(&((v * 65536.0) as i32).to_be_bytes());
+    }
+    loci.extend_from_slice(b"Earth\0note\0");
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moov", &bx(b"udta", &full(b"loci", 0, 0, &loci)));
+    add("moov-udta-loci", build(&cfg, &[hvc1()]));
+
+    // XMP in a `uuid` of a `trak` (the SphericalVideoXML UUID).
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(
+        b"moov",
+        &bx(
+            b"trak",
+            &bx(b"uuid", &[&SPHERICAL_UUID[..], &packet()].concat()),
+        ),
+    );
+    add("moov-trak-uuid-spherical-xmp", build(&cfg, &[hvc1()]));
     out
 }
 
