@@ -16,7 +16,7 @@ repo:
 created_at: 2026-12-09
 supersedes: null
 superseded_by: null
-status: proposed
+status: accepted
 deciders: [jysf, claude]
 affected_scope:
   - "src/heic/**"
@@ -190,3 +190,9 @@ The build decided these where the text above was silent. Each was measured where
     - Under `read`, no join is attempted. A split item gets `FragmentedItem` and counts once, whether or not the issue was recorded (verify round 3, jysf 2026-12-11). The block cap still counts.
     - A halted walk still counts, because the extraction runs.
     - The judge treats the issue list as full when it ends in `TooManyIssues` or holds `TooManyBoxes` or `TooManyItems`. Then the named issue may be missing, but the count may not.
+
+## Amendment (2026-12-16, SPEC-064): recorded difference 11
+
+**Status: proposed (accepted when SPEC-064 merges).** It adds one difference to "Recorded differences from ExifTool 13.55". It reads more, so the opening "Where we differ" paragraph and the closing paragraph of that section hold as written.
+
+11. **A non-zero `iloc` base offset of a size other than 4 or 8** is decoded and used (DEC-025, amendment of 2026-12-16). ExifTool 13.55 takes such a base as 0, so it looks for the item's extents at absolute offsets and reads nothing there, or the wrong bytes. We read the item. Measured at the SPEC-064 design on bases of 1, 2 and 12 bytes.

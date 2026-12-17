@@ -188,3 +188,18 @@ These were decided in the build, where the text above was silent. Each has a tes
 8. **When records count toward the caps.** Items count once a record is fully read, so a truncated record is not counted. Extents count as they are read, so a dropped entry's extents still count.
 9. **`infe` strings after the name.** When the item type is `mime` and bytes remain, the `infe` gets a content type and an optional encoding. Versions 0 and 1 read the strings after the name the same way. Nothing else about the `infe` v1 extension is read.
 10. **A halting issue stops all recording.** After `TooManyBoxes`, `TooManyItems` or `TooManyIssues`, no further box, item, location, extent or reference is recorded, including inside a table loop that is part-way through. (Found at the SPEC-060 verify: the `iloc` entry loop kept recording after `TooManyIssues`.)
+
+## Amendment (2026-12-16, SPEC-064): `iloc` base and index field sizes
+
+**Status: proposed (jysf chose "decode, read at least what ExifTool reads" on 2026-12-16; accepted when SPEC-064 merges).** It replaces the `iloc` bullet "`offset_size`, `length_size` and `base_offset_size` are each 0, 4 or 8. `index_size` (v1/v2 only) is 0, 4 or 8. Any other value gives `BadIlocField`, and no location is read." for the base and index fields only.
+
+1. **Why.** The SPEC-061 verify found that ExifTool 13.55 reads an item whose `iloc` declares an `index_size` of 2, where the walker refused the whole `iloc`. That left the item with `NoItemExtents`, so `HeicMetadata::unread_items()` stayed 0 while ExifTool read the item. The SPEC-064 design (2026-12-16) measured every size from 0 to 15 for each field:
+   - **`index_size`** (versions 1 and 2) and **`base_offset_size`**: ExifTool skips a field of any size from 0 to 15 and reads the item, silently. It uses the field's value only at 4 or 8 bytes. At any other size it takes the value as 0. A non-zero base of 1, 2 or 12 bytes is therefore ignored and the item's extents are read as absolute offsets, which then find nothing (or, for a 1-byte base of 40, the wrong bytes: "Invalid EXIF header").
+   - **`offset_size` and `length_size`**: only 4 and 8 read. At 0, 1 to 3 and 5 to 15 ExifTool reads nothing ("No Extents for Exif item" for a length size), the same as the walker today.
+2. **The rule.**
+   - `offset_size` and `length_size` are unchanged: 0, 4 or 8, and any other value gives `BadIlocField` with no location read.
+   - `base_offset_size` and `index_size` (versions 1 and 2) may be any value from 0 to 15. The field's bytes are read and decoded big-endian as ISO 14496-12 defines them (`unsigned int(size*8)`). A field of 9 to 15 bytes whose leading bytes are all zero is the value of its last 8 bytes; one whose leading bytes are not all zero does not fit 64 bits and is taken as 0, as ExifTool takes it.
+   - A size other than 0, 4 or 8 gives one non-halting `NonstandardIlocFieldSize { field, size, at }` per field, at the `iloc` box, base before index. The locations are read as usual.
+   - Version 0's low nibble of byte 1 stays reserved and ignored.
+3. **Recorded difference (DEC-026 difference 11).** A non-zero base of a size other than 4 or 8 that fits 64 bits is used. ExifTool takes it as 0 and so reads less (measured: 1, 2 and 12 bytes). We read more; we never read less.
+4. **What does not change.** Extent checking, `ExtentOutOfRange` on overflow, the caps, the per-entry bounds (each entry is still at least 6 bytes) and every other `iloc` rule.
