@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-062
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: null               # not estimated: the orchestrator records it from the harness
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-062-heic-read-parity
+  pr: 108
+  completed_at: 2026-12-17
+  notes: "tokens_total and duration_minutes are null on purpose: the build agent does not estimate them, and the orchestrator records both from the harness agent result."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -116,94 +115,106 @@ Before this handoff, the architect committed:
 
 - **Read:**
   - the spec's "Changed at the verify (2026-12-17)";
-  - HANDOFF-174's `## Handback`;
-  - your HANDOFF-173 handback;
-  - DEC-026's amendment of 2026-12-17.
-- **Constraints:** `test-before-implementation` (red commits, then green; show each red failure), `oracle-must-be-shown-red`. No `#[allow]`, no new dependency, no `src/` change. Leave `fuzz/Cargo.lock` unmodified and the seeds unchanged.
-- **Toolchain:**
-  - `export RUSTUP_TOOLCHAIN=1.90.0 PATH=$HOME/.cargo/bin:$PATH`.
-  - ExifTool 13.55: run it, never read its source, never pass `-m`, and run every call under `perl -e 'alarm N; exec @ARGV' --`.
-  - Prefer perl over BSD `sed` for mutants, and confirm each one took.
-- Run the full gates after your last edit, in the foreground. Do not hand back while a run is still going.
-
-## Expected Deliverables
-
-Write these into this file's `## Handback` → Execution notes:
-1. Red and green SHAs, with each red failure's printed line.
-2. **Per item:** the change, with file and line, and the measured result for the new shapes.
-3. **Mutants:** F and G, and "fallback removed", each formed in scratch and reverted, with the named tests that fail.
-4. **Counts:** fixtures, records, `KNOWN_DIVERGENCES` entries, question ids and warning rows, before and after.
-5. **Diffs:**
-   - `git diff --stat 925b4f65 -- tests/oracle-fixtures` shows only additions plus `heic-warnings.txt`;
-   - `git diff --stat origin/main -- src fuzz` is empty;
-   - `just oracle-record` run twice gives no diff.
-6. **Gates:**
-   - `just lint`, `just lint-fuzz` (clean after), `cargo fmt --check`, stable clippy;
-   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` (pass and `SKIP` counts);
-   - `just validate`, `just cost-audit`, `just forbid-unsafe`.
-
-## Out of Scope
-
-- Locating the `uuid` or `moov` XMP (SPEC-067).
-- The next-IFD rule (SPEC-066).
-- Editing DEC-025 or DEC-026: propose wording in the handback instead.
-
-## Return Criteria — how to hand back
-
-**On success:**
-1. Fill the `handback:` front matter: `basis: agent-result`, and `tokens_total: null` with a note that the orchestrator records it from the harness. Do not estimate tokens or duration.
-2. Fill the `## Handback` section.
-3. Set both statuses → `completed`, and the spec's `task.cycle` → `verify`.
-4. Add the timeline line `- [x] build (fix round 1) — HANDOFF-175 (claude-sonnet-5-5): …` before `- [ ] ship`.
-5. Commit and push. Use Conventional Commits naming SPEC-062, each ending `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Do not merge or enable auto-merge.
-
-**If blocked:** set `handoff.status` → `rejected`, `handback.status` → `blocked`, and the spec's `task.blocked: true`; add a question to `guidance/questions.yaml`; commit and push.
-
-### Housekeeping
-- The worktree is `/Users/jyashinsky/PSeven/experiments/crustimg_redo_plus/diamond-exif/.claude/worktrees/exciting-williams-fc4ccd`. Never cd to the main repository.
-- Never commit `decisions/INDEX.md`. Never run a bare `git stash`. Never kill a process you did not start. Leave no background processes.
-
----
-
-## Handback
-
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+  - HANDOFF-174's `## Handback
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** chore/spec-062-heic-read-parity, PR #108 (not merged, no auto-merge)
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes, with one finding that corrects the verifier's description of the idat shape (item 4 below)
+
+**Commits (red, then green):**
+
+| | SHA | What |
+|---|---|---|
+| Red | 8287cc4f | shapes `uuid-xmp`, `moov-udta-xmp`, `exif-iloc-v2-idat-two-boxes`, `exif-iloc-v1-idat-two-boxes`; the new and widened tests; no records, entries or fallback yet |
+| Green | c3dccb6d | the four records and `heic-warnings.txt`, three entries, `HEIC_PINS` +1, two questions, `read_one` shared |
+| Docs | the commit that carries this handback | handoff, spec cycle, timeline |
+
+**Red failures at 8287cc4f (`cargo test --test heic_oracle`, 11 failed, 37 passed):**
+- `read_one_reads_a_numeric_tag_of_another_type_for_every_format`: `left: None, right: Some("0.125")`.
+- `every_divergence_where_exiftool_reads_more_is_counted_in_unread_items`: `assertion left == right failed: reads-less selectors, uncounted  left: (28, 3) right: (28, 5)`.
+- `every_known_divergence_has_a_question_entry`: `missing divergence heic-xmp-outside-items on heic-uuid-xmp`.
+- `warning_table_pins_our_issue_kinds_beside_exiftools_warnings`: `heic-warnings.txt must hold the table's fixtures` (28 sections, 30 rows).
+- `the_heic_record_set_is_exactly_the_fixtures_and_the_seeds`, `replay_heic_records_are_clean_on_an_unmodified_reading`, `replay_heic_headers_record_command_version_and_stderr`, `live_heic_parity_on_fixtures`, `oracle_names_the_one_field_perturbed_in_a_heic_record`, `xmp_outside_the_items_is_read_by_exiftool_and_not_located_by_us`, `iloc_v2_two_idat_boxes_reads_more_and_its_v1_control_agrees`: no record for the four new shapes (`cannot read .../heic-uuid-xmp.txt (...; run just oracle-record)`).
+- Pass at the red commit and shown red by mutants, below: `oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture`, `difference_7_partial_read_is_exactly_the_ten_ifd0_selectors`.
+
+**Per item:**
+
+1. **XMP outside items.**
+   - Shapes in `tests/support/oracle_heic.rs` (`Cfg.after_meta`, a `uuid` box with the XMP UUID, and `moov/udta/XMP_`, each after `meta`, each holding `oracle_png::xmp_packet()`).
+   - Measured live: ExifTool 13.55 prints `XMP-xmp:CreatorTool = DiamondTool` and nothing else on both (`heic-uuid-xmp`, `heic-moov-udta-xmp`); we locate no region and `unread_items()` is 0.
+   - Pinned with an exact-selector entry on each under the new question `heic-xmp-outside-items`.
+   - Widened the reads-less test (`tests/heic_oracle.rs`): `UNCOUNTED` is a table `(fixture, question id, removing spec)` with `heic-ifd0-without-next-pointer` / SPEC-066, `heic-uuid-xmp` / SPEC-067, `heic-moov-udta-xmp` / SPEC-067. The assertion is `(less, gap) == (28, 5)` and the set of uncounted fixtures seen must equal the table, so anything else uncounted fails.
+   - No `src/` change.
+2. **The wildcard pin is shown red.** New test `oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture`, over every `HEIC_PINS` fixture (now 7), control first (clean and the divergence exercised). Per fixture and selector: our value perturbed, our value `None`, ExifTool's value perturbed; each must name exactly that selector (duplicates from the two diffs collapsed). Cases by derivation from the records (6 wildcard fixtures read all 20 of ours; `heic-exif-extent-twice` reads none of ours): 120 with our value changed, 120 with our value gone, 42 with ExifTool's value changed (10 + 12 + 20); the test asserts at least 80, equal, and at least 20. Both mutants fail it:
+   - Mutant F (`heic_entry_covers`: `EXIF_ANY` also covers a mismatch where ExifTool has a value, `&& m.theirs.is_none()` removed): only this test fails, `heic-exif-zero-extent-between IFD0:ImageWidth (ExifTool's value changed): ... left: [] right: ["IFD0:ImageWidth"]`.
+   - Mutant G (the pin `diff` in `compare_heic` deleted): only this test fails, `heic-dup-infe-exif-then-mime IFD0:ImageWidth (our value changed): ... left: [] right: ["IFD0:ImageWidth"]`.
+3. **Difference 7's partial read.** Chose the assertion, not twenty explicit entries. New test `difference_7_partial_read_is_exactly_the_ten_ifd0_selectors`: `heic-exif-zero-extent-between` prints exactly the ten `IFD0:` selectors and no other, each equal to `heic-exif-basic`'s, and we read all 20. Red by blanking `IFD0:Make` in a scratch copy of the record (restored): the test fails with `the selectors ExifTool printed left: [0, 1, 3, 4, 5, 6, 7, 8, 9] right: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]` and `live_heic_parity_on_fixtures` fails; every replay test stays green, which is the gap the test closes.
+4. **The idat shape.** `exif-iloc-v2-idat-two-boxes` and the control `exif-iloc-v1-idat-two-boxes` (`Cfg.idat_decoy`: a decoy first `idat`, the items in the second). Measured: v2 prints the ten IFD0 selectors and the two GPS ones (12), no ExifIFD selector, and warns `ExifIFD pointer references previous EXIF directory`; v1 prints all 20, silent; we read all 20 on both. Pinned: `EXIF_ANY` entry under `heic-exiftool-idat-address-collision`, `HEIC_PINS` +1 (so the perturb test covers it), a warning-table row for each shape, new question, and test `iloc_v2_two_idat_boxes_reads_more_and_its_v1_control_agrees` (the record prints exactly the twelve).
+   - **Finding that corrects the verifier's description:** `iloc` v2 + method 1 + two `idat` boxes is not enough. With a 5-byte first `idat` and `tiff_full(1)` ExifTool agrees on all 20. The warning depends on the layout: a sweep of the first idat's length (5 to 39 bytes, v2) warned only at 17, and a sweep of the ExifIFD pointer at a 5-byte decoy warned only at 218 (and 8, which is IFD0 itself, and 376); 17 + 213 = 230, the ExifIFD's TIFF offset. The verifier's file had the ExifIFD at 218. The shape uses a 17-byte decoy for that reason (comment in `shapes()`). The v1 control at the same 17 bytes agrees. I did not measure v1 across other lengths.
+5. **Shared fallback.** `read_one` (`tests/support/oracle.rs`) now tries the selector's own type, then FLOAT as RATIONAL and signed as unsigned (`read_one_typed` is the old body); `read_one_any_numeric_type` is deleted and `read_ours_heic` passes `read_one`, so there is no HEIC-only reader. Test `read_one_reads_a_numeric_tag_of_another_type_for_every_format` (a RATIONAL ExposureTime and FocalLength, SHORT ExposureProgram, LONG ExifImageWidth read through `read_one`; and `read_ours_heic` equals `read_one` for each selector on the real `sips-full-ii` file). No non-HEIC record or expectation changed: every test crate that includes `support/oracle.rs` (`audit_png_webp_oracle`, `budget_oracle`, `heic_oracle`, `jpeg_oracle`, `metadata_oracle`, `mutation_oracle`, `png_mutation_oracle`, `png_oracle`, `strip_png_live`, `strip_webp_live`, `webp_mutation_oracle`, `webp_oracle`) passes unchanged with `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
+
+**Mutants** (each formed in scratch with perl, confirmed to take, reverted; `git status` clean after):
+
+| Mutant | Edit | Fails |
+|---|---|---|
+| F | `exif:*` covers a mismatch where both sides have a value (`oracle.rs` `heic_entry_covers`) | `oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture` (the only one) |
+| G | the pin diff of `compare_heic` deleted | `oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture` (the only one) |
+| fallback removed | `read_one`'s `Norm::Float` and `Norm::Sint` arms return `None` | `read_one_reads_a_numeric_tag_of_another_type_for_every_format`, `real_encoder_files_agree_on_every_selector`, `replay_heic_records_are_clean_on_an_unmodified_reading`, `oracle_names_the_one_field_perturbed_in_a_heic_record`, `live_heic_parity_on_fixtures` |
+| record blanked | `IFD0:Make` set to `-` in `heic-exif-zero-extent-between.txt` | `difference_7_partial_read_is_exactly_the_ten_ifd0_selectors`, `live_heic_parity_on_fixtures` |
+
+**Counts, before (d6c1ce7f) to after:**
+
+| | Before | After |
+|---|---|---|
+| HEIC fixtures | 61 (12 wrapped, 41 shapes, 8 files) | 65 (45 shapes) |
+| Seeds | 218 | 218 |
+| `heic-*` records | 280 | 284 (65 + 218 + `heic-warnings.txt`) |
+| HEIC `KNOWN_DIVERGENCES` entries | 30 | 33 (all entries 68 to 71) |
+| HEIC question ids | 5 | 7 (`questions.yaml` entries 111 to 113) |
+| Warning-table rows | 28 | 30 |
+| `HEIC_PINS` | 6 | 7 |
+| reads-less selectors, uncounted | 28, 3 | 28, 5 |
+| `heic_oracle` tests | 43 passed, 1 ignored | 48 passed, 1 ignored |
+
+**Diffs:**
+- `git diff --stat 925b4f65 -- tests/oracle-fixtures`: 5 files, 20 insertions, 1 deletion: the four new records (4 lines each) and `heic-warnings.txt` (`# source: fixtures 28` to `30`, two new sections). No existing record changed.
+- `git diff --stat origin/main -- src fuzz`: empty. `fuzz/Cargo.lock` and `fuzz/seeds` unchanged. No `#[allow]` added.
+- `just oracle-record` run a second time after the green commit: `git status` clean.
+
+**Gates (after the last code edit, foreground):**
+- `just lint` (fmt, `rustfmt` of `fuzz/shared`, clippy `--all-targets -D warnings`): pass. `cargo fmt --check`: pass. `just lint-fuzz` (clippy 0.1.100 stable, `--locked`): pass, `git status` clean after. `cargo +stable clippy --all-targets -- -D warnings`: pass.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, 2,171 passed, 0 failed, 31 ignored (the pre-existing `#[ignore]`s), 0 `SKIP` lines.
+- `just forbid-unsafe`, `just lint-no-allow`: pass.
+- `just validate` (64 artifacts valid, 292 parse), `just cost-audit`: pass.
+- All of the above were run once after the last code edit and again after the last documentation edit, with the same results.
+
+**Proposed wording for DEC-026's amendment of 2026-12-17 (not edited):** replace the first bullet with: "**Not numbered, we read more:** an Exif item in the second of two `idat` boxes (`iloc` version 2, construction method 1) can make ExifTool warn 'ExifIFD pointer references previous EXIF directory' and print none of the ExifIFD selectors, while we read all 20. It depends on the layout, not on the version and the box count alone: with the first `idat` 17 bytes long and an ExifIFD at TIFF offset 230 it warns; with 5 bytes it does not, and the warning returns when the ExifIFD pointer is 218. The same layout with `iloc` version 1 agrees. It looks like an address collision inside ExifTool. Pinned in SPEC-062 (`heic-exiftool-idat-address-collision`)." Add that SPEC-062 pins the two XMP shapes (`heic-uuid-xmp`, `heic-moov-udta-xmp`) under `heic-xmp-outside-items` as named uncounted exceptions, removed by SPEC-067.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: not estimated; the orchestrator records it from the harness
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The idat shape needs a 17-byte first `idat` (see item 4); "v2, method 1, two idat boxes" alone reads clean on `tiff_full(1)`.
+  - Difference 7 is pinned with an assertion rather than explicit entries (the handoff allowed either).
+  - The perturb test skips the "ExifTool prints nothing" side (it cannot be perturbed) and does not blank ExifTool's value: that is difference 7's gap, pinned by its own test.
+- **Follow-up work identified:** SPEC-067 removes the two `heic-xmp-outside-items` entries and the two `UNCOUNTED` rows; SPEC-066 removes the third. If the DEC-026 wording is accepted, the DEC amendment should note the layout dependence.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — That the verifier's idat shape depends on the layout: the first build of it agreed on all 20 and had to be swept to find the trigger.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Whether the perturb test should also blank ExifTool's value for a wildcard fixture; it cannot (the wildcard absorbs it), which is why item 3 exists.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Measure the verifier's shape against my own TIFF before writing the fixture and the tests around it.
