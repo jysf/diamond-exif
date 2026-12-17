@@ -235,6 +235,7 @@ fn heic_fixtures_are_deterministic_and_uniquely_named() {
         "heic-moov-udta-meta-ilst-gps-coordinates",
         "heic-exif-iloc-v2-idat-two-boxes",
         "heic-exif-iloc-v1-idat-two-boxes",
+        "heic-exif-iloc-v1-idat-two-boxes-23",
     ] {
         assert!(names.contains(&shape), "missing fixture {shape}");
     }
@@ -1043,6 +1044,7 @@ fn every_known_divergence_has_a_question_entry() {
         (QT_GPS_OUTSIDE, "heic-moov-udta-gps-coordinates"),
         (QT_GPS_OUTSIDE, "heic-moov-udta-meta-ilst-gps-coordinates"),
         (IDAT_COLLISION, "heic-exif-iloc-v2-idat-two-boxes"),
+        (IDAT_COLLISION, "heic-exif-iloc-v1-idat-two-boxes-23"),
     ] {
         assert!(
             entries
@@ -1272,7 +1274,7 @@ const WARNING_TABLE: &[(&str, &str, &str, &[&str])] = &[
     // SPEC-066's shape: ExifTool reads it silently, our block fails.
     ("heic-ifd0-without-next-pointer", "", "fatal", &[]),
     // The address collision: ExifTool warns and prints no ExifIFD selector, we read
-    // all 20 and say nothing. Its v1 control is silent on both sides.
+    // all 20 and say nothing. The v1 17-byte layout control is silent on both sides.
     (
         "heic-exif-iloc-v2-idat-two-boxes",
         "",
@@ -1280,6 +1282,14 @@ const WARNING_TABLE: &[(&str, &str, &str, &[&str])] = &[
         &["ExifIFD pointer references previous EXIF directory"],
     ),
     ("heic-exif-iloc-v1-idat-two-boxes", "", "ok", &[]),
+    // The same collision with iloc v1, which needs a 23-byte first idat: the
+    // trigger is the layout, not the version.
+    (
+        "heic-exif-iloc-v1-idat-two-boxes-23",
+        "",
+        "ok",
+        &["ExifIFD pointer references previous EXIF directory"],
+    ),
 ];
 
 /// The committed warning record: `## name` sections of ExifTool's
@@ -1531,13 +1541,15 @@ fn difference_7_partial_read_is_exactly_the_ten_ifd0_selectors() {
     );
 }
 
-/// The unnumbered `idat` collision (DEC-026 amendment of 2026-12-17): `iloc` v2, construction method
-/// 1, two `idat` boxes, the items in the second. ExifTool warns "ExifIFD pointer
-/// references previous EXIF directory" and prints no ExifIFD selector (the ten IFD0
-/// ones and the two GPS ones); we read all 20. The same layout with `iloc` v1 is
-/// the control: both read all 20 and ExifTool is silent.
+/// The unnumbered `idat` collision (DEC-026 amendment of 2026-12-17): construction
+/// method 1, two `idat` boxes, the items in the second. ExifTool warns "ExifIFD
+/// pointer references previous EXIF directory" and prints no ExifIFD selector (the
+/// ten IFD0 ones and the two GPS ones); we read all 20. It depends on where the
+/// ExifIFD lands in the file, not on the `iloc` version: v2 warns at a 17-byte
+/// first `idat` and v1 at 23 (the 6-byte gap is v2's longer `iloc`). The v1 file
+/// with 17 bytes is a layout control: both read all 20 and ExifTool is silent.
 #[test]
-fn iloc_v2_two_idat_boxes_reads_more_and_its_v1_control_agrees() {
+fn the_idat_collision_depends_on_the_layout_and_its_v1_17_byte_control_agrees() {
     let ok = "heic-exif-iloc-v1-idat-two-boxes";
     assert_eq!(
         printed(ok).len(),
@@ -1547,7 +1559,17 @@ fn iloc_v2_two_idat_boxes_reads_more_and_its_v1_control_agrees() {
     assert_clean(ok);
     assert!(oracle::KNOWN_DIVERGENCES.iter().all(|d| d.fixture != ok));
 
-    let name = "heic-exif-iloc-v2-idat-two-boxes";
+    for name in [
+        "heic-exif-iloc-v2-idat-two-boxes",
+        "heic-exif-iloc-v1-idat-two-boxes-23",
+    ] {
+        assert_idat_collision(name, ok);
+    }
+}
+
+/// One warning fixture of the `idat` collision: ExifTool prints exactly the twelve
+/// non-ExifIFD selectors, we read all 20 against the control `ok`.
+fn assert_idat_collision(name: &str, ok: &str) {
     let mut want = indices_of("IFD0:");
     want.extend(indices_of("Composite:"));
     assert_eq!(want.len(), 12);
