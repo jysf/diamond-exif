@@ -1321,7 +1321,7 @@ pub fn read_ours_webp(meta: &WebpMetadata<'_>, selectors: &[Selector]) -> Vec<Op
         .iter()
         .filter_map(|b| b.container().ok())
         .collect();
-    read_ours_first_or_last(&containers, selectors)
+    read_ours_first_or_last(&containers, selectors, read_one)
 }
 
 /// The per-selector several-block model shared by WebP and HEIC (both measured
@@ -1331,18 +1331,39 @@ pub fn read_ours_webp(meta: &WebpMetadata<'_>, selectors: &[Selector]) -> Vec<Op
 pub fn read_ours_first_or_last(
     containers: &[&Container<'_>],
     selectors: &[Selector],
+    read: fn(&Container<'_>, &Selector) -> Option<String>,
 ) -> Vec<Option<String>> {
     selectors
         .iter()
         .map(|s| {
-            let mut read = containers.iter().filter_map(|c| read_one(c, s));
+            let mut found = containers.iter().filter_map(|c| read(c, s));
             if WEBP_FIRST_BLOCK_WINS.contains(&s.exiftool) {
-                read.next()
+                found.next()
             } else {
-                read.next_back()
+                found.next_back()
             }
         })
         .collect()
+}
+
+/// [`read_one`] for a real encoder's files (SPEC-062 measured): ExifTool prints a
+/// numeric tag whatever numeric type stores it, while the selectors of
+/// [`SELECTORS`] name the type the hand-built TIFFs use (SPEC-008). `sips` +
+/// ExifTool write `ExposureTime` and `FocalLength` as RATIONAL (the selector is
+/// FLOAT) and `ExposureProgram` and `ExifImageWidth` as unsigned (the selector
+/// is signed), so a typed reading gives `None` where the value is plainly there.
+/// When the typed reading fails, a FLOAT selector is read as a RATIONAL and a
+/// signed one as unsigned. Used for HEIC only: the other formats keep the
+/// strict typed reading their records were measured with.
+fn read_one_any_numeric_type(container: &Container<'_>, s: &Selector) -> Option<String> {
+    read_one(container, s).or_else(|| {
+        let norm = match s.norm {
+            Norm::Float => Norm::Rational,
+            Norm::Sint => Norm::Uint,
+            _ => return None,
+        };
+        read_one(container, &Selector { norm, ..*s })
+    })
 }
 
 /// `XMP-xmp:CreatorTool` <-> a located NON-EMPTY XMP region; `ICC-header:
@@ -1499,7 +1520,7 @@ pub fn read_ours_heic(meta: &HeicMetadata<'_>, selectors: &[Selector]) -> Vec<Op
         .iter()
         .filter_map(|b| b.container().ok())
         .collect();
-    read_ours_first_or_last(&containers, selectors)
+    read_ours_first_or_last(&containers, selectors, read_one_any_numeric_type)
 }
 
 /// `XMP-xmp:CreatorTool` <-> a located NON-EMPTY XMP item; `ICC-header:

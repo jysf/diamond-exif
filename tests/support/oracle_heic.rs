@@ -130,6 +130,8 @@ struct Cfg {
     base: u64,
     /// The `colr` bodies: a colour type and the profile, all of one `ipco`.
     colr: Vec<Vec<u8>>,
+    /// A first `meta` that holds only the `hvc1` item, before the real one.
+    leading_meta: bool,
 }
 
 impl Cfg {
@@ -142,6 +144,7 @@ impl Cfg {
             base_size: 0,
             base: 0,
             colr: Vec::new(),
+            leading_meta: false,
         }
     }
 }
@@ -308,9 +311,22 @@ fn build(cfg: &Cfg, items: &[Item]) -> Vec<u8> {
     };
     // The field widths are fixed, so the `meta` has the same length whatever the
     // offsets are: size it with a dummy start, then write the real one.
-    let start = (ftyp.len() + meta(0).len() + 8) as u64;
+    let leading = if cfg.leading_meta {
+        let one = infe(1, b"hvc1", None, None);
+        let mut iinf_body = 1u16.to_be_bytes().to_vec();
+        iinf_body.extend_from_slice(&one);
+        full(
+            b"meta",
+            0,
+            0,
+            &[&hdlr[..], &pitm, &full(b"iinf", 0, 0, &iinf_body)].concat(),
+        )
+    } else {
+        Vec::new()
+    };
+    let start = (ftyp.len() + leading.len() + meta(0).len() + 8) as u64;
     let meta = meta(start);
-    [ftyp, meta, bx(b"mdat", &mdat)].concat()
+    [ftyp, leading, meta, bx(b"mdat", &mdat)].concat()
 }
 
 fn exif_payload(tiff: &[u8]) -> Vec<u8> {
@@ -583,6 +599,20 @@ pub fn shapes() -> Vec<(String, Vec<u8>)> {
         one_exif(exif_payload(&tiff_without_next_pointer())),
     );
 
+    // The Exif item is in the second `meta` of the file.
+    let mut cfg = Cfg::new();
+    cfg.leading_meta = true;
+    add(
+        "exif-in-second-meta",
+        build(&cfg, &[hvc1(), Item::exif(2, &x)]),
+    );
+    // Empty regions: an XMP item and a `colr` profile with no bytes.
+    add(
+        "xmp-empty-item",
+        exif_file(vec![Item::xmp(2, &[]).with_pieces(&[Piece::Zero])]),
+    );
+    add("icc-empty", with_colr(vec![colr(b"prof", &[])]));
+
     // The warning table's other rows: a cut `meta`, and a brand that is not `heic`.
     let basic = exif_file(vec![Item::exif(2, &x)]);
     let meta_at = basic.windows(4).position(|w| w == b"meta").unwrap_or(0);
@@ -639,7 +669,36 @@ pub fn fixtures() -> Vec<(String, Vec<u8>)> {
 /// The fixtures whose ExifTool warnings are recorded in `heic-warnings.txt` (a
 /// second ExifTool run per fixture: `-a -G1 -s -n -Warning -Error`), in the order
 /// of the warning table in `tests/heic_oracle.rs`, which pins this list.
-pub const WARNING_FIXTURES: &[&str] = &[];
+pub const WARNING_FIXTURES: &[&str] = &[
+    "heic-exif-offset-past-item",
+    "heic-exif-no-offset",
+    "heic-exif-camera-prefix",
+    "heic-exif-offset-4",
+    "heic-exif-prefix-plus-junk",
+    "heic-two-exif-ab",
+    "heic-two-exif-ids-out-of-order",
+    "heic-file-sips-exif-removed",
+    "heic-icc-junk",
+    "heic-icc-stub-132",
+    "heic-icc-header-only",
+    "heic-xmp-past-eof",
+    "heic-xmp-cut-to-40",
+    "heic-xmp-garbage",
+    "heic-meta-truncated",
+    "heic-brand-avif",
+    "heic-exif-basic",
+    "heic-xmp-basic",
+    "heic-icc-valid",
+    "heic-xmp-deflate",
+    "heic-exif-empty-item",
+    "heic-dup-infe-exif-then-mime",
+    "heic-exif-zero-extent-first",
+    "heic-exif-zero-extent-between",
+    "heic-exif-first-extent-past-eof",
+    "heic-exif-17-items-gps-last",
+    "heic-exif-extent-twice",
+    "heic-ifd0-without-next-pointer",
+];
 
 /// The record of those warnings: this file name, in the record directory.
 pub const WARNINGS_RECORD: &str = "heic-warnings.txt";

@@ -614,3 +614,308 @@ fn live_heic_skip_is_loud_and_required_mode_fails() {
         );
     }
 }
+
+// ── Measured behaviour (written from the committed records) ────────────────
+
+fn named(m: &[Mismatch]) -> Vec<&'static str> {
+    let mut v: Vec<&'static str> = m.iter().map(|m| m.selector).collect();
+    v.sort_unstable();
+    v
+}
+
+/// The index of a selector by its ExifTool spelling.
+fn index_of(selector: &str) -> usize {
+    oracle::heic_names()
+        .iter()
+        .position(|n| *n == selector)
+        .unwrap_or_else(|| panic!("{selector} is not a HEIC selector"))
+}
+
+/// Compare one fixture, ours against its record, and require it clean.
+fn assert_clean(name: &str) {
+    let cmp = compare(name, &ours_fixture(&fixture(name)), &theirs_fixture(name));
+    assert!(
+        cmp.is_clean(),
+        "{name}: unexplained [{}] stale {:?}",
+        describe(&cmp.unexplained),
+        cmp.stale
+    );
+}
+
+fn issue_kind(e: &exif_core::Error) -> String {
+    let d = format!("{e:?}");
+    d.split([' ', '{', '('])
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn run_length(items: &[String]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < items.len() {
+        let mut j = i;
+        while j < items.len() && items[j] == items[i] {
+            j += 1;
+        }
+        if j - i > 1 {
+            out.push(format!("{}*{}", items[i], j - i));
+        } else {
+            out.push(items[i].clone());
+        }
+        i = j;
+    }
+    out.join(",")
+}
+
+/// Our HEIC-layer issue kinds (the walk's and the extraction's), run-length
+/// encoded, in report order.
+fn our_heic_issue_kinds(bytes: &[u8]) -> String {
+    let mut scratch = Vec::new();
+    match read_with(bytes, &mut scratch) {
+        Ok(m) => run_length(
+            &m.heic_issues()
+                .iter()
+                .map(|i| issue_kind(i.error()))
+                .collect::<Vec<_>>(),
+        ),
+        Err(e) => format!("fatal:{}", issue_kind(&e)),
+    }
+}
+
+/// Our Exif block states, run-length encoded.
+fn our_block_states(bytes: &[u8]) -> String {
+    let mut scratch = Vec::new();
+    match read_with(bytes, &mut scratch) {
+        Ok(m) => run_length(
+            &m.exif_blocks()
+                .iter()
+                .map(|b| match b.container() {
+                    Ok(c) if c.issues().is_empty() => "ok".to_string(),
+                    Ok(c) => format!("issues={}", c.issues().len()),
+                    Err(_) => "fatal".to_string(),
+                })
+                .collect::<Vec<_>>(),
+        ),
+        Err(_) => "-".to_string(),
+    }
+}
+
+/// Our 20 Exif values of `tiff_full(v)` read bare.
+fn bare_full(v: u16) -> Vec<Option<String>> {
+    let tiff = oracle_tiff::tiff_full(v);
+    let c = Container::parse(&tiff).expect("a TIFF");
+    oracle::read_ours(&c, SELECTORS)
+}
+
+/// The several-Exif rule, measured (M1 to M3; records `heic-two-exif-ab`, `-ba`,
+/// `-ids-out-of-order`): two full blocks that differ in every selector. The winner
+/// is PER SELECTOR and by item ID: the first item wins `ImageWidth`, `ImageHeight`,
+/// `Orientation` and `XResolution`, the last wins the other 16. It is exactly
+/// WebP's rule and not PNG's (first block only).
+#[test]
+fn several_exif_model_is_per_selector_by_item_id_and_pinned() {
+    let same = |a: &Option<String>, b: &Option<String>| match (a, b) {
+        (Some(x), Some(y)) => {
+            x == y
+                || matches!((x.parse::<f64>(), y.parse::<f64>()),
+                    (Ok(p), Ok(q)) if (p - q).abs() < 1e-9)
+        }
+        (None, None) => true,
+        _ => false,
+    };
+    let (one, two) = (bare_full(1), bare_full(2));
+    let names = oracle::names(SELECTORS);
+    let mut first_wins: Vec<&str> = Vec::new();
+    // `ids-out-of-order` lists ID 3 (block 1) before ID 2 (block 2): by ID the
+    // order is block 2 then block 1, the same as `two-exif-ba`.
+    let cases = [
+        ("heic-two-exif-ab", &one, &two),
+        ("heic-two-exif-ba", &two, &one),
+        ("heic-two-exif-ids-out-of-order", &two, &one),
+    ];
+    for (i, sel) in names.iter().enumerate() {
+        assert!(
+            one[i].is_some() && two[i].is_some() && one[i] != two[i],
+            "{sel}: the two blocks must each read and differ"
+        );
+        for (name, first, last) in cases {
+            let theirs = &theirs_fixture(name)[i];
+            assert!(
+                same(theirs, &first[i]) || same(theirs, &last[i]),
+                "{name} {sel}: ExifTool printed {theirs:?}, neither {:?} nor {:?}",
+                first[i],
+                last[i]
+            );
+            assert!(
+                same(&ours_fixture(&fixture(name))[i], theirs),
+                "{name} {sel}"
+            );
+        }
+        let a = &theirs_fixture("heic-two-exif-ab")[i];
+        let b = &theirs_fixture("heic-two-exif-ba")[i];
+        if same(a, &one[i]) && same(b, &two[i]) {
+            first_wins.push(sel);
+        } else {
+            assert!(
+                same(a, &two[i]) && same(b, &one[i]),
+                "{sel}: ExifTool is not first or last"
+            );
+        }
+        // Item-ID order, not file order.
+        assert!(
+            same(
+                &theirs_fixture("heic-two-exif-ids-out-of-order")[i],
+                &theirs_fixture("heic-two-exif-ba")[i]
+            ),
+            "{sel}: ID order"
+        );
+    }
+    assert_eq!(first_wins, oracle::WEBP_FIRST_BLOCK_WINS, "first-wins set");
+    assert_eq!(first_wins.len(), 4);
+    for name in [
+        "heic-two-exif-ab",
+        "heic-two-exif-ba",
+        "heic-two-exif-ids-out-of-order",
+    ] {
+        assert_clean(name);
+        let bytes = fixture(name);
+        assert_eq!(our_heic_issue_kinds(&bytes), "ExtraExif", "{name}");
+        let mut scratch = Vec::new();
+        let meta = read_with(&bytes, &mut scratch).expect("a HEIC");
+        assert_eq!(meta.exif_blocks().len(), 2, "{name}");
+        // The library hands over the blocks in item-ID order.
+        let ids: Vec<u32> = meta.exif_blocks().iter().map(|b| b.item_id()).collect();
+        assert_eq!(ids, vec![2, 3], "{name}: item-ID order");
+    }
+}
+
+#[test]
+fn exif_item_header_rules_agree() {
+    let make = index_of("IFD0:Make");
+    // H1 to H2 and H5: read by both. H5 (no offset field) is read with an issue.
+    for (name, issues) in [
+        ("heic-exif-basic", ""),
+        ("heic-exif-camera-prefix", ""),
+        ("heic-exif-offset-4", ""),
+        ("heic-exif-no-offset", "MissingExifOffset"),
+    ] {
+        assert!(theirs_fixture(name)[make].is_some(), "{name}: ExifTool");
+        assert!(ours_fixture(&fixture(name))[make].is_some(), "{name}: ours");
+        assert_eq!(our_heic_issue_kinds(&fixture(name)), issues, "{name}");
+        assert_clean(name);
+    }
+    // H3: both read nothing; ours is a block whose TIFF failed.
+    let name = "heic-exif-prefix-plus-junk";
+    assert!(theirs_fixture(name).iter().all(Option::is_none), "{name}");
+    assert!(ours_fixture(&fixture(name)).iter().all(Option::is_none));
+    assert_eq!(our_block_states(&fixture(name)), "fatal", "{name}");
+    assert_clean(name);
+    // H4: an offset past the item: no block at all.
+    let name = "heic-exif-offset-past-item";
+    assert!(theirs_fixture(name).iter().all(Option::is_none), "{name}");
+    assert_eq!(our_block_states(&fixture(name)), "", "{name}");
+    assert_eq!(
+        our_heic_issue_kinds(&fixture(name)),
+        "ExifOffsetOutOfRange",
+        "{name}"
+    );
+    assert_clean(name);
+}
+
+/// The four sips + ExifTool files that carry every selector agree on all 22, in
+/// both byte orders, on the other values, and tiled, with no divergence.
+#[test]
+fn real_encoder_files_agree_on_every_selector() {
+    let xmp = index_of("XMP-xmp:CreatorTool");
+    let icc = index_of("ICC-header:ProfileFileSignature");
+    for name in [
+        "heic-file-sips-full-ii",
+        "heic-file-sips-full-mm",
+        "heic-file-sips-other-ii",
+        "heic-file-sips-grid-full",
+    ] {
+        let theirs = theirs_fixture(name);
+        let ours = ours_fixture(&fixture(name));
+        assert!(
+            theirs[..SELECTORS.len()].iter().all(Option::is_some),
+            "{name}: ExifTool reads all 20"
+        );
+        assert!(theirs[xmp].is_some() && theirs[icc].is_none(), "{name}");
+        let cmp = compare(name, &ours, &theirs);
+        assert!(
+            cmp.is_clean() && cmp.explained.is_empty(),
+            "{name}: no divergence allowed: {} {:?}",
+            describe(&cmp.unexplained),
+            cmp.stale
+        );
+        assert!(
+            oracle::KNOWN_DIVERGENCES.iter().all(|d| d.fixture != name),
+            "{name}"
+        );
+        // 20 values and an XMP region, no issue.
+        assert_eq!(ours.iter().filter(|v| v.is_some()).count(), 21, "{name}");
+        assert_eq!(our_heic_issue_kinds(&fixture(name)), "", "{name}");
+    }
+    // The values themselves: the byte orders carry the same values, `other` has others.
+    let ii = ours_fixture(&fixture("heic-file-sips-full-ii"));
+    let mm = ours_fixture(&fixture("heic-file-sips-full-mm"));
+    let other = ours_fixture(&fixture("heic-file-sips-other-ii"));
+    assert_eq!(ii, mm);
+    assert_ne!(ii[..SELECTORS.len()], other[..SELECTORS.len()]);
+    // The other two real files.
+    for name in [
+        "heic-file-sips-bare",
+        "heic-file-sips-xmp-only",
+        "heic-file-sips-exif-removed",
+    ] {
+        assert_clean(name);
+    }
+    // R6: the Exif item is emptied. ExifTool is silent, we say `EmptyItem`.
+    let name = "heic-file-sips-exif-removed";
+    assert_eq!(our_heic_issue_kinds(&fixture(name)), "EmptyItem");
+    assert!(theirs_fixture(name)[xmp].is_some());
+}
+
+#[test]
+fn region_presence_xmp_and_icc_agree_with_exiftool() {
+    let xmp = index_of("XMP-xmp:CreatorTool");
+    let icc = index_of("ICC-header:ProfileFileSignature");
+    for (name, has_xmp, has_icc) in [
+        ("heic-xmp-basic", true, false),
+        ("heic-xmp-deflate", true, false),
+        ("heic-xmp-in-idat", true, false),
+        ("heic-xmp-past-eof", true, false),
+        ("heic-icc-valid", false, true),
+        ("heic-icc-rICC", false, true),
+        ("heic-icc-two-profiles", false, true),
+        ("heic-exif-xmp-icc", true, true),
+        ("heic-exif-basic", false, false),
+        ("heic-file-sips-xmp-only", true, false),
+    ] {
+        let theirs = theirs_fixture(name);
+        assert_eq!(theirs[xmp].is_some(), has_xmp, "{name}: ExifTool XMP");
+        assert_eq!(theirs[icc].is_some(), has_icc, "{name}: ExifTool ICC");
+        let ours = ours_fixture(&fixture(name));
+        assert_eq!(ours[xmp].is_some(), has_xmp, "{name}: our XMP");
+        assert_eq!(ours[icc].is_some(), has_icc, "{name}: our ICC");
+        assert_clean(name);
+    }
+}
+
+#[test]
+fn empty_regions_never_count_as_present() {
+    let xmp = index_of("XMP-xmp:CreatorTool");
+    let icc = index_of("ICC-header:ProfileFileSignature");
+    for (name, idx) in [("heic-xmp-empty-item", xmp), ("heic-icc-empty", icc)] {
+        // The library locates nothing for an empty item or an empty profile ...
+        let bytes = fixture(name);
+        let mut scratch = Vec::new();
+        let meta = read_with(&bytes, &mut scratch).expect("a HEIC");
+        assert!(meta.regions().is_empty(), "{name}: located regions");
+        // ... and neither it nor ExifTool counts one.
+        assert!(ours_fixture(&bytes)[idx].is_none(), "{name}: ours");
+        assert!(theirs_fixture(name)[idx].is_none(), "{name}: theirs");
+        assert_clean(name);
+    }
+}

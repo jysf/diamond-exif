@@ -1,3 +1,45 @@
 # command: exiftool -a -G1 -s -n -Warning -Error <file>
 # exiftool-version: 13.55
-# source: fixtures 0
+# source: fixtures 28
+## heic-exif-offset-past-item
+[ExifTool]      Warning                         : Invalid EXIF header
+## heic-exif-no-offset
+[ExifTool]      Warning                         : Missing Exif header
+## heic-exif-camera-prefix
+## heic-exif-offset-4
+## heic-exif-prefix-plus-junk
+## heic-two-exif-ab
+## heic-two-exif-ids-out-of-order
+[ExifTool]      Warning                         : Item info entries are out of order
+## heic-file-sips-exif-removed
+## heic-icc-junk
+[ExifTool]      Warning                         : Bad length ICC_Profile (length 16843009)
+## heic-icc-stub-132
+[ExifTool]      Warning                         : Bad length ICC_Profile (length 0)
+## heic-icc-header-only
+[ExifTool]      Warning                         : Bad length ICC_Profile (length 161)
+## heic-xmp-past-eof
+## heic-xmp-cut-to-40
+[ExifTool]      Warning                         : [minor] Empty XMP
+[ExifTool]      Warning                         : Truncated 'mdat' data at offset 0xcf
+## heic-xmp-garbage
+[ExifTool]      Warning                         : [minor] Empty XMP
+## heic-meta-truncated
+[ExifTool]      Warning                         : Truncated 'meta' data (missing 99 bytes)
+## heic-brand-avif
+## heic-exif-basic
+## heic-xmp-basic
+## heic-icc-valid
+## heic-xmp-deflate
+## heic-exif-empty-item
+## heic-dup-infe-exif-then-mime
+[ExifTool]      Warning                         : Item info entries are out of order
+[ExifTool]      Warning                         : [minor] Empty XMP
+## heic-exif-zero-extent-first
+## heic-exif-zero-extent-between
+[ExifTool]      Warning                         : Bad ExifIFD directory
+[ExifTool]      Warning                         : Bad GPSInfo SubDirectory start
+## heic-exif-first-extent-past-eof
+## heic-exif-17-items-gps-last
+## heic-exif-extent-twice
+## heic-ifd0-without-next-pointer
