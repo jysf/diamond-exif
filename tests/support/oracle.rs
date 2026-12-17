@@ -143,7 +143,28 @@ fn render_f64(v: f64) -> String {
 /// Our reading of one selector, in ExifTool's `-n` form. `None` when the IFD or
 /// tag is absent or its payload cannot be decoded. A zero-denominator rational
 /// reads as [`SKIPPED`].
+///
+/// ExifTool prints a numeric tag whatever numeric type stores it, while the
+/// selectors name the type the hand-built TIFFs use (SPEC-008). A real encoder
+/// writes `ExposureTime` and `FocalLength` as RATIONAL (the selector is FLOAT) and
+/// `ExposureProgram` and `ExifImageWidth` as unsigned (the selector is signed), so
+/// the typed reading gives `None` where the value is plainly there (SPEC-062
+/// measured, on `sips` + ExifTool files). When the typed reading fails, a FLOAT
+/// selector is read as a RATIONAL and a signed one as unsigned. Every format uses
+/// this reading: JPEG, PNG, WebP and HEIC.
 pub fn read_one(container: &Container<'_>, s: &Selector) -> Option<String> {
+    read_one_typed(container, s).or_else(|| {
+        let norm = match s.norm {
+            Norm::Float => Norm::Rational,
+            Norm::Sint => Norm::Uint,
+            _ => return None,
+        };
+        read_one_typed(container, &Selector { norm, ..*s })
+    })
+}
+
+/// [`read_one`] with the selector's own numeric type only.
+fn read_one_typed(container: &Container<'_>, s: &Selector) -> Option<String> {
     let ifd = container
         .ifds()
         .iter()
@@ -908,6 +929,33 @@ pub const KNOWN_DIVERGENCES: &[Divergence] = &[
         question_id: "heic-tiff-ifd-without-next-pointer",
     },
     Divergence {
+        fixture: "heic-uuid-xmp",
+        selector: "XMP-xmp:CreatorTool",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_OUTSIDE_MEASURED,
+        right_side: HEIC_OUTSIDE_RIGHT,
+        question_id: "heic-xmp-outside-items",
+    },
+    Divergence {
+        fixture: "heic-moov-udta-xmp",
+        selector: "XMP-xmp:CreatorTool",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_OUTSIDE_MEASURED,
+        right_side: HEIC_OUTSIDE_RIGHT,
+        question_id: "heic-xmp-outside-items",
+    },
+    Divergence {
+        fixture: "heic-exif-iloc-v2-idat-two-boxes",
+        selector: EXIF_ANY,
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_IDAT_MEASURED,
+        right_side: HEIC_IDAT_RIGHT,
+        question_id: "heic-exiftool-idat-address-collision",
+    },
+    Divergence {
         fixture: "heic-seed-item-s10-exif-first",
         selector: "IFD0:Artist",
         command: HEIC_SEED_COMMAND,
@@ -1616,26 +1664,6 @@ pub fn read_ours_first_or_last(
         .collect()
 }
 
-/// [`read_one`] for a real encoder's files (SPEC-062 measured): ExifTool prints a
-/// numeric tag whatever numeric type stores it, while the selectors of
-/// [`SELECTORS`] name the type the hand-built TIFFs use (SPEC-008). `sips` +
-/// ExifTool write `ExposureTime` and `FocalLength` as RATIONAL (the selector is
-/// FLOAT) and `ExposureProgram` and `ExifImageWidth` as unsigned (the selector
-/// is signed), so a typed reading gives `None` where the value is plainly there.
-/// When the typed reading fails, a FLOAT selector is read as a RATIONAL and a
-/// signed one as unsigned. Used for HEIC only: the other formats keep the
-/// strict typed reading their records were measured with.
-fn read_one_any_numeric_type(container: &Container<'_>, s: &Selector) -> Option<String> {
-    read_one(container, s).or_else(|| {
-        let norm = match s.norm {
-            Norm::Float => Norm::Rational,
-            Norm::Sint => Norm::Uint,
-            _ => return None,
-        };
-        read_one(container, &Selector { norm, ..*s })
-    })
-}
-
 /// `XMP-xmp:CreatorTool` <-> a located NON-EMPTY XMP region; `ICC-header:
 /// ProfileFileSignature` <-> a located NON-EMPTY `ICCP` region. Empty regions
 /// never count (DEC-019). Fixtures that are meant to read carry a
@@ -1789,6 +1817,14 @@ const HEIC_MORE_RIGHT: &str = "neither is wrong: exif-core reads at least what E
 const HEIC_LESS_MEASURED: &str = "ExifTool reads an Exif item that exif-core refuses to bound its work: a 17th item after 16 parsed blocks (TooManyExifBlocks), or a split item whose join passes the budget (ItemTooLarge). unread_items() on our reading is not zero.";
 const HEIC_LESS_RIGHT: &str = "neither: the block cap and the join budget are bounded-work policies of ours (DEC-026 differences 9 and 10), not format rules. The audit must treat a non-zero unread_items() as metadata present but unread.";
 
+/// XMP that ExifTool reads from a place outside the meta items.
+const HEIC_OUTSIDE_MEASURED: &str = "ExifTool prints XMP-xmp:CreatorTool from a packet that is not an item: in a top-level uuid box with the XMP UUID (BE7ACFCB-97A9-42E8-9C71-999491E3AFAC), or in moov/udta/XMP_. exif-core locates no region there, so the selector reads absent on our side, and unread_items() is 0.";
+const HEIC_OUTSIDE_RIGHT: &str = "ExifTool: the packet is XMP, and a reader of a HEIC finds XMP where the format puts it. SPEC-067 locates both places and removes these entries.";
+
+/// `iloc` v2, construction method 1, two `idat` boxes.
+const HEIC_IDAT_MEASURED: &str = "ExifTool warns 'ExifIFD pointer references previous EXIF directory' and prints no ExifIFD selector (it prints the ten IFD0 selectors and the two GPS ones); exif-core reads all 20. The warning depends on the layout: here a 17-byte first idat puts the ExifIFD (TIFF offset 230) where ExifTool believes an earlier directory is. The iloc v1 control of the same layout is read by both.";
+const HEIC_IDAT_RIGHT: &str = "exif-core: the ExifIFD is where its pointer says, inside the item; ExifTool's address bookkeeping takes it for a directory it already read. We read at least what ExifTool reads, the safe side for an audit.";
+
 /// SPEC-066's TIFF-engine gap.
 const HEIC_GAP_MEASURED: &str = "ExifTool reads an IFD0 whose entry table ends where the data ends, with no 4-byte next-IFD pointer after it (it prints Make, Model and Orientation); exif-core's TIFF engine fails the block (Truncated, a fatal container) and reads none; unread_items() is 0.";
 const HEIC_GAP_RIGHT: &str = "ExifTool: the entries are intact and a missing pointer is tolerable. SPEC-066 changes the TIFF engine's next-IFD rule and removes these entries.";
@@ -1811,7 +1847,7 @@ pub fn read_ours_heic(meta: &HeicMetadata<'_>, selectors: &[Selector]) -> Vec<Op
         .iter()
         .filter_map(|b| b.container().ok())
         .collect();
-    read_ours_first_or_last(&containers, selectors, read_one_any_numeric_type)
+    read_ours_first_or_last(&containers, selectors, read_one)
 }
 
 /// `XMP-xmp:CreatorTool` <-> a located NON-EMPTY XMP item; `ICC-header:
@@ -1912,6 +1948,7 @@ pub const HEIC_PINS: &[(&str, &str)] = &[
     ("heic-exif-zero-extent-between", "heic-exif-basic"),
     ("heic-exif-first-extent-past-eof", "heic-exif-basic"),
     ("heic-exif-extent-twice", "heic-exif-basic"),
+    ("heic-exif-iloc-v2-idat-two-boxes", "heic-exif-basic"),
 ];
 
 /// The record name that pins `fixture`, if it has a wildcard divergence.

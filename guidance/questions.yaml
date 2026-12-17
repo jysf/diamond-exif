@@ -2098,3 +2098,43 @@ questions:
       resolved), so nothing counts it. This is the one reads-less divergence the HEIC test lets
       through uncounted, by name. Right side: ExifTool. SPEC-066 changes the next-IFD rule and
       removes these three entries. Pinned in KNOWN_DIVERGENCES.
+
+  - id: heic-xmp-outside-items
+    question: "ExifTool 13.55 reads XMP from a top-level XMP uuid box and from moov/udta/XMP_; exif-core locates XMP only in meta items. SPEC-067 is to locate both: confirm the places."
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-17
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062 fix round 1, found at the verify, HANDOFF-174). Command as for
+      heic-icc-profile-not-validated. Measured on heic-uuid-xmp (a top-level uuid box with the XMP
+      UUID BE7ACFCB-97A9-42E8-9C71-999491E3AFAC, after the meta, holding a packet with
+      xmp:CreatorTool) and heic-moov-udta-xmp (moov/udta/XMP_ holding the packet): ExifTool prints
+      XMP-xmp:CreatorTool; exif-core locates no region and unread_items() is 0, so nothing counts
+      it. These two are, with heic-ifd0-without-next-pointer, the reads-less divergences the HEIC
+      test lets through uncounted, by name (UNCOUNTED in tests/heic_oracle.rs, each with the spec
+      that removes it: SPEC-067 here). Right side: ExifTool. SPEC-067 locates both places and
+      removes the two entries. Pinned in KNOWN_DIVERGENCES.
+
+  - id: heic-exiftool-idat-address-collision
+    question: "ExifTool 13.55 warns 'ExifIFD pointer references previous EXIF directory' and skips the ExifIFD of an Exif item in the second of two idat boxes (iloc v2); exif-core reads it. Keep the over-read?"
+    priority: low
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-17
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062 fix round 1, found at the verify, HANDOFF-174; DEC-026 amendment of
+      2026-12-17). Measured on heic-exif-iloc-v2-idat-two-boxes (iloc v2, construction method 1,
+      the Exif item in the second of two idat boxes, the first 17 bytes): ExifTool prints the ten
+      IFD0 selectors and the two GPS ones and no ExifIFD selector, and warns (heic-warnings.txt);
+      exif-core reads all 20. Control: heic-exif-iloc-v1-idat-two-boxes, the same layout with iloc
+      v1, read by both, no warning. The warning depends on the layout and not on the version
+      alone: a sweep of the first idat's length (5 to 39 bytes) warned only at 17, and a sweep of
+      the ExifIFD pointer at 5 bytes only at 218 (and 8 and 376), so 17 bytes puts the ExifIFD
+      (TIFF offset 230) where ExifTool believes an earlier directory is. Right side: neither is
+      wrong; we read at least what ExifTool reads, the safe side for an audit. The entry uses the
+      exif:* wildcard pinned to heic-exif-basic, and the test iloc_v2_two_idat_boxes_reads_more_and_
+      its_v1_control_agrees pins that the record prints exactly the twelve. Pinned in
+      KNOWN_DIVERGENCES.

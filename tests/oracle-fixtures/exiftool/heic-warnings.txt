@@ -1,6 +1,6 @@
 # command: exiftool -a -G1 -s -n -Warning -Error <file>
 # exiftool-version: 13.55
-# source: fixtures 28
+# source: fixtures 30
 ## heic-exif-offset-past-item
 [ExifTool]      Warning                         : Invalid EXIF header
 ## heic-exif-no-offset
@@ -43,3 +43,6 @@
 ## heic-exif-17-items-gps-last
 ## heic-exif-extent-twice
 ## heic-ifd0-without-next-pointer
+## heic-exif-iloc-v2-idat-two-boxes
+[ExifTool]      Warning                         : ExifIFD pointer references previous EXIF directory
+## heic-exif-iloc-v1-idat-two-boxes
