@@ -563,3 +563,24 @@ fn a_row_without_the_flag_fails_on_the_uninitialized_value_line() {
     println!("{err}");
     assert!(err.contains("Use of uninitialized value"), "{err}");
 }
+
+#[test]
+fn the_record_path_passes_each_rows_own_uninitialized_flag() {
+    if !live_gate("the_record_path_passes_each_rows_own_uninitialized_flag") {
+        return;
+    }
+    let version = tools::exiftool_version().expect("exiftool -ver");
+    let declaring = row_of("f-o1-offset-2").clone();
+    assert!(declaring.uninit_stderr);
+    // Control: the declaring row records.
+    heic_item_judge::record_text(&version, std::slice::from_ref(&declaring))
+        .expect("the declaring row must record");
+    // The same row without the declaration fails on the stderr line, through
+    // the record path (not read_file directly).
+    let mut undeclared = declaring;
+    undeclared.uninit_stderr = false;
+    let err = heic_item_judge::record_text(&version, &[undeclared])
+        .expect_err("an undeclared uninitialized-value line must fail the record");
+    println!("{err}");
+    assert!(err.contains("Use of uninitialized value"), "{err}");
+}

@@ -318,7 +318,7 @@ pub fn record_text(version: &str, rows: &[Row]) -> Result<String, String> {
         command_line()
     );
     for row in rows {
-        let reading = read_bytes(row.name, row.bytes(), row.uninit_stderr)?;
+        let reading = read_bytes(row.name, row.bytes(), true)?;
         s.push_str(&format!("## {}\n", row.name));
         for l in &reading.lines {
             s.push_str(l);
