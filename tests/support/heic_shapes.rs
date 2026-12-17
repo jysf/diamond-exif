@@ -1131,6 +1131,19 @@ pub fn iloc_bad_offset_size(n: u8) -> Vec<u8> {
 /// with `sizes`, every item at `base` and every extent at `index`, the
 /// extent offsets lowered by `base` so each item still lands on its bytes.
 fn iloc_all_items(v: u8, sizes: Sizes, base: u64, index: u64) -> impl Fn(&Offsets) -> Vec<u8> {
+    iloc_all_items_with(v, sizes, base, index, true)
+}
+
+/// As [`iloc_all_items`], but with `lowered` false the extent offsets stay
+/// absolute whatever the base says (a base ExifTool takes as 0 leaves them
+/// right).
+fn iloc_all_items_with(
+    v: u8,
+    sizes: Sizes,
+    base: u64,
+    index: u64,
+    lowered: bool,
+) -> impl Fn(&Offsets) -> Vec<u8> {
     move |o: &Offsets| {
         let item = |id, at: u64, len| LocItem {
             id,
@@ -1139,7 +1152,7 @@ fn iloc_all_items(v: u8, sizes: Sizes, base: u64, index: u64) -> impl Fn(&Offset
             base,
             extents: vec![Ext {
                 index,
-                offset: at.saturating_sub(base),
+                offset: if lowered { at.saturating_sub(base) } else { at },
                 length: len,
             }],
         };
@@ -1178,6 +1191,25 @@ pub fn iloc_base_size_2() -> Vec<u8> {
 /// `base_offset_size` 2, every base 40, extent offsets lowered by 40.
 pub fn iloc_base_size_2_nonzero() -> Vec<u8> {
     with_iloc(iloc_all_items(1, Sizes::new(4, 4, 2, 0), 40, 0))
+}
+
+/// `base_offset_size` 2, every base 40, extent offsets absolute (SPEC-064
+/// verify, B7): the base is read as 0, so every item still lands on its bytes.
+pub fn iloc_base_size_2_absolute() -> Vec<u8> {
+    with_iloc(iloc_all_items_with(1, Sizes::new(4, 4, 2, 0), 40, 0, false))
+}
+
+/// `base_offset_size` 12 whose base is zero-led and whose low 8 bytes
+/// overflow when added to an extent offset, extent offsets absolute (B8): the
+/// base is read as 0.
+pub fn iloc_base_size_12_overflow_absolute() -> Vec<u8> {
+    with_iloc(iloc_all_items_with(
+        1,
+        Sizes::new(4, 4, 12, 0),
+        u64::MAX - 15,
+        0,
+        false,
+    ))
 }
 
 /// `base_offset_size` 12 whose base is `01 00 .. 00` (2^88: it does not fit
@@ -1316,6 +1348,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("iloc-base-size-2", iloc_base_size_2()),
         ("iloc-base-size-2-nonzero", iloc_base_size_2_nonzero()),
         ("iloc-base-size-12-overflow", iloc_base_size_12_overflow()),
+        ("iloc-base-size-2-absolute", iloc_base_size_2_absolute()),
+        (
+            "iloc-base-size-12-overflow-absolute",
+            iloc_base_size_12_overflow_absolute(),
+        ),
         ("iloc-overflow", iloc_overflow()),
         ("largesize-does-not-fit", largesize_does_not_fit()),
         ("largesize-below-16", largesize_below_16()),

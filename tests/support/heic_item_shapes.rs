@@ -1026,9 +1026,8 @@ fn strings(v: &[&str]) -> Vec<String> {
 pub enum Rel {
     /// Same Artists, creators and descriptions.
     Agree,
-    /// A recorded difference (the number is DEC-026's, 11 for an `iloc` base
-    /// offset in a field of a size other than 0, 4 or 8): we read at least
-    /// what ExifTool reads and strictly more Artists.
+    /// A recorded difference (the number is DEC-026's): we read at least what
+    /// ExifTool reads and strictly more Artists.
     OursReadsMore(u8),
     /// A recorded difference: we locate the XMP region but do not decode it
     /// (so we read no creator ExifTool reads).
@@ -1071,6 +1070,10 @@ pub struct Row {
     pub warns: Vec<(&'static str, &'static str)>,
     /// Whether the row's file is one of the two real files.
     pub real: bool,
+    /// Whether ExifTool's Perl prints "Use of uninitialized value" lines on
+    /// stderr for this file (an `iloc` `offset_size` it cannot use, O1). Only
+    /// a row that declares it may; every other stderr line fails the judge.
+    pub uninit_stderr: bool,
 }
 
 impl Row {
@@ -1086,7 +1089,15 @@ impl Row {
             rel: Rel::Agree,
             warns: Vec::new(),
             real: false,
+            uninit_stderr: false,
         }
+    }
+
+    /// Declare that ExifTool's stderr holds "Use of uninitialized value" lines
+    /// for this row (and only those).
+    fn uninit_stderr(mut self) -> Row {
+        self.uninit_stderr = true;
+        self
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -2603,7 +2614,7 @@ fn verify_rows(v: &mut Vec<Row>) {
     v.push(row);
 }
 
-// ── iloc field sizes (SPEC-064, DEC-025 amendment, DEC-026 difference 11) ──
+// ── iloc field sizes (SPEC-064, DEC-025 amendment) ──
 
 /// A file with one `Exif` item 2 (the usual payload) located through an
 /// `iloc` written as `cfg`. The extent starts `below` bytes under the item,
@@ -2709,11 +2720,10 @@ fn size_rows(v: &mut Vec<Row>) {
         &[NONSTANDARD],
     ));
     // B2 to B4: a base offset of 40 in a field ExifTool skips and takes as 0,
-    // the extent offset 40 lower. ExifTool reads the wrong place, so no
-    // Artist; we add the base and read it (DEC-026 difference 11). What
-    // ExifTool says about the wrong place depends on the bytes there: on these
-    // files it is "Invalid EXIF header" for all three (in the design-time
-    // files, whose meta was shorter, B2 and B4 were silent).
+    // the extent offset 40 lower. ExifTool reads the wrong place and so do we
+    // (the base is 0 for us too, DEC-025 amendment as changed at the verify):
+    // neither reads an Artist, and ExifTool says "Invalid EXIF header" where
+    // we record only the nonstandard size.
     for (name, id, size) in [
         ("f-b2-base-2-nonzero", "FB2", 2u8),
         ("f-b3-base-1-nonzero", "FB3", 1),
@@ -2721,11 +2731,12 @@ fn size_rows(v: &mut Vec<Row>) {
     ] {
         let mut cfg = IlocCfg::sized(1, 4, 4, size, 0);
         cfg.bases = vec![(2, h::wide_n(40, size))];
-        let mut row = size_read_row(name, id, cfg, 40, &[NONSTANDARD])
-            .rel(Rel::OursReadsMore(11))
-            .warns(&[("Invalid EXIF header", "none")]);
-        row.et.artists = Vec::new();
-        v.push(row);
+        v.push(
+            Row::new(name, id, size_file(cfg, 40))
+                .issues(vec![Ix::name(NONSTANDARD)])
+                .both(&[], &[], &[], 0, 0)
+                .warns(&[("Invalid EXIF header", "none")]),
+        );
     }
     // B5: base_offset_size 12, base 2^88 (does not fit): read as 0, with an
     // absolute extent offset. ExifTool reads the Artist too.
@@ -2744,6 +2755,29 @@ fn size_rows(v: &mut Vec<Row>) {
     let mut cfg = IlocCfg::sized(1, 4, 4, 4, 0);
     cfg.bases = vec![(2, h::wide_n(40, 4))];
     v.push(size_read_row("f-b6-base-4-nonzero", "FB6", cfg, 40, &[]));
+    // B7: base_offset_size 2, base 40, an absolute extent offset. ExifTool
+    // takes the base as 0 and reads the Artist; so do we.
+    let mut cfg = IlocCfg::sized(1, 4, 4, 2, 0);
+    cfg.bases = vec![(2, h::wide_n(40, 2))];
+    v.push(size_read_row(
+        "f-b7-base-2-absolute",
+        "FB7",
+        cfg,
+        0,
+        &[NONSTANDARD],
+    ));
+    // B8: base_offset_size 12, a zero-led base whose low 8 bytes overflow when
+    // added to the extent offset, the offset absolute. Both read the Artist
+    // (a decoded base would put the extent out of range).
+    let mut cfg = IlocCfg::sized(1, 4, 4, 12, 0);
+    cfg.bases = vec![(2, h::wide_n(u64::MAX - 15, 12))];
+    v.push(size_read_row(
+        "f-b8-base-12-overflow-absolute",
+        "FB8",
+        cfg,
+        0,
+        &[NONSTANDARD],
+    ));
 
     // X1: base_offset_size 2 and index_size 2: two issues, base first.
     v.push(size_read_row(
@@ -2764,7 +2798,8 @@ fn size_rows(v: &mut Vec<Row>) {
             size_file(IlocCfg::sized(1, 2, 4, 0, 0), 0),
         )
         .issues(vec![Ix::name("BadIlocField"), Ix::no_extents(2)])
-        .both(&[], &[], &[], 0, 0),
+        .both(&[], &[], &[], 0, 0)
+        .uninit_stderr(),
     );
     // The extent is `[0, n)`: the start of the file, which is not an Exif
     // item. Its offset field reads the `ftyp` size, 24, and the TIFF data

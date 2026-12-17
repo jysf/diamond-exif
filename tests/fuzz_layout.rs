@@ -9616,7 +9616,7 @@ mod heic_shapes;
 include!("../fuzz/shared/heic_box_invariants.rs");
 
 /// The committed `heic_boxes` seed names, pinned (sorted).
-const HEIC_SEEDS: [&str; 214] = [
+const HEIC_SEEDS: [&str; 218] = [
     "brand-avif",
     "cut-inside-mdat",
     "cut-inside-meta",
@@ -9633,7 +9633,9 @@ const HEIC_SEEDS: [&str; 214] = [
     "iloc-bad-offset-size-9",
     "iloc-base-100",
     "iloc-base-size-12-overflow",
+    "iloc-base-size-12-overflow-absolute",
     "iloc-base-size-2",
+    "iloc-base-size-2-absolute",
     "iloc-base-size-2-nonzero",
     "iloc-count-65535",
     "iloc-duplicate-first-bad",
@@ -9679,6 +9681,8 @@ const HEIC_SEEDS: [&str; 214] = [
     "item-f-b4-base-12-fits",
     "item-f-b5-base-12-overflow",
     "item-f-b6-base-4-nonzero",
+    "item-f-b7-base-2-absolute",
+    "item-f-b8-base-12-overflow-absolute",
     "item-f-i1-index-2",
     "item-f-i2-index-1",
     "item-f-i2-index-15",
@@ -10058,6 +10062,55 @@ fn heic_model_old_size_rule_is_caught_by_the_size_seeds() {
         assert!(
             heic_box_invariants::compare_refusing(&seed(name)),
             "{name}: no nonstandard size, the old rule agrees"
+        );
+    }
+}
+
+/// SPEC-064 verify, P1: a base of a size other than 0, 4 or 8 is read and its
+/// value is 0, as ExifTool takes it. The model with the round 1 rule planted
+/// (decode the base) disagrees with the walker on every seed whose such base is
+/// non-zero, among them the two absolute-extent seeds; a control first (the
+/// unplanted model agrees), and on a seed whose such base is 0 (or whose base
+/// is standard) the planted model still agrees.
+#[test]
+fn heic_model_decoded_base_is_caught_by_the_base_seeds() {
+    let dir = root().join("fuzz/seeds/heic_boxes");
+    let seed = |n: &str| fs::read(dir.join(n)).expect("seed");
+    for name in [
+        "iloc-base-size-2-nonzero",
+        "iloc-base-size-2-absolute",
+        "iloc-base-size-12-overflow-absolute",
+        "item-f-b2-base-2-nonzero",
+        "item-f-b3-base-1-nonzero",
+        "item-f-b4-base-12-fits",
+        "item-f-b7-base-2-absolute",
+        "item-f-b8-base-12-overflow-absolute",
+    ] {
+        let d = seed(name);
+        assert!(
+            heic_box_invariants::compare_with(&d, |_| {}, false),
+            "{name}: control"
+        );
+        assert!(
+            !heic_box_invariants::compare_decoding_base(&d),
+            "{name}: a decoded base went unnoticed"
+        );
+    }
+    for name in [
+        "minimal",
+        "iloc-base-100",
+        "iloc-base-size-2",
+        // 2^88: it does not fit 64 bits, so it reads as 0 decoded or not.
+        "iloc-base-size-12-overflow",
+        "item-f-b1-base-2",
+        "item-f-b5-base-12-overflow",
+        // A standard size: the base is decoded.
+        "item-f-b6-base-4-nonzero",
+        "iloc-overflow",
+    ] {
+        assert!(
+            heic_box_invariants::compare_decoding_base(&seed(name)),
+            "{name}: no non-zero nonstandard base, the round 1 rule agrees"
         );
     }
 }

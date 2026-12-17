@@ -243,7 +243,10 @@ pub fn command_line() -> String {
 /// exits 0 with empty stderr, and a second run, `-s3 -FileTypeExtension`, names
 /// `heic`. Warnings are on stdout (`-Warning` is a requested tag). Every spawn
 /// is killed after the `tools` time limit. Any failure is an `Err`.
-pub fn read_file(path: &std::path::Path) -> Result<Reading, String> {
+///
+/// `uninit_stderr` is the row's own declaration (`Row::uninit_stderr`): only
+/// then are Perl's "Use of uninitialized value" stderr lines tolerated.
+pub fn read_file(path: &std::path::Path, uninit_stderr: bool) -> Result<Reading, String> {
     let out1 = tools::run_tool("exiftool", &run_args(), path).map_err(|e| e.to_string())?;
     let out2 = tools::run_tool(
         "exiftool",
@@ -260,13 +263,7 @@ pub fn read_file(path: &std::path::Path) -> Result<Reading, String> {
         ));
     }
     for (run, out) in [(1, &out1), (2, &out2)] {
-        // ExifTool's Perl prints "Use of uninitialized value" lines on stderr
-        // for an `iloc` with an `offset_size` it cannot use (SPEC-064 row O1).
-        // They are not ExifTool warnings (those are on stdout, `-Warning`) and
-        // nothing is recorded from them; any other stderr text still fails.
-        let stray = tools::decode_lossless(&out.stderr)
-            .lines()
-            .any(|l| !l.trim().is_empty() && !l.starts_with("Use of uninitialized value"));
+        let stray = stray_stderr(&tools::decode_lossless(&out.stderr), uninit_stderr);
         if !out.status.success() || stray {
             return Err(format!(
                 "{}: exiftool run {run} exited {} with stderr {:?}",
@@ -286,11 +283,23 @@ pub fn read_file(path: &std::path::Path) -> Result<Reading, String> {
     })
 }
 
+/// Whether `stderr` holds a line that fails the run. ExifTool's Perl prints
+/// "Use of uninitialized value" lines for an `iloc` with an `offset_size` it
+/// cannot use (SPEC-064 row O1); they are not ExifTool warnings (those are on
+/// stdout, `-Warning`) and nothing is recorded from them. A row that declares
+/// them (`tolerate_uninit`) may have them; on any other row they fail, and any
+/// other stderr text fails on every row.
+pub fn stray_stderr(stderr: &str, _tolerate_uninit: bool) -> bool {
+    stderr
+        .lines()
+        .any(|l| !l.trim().is_empty() && !l.starts_with("Use of uninitialized value"))
+}
+
 /// Write `bytes` to a temp `.heic`, read it, remove it.
-fn read_bytes(name: &str, bytes: &[u8]) -> Result<Reading, String> {
+fn read_bytes(name: &str, bytes: &[u8], uninit_stderr: bool) -> Result<Reading, String> {
     let path = tools::temp_file_with_ext(name, "heic", bytes)
         .map_err(|e| format!("{name}: temp file: {e}"))?;
-    let reading = read_file(&path);
+    let reading = read_file(&path, uninit_stderr);
     let _ = std::fs::remove_file(&path);
     reading.map_err(|e| format!("{name}: {e}"))
 }
@@ -305,7 +314,7 @@ pub fn record_text(version: &str, rows: &[Row]) -> Result<String, String> {
         command_line()
     );
     for row in rows {
-        let reading = read_bytes(row.name, row.bytes())?;
+        let reading = read_bytes(row.name, row.bytes(), row.uninit_stderr)?;
         s.push_str(&format!("## {}\n", row.name));
         for l in &reading.lines {
             s.push_str(l);

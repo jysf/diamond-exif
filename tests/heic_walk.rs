@@ -1287,10 +1287,13 @@ fn nonstandard_base_and_index_sizes_are_read() {
                 assert_eq!(loc_ids(m), [10, 11, 12], "{what}");
                 for (k, l) in m.locations().iter().enumerate() {
                     let k = k as u64;
-                    assert_eq!(l.base_offset(), base, "{what}");
+                    // The base is 0 at every nonstandard size (its bytes are
+                    // read, as ExifTool does, and its value is not used); the
+                    // written base 3 shows only under a standard size.
+                    assert_eq!(l.base_offset(), 0, "{what}");
                     let e = l.extents()[0];
                     assert_eq!((e.offset, e.length), (40 + k, 10 + k), "{what}");
-                    assert_eq!(e.absolute(), Some(base + 40 + k), "{what}");
+                    assert_eq!(e.absolute(), Some(40 + k), "{what}");
                     // The index is read only when `index_size` is the field under test.
                     assert_eq!(
                         e.index,
@@ -1308,8 +1311,10 @@ fn nonstandard_base_and_index_sizes_are_read() {
 
 #[test]
 fn wide_base_and_index_decode() {
-    // A field of 9 to 15 bytes is the last 8 when the leading bytes are zero,
-    // and 0 otherwise (it does not fit 64 bits).
+    // An index of 9 to 15 bytes is the last 8 when the leading bytes are zero,
+    // and 0 otherwise (it does not fit 64 bits). A base of that size is 0
+    // whatever its bytes hold; the bytes are still read (the entry after it
+    // stays aligned: the next extent's offset is read from the right place).
     // (size, bytes set before the last 8, the value in the last 8, expected)
     type Wide = (u8, &'static [(usize, u8)], u64, u64);
     let cases: [Wide; 9] = [
@@ -1330,18 +1335,20 @@ fn wide_base_and_index_decode() {
         }
         for v in 1u8..=2 {
             let what = format!("v{v} size {n} lead {lead:?} value {value}");
-            // As the base: the item's absolute offset is `base + offset`.
+            // As the base: a nonstandard size is read and its value is 0
+            // whatever the bytes hold (DEC-025 amendment as changed at the
+            // verify), so the item's absolute offset is its offset.
             let b = bytes.clone();
             let d =
                 s::with_iloc(move |_| s::iloc_wide(v, s::Sizes::new(4, 4, n, 0), 2, &b, &[], 7, 9));
             let h = walk(&d);
             let l = &meta0(&h).locations()[0];
-            assert_eq!(l.base_offset(), want, "{what}: base");
-            assert_eq!(l.extents()[0].absolute(), want.checked_add(7), "{what}");
-            // The nonstandard size is the first issue (a base that fills 64
-            // bits also puts the extent out of range, a second one).
+            assert_eq!(l.base_offset(), 0, "{what}: base");
+            assert_eq!(l.extents()[0].absolute(), Some(7), "{what}");
+            // The nonstandard size is the one issue: the base is 0, so no
+            // extent runs out of range or overflows.
             assert!(
-                matches!(errors(&h).first(), Some(Error::NonstandardIlocFieldSize { size, .. }) if *size == n),
+                matches!(errors(&h).as_slice(), [Error::NonstandardIlocFieldSize { size, .. }] if *size == n),
                 "{what}: {:?}",
                 h.issues()
             );

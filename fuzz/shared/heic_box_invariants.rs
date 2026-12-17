@@ -174,6 +174,9 @@ mod heic_box_invariants {
         /// Refuse an `iloc` whose base or index size is not 0, 4 or 8, the
         /// rule before SPEC-064 (a red-proof).
         refuse: bool,
+        /// Decode a base field of a size other than 0, 4 or 8 instead of
+        /// taking it as 0, the rule of SPEC-064 round 1 (a red-proof).
+        decode_base: bool,
         boxes: Vec<BoxRow>,
         metas: Vec<ObsMeta>,
         /// Each parsed `meta`'s full state, for the item model.
@@ -427,8 +430,15 @@ mod heic_box_invariants {
                     return;
                 };
                 at += 2;
-                let Some(base) = be_field(payload, at, bs) else {
+                // The base's bytes are always read; its value is 0 at a size
+                // other than 0, 4 or 8 (ExifTool takes such a base as 0).
+                let Some(read) = be_field(payload, at, bs) else {
                     return;
+                };
+                let base = if matches!(raw[2], 0 | 4 | 8) || self.decode_base {
+                    read
+                } else {
+                    0
                 };
                 at += bs;
                 let Some(n_ext) = be(payload, at, 2) else {
@@ -474,14 +484,20 @@ mod heic_box_invariants {
 
     /// The model's answer for `d`, which must start with `size` + `ftyp`.
     fn model_full(d: &[u8], swap: bool) -> (Observed, Vec<MetaState>) {
-        model_with(d, swap, false)
+        model_with(d, swap, false, false)
     }
 
-    fn model_with(d: &[u8], swap: bool, refuse: bool) -> (Observed, Vec<MetaState>) {
+    fn model_with(
+        d: &[u8],
+        swap: bool,
+        refuse: bool,
+        decode_base: bool,
+    ) -> (Observed, Vec<MetaState>) {
         let mut m = Model {
             d,
             swap,
             refuse,
+            decode_base,
             boxes: Vec::new(),
             metas: Vec::new(),
             states: Vec::new(),
@@ -548,7 +564,7 @@ mod heic_box_invariants {
     /// with the model (read with swapped `iloc` field sizes when `swap`). A
     /// non-HEIC input has nothing to compare and agrees.
     pub(super) fn compare_with(data: &[u8], tamper: fn(&mut Observed), swap: bool) -> bool {
-        compare_planted(data, tamper, swap, false)
+        compare_planted(data, tamper, swap, false, false)
     }
 
     /// Whether the walker agrees with the model that has today's pre-SPEC-064
@@ -557,16 +573,32 @@ mod heic_box_invariants {
     // Used by the layout test only; the fuzz target never plants a fault.
     #[cfg(test)]
     pub(super) fn compare_refusing(data: &[u8]) -> bool {
-        compare_planted(data, |_| {}, false, true)
+        compare_planted(data, |_| {}, false, true, false)
     }
 
-    fn compare_planted(data: &[u8], tamper: fn(&mut Observed), swap: bool, refuse: bool) -> bool {
+    /// Whether the walker agrees with the model that has the SPEC-064 round 1
+    /// rule planted: it decodes a base of a size other than 0, 4 or 8 instead
+    /// of taking it as 0. A red-proof, true only on a file whose such base is
+    /// 0 (the extents are the same either way).
+    // Used by the layout test only; the fuzz target never plants a fault.
+    #[cfg(test)]
+    pub(super) fn compare_decoding_base(data: &[u8]) -> bool {
+        compare_planted(data, |_| {}, false, false, true)
+    }
+
+    fn compare_planted(
+        data: &[u8],
+        tamper: fn(&mut Observed),
+        swap: bool,
+        refuse: bool,
+        decode_base: bool,
+    ) -> bool {
         let Ok(h) = Heic::parse(data) else {
             return true;
         };
         let mut seen = observe(&h);
         tamper(&mut seen);
-        let want = model_with(data, swap, refuse).0;
+        let want = model_with(data, swap, refuse, decode_base).0;
         let issue_cap = h
             .issues()
             .iter()

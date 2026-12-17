@@ -469,7 +469,7 @@ fn iloc_size_rows_fi1_to_fl1() {
         'F',
         &[
             "FI1", "FI2", "FI3", "FI4", "FI5", "FI6", "FB1", "FB2", "FB3", "FB4", "FB5", "FB6",
-            "FX1", "FO1", "FO2", "FL1",
+            "FB7", "FB8", "FX1", "FO1", "FO2", "FL1",
         ],
     );
 }
@@ -515,7 +515,7 @@ fn the_table_has_every_shape_named_once() {
     // for the cases DEC-026 is silent on (Z1 to Z12), 13 for the shapes the
     // verify added (V1 to V8), 21 for the iloc field sizes (SPEC-064: FI1 to
     // FL1, FI2 being six), and the two real files.
-    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 16 + 13 + 21);
+    assert_eq!(rows.iter().filter(|r| !r.real).count(), 94 + 16 + 13 + 23);
     assert_eq!(rows.iter().filter(|r| r.real).count(), 2);
 }
 
