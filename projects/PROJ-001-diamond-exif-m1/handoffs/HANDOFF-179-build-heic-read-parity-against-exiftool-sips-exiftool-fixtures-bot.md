@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-062
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null               # the orchestrator records it from the harness; not estimated here
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  branch: chore/spec-062-heic-read-parity
+  pr: 108
+  completed_at: 2026-12-17
+  notes: "tokens_total and duration are null on purpose: the implementer has no token count, and the orchestrator records them from the harness. Three shapes measured differently from the handoff table (see Deviations)."
+  synced_at: null
 ---
 
 # HANDOFF-179: HEIC read parity against ExifTool (SPEC-062) (build, fix round 3)
@@ -168,10 +167,44 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-062-heic-read-parity`, PR #108.
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes. No `src/` or `fuzz/` change, no `#[allow]`, no new wildcard, no existing record or non-HEIC expectation changed.
+
+**SHAs.** Red `3f3ff92b` (shapes, records, tests; no KNOWN_DIVERGENCES entries). Green `0795c14e` (entries, questions). Bookkeeping commit follows.
+
+**Red failures** (`DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --test heic_oracle`: 44 passed, 9 failed), first printed line of each:
+- `exif_outside_the_items_is_read_by_exiftool_and_not_located_by_us`: `heic-moov-uuid-canon-cmt1: exact-selector entries, no wildcard` (left: [], right: the 20 selectors).
+- `canon_cmt1_beside_an_exif_item_gives_exiftools_outside_values_for_sixteen_selectors`: `heic-moov-uuid-canon-cmt1-beside-exif-item: exact-selector entries, no wildcard` (left: [], right: 16).
+- `quicktime_gps_in_more_places_is_read_by_exiftool_and_not_located_by_us`: `heic-meta-keys-location-iso6709: exact-selector entries, no wildcard` (left: [], right: [lat, lon]).
+- `xmp_in_a_trak_uuid_is_read_by_exiftool_and_not_located_by_us`: `heic-moov-trak-uuid-spherical-xmp: exact-selector entries, no wildcard` (left: [], right: [CreatorTool]).
+- `every_known_divergence_has_a_question_entry`: `missing divergence heic-quicktime-exif-outside-items on heic-moov-uuid-canon-cmt1`.
+- `replay_heic_records_are_clean_on_an_unmodified_reading`: `heic-moov-uuid-canon-cmt1: unexplained [IFD0:ImageWidth: ours=None theirs=Some("100"); ...`.
+- `oracle_names_the_one_field_perturbed_in_a_heic_record`: `control heic-moov-uuid-canon-cmt1`.
+- `every_divergence_where_exiftool_reads_more_is_counted_in_unread_items`: `reads-less selectors, uncounted` left (28, 10), right (28, 74).
+- `live_heic_parity_on_fixtures`: `heic-moov-uuid-canon-cmt1: IFD0:ImageWidth: ours=None theirs=Some("100")`.
+After the entries were added the only failure was `every_known_divergence_has_a_question_entry` (`no question heic-quicktime-exif-outside-items in guidance/questions.yaml`); the question made it green (53 passed).
+
+**Shapes** (ExifTool `-T -n -s3` of the 22 selectors; ours reads nothing and `unread_items()` is 0 on all but the item in the beside shape):
+
+| Shape | ExifTool printed | Entries (exact selectors) | Question |
+|---|---|---|---|
+| `moov-uuid-canon-cmt1` | all 20, equal to `heic-exif-basic` (100, 50, MakeOne, ... GPS 31.4252083333333 / 121.096916666667) | 20 | `heic-quicktime-exif-outside-items` |
+| `moov-uuid-canon-cmt1-beside-exif-item` | 20 selectors, MIXED: ImageWidth 200, ImageHeight 100, Orientation 8, XResolution 144 are the item's; the other 16 are the outside (CMT1) values | 16 (value conflicts) | same |
+| `moov-udta-rmkn` | all 20, equal to `heic-exif-basic` | 20 | same |
+| `meta-keys-location-iso6709` | GPS 37.4175 / -122.1 | 2 | `heic-quicktime-gps-outside-items` |
+| `moov-meta-ilst-xyz` | GPS 37.4175 / -122.1 | 2 | same |
+| `moov-udta-at-xyz` | Composite:GPSLatitude = the raw atom text (two length/language bytes, then `+37.4175-122.1000/`); no longitude | 1 (latitude) | same |
+| `moov-udta-loci` | GPS 37.41750 / -122.09999 | 2 | same |
+| `moov-trak-uuid-spherical-xmp` | CreatorTool DiamondTool | 1 | `heic-xmp-outside-items` |
+
+All eight are in `UNCOUNTED` (SPEC-067). New tests assert, per shape, what ExifTool prints and the exact entry set; the beside test asserts ExifTool's value on each of the 16 is the outside one (equal to `heic-exif-basic`'s) and the four first-block-wins ones are the item's.
+
+**Counts, before (06d7caf3) and after:** fixtures 69 to 77; records 288 to 296 (files `heic-*.txt` in `tests/oracle-fixtures/exiftool`, warnings file included in both); KNOWN_DIVERGENCES HEIC entries 39 to 103 (+56 Exif, +7 GPS, +1 XMP); question ids 8 to 9 (`heic-quicktime-exif-outside-items`); `(less, gap)` (28, 10) to (28, 74).
+
+**Diffs.** `git diff --stat 8cead98a -- tests/oracle-fixtures` shows only added files (8 new records, 0 changed). `git diff --stat origin/main -- src fuzz` is empty. `just oracle-record` run after the green commit, twice: no diff either time.
+
+**Gates:** see the final comment block of the report below this section (filled after the last edit).
 
 ### Cost self-report
 
@@ -189,17 +222,18 @@ transcribes it via `just handback-sync`, it does not estimate it.
 - **New decisions emitted:**
   - `DEC-NNN` — <title> (if any)
 - **Deviations from spec:**
-  - [list]
+  - Decided where the handoff is wrong (the record wins): (1) `moov-uuid-canon-cmt1-beside-exif-item`: ExifTool does not return the outside values for all 20; it keeps the item's value for the four first-block-wins selectors and takes the outside value for 16, so 16 entries, not 20. (2) `moov-udta-at-xyz`: ExifTool prints only the raw atom text as `Composite:GPSLatitude` and no longitude, not a GPS pair; one entry. (3) The table's "ours are the item's" holds for all 20.
+  - The `loci` position prints as 37.41750 / -122.09999 (16.16 fixed point), pinned as measured.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - SPEC-067 removes the 64 new entries and the 8 `UNCOUNTED` rows; for the beside shape it must decide which Exif block an audit reports.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The table's expectations for two shapes (the beside shape and `@xyz`) were guesses; measuring first settled them. `timeout` is not on this macOS, so a command meant to be bounded was not.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Whether new shapes join `WARNING_FIXTURES`; I left them out, as the handoff did not ask.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material: measure all eight shapes before writing any test.
