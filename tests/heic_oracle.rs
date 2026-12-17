@@ -228,6 +228,10 @@ fn heic_fixtures_are_deterministic_and_uniquely_named() {
         "heic-ifd0-without-next-pointer",
         "heic-meta-truncated",
         "heic-brand-avif",
+        "heic-uuid-xmp",
+        "heic-moov-udta-xmp",
+        "heic-exif-iloc-v2-idat-two-boxes",
+        "heic-exif-iloc-v1-idat-two-boxes",
     ] {
         assert!(names.contains(&shape), "missing fixture {shape}");
     }
@@ -925,6 +929,17 @@ fn empty_regions_never_count_as_present() {
 const READS_MORE: &str = "heic-dec026-reads-more";
 const READS_LESS: &str = "heic-dec026-reads-less-counted";
 const TIFF_GAP: &str = "heic-tiff-ifd-without-next-pointer";
+const XMP_OUTSIDE: &str = "heic-xmp-outside-items";
+const IDAT_COLLISION: &str = "heic-exiftool-idat-address-collision";
+
+/// The reads-less divergences that are NOT counted by `unread_items()`, by name,
+/// each with the spec that removes it. Anything else where ExifTool reads more must
+/// be counted. `(fixture, question id, the spec that removes it)`.
+const UNCOUNTED: &[(&str, &str, &str)] = &[
+    ("heic-ifd0-without-next-pointer", TIFF_GAP, "SPEC-066"),
+    ("heic-uuid-xmp", XMP_OUTSIDE, "SPEC-067"),
+    ("heic-moov-udta-xmp", XMP_OUTSIDE, "SPEC-067"),
+];
 
 /// Every `KNOWN_DIVERGENCES` entry of a HEIC fixture or seed.
 fn heic_entries() -> Vec<&'static oracle::Divergence> {
@@ -1011,6 +1026,9 @@ fn every_known_divergence_has_a_question_entry() {
         (READS_LESS, "heic-seed-item-v7-exif-extent-twice"),
         (READS_LESS, "heic-seed-item-v8-issue-cap-hides-the-flag"),
         (TIFF_GAP, "heic-ifd0-without-next-pointer"),
+        (XMP_OUTSIDE, "heic-uuid-xmp"),
+        (XMP_OUTSIDE, "heic-moov-udta-xmp"),
+        (IDAT_COLLISION, "heic-exif-iloc-v2-idat-two-boxes"),
     ] {
         assert!(
             entries
@@ -1049,11 +1067,14 @@ fn a_divergence_that_stops_being_one_fails() {
 
 /// Reads-less is always counted: for every pinned divergence where ExifTool reads
 /// a selector we do not (or reads another value), `unread_items()` is not zero on
-/// our reading. The one exception is SPEC-066's TIFF-engine gap. The other
-/// direction: where we read more, ExifTool reads nothing for that selector.
+/// our reading. The exceptions are the named [`UNCOUNTED`] ones: SPEC-066's
+/// TIFF-engine gap, and SPEC-067's XMP outside the items (a top-level `uuid`, and
+/// `moov/udta/XMP_`). The other direction: where we read more, ExifTool reads
+/// nothing for that selector.
 #[test]
 fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
     let (mut less, mut more, mut gap) = (0usize, 0usize, 0usize);
+    let mut uncounted_seen: Vec<&str> = Vec::new();
     let mut names: Vec<&str> = heic_entries().iter().map(|d| d.fixture).collect();
     names.sort_unstable();
     names.dedup();
@@ -1080,9 +1101,14 @@ fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
                 })
                 .unwrap_or_else(|| panic!("{name} {}: no entry", m.selector));
             if m.theirs.is_some() && m.ours != m.theirs {
-                if entry.question_id == TIFF_GAP {
-                    // SPEC-066's: nothing is counted, and the entry says so.
-                    assert_eq!(unread, 0, "{name}");
+                if let Some((_, _, spec)) = UNCOUNTED
+                    .iter()
+                    .find(|(f, q, _)| *f == name && *q == entry.question_id)
+                {
+                    // A named exception: nothing is counted, and the spec that
+                    // removes it is beside it in UNCOUNTED.
+                    assert_eq!(unread, 0, "{name}: uncounted until {spec}");
+                    uncounted_seen.push(name);
                     gap += 1;
                 } else {
                     assert!(
@@ -1104,7 +1130,16 @@ fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
             }
         }
     }
-    assert_eq!((less, gap), (28, 3), "reads-less selectors, uncounted gap");
+    // SPEC-066: 3 selectors of one fixture. SPEC-067: 1 selector on each of 2.
+    assert_eq!((less, gap), (28, 5), "reads-less selectors, uncounted");
+    uncounted_seen.sort_unstable();
+    uncounted_seen.dedup();
+    let mut named_ones: Vec<&str> = UNCOUNTED.iter().map(|(f, _, _)| *f).collect();
+    named_ones.sort_unstable();
+    assert_eq!(
+        uncounted_seen, named_ones,
+        "every named exception is exercised, and nothing else is uncounted"
+    );
     assert!(more >= 100, "{more} reads-more selectors");
 }
 
@@ -1220,6 +1255,15 @@ const WARNING_TABLE: &[(&str, &str, &str, &[&str])] = &[
     ("heic-exif-extent-twice", "ItemTooLarge", "", &[]),
     // SPEC-066's shape: ExifTool reads it silently, our block fails.
     ("heic-ifd0-without-next-pointer", "", "fatal", &[]),
+    // The address collision: ExifTool warns and prints no ExifIFD selector, we read
+    // all 20 and say nothing. Its v1 control is silent on both sides.
+    (
+        "heic-exif-iloc-v2-idat-two-boxes",
+        "",
+        "ok",
+        &["ExifIFD pointer references previous EXIF directory"],
+    ),
+    ("heic-exif-iloc-v1-idat-two-boxes", "", "ok", &[]),
 ];
 
 /// The committed warning record: `## name` sections of ExifTool's
@@ -1397,6 +1441,275 @@ fn oracle_names_the_one_field_perturbed_in_a_heic_record() {
             named(&cmp.unexplained),
             vec![oracle::heic_names()[idx]],
             "{name}"
+        );
+    }
+}
+
+// ── Fix round 1 of SPEC-062 (verify of 2026-12-17) ─────────────────────────
+
+/// The indices (of the 22) ExifTool printed a value for in a fixture's record.
+fn printed(name: &str) -> Vec<usize> {
+    theirs_fixture(name)
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| v.is_some())
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// The indices of the selectors whose ExifTool name starts with `prefix`.
+fn indices_of(prefix: &str) -> Vec<usize> {
+    oracle::heic_names()
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.starts_with(prefix))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// A wildcard entry covers every selector where we read a value and ExifTool does
+/// not, so a record that quietly loses a value would stay green. This is what
+/// closes that: the record prints EXACTLY `want`, and each value equals that of
+/// `heic-exif-basic` (the same TIFF, read where both tools agree).
+fn assert_prints_exactly(name: &str, want: &[usize]) {
+    assert_eq!(
+        printed(name),
+        want,
+        "{name}: the selectors ExifTool printed"
+    );
+    let (theirs, basic) = (theirs_fixture(name), theirs_fixture("heic-exif-basic"));
+    for &i in want {
+        assert_eq!(
+            theirs[i],
+            basic[i],
+            "{name}: {} differs from heic-exif-basic",
+            oracle::heic_names()[i]
+        );
+    }
+}
+
+/// Difference 7 (DEC-026, reworded at the verify): with an empty extent between two
+/// end-to-end ones ExifTool prints what lies before it, the ten IFD0 selectors, and
+/// warns; we read all 20. The `exif:*` wildcard cannot see a value that goes missing
+/// from the record, so the printed set is pinned here (the choice: an assertion,
+/// not twenty explicit entries).
+#[test]
+fn difference_7_partial_read_is_exactly_the_ten_ifd0_selectors() {
+    let name = "heic-exif-zero-extent-between";
+    let ifd0 = indices_of("IFD0:");
+    assert_eq!(ifd0.len(), 10);
+    assert_prints_exactly(name, &ifd0);
+    // The control it is equal to: all of heic-exif-basic's ten IFD0 values.
+    assert_eq!(
+        &printed("heic-exif-basic")[..10],
+        &ifd0[..],
+        "the control reads the same ten"
+    );
+    // We read the whole item.
+    assert_eq!(
+        ours_fixture(&fixture(name))[..SELECTORS.len()]
+            .iter()
+            .filter(|v| v.is_some())
+            .count(),
+        SELECTORS.len()
+    );
+}
+
+/// Difference 11 (DEC-026 amendment of 2026-12-17): `iloc` v2, construction method
+/// 1, two `idat` boxes, the items in the second. ExifTool warns "ExifIFD pointer
+/// references previous EXIF directory" and prints no ExifIFD selector (the ten IFD0
+/// ones and the two GPS ones); we read all 20. The same layout with `iloc` v1 is
+/// the control: both read all 20 and ExifTool is silent.
+#[test]
+fn iloc_v2_two_idat_boxes_reads_more_and_its_v1_control_agrees() {
+    let ok = "heic-exif-iloc-v1-idat-two-boxes";
+    assert_eq!(
+        printed(ok).len(),
+        SELECTORS.len(),
+        "{ok}: ExifTool reads all 20"
+    );
+    assert_clean(ok);
+    assert!(oracle::KNOWN_DIVERGENCES.iter().all(|d| d.fixture != ok));
+
+    let name = "heic-exif-iloc-v2-idat-two-boxes";
+    let mut want = indices_of("IFD0:");
+    want.extend(indices_of("Composite:"));
+    assert_eq!(want.len(), 12);
+    assert_prints_exactly(name, &want);
+    assert!(
+        indices_of("ExifIFD:")
+            .iter()
+            .all(|&i| theirs_fixture(name)[i].is_none()),
+        "{name}: ExifTool prints no ExifIFD selector"
+    );
+    let ours = ours_fixture(&fixture(name));
+    assert_eq!(
+        ours[..SELECTORS.len()],
+        ours_fixture(&fixture(ok))[..SELECTORS.len()]
+    );
+    assert!(
+        ours[..SELECTORS.len()].iter().all(Option::is_some),
+        "{name}: we read all 20"
+    );
+    assert_eq!(our_heic_issue_kinds(&fixture(name)), "", "{name}");
+    let entries: Vec<_> = heic_entries()
+        .into_iter()
+        .filter(|d| d.fixture == name)
+        .collect();
+    assert_eq!(entries.len(), 1, "{name}: one wildcard entry");
+    assert_eq!(entries[0].question_id, IDAT_COLLISION);
+    assert_eq!(entries[0].selector, oracle::EXIF_ANY);
+    assert_eq!(
+        oracle::heic_pin_record(name),
+        Some("heic-exif-basic"),
+        "{name}: pinned"
+    );
+    assert_clean(name);
+}
+
+/// XMP that ExifTool reads from a top-level XMP `uuid` box and from
+/// `moov/udta/XMP_`: we locate nothing there and `unread_items()` stays 0 (SPEC-067
+/// locates both and removes the entries). Pinned under `heic-xmp-outside-items`.
+#[test]
+fn xmp_outside_the_items_is_read_by_exiftool_and_not_located_by_us() {
+    let xmp = index_of("XMP-xmp:CreatorTool");
+    for name in ["heic-uuid-xmp", "heic-moov-udta-xmp"] {
+        assert_eq!(
+            printed(name),
+            vec![xmp],
+            "{name}: ExifTool prints CreatorTool only"
+        );
+        assert_eq!(theirs_fixture(name)[xmp].as_deref(), Some("DiamondTool"));
+        let bytes = fixture(name);
+        assert!(
+            ours_fixture(&bytes).iter().all(Option::is_none),
+            "{name}: ours"
+        );
+        let mut scratch = Vec::new();
+        let meta = read_with(&bytes, &mut scratch).expect("a HEIC");
+        assert!(meta.regions().is_empty(), "{name}: located regions");
+        assert_eq!(meta.unread_items(), 0, "{name}");
+        assert!(
+            UNCOUNTED
+                .iter()
+                .any(|(f, q, s)| *f == name && *q == XMP_OUTSIDE && *s == "SPEC-067"),
+            "{name}: a named uncounted exception"
+        );
+        let entries: Vec<_> = heic_entries()
+            .into_iter()
+            .filter(|d| d.fixture == name)
+            .collect();
+        assert_eq!(entries.len(), 1, "{name}");
+        assert_eq!(entries[0].selector, "XMP-xmp:CreatorTool");
+        assert_eq!(entries[0].question_id, XMP_OUTSIDE);
+        assert_clean(name);
+    }
+}
+
+/// The wildcard pins are shown red. For every pinned fixture and every Exif
+/// selector: perturb our value, set our value to `None`, and perturb ExifTool's
+/// value. Each must name exactly that selector. Control first: the unmodified pair
+/// is clean and its divergence is exercised. Mutants: deleting the pin diff of
+/// `compare_heic` fails the "ours" cases, and letting `exif:*` cover a mismatch
+/// where both sides have a value fails the "ExifTool's value" cases.
+#[test]
+fn oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture() {
+    let names = oracle::heic_names();
+    let (mut ours_changed, mut ours_none, mut theirs_changed) = (0usize, 0usize, 0usize);
+    for (name, _) in oracle::HEIC_PINS {
+        let (ours, theirs) = readings(name);
+        let control = compare(name, &ours, &theirs);
+        assert!(
+            control.is_clean() && !control.explained.is_empty(),
+            "control {name}: {}",
+            describe(&control.unexplained)
+        );
+        for i in 0..SELECTORS.len() {
+            let check = |what: &str, o: &[Option<String>], t: &[Option<String>]| {
+                let cmp = compare(name, o, t);
+                let mut got = named(&cmp.unexplained);
+                got.dedup();
+                assert_eq!(
+                    got,
+                    vec![names[i]],
+                    "{name} {} ({what}): {} stale {:?}",
+                    names[i],
+                    describe(&cmp.unexplained),
+                    cmp.stale
+                );
+            };
+            if let Some(v) = &ours[i] {
+                let mut o = ours.clone();
+                o[i] = Some(oracle::perturb(SELECTORS[i].norm, v));
+                check("our value changed", &o, &theirs);
+                ours_changed += 1;
+                let mut o = ours.clone();
+                o[i] = None;
+                check("our value gone", &o, &theirs);
+                ours_none += 1;
+            }
+            if let Some(v) = &theirs[i] {
+                let mut t = theirs.clone();
+                t[i] = Some(oracle::perturb(SELECTORS[i].norm, v));
+                check("ExifTool's value changed", &ours, &t);
+                theirs_changed += 1;
+            }
+        }
+    }
+    assert!(
+        ours_changed >= 80,
+        "{ours_changed} cases: our value changed"
+    );
+    assert_eq!(ours_none, ours_changed);
+    assert!(
+        theirs_changed >= 20,
+        "{theirs_changed} cases: ExifTool's value changed"
+    );
+}
+
+/// The numeric fallback is in `read_one` itself, so JPEG, PNG, WebP and HEIC share
+/// it (SPEC-062 fix round 1): a FLOAT selector reads a RATIONAL tag and a signed one
+/// reads an unsigned tag, as ExifTool prints them whatever type stores them.
+#[test]
+fn read_one_reads_a_numeric_tag_of_another_type_for_every_format() {
+    use oracle_tiff as t;
+    let tiff = t::assemble(
+        false,
+        &[
+            t::ifd(vec![t::ptr(t::T_EXIF_IFD, 1)]),
+            t::ifd(vec![
+                t::rational(false, t::T_EXPOSURE_TIME, &[(1, 8)]),
+                t::short(false, t::T_EXPOSURE_PROGRAM, 2),
+                t::long(false, t::T_EXIF_IMAGE_WIDTH, 4000),
+                t::rational(false, t::T_FOCAL_LENGTH, &[(35, 1)]),
+            ]),
+        ],
+    );
+    let c = Container::parse(&tiff).expect("a TIFF");
+    let read = |exiftool: &str| {
+        let s = SELECTORS
+            .iter()
+            .find(|s| s.exiftool == exiftool)
+            .unwrap_or_else(|| panic!("no selector {exiftool}"));
+        oracle::read_one(&c, s)
+    };
+    assert_eq!(read("ExifIFD:ExposureTime").as_deref(), Some("0.125"));
+    assert_eq!(read("ExifIFD:ExposureProgram").as_deref(), Some("2"));
+    assert_eq!(read("ExifIFD:ExifImageWidth").as_deref(), Some("4000"));
+    assert_eq!(read("ExifIFD:FocalLength").as_deref(), Some("35"));
+    // The other tags are absent, whatever the fallback.
+    assert_eq!(read("ExifIFD:ISO"), None);
+    // And HEIC's reading is the shared one: no reader of its own.
+    let real = fixture("heic-file-sips-full-ii");
+    let mut scratch = Vec::new();
+    let meta = read_with(&real, &mut scratch).expect("a HEIC");
+    let first = meta.exif_blocks()[0].container().expect("a TIFF");
+    for s in SELECTORS {
+        assert_eq!(
+            oracle::read_ours_heic(&meta, std::slice::from_ref(s))[0],
+            oracle::read_one(first, s),
+            "{}",
+            s.exiftool
         );
     }
 }

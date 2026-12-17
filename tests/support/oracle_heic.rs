@@ -132,6 +132,11 @@ struct Cfg {
     colr: Vec<Vec<u8>>,
     /// A first `meta` that holds only the `hvc1` item, before the real one.
     leading_meta: bool,
+    /// Boxes between the `meta` and the `mdat` (a top-level `uuid`, a `moov`).
+    after_meta: Vec<u8>,
+    /// The length of a decoy `idat` before the one that holds the items (two
+    /// `idat` boxes in the `meta`); 0 is none.
+    idat_decoy: usize,
 }
 
 impl Cfg {
@@ -145,6 +150,8 @@ impl Cfg {
             base: 0,
             colr: Vec::new(),
             leading_meta: false,
+            after_meta: Vec::new(),
+            idat_decoy: 0,
         }
     }
 }
@@ -211,7 +218,8 @@ fn place(item: &Item, data: &mut Vec<u8>) -> Placed {
 }
 
 /// A HEIC file: `ftyp`, `meta` (`hdlr`, `pitm` 1, `iinf`, `iloc`, `idat` when an
-/// item is stored there, `iprp` when there is a `colr`) and `mdat`.
+/// item is stored there, `iprp` when there is a `colr`), any boxes of
+/// `cfg.after_meta`, and `mdat`.
 fn build(cfg: &Cfg, items: &[Item]) -> Vec<u8> {
     let ftyp = bx(
         b"ftyp",
@@ -298,6 +306,8 @@ fn build(cfg: &Cfg, items: &[Item]) -> Vec<u8> {
     };
     let idat_box = if idat.is_empty() {
         Vec::new()
+    } else if cfg.idat_decoy > 0 {
+        [bx(b"idat", &vec![0xEE; cfg.idat_decoy]), bx(b"idat", &idat)].concat()
     } else {
         bx(b"idat", &idat)
     };
@@ -324,9 +334,16 @@ fn build(cfg: &Cfg, items: &[Item]) -> Vec<u8> {
     } else {
         Vec::new()
     };
-    let start = (ftyp.len() + leading.len() + meta(0).len() + 8) as u64;
+    let start = (ftyp.len() + leading.len() + meta(0).len() + cfg.after_meta.len() + 8) as u64;
     let meta = meta(start);
-    [ftyp, leading, meta, bx(b"mdat", &mdat)].concat()
+    [
+        ftyp,
+        leading,
+        meta,
+        cfg.after_meta.clone(),
+        bx(b"mdat", &mdat),
+    ]
+    .concat()
 }
 
 fn exif_payload(tiff: &[u8]) -> Vec<u8> {
@@ -386,6 +403,12 @@ fn tiff_without_next_pointer() -> Vec<u8> {
     v.extend_from_slice(&[6, 0, 0, 0]);
     v
 }
+
+/// The UUID of an XMP packet in a top-level `uuid` box (the XMP specification,
+/// part 3: BE7ACFCB-97A9-42E8-9C71-999491E3AFAC).
+const XMP_UUID: [u8; 16] = [
+    0xBE, 0x7A, 0xCF, 0xCB, 0x97, 0xA9, 0x42, 0xE8, 0x9C, 0x71, 0x99, 0x94, 0x91, 0xE3, 0xAF, 0xAC,
+];
 
 fn packet() -> Vec<u8> {
     oracle_png::xmp_packet()
@@ -620,6 +643,32 @@ pub fn shapes() -> Vec<(String, Vec<u8>)> {
     let mut cfg = Cfg::new();
     cfg.brand = *b"avif";
     add("brand-avif", build(&cfg, &[hvc1(), Item::exif(2, &x)]));
+
+    // XMP outside the items (SPEC-067 locates these; SPEC-062 pins that we do not):
+    // a top-level `uuid` box with the XMP UUID, and `moov`/`udta`/`XMP_`, each
+    // after the `meta` and each holding the packet with `xmp:CreatorTool`.
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"uuid", &[&XMP_UUID[..], &packet()].concat());
+    add("uuid-xmp", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moov", &bx(b"udta", &bx(b"XMP_", &packet())));
+    add("moov-udta-xmp", build(&cfg, &[hvc1()]));
+
+    // Two `idat` boxes, the items in the second. `iloc` v2 (ExifTool warns and
+    // prints no ExifIFD selector, we read all 20) and its v1 control (they agree).
+    // The decoy is 17 bytes because ExifTool's warning depends on the layout: a
+    // sweep of the decoy length (5 to 39) on `tiff_full(1)`, whose ExifIFD is at
+    // TIFF offset 230, warned only at 17, and a sweep of the ExifIFD pointer at a
+    // decoy of 5 only at 218 (and 8, IFD0 itself, and 376); 17 + 213 = 230.
+    for (name, version) in [
+        ("exif-iloc-v2-idat-two-boxes", 2u8),
+        ("exif-iloc-v1-idat-two-boxes", 1),
+    ] {
+        let mut cfg = Cfg::new();
+        cfg.iloc_version = version;
+        cfg.idat_decoy = 17;
+        add(name, build(&cfg, &[hvc1(), Item::exif(2, &x).in_idat()]));
+    }
     out
 }
 
@@ -698,6 +747,8 @@ pub const WARNING_FIXTURES: &[&str] = &[
     "heic-exif-17-items-gps-last",
     "heic-exif-extent-twice",
     "heic-ifd0-without-next-pointer",
+    "heic-exif-iloc-v2-idat-two-boxes",
+    "heic-exif-iloc-v1-idat-two-boxes",
 ];
 
 /// The record of those warnings: this file name, in the record directory.
