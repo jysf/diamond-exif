@@ -109,10 +109,20 @@ cost:
       duration_minutes: 56
       recorded_at: 2026-12-16
       notes: "Verify round 2 cost from the harness agent result (final task notification): 190,778 subagent tokens, 85 tool uses, 3,303,578 ms (56 min, rounded up). Punch list: P2-a (S), the judge stderr flag untested through record_text. estimated_usd left null."
+    - cycle: build
+      handoff: HANDOFF-171
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 83940
+      estimated_usd: null
+      duration_minutes: 11
+      recorded_at: 2026-12-16
+      notes: "Fix round 2 cost from the harness agent result (final task notification): 83,940 subagent tokens, 18 tool uses, 645,294 ms (11 min, rounded up). estimated_usd left null."
   totals:
-    tokens_total: 846130
+    tokens_total: 930070
     estimated_usd: 0.00
-    session_count: 4
+    session_count: 5
 ---
 
 # SPEC-064: HEIC iloc field sizes: read every index_size and base_offset_size ExifTool reads
