@@ -6,7 +6,7 @@
 task:
   id: SPEC-064
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -93,16 +93,26 @@ cost:
       handoff: HANDOFF-169
       agent: claude-sonnet-5-5
       interface: other
-      basis: harness
+      basis: agent-result
       tokens_total: 224397
       estimated_usd: null
       duration_minutes: 45
       recorded_at: 2026-12-16
       notes: "Fix round 1 cost from the harness agent result (final task notification): 224,397 subagent tokens, 84 tool uses, 2,690,700 ms (45 min, rounded up). estimated_usd left null."
+    - cycle: verify
+      handoff: HANDOFF-170
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 190778
+      estimated_usd: null
+      duration_minutes: 56
+      recorded_at: 2026-12-16
+      notes: "Verify round 2 cost from the harness agent result (final task notification): 190,778 subagent tokens, 85 tool uses, 3,303,578 ms (56 min, rounded up). Punch list: P2-a (S), the judge stderr flag untested through record_text. estimated_usd left null."
   totals:
-    tokens_total: 655352
+    tokens_total: 846130
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-064: HEIC iloc field sizes: read every index_size and base_offset_size ExifTool reads
@@ -186,8 +196,8 @@ Not reproducible with `sips` or ExifTool's writer: these are code-built files. I
 - **`tests/support/heic_shapes.rs`:**
   - `be_n` writes `n` bytes for `n` up to 15, with leading zeros beyond 8.
   - A way to write raw base and index bytes, for the does-not-fit rows.
-- **`tests/support/heic_item_shapes.rs`:** `Spec` can set the `iloc` version, the sizes and an item's base, defaulting to today's v1 (4, 4, 0, 0), so every existing row builds byte-identically. A new `size_rows` group holds rows I1 to I6, B1 to B6, X1, O1, O2 and L1 (I2 is six rows, one per size). Each row has its `exp` and `et`, and `Rel::OursReadsMore(11)` on B2, B3 and B4.
-- **`tests/support/heic_item_judge.rs`:** the `Rel::OursReadsMore` doc names DEC-026 difference 11. Nothing else changes unless the rows need it.
+- **`tests/support/heic_item_shapes.rs`:** `Spec` can set the `iloc` version, the sizes and an item's base, defaulting to today's v1 (4, 4, 0, 0), so every existing row builds byte-identically. A new `size_rows` group holds rows I1 to I6, B1 to B6, X1, O1, O2 and L1 (I2 is six rows, one per size). Each row has its `exp` and `et`, and `Rel::OursReadsMore(11)` on B2, B3 and B4. *(Superseded at the verify: see "Changed at the verify".)*
+- **`tests/support/heic_item_judge.rs`:** the `Rel::OursReadsMore` doc names DEC-026 difference 11. Nothing else changes unless the rows need it. *(Superseded at the verify: see "Changed at the verify".)*
 - **`tests/oracle-fixtures/exiftool-heic-items/records.txt`:** re-recorded with `just oracle-record`. Only the new rows' sections are added; every existing section stays byte-identical.
 - **`fuzz/shared/heic_box_invariants.rs`:** the model applies the same rule independently, with its own decode. A new model fault, "refuse a nonstandard base or index size (today's rule)", is caught by a new seed.
 - **`fuzz/seeds/heic_boxes/`:** new seeds: `iloc-index-size-2`, `iloc-index-size-12-wide`, `iloc-v2-index-size-2`, `iloc-base-size-2`, `iloc-base-size-2-nonzero`, `iloc-base-size-12-overflow`. Update the `HEIC_SEEDS` length constant. Existing seeds stay byte-identical, including `iloc-bad-offset-size-3` and `iloc-bad-offset-size-9`.
@@ -238,7 +248,7 @@ Written in the build's red commit, before the change.
   - New `v0_reserved_nibble_is_still_ignored` (I6).
 - **`tests/heic_items_oracle.rs`:**
   - the replay and live tests cover the new rows;
-  - new `red_j3_difference_11_flipped_to_agree` (control first).
+  - new `red_j3_difference_11_flipped_to_agree` (control first). *(Superseded at the verify: see "Changed at the verify".)*
 - **`tests/fuzz_layout.rs`** (or wherever the model's fault test lives): the new fault is caught on `iloc-base-size-2` or `iloc-index-size-2`.
 
 ## Non-Goals
@@ -264,6 +274,15 @@ The design built only files whose extents were lowered by the base (B2 to B4), w
 - **Difference 11 is withdrawn.** B2, B3 and B4 become `Agree`: both tools read nothing. B7 and B8 are added as `Agree`: both read Artist. `red_j3_difference_11_flipped_to_agree` is replaced by a test that a decoded nonstandard base fails B7 and B8.
 - **Taken from the verify's P2 (optional, S):** the judge tolerates Perl's "Use of uninitialized value" stderr only on rows that declare it (O1), not on every row.
 - **Nits:** the error doc says `size` is "1 to 15, not 4 or 8". The table above notes the "Invalid EXIF header" text on B2 and B4.
+
+### Verify round 2 (HANDOFF-170, ⚠ punch list at `47d51f1c`)
+
+P1 is closed. Across 7,947 files, none read less or more than live ExifTool, and `unread_items()` was 0 throughout:
+- round 1's 111 absolute-extent files and its 2,736-file grid;
+- a new 5,025-file grid over Exif and XMP, construction methods 0 and 1, and every base and index size;
+- 75 files with an offset size of 0.
+
+One S item remains, **P2-a**. The judge's per-row stderr flag is passed to `read_file` by `record_text` (`tests/support/heic_item_judge.rs:321`). A mutant passing `true` there survives every test. Fix: drive `a_row_without_the_flag_fails_on_the_uninitialized_value_line` through `record_text`, control first.
 
 ## Reflection
 

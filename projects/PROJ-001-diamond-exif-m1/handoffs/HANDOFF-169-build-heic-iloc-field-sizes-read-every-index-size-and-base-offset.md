@@ -49,7 +49,7 @@ handback:
   status: completed
   agent: claude-sonnet-5-5
   verdict: null
-  basis: harness
+  basis: agent-result
   tokens_total: 224397               # the orchestrator records it from the harness; none estimated here
   estimated_usd: null
   duration_minutes: 45

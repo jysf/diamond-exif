@@ -12,4 +12,6 @@ Cycle prompts live in `prompts/SPEC-064-<cycle>.md`.
 - [x] build — HANDOFF-167 (claude-sonnet-5-5): 2026-12-16, red 3eab59a7, green 981ff5d8; 2118 passed 0 SKIP, fuzz smoke 45,824 runs, 214 seeds, mutants M1 to M5 caught
 - [x] verify — HANDOFF-168 (claude-opus-5-5): ⚠ PUNCH LIST at 8937324 (handback 78a70f4); P1 (L, design): a non-zero base at a nonstandard size with absolute extents read by ExifTool, missed by the decoded base, uncounted (99 of 111 files); P2 (S): judge stderr tolerance on every row; 2,736-file grid otherwise exact; jysf chose to mirror ExifTool for the base
 - [x] build (fix round 1) — HANDOFF-169 (claude-sonnet-5-5): 2026-12-16, red 29b583ee, green 21b7df1f; P1 base of a nonstandard size taken as 0 (FB7, FB8 added, FB2 to FB4 Agree, difference 11 withdrawn), P2 stderr tolerance only on FO1, doc nit
+- [x] verify (round 2) — HANDOFF-170 (claude-opus-5-5): ⚠ PUNCH LIST at 47d51f1 (handback b7fe145); P1 closed: 7,947 files, none reads less or more than live ExifTool; P2-a (S): the judge's stderr flag untested through record_text
+- [ ] build (fix round 2) — HANDOFF-171 (claude-sonnet-5-5)
 - [ ] ship
