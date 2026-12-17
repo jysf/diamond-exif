@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-16
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                  # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-064
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                        # completed | blocked | rejected
+  agent: claude-opus-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                    # verify handoffs: approved | punch-list | rejected
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-064-heic-iloc-field-sizes
+  pr: 107
+  completed_at: 2026-12-16               # YYYY-MM-DD
+  notes: "Approved at eaea06c5. tokens_total is null: the orchestrator records it from the harness agent result; tokens and duration not estimated by the verifier."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -127,38 +127,65 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-064-heic-iloc-field-sizes`, PR #107. I verified tip `eaea06c5`. It is the PR head; `gh pr view` says OPEN, MERGEABLE.
+- **Completed at:** 2026-12-16
+- **All acceptance criteria met?** Yes. P2-a is closed, and nothing from HANDOFF-170 or earlier remains open.
+- **For `verify`:** ✅ APPROVED at `eaea06c5`.
+
+Scratch work: a clean clone at `eaea06c5` under `/private/tmp/claude-501/spec064-verify3/repo`, with its own target dirs (`target`, and `target-stable` for clippy). Toolchain 1.90.0 except for the stable clippy run. ExifTool 13.55 (`/opt/homebrew/bin/exiftool`). No call passed `-m`. The clone's tree was clean after every step.
+
+#### Evidence per check
+
+**1. The new test catches W3b.**
+- Control at the tip: `cargo test --test heic_items_oracle the_record_path` with `DIAMOND_EXIF_REQUIRE_ORACLE=1` passes. Its `--nocapture` output prints the real ExifTool stderr for the undeclared clone: `f-o1-offset-2: …: exiftool run 1 exited exit status: 0 with stderr "Use of uninitialized value in addition (+) at …/QuickTime.pm line 9435.…"`.
+- W3b, applied with perl: `read_bytes(row.name, row.bytes(), row.uninit_stderr)` became `read_bytes(row.name, row.bytes(), true)` in `record_text`. `git diff` showed exactly that one-line change.
+  - `cargo test --no-fail-fast --test heic_items_oracle` with the oracle required: 33 passed, 1 failed. The one failure is `the_record_path_passes_each_rows_own_uninitialized_flag`, at `tests/heic_items_oracle.rs:583` (the `expect_err`).
+- Restored with `git checkout`, tree clean: the same binary gives 34 passed, 0 failed, 1 ignored.
+
+**2. The test is sound.**
+- **The control reads through live ExifTool.** A second mutant, W3c, passes `false` for every row. The test then fails at line 577, the control's `expect("the declaring row must record")`. So the control is a real live read of f-o1-offset-2, and it does need the declared tolerance.
+- **It does not pass on a skip.** With ExifTool off PATH and `DIAMOND_EXIF_REQUIRE_ORACLE=1`, `live_gate` panics ("exiftool is not on PATH and DIAMOND_EXIF_REQUIRE_ORACLE=1 makes that a failure"). It does not print a `SKIP`.
+- **The asserted error is the stderr line.** `read_file` puts the stderr text into the Err only on the stray-stderr or non-zero-exit branch. The test asserts `err.contains("Use of uninitialized value")`, and the captured Err above is that branch, with exit status 0. A temp-file or wrong-type failure would not contain the string.
+- **No dependence on order or on a shared path.** The test passes alone, in the full binary, and in a shuffled run (`--shuffle`, seed 1797486025745098000: 34 passed). `tools::temp_file_with_ext` names each file with the pid and a per-process atomic counter, and `read_bytes` removes it afterwards. The test clones the row, so it does not change the static `all_rows()`.
+
+**3. Nothing else changed.**
+- `git diff da7babc7 HEAD -- src tests/oracle-fixtures fuzz tests/support` is empty.
+- `git diff --name-only db218486 HEAD` lists four markdown files (HANDOFF-171, HANDOFF-172, the SPEC-064 spec and its timeline) and `tests/heic_items_oracle.rs` (+21 lines, the new test only).
+- No `#[allow]` was added. The only `+` line that mentions it since `db218486` is prose in HANDOFF-171. `git diff da7babc7 HEAD` has no added `allow(` line.
+
+**4. Gates at `eaea06c5`.**
+- `just lint`: exit 0. `cargo fmt --check`: exit 0. `cargo clippy --all-targets -- -D warnings` on stable (rustc 1.100.1): exit 0.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: exit 0, 2,123 passed, 0 failed, 30 ignored, 0 `SKIP` lines. The new test ran and passed. That is HANDOFF-170's 2,122 plus this one.
+- `just validate`: 63 artifacts valid, exit 0, and no advisory. HANDOFF-170's `basis='harness'` advisory is gone; SPEC-064's cost sessions now say `agent-result`.
+- `gh pr checks 107`: 29 of 29 pass at head `eaea06c5`, including "test (with pinned ExifTool, oracle REQUIRED)", "oracle records are reproducible" and "MSRV (1.90.0)".
+
+**5. Open findings.**
+- P2-a is closed (check 1).
+- HANDOFF-170's two nits are closed too:
+  - the cost basis now says `agent-result`;
+  - the spec's superseded "Outputs" and "Failing Tests" passages now carry "*(Superseded at the verify: see "Changed at the verify".)*".
+- Nothing from HANDOFF-170 or earlier remains open. HANDOFF-170's note on the XMP packet cut at the end of the file is for SPEC-062. It is out of scope here and is not a SPEC-064 finding.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records it from the harness agent result.
+- **Estimated USD:** null
+- **Duration (minutes):** null (not estimated)
+- **Source of the number:** none available to the verifier
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none.
+- **Follow-up work identified:** none for SPEC-064.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The narrow scope and the named lines made this direct.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would also run the opposite mutant (W3c, `false`) from the start. It is the cheapest proof that the control really reads through ExifTool.
