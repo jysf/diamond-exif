@@ -736,6 +736,276 @@ pub const KNOWN_DIVERGENCES: &[Divergence] = &[
         right_side: "exif-core is right for a WebP reader: the form type or the RIFF magic is not WEBP; ExifTool dispatches on the extension and reads the file as WAV, AVI or TIFF-like data (RIFX). Recorded, not silenced.",
         question_id: "webp-riff-other-forms-read-by-exiftool",
     },
+    Divergence {
+        fixture: "heic-icc-junk",
+        selector: "ICC-header:ProfileFileSignature",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_ICC_MEASURED,
+        right_side: HEIC_ICC_RIGHT,
+        question_id: "heic-icc-profile-not-validated",
+    },
+    Divergence {
+        fixture: "heic-icc-stub-132",
+        selector: "ICC-header:ProfileFileSignature",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_ICC_MEASURED,
+        right_side: HEIC_ICC_RIGHT,
+        question_id: "heic-icc-profile-not-validated",
+    },
+    Divergence {
+        fixture: "heic-icc-header-only",
+        selector: "ICC-header:ProfileFileSignature",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_ICC_MEASURED,
+        right_side: HEIC_ICC_RIGHT,
+        question_id: "heic-icc-profile-not-validated",
+    },
+    Divergence {
+        fixture: "heic-xmp-garbage",
+        selector: "XMP-xmp:CreatorTool",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_XMP_MEASURED,
+        right_side: HEIC_XMP_RIGHT,
+        question_id: "heic-xmp-content-not-parsed",
+    },
+    Divergence {
+        fixture: "heic-xmp-cut-to-40",
+        selector: "XMP-xmp:CreatorTool",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_XMP_MEASURED,
+        right_side: HEIC_XMP_RIGHT,
+        question_id: "heic-xmp-content-not-parsed",
+    },
+    Divergence {
+        fixture: "heic-file-sips-exif-xmp",
+        selector: "XMP-xmp:CreatorTool",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_XMP_MEASURED,
+        right_side: HEIC_XMP_RIGHT,
+        question_id: "heic-xmp-content-not-parsed",
+    },
+    Divergence {
+        fixture: "heic-dup-infe-exif-then-mime",
+        selector: "XMP-xmp:CreatorTool",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_XMP_MEASURED,
+        right_side: HEIC_XMP_RIGHT,
+        question_id: "heic-xmp-content-not-parsed",
+    },
+    Divergence {
+        fixture: "heic-dup-infe-mime-then-exif",
+        selector: "XMP-xmp:CreatorTool",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_XMP_MEASURED,
+        right_side: HEIC_XMP_RIGHT,
+        question_id: "heic-xmp-content-not-parsed",
+    },
+    Divergence {
+        fixture: "heic-dup-infe-exif-then-mime",
+        selector: EXIF_ANY,
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-dup-infe-mime-then-exif",
+        selector: EXIF_ANY,
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-exif-zero-extent-first",
+        selector: EXIF_ANY,
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-exif-zero-extent-between",
+        selector: EXIF_ANY,
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-exif-first-extent-past-eof",
+        selector: EXIF_ANY,
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-exif-extent-twice",
+        selector: EXIF_UNREAD,
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_LESS_MEASURED,
+        right_side: HEIC_LESS_RIGHT,
+        question_id: "heic-dec026-reads-less-counted",
+    },
+    Divergence {
+        fixture: "heic-exif-17-items-gps-last",
+        selector: "Composite:GPSLatitude",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_LESS_MEASURED,
+        right_side: HEIC_LESS_RIGHT,
+        question_id: "heic-dec026-reads-less-counted",
+    },
+    Divergence {
+        fixture: "heic-exif-17-items-gps-last",
+        selector: "Composite:GPSLongitude",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_LESS_MEASURED,
+        right_side: HEIC_LESS_RIGHT,
+        question_id: "heic-dec026-reads-less-counted",
+    },
+    Divergence {
+        fixture: "heic-ifd0-without-next-pointer",
+        selector: "IFD0:Make",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_GAP_MEASURED,
+        right_side: HEIC_GAP_RIGHT,
+        question_id: "heic-tiff-ifd-without-next-pointer",
+    },
+    Divergence {
+        fixture: "heic-ifd0-without-next-pointer",
+        selector: "IFD0:Model",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_GAP_MEASURED,
+        right_side: HEIC_GAP_RIGHT,
+        question_id: "heic-tiff-ifd-without-next-pointer",
+    },
+    Divergence {
+        fixture: "heic-ifd0-without-next-pointer",
+        selector: "IFD0:Orientation",
+        command: HEIC_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_GAP_MEASURED,
+        right_side: HEIC_GAP_RIGHT,
+        question_id: "heic-tiff-ifd-without-next-pointer",
+    },
+    Divergence {
+        fixture: "heic-seed-item-s10-exif-first",
+        selector: "IFD0:Artist",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-seed-item-s10-mime-first",
+        selector: "IFD0:Artist",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-seed-item-z4-zero-extent-between",
+        selector: "IFD0:Artist",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-seed-item-z6-first-extent-past-eof",
+        selector: "IFD0:Artist",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-seed-item-z8-first-extent-length-0",
+        selector: "IFD0:Artist",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_MORE_MEASURED,
+        right_side: HEIC_MORE_RIGHT,
+        question_id: "heic-dec026-reads-more",
+    },
+    Divergence {
+        fixture: "heic-seed-item-v5-17-valid-gps-last",
+        selector: "IFD0:Artist",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_LESS_MEASURED,
+        right_side: HEIC_LESS_RIGHT,
+        question_id: "heic-dec026-reads-less-counted",
+    },
+    Divergence {
+        fixture: "heic-seed-item-v5-17-valid-gps-last",
+        selector: "Composite:GPSLatitude",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_LESS_MEASURED,
+        right_side: HEIC_LESS_RIGHT,
+        question_id: "heic-dec026-reads-less-counted",
+    },
+    Divergence {
+        fixture: "heic-seed-item-v7-exif-extent-twice",
+        selector: "IFD0:Artist",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_LESS_MEASURED,
+        right_side: HEIC_LESS_RIGHT,
+        question_id: "heic-dec026-reads-less-counted",
+    },
+    Divergence {
+        fixture: "heic-seed-item-v7-exif-extent-twice",
+        selector: "Composite:GPSLatitude",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_LESS_MEASURED,
+        right_side: HEIC_LESS_RIGHT,
+        question_id: "heic-dec026-reads-less-counted",
+    },
+    Divergence {
+        fixture: "heic-seed-item-v8-issue-cap-hides-the-flag",
+        selector: "IFD0:Artist",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_LESS_MEASURED,
+        right_side: HEIC_LESS_RIGHT,
+        question_id: "heic-dec026-reads-less-counted",
+    },
+    Divergence {
+        fixture: "heic-seed-item-v8-issue-cap-hides-the-flag",
+        selector: "Composite:GPSLatitude",
+        command: HEIC_SEED_COMMAND,
+        exiftool_version: "13.55",
+        measured_stdout: HEIC_LESS_MEASURED,
+        right_side: HEIC_LESS_RIGHT,
+        question_id: "heic-dec026-reads-less-counted",
+    },
 ];
 
 /// For a fixture covered by an [`EXIF_ANY`] divergence: the committed record of
@@ -1502,6 +1772,27 @@ const HEIC_SEED_COMMAND: &str = "exiftool -T -n -s3 -IFD0:ImageWidth -IFD0:Image
      -ExifIFD:FocalLength -ExifIFD:ExifImageWidth -Composite:GPSLatitude -Composite:GPSLongitude \
      <file>";
 
+/// What ExifTool 13.55 and `exif-core` do with a `colr` profile that is not a whole
+/// valid profile (SPEC-062, `heic-icc-junk`, `-stub-132`, `-header-only`).
+const HEIC_ICC_MEASURED: &str = "ExifTool prints no ICC-header:ProfileFileSignature and warns Bad length ICC_Profile (heic-warnings.txt) for a colr prof body that is 200 bytes of 0x01, a 132-byte stub, or a valid 128-byte header with no tag table; exif-core locates a non-empty Icc region without validating it, so its selector reads present.";
+const HEIC_ICC_RIGHT: &str = "neither is wrong: ExifTool validates the profile, exif-core only locates the colr box (DEC-026) and the audit must say located, not valid.";
+
+/// An XMP item whose content ExifTool does not accept as a packet with CreatorTool.
+const HEIC_XMP_MEASURED: &str = "ExifTool prints no XMP-xmp:CreatorTool for the item (non-XML bytes, a packet cut to 40 bytes, a packet whose only property is dc:creator, or Exif bytes that the file also lists as XMP; the first two warn [minor] Empty XMP); exif-core locates a non-empty Xmp region, so its selector reads present.";
+const HEIC_XMP_RIGHT: &str = "neither is wrong: ExifTool parses the packet, exif-core only locates the item (DEC-026); a located region is not a packet that parses or that carries CreatorTool. The audit must say located.";
+
+/// DEC-026 recorded differences 1, 7 and 8: exif-core reads at least as much.
+const HEIC_MORE_MEASURED: &str = "ExifTool prints nothing for the selector (for a zero-length extent between two end-to-end extents it prints only what lies before the empty extent): the item lists an empty first extent, an empty extent between two, a first extent past the end, or one ID under both an Exif and a mime infe. exif-core skips the empty or out-of-range extent (or also tries the duplicate infe as Exif) and reads the item.";
+const HEIC_MORE_RIGHT: &str = "neither is wrong: exif-core reads at least what ExifTool reads here (DEC-026 differences 1, 7, 8); the over-read is the safe side for an audit. The value is pinned to the same TIFF read where both agree.";
+
+/// DEC-026 recorded differences 9 and 10: exif-core reads less, always counted.
+const HEIC_LESS_MEASURED: &str = "ExifTool reads an Exif item that exif-core refuses to bound its work: a 17th item after 16 parsed blocks (TooManyExifBlocks), or a split item whose join passes the budget (ItemTooLarge). unread_items() on our reading is not zero.";
+const HEIC_LESS_RIGHT: &str = "neither: the block cap and the join budget are bounded-work policies of ours (DEC-026 differences 9 and 10), not format rules. The audit must treat a non-zero unread_items() as metadata present but unread.";
+
+/// SPEC-066's TIFF-engine gap.
+const HEIC_GAP_MEASURED: &str = "ExifTool reads an IFD0 whose entry table ends where the data ends, with no 4-byte next-IFD pointer after it (it prints Make, Model and Orientation); exif-core's TIFF engine fails the block (Truncated, a fatal container) and reads none; unread_items() is 0.";
+const HEIC_GAP_RIGHT: &str = "ExifTool: the entries are intact and a missing pointer is tolerable. SPEC-066 changes the TIFF engine's next-IFD rule and removes these entries.";
+
 /// Our reading of every selector from a HEIC, modelled on what ExifTool 13.55
 /// was measured to do with several `Exif` items (SPEC-062 M1 to M3, records
 /// `heic-two-exif-ab`, `-ba`, `-ids-out-of-order`): over the Exif items in
@@ -1614,7 +1905,14 @@ pub fn heic_warning_lines(lines: Vec<String>) -> Vec<String> {
 /// [`EXIF_ANY`] our Exif reading must equal that record's ExifTool fields; with
 /// [`EXIF_UNREAD`] ExifTool's own Exif fields must. Without it the wildcard
 /// would let any value pass.
-pub const HEIC_PINS: &[(&str, &str)] = &[];
+pub const HEIC_PINS: &[(&str, &str)] = &[
+    ("heic-dup-infe-exif-then-mime", "heic-exif-basic"),
+    ("heic-dup-infe-mime-then-exif", "heic-exif-basic"),
+    ("heic-exif-zero-extent-first", "heic-exif-basic"),
+    ("heic-exif-zero-extent-between", "heic-exif-basic"),
+    ("heic-exif-first-extent-past-eof", "heic-exif-basic"),
+    ("heic-exif-extent-twice", "heic-exif-basic"),
+];
 
 /// The record name that pins `fixture`, if it has a wildcard divergence.
 pub fn heic_pin_record(fixture: &str) -> Option<&'static str> {

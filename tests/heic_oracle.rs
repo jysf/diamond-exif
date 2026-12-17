@@ -1054,32 +1054,33 @@ fn a_divergence_that_stops_being_one_fails() {
 #[test]
 fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
     let (mut less, mut more, mut gap) = (0usize, 0usize, 0usize);
-    for d in heic_entries() {
-        let name = d.fixture;
+    let mut names: Vec<&str> = heic_entries().iter().map(|d| d.fixture).collect();
+    names.sort_unstable();
+    names.dedup();
+    for name in names {
         let (ours, theirs) = readings(name);
-        let bytes = input_bytes(name);
         let mut scratch = Vec::new();
-        let unread = read_with(&bytes, &mut scratch)
+        let unread = read_with(&input_bytes(name), &mut scratch)
             .map(|m| m.unread_items())
             .unwrap_or(0);
-        let n = SELECTORS.len();
         let cmp = compare(name, &ours, &theirs);
         assert!(cmp.is_clean(), "{name}");
         for m in &cmp.explained {
-            let covered = heic_entries().into_iter().any(|e| {
-                e.fixture == name
-                    && (e.selector == m.selector
-                        || (e.selector == oracle::EXIF_ANY
-                            && m.ours.is_some()
-                            && m.theirs.is_none())
-                        || (e.selector == oracle::EXIF_UNREAD
-                            && m.ours.is_none()
-                            && m.theirs.is_some()))
-            });
-            assert!(covered, "{name} {}", m.selector);
-            let theirs_reads_more = m.theirs.is_some() && m.ours != m.theirs;
-            if theirs_reads_more {
-                if d.question_id == TIFF_GAP {
+            let entry = heic_entries()
+                .into_iter()
+                .find(|e| {
+                    e.fixture == name
+                        && (e.selector == m.selector
+                            || (e.selector == oracle::EXIF_ANY
+                                && m.ours.is_some()
+                                && m.theirs.is_none())
+                            || (e.selector == oracle::EXIF_UNREAD
+                                && m.ours.is_none()
+                                && m.theirs.is_some()))
+                })
+                .unwrap_or_else(|| panic!("{name} {}: no entry", m.selector));
+            if m.theirs.is_some() && m.ours != m.theirs {
+                if entry.question_id == TIFF_GAP {
                     // SPEC-066's: nothing is counted, and the entry says so.
                     assert_eq!(unread, 0, "{name}");
                     gap += 1;
@@ -1092,20 +1093,201 @@ fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
                     less += 1;
                 }
             } else {
+                // We read more: ExifTool prints nothing for the selector.
+                assert!(m.theirs.is_none() && m.ours.is_some(), "{name}");
                 more += 1;
             }
-        }
-        let _ = n;
-        match d.question_id {
-            READS_MORE => assert!(
-                cmp.explained
-                    .iter()
-                    .all(|m| m.theirs.is_none() && m.ours.is_some()),
-                "{name}: reads-more means ExifTool prints nothing for the selector"
-            ),
-            READS_LESS => assert!(unread > 0, "{name}: reads-less is counted"),
-            _ => {}
+            match entry.question_id {
+                READS_MORE => assert!(m.theirs.is_none(), "{name} {}", m.selector),
+                READS_LESS => assert!(unread > 0, "{name}: reads-less is counted"),
+                _ => {}
+            }
         }
     }
-    assert!(less >= 10 && more >= 10 && gap == 3, "{less} {more} {gap}");
+    assert_eq!((less, gap), (28, 3), "reads-less selectors, uncounted gap");
+    assert!(more >= 100, "{more} reads-more selectors");
+}
+
+// ── The warning table ──────────────────────────────────────────────────────
+
+/// `(fixture, our HEIC-layer issue kinds, our Exif block states, substrings of
+/// ExifTool's warnings: exactly one line each)`. Where ExifTool is silent and we
+/// are not, or the reverse, the row says so.
+const WARNING_TABLE: &[(&str, &str, &str, &[&str])] = &[
+    // H4: an offset past the item. Both sides warn, neither reads.
+    (
+        "heic-exif-offset-past-item",
+        "ExifOffsetOutOfRange",
+        "",
+        &["Invalid EXIF header"],
+    ),
+    // H5: no offset field. Both sides warn and both read.
+    (
+        "heic-exif-no-offset",
+        "MissingExifOffset",
+        "ok",
+        &["Missing Exif header"],
+    ),
+    // H1, H2: read by both, silent on both.
+    ("heic-exif-camera-prefix", "", "ok", &[]),
+    ("heic-exif-offset-4", "", "ok", &[]),
+    // H3: both read nothing; ours is a failed block, ExifTool is silent.
+    ("heic-exif-prefix-plus-junk", "", "fatal", &[]),
+    // Two Exif items: we say `ExtraExif`, ExifTool is silent.
+    ("heic-two-exif-ab", "ExtraExif", "ok*2", &[]),
+    // M3: IDs out of order. ExifTool warns; we only say `ExtraExif`.
+    (
+        "heic-two-exif-ids-out-of-order",
+        "ExtraExif",
+        "ok*2",
+        &["Item info entries are out of order"],
+    ),
+    // R6: the emptied Exif item. We say `EmptyItem`, ExifTool is silent.
+    ("heic-file-sips-exif-removed", "EmptyItem", "", &[]),
+    // C2: ExifTool is louder, it validates what we only locate.
+    (
+        "heic-icc-junk",
+        "",
+        "",
+        &["Bad length ICC_Profile (length 16843009)"],
+    ),
+    (
+        "heic-icc-stub-132",
+        "",
+        "",
+        &["Bad length ICC_Profile (length 0)"],
+    ),
+    (
+        "heic-icc-header-only",
+        "",
+        "",
+        &["Bad length ICC_Profile (length 161)"],
+    ),
+    // X1: an extent 200 bytes past the end of the file. We say `ExtentOutOfRange`;
+    // ExifTool is silent (the file itself is whole) and reads the packet.
+    ("heic-xmp-past-eof", "ExtentOutOfRange", "", &[]),
+    // X2: the file is cut inside the packet: both warn.
+    (
+        "heic-xmp-cut-to-40",
+        "ExtentOutOfRange,Truncated",
+        "",
+        &["[minor] Empty XMP", "Truncated 'mdat' data"],
+    ),
+    // Garbage XMP: ExifTool is louder.
+    ("heic-xmp-garbage", "", "", &["[minor] Empty XMP"]),
+    // A `meta` cut short: both warn.
+    (
+        "heic-meta-truncated",
+        "Truncated",
+        "",
+        &["Truncated 'meta' data"],
+    ),
+    // A brand that is not `heic`: ExifTool says nothing, we read it.
+    ("heic-brand-avif", "", "ok", &[]),
+    // Clean on both sides.
+    ("heic-exif-basic", "", "ok", &[]),
+    ("heic-xmp-basic", "", "", &[]),
+    ("heic-icc-valid", "", "", &[]),
+    ("heic-xmp-deflate", "", "", &[]),
+    // An empty Exif item: we say `EmptyItem`, ExifTool is silent.
+    ("heic-exif-empty-item", "EmptyItem", "", &[]),
+    // DEC-026 differences: ExifTool's own warnings beside our issues.
+    (
+        "heic-dup-infe-exif-then-mime",
+        "DuplicateItem",
+        "ok",
+        &["Item info entries are out of order", "[minor] Empty XMP"],
+    ),
+    ("heic-exif-zero-extent-first", "", "ok", &[]),
+    (
+        "heic-exif-zero-extent-between",
+        "",
+        "ok",
+        &["Bad ExifIFD directory", "Bad GPSInfo SubDirectory start"],
+    ),
+    (
+        "heic-exif-first-extent-past-eof",
+        "ExtentOutOfRange",
+        "ok",
+        &[],
+    ),
+    (
+        "heic-exif-17-items-gps-last",
+        "ExtraExif*15,TooManyExifBlocks",
+        "ok*16",
+        &[],
+    ),
+    ("heic-exif-extent-twice", "ItemTooLarge", "", &[]),
+    // SPEC-066's shape: ExifTool reads it silently, our block fails.
+    ("heic-ifd0-without-next-pointer", "", "fatal", &[]),
+];
+
+/// The committed warning record: `## name` sections of ExifTool's
+/// `[group] Warning : text` lines.
+fn recorded_warnings(section: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(record_path("heic-warnings")).unwrap_or_else(|e| {
+        panic!("cannot read heic-warnings.txt ({e}); run `just oracle-record`")
+    });
+    let mut in_section = false;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        if let Some(name) = line.strip_prefix("## ") {
+            in_section = name == section;
+        } else if in_section && !line.is_empty() {
+            out.push(line.to_string());
+        }
+    }
+    out
+}
+
+#[test]
+fn warning_table_pins_our_issue_kinds_beside_exiftools_warnings() {
+    // The recorded set is exactly the table's fixtures, in the table's order.
+    let text = std::fs::read_to_string(record_path("heic-warnings")).expect("heic-warnings.txt");
+    let sections: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("## ")).collect();
+    let rows: Vec<&str> = WARNING_TABLE.iter().map(|r| r.0).collect();
+    assert_eq!(
+        sections, rows,
+        "heic-warnings.txt must hold the table's fixtures"
+    );
+    assert_eq!(
+        rows,
+        oracle_heic::WARNING_FIXTURES,
+        "the recorder's list is the table"
+    );
+    let header = tools::parse_record(&text).expect("header");
+    assert_eq!(header.version, "13.55");
+
+    for (name, ours_kinds, blocks, warnings) in WARNING_TABLE {
+        let bytes = fixture(name);
+        assert_eq!(
+            &our_heic_issue_kinds(&bytes),
+            ours_kinds,
+            "{name}: our HEIC-layer issues"
+        );
+        assert_eq!(&our_block_states(&bytes), blocks, "{name}: our Exif blocks");
+        let theirs = recorded_warnings(name);
+        assert_eq!(
+            theirs.len(),
+            warnings.len(),
+            "{name}: ExifTool printed {theirs:?}"
+        );
+        for sub in *warnings {
+            assert!(
+                theirs.iter().any(|l| l.contains(sub)),
+                "{name}: ExifTool printed {theirs:?}, expected a line with {sub:?}"
+            );
+        }
+    }
+}
+
+/// The Exif item in a second `meta` is read by both sides (we add `ExtraMeta`).
+#[test]
+fn exif_in_a_second_meta_is_read_by_both() {
+    let name = "heic-exif-in-second-meta";
+    assert!(theirs_fixture(name)[..SELECTORS.len()]
+        .iter()
+        .all(Option::is_some));
+    assert_eq!(our_heic_issue_kinds(&fixture(name)), "ExtraMeta");
+    assert_clean(name);
 }
