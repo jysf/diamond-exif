@@ -230,6 +230,9 @@ fn heic_fixtures_are_deterministic_and_uniquely_named() {
         "heic-brand-avif",
         "heic-uuid-xmp",
         "heic-moov-udta-xmp",
+        "heic-moov-trak-udta-xmp",
+        "heic-moov-udta-gps-coordinates",
+        "heic-moov-udta-meta-ilst-gps-coordinates",
         "heic-exif-iloc-v2-idat-two-boxes",
         "heic-exif-iloc-v1-idat-two-boxes",
     ] {
@@ -930,6 +933,7 @@ const READS_MORE: &str = "heic-dec026-reads-more";
 const READS_LESS: &str = "heic-dec026-reads-less-counted";
 const TIFF_GAP: &str = "heic-tiff-ifd-without-next-pointer";
 const XMP_OUTSIDE: &str = "heic-xmp-outside-items";
+const QT_GPS_OUTSIDE: &str = "heic-quicktime-gps-outside-items";
 const IDAT_COLLISION: &str = "heic-exiftool-idat-address-collision";
 
 /// The reads-less divergences that are NOT counted by `unread_items()`, by name,
@@ -939,6 +943,13 @@ const UNCOUNTED: &[(&str, &str, &str)] = &[
     ("heic-ifd0-without-next-pointer", TIFF_GAP, "SPEC-066"),
     ("heic-uuid-xmp", XMP_OUTSIDE, "SPEC-067"),
     ("heic-moov-udta-xmp", XMP_OUTSIDE, "SPEC-067"),
+    ("heic-moov-trak-udta-xmp", XMP_OUTSIDE, "SPEC-067"),
+    ("heic-moov-udta-gps-coordinates", QT_GPS_OUTSIDE, "SPEC-067"),
+    (
+        "heic-moov-udta-meta-ilst-gps-coordinates",
+        QT_GPS_OUTSIDE,
+        "SPEC-067",
+    ),
 ];
 
 /// Every `KNOWN_DIVERGENCES` entry of a HEIC fixture or seed.
@@ -1028,6 +1039,9 @@ fn every_known_divergence_has_a_question_entry() {
         (TIFF_GAP, "heic-ifd0-without-next-pointer"),
         (XMP_OUTSIDE, "heic-uuid-xmp"),
         (XMP_OUTSIDE, "heic-moov-udta-xmp"),
+        (XMP_OUTSIDE, "heic-moov-trak-udta-xmp"),
+        (QT_GPS_OUTSIDE, "heic-moov-udta-gps-coordinates"),
+        (QT_GPS_OUTSIDE, "heic-moov-udta-meta-ilst-gps-coordinates"),
         (IDAT_COLLISION, "heic-exif-iloc-v2-idat-two-boxes"),
     ] {
         assert!(
@@ -1068,8 +1082,9 @@ fn a_divergence_that_stops_being_one_fails() {
 /// Reads-less is always counted: for every pinned divergence where ExifTool reads
 /// a selector we do not (or reads another value), `unread_items()` is not zero on
 /// our reading. The exceptions are the named [`UNCOUNTED`] ones: SPEC-066's
-/// TIFF-engine gap, and SPEC-067's XMP outside the items (a top-level `uuid`, and
-/// `moov/udta/XMP_`). The other direction: where we read more, ExifTool reads
+/// TIFF-engine gap, and SPEC-067's XMP and QuickTime GPS outside the items (a
+/// top-level `uuid`, `moov/udta/XMP_`, `moov/trak/udta/XMP_`, `moov/udta/©xyz`
+/// and `moov/udta/meta/ilst/©xyz`). The other direction: where we read more, ExifTool reads
 /// nothing for that selector.
 #[test]
 fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
@@ -1130,8 +1145,9 @@ fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
             }
         }
     }
-    // SPEC-066: 3 selectors of one fixture. SPEC-067: 1 selector on each of 2.
-    assert_eq!((less, gap), (28, 5), "reads-less selectors, uncounted");
+    // SPEC-066: 3 selectors of one fixture. SPEC-067: 1 selector on each of the 3
+    // XMP fixtures, and 2 (latitude and longitude) on each of the 2 GPS ones.
+    assert_eq!((less, gap), (28, 10), "reads-less selectors, uncounted");
     uncounted_seen.sort_unstable();
     uncounted_seen.dedup();
     let mut named_ones: Vec<&str> = UNCOUNTED.iter().map(|(f, _, _)| *f).collect();
@@ -1515,7 +1531,7 @@ fn difference_7_partial_read_is_exactly_the_ten_ifd0_selectors() {
     );
 }
 
-/// Difference 11 (DEC-026 amendment of 2026-12-17): `iloc` v2, construction method
+/// The unnumbered `idat` collision (DEC-026 amendment of 2026-12-17): `iloc` v2, construction method
 /// 1, two `idat` boxes, the items in the second. ExifTool warns "ExifIFD pointer
 /// references previous EXIF directory" and prints no ExifIFD selector (the ten IFD0
 /// ones and the two GPS ones); we read all 20. The same layout with `iloc` v1 is
@@ -1567,13 +1583,18 @@ fn iloc_v2_two_idat_boxes_reads_more_and_its_v1_control_agrees() {
     assert_clean(name);
 }
 
-/// XMP that ExifTool reads from a top-level XMP `uuid` box and from
-/// `moov/udta/XMP_`: we locate nothing there and `unread_items()` stays 0 (SPEC-067
-/// locates both and removes the entries). Pinned under `heic-xmp-outside-items`.
+/// XMP that ExifTool reads from a top-level XMP `uuid` box, from `moov/udta/XMP_`
+/// and from `moov/trak/udta/XMP_`: we locate nothing there and `unread_items()`
+/// stays 0 (SPEC-067 locates all three and removes the entries). Pinned under
+/// `heic-xmp-outside-items`.
 #[test]
 fn xmp_outside_the_items_is_read_by_exiftool_and_not_located_by_us() {
     let xmp = index_of("XMP-xmp:CreatorTool");
-    for name in ["heic-uuid-xmp", "heic-moov-udta-xmp"] {
+    for name in [
+        "heic-uuid-xmp",
+        "heic-moov-udta-xmp",
+        "heic-moov-trak-udta-xmp",
+    ] {
         assert_eq!(
             printed(name),
             vec![xmp],
@@ -1606,6 +1627,57 @@ fn xmp_outside_the_items_is_read_by_exiftool_and_not_located_by_us() {
     }
 }
 
+/// QuickTime GPS that ExifTool reads from `moov/udta/©xyz` and from
+/// `moov/udta/meta/ilst/©xyz` (`UserData:GPSCoordinates`, which fills
+/// `Composite:GPSLatitude` and `GPSLongitude`): we locate nothing there and
+/// `unread_items()` stays 0 (SPEC-067 locates both and removes the entries).
+/// Pinned under `heic-quicktime-gps-outside-items`.
+#[test]
+fn quicktime_gps_outside_the_items_is_read_by_exiftool_and_not_located_by_us() {
+    let lat = index_of("Composite:GPSLatitude");
+    let lon = index_of("Composite:GPSLongitude");
+    for name in [
+        "heic-moov-udta-gps-coordinates",
+        "heic-moov-udta-meta-ilst-gps-coordinates",
+    ] {
+        assert_eq!(
+            printed(name),
+            vec![lat, lon],
+            "{name}: ExifTool prints latitude and longitude only"
+        );
+        assert_eq!(theirs_fixture(name)[lat].as_deref(), Some("37.4175"));
+        assert_eq!(theirs_fixture(name)[lon].as_deref(), Some("-122.1"));
+        let bytes = fixture(name);
+        assert!(
+            ours_fixture(&bytes).iter().all(Option::is_none),
+            "{name}: ours"
+        );
+        let mut scratch = Vec::new();
+        let meta = read_with(&bytes, &mut scratch).expect("a HEIC");
+        assert!(meta.regions().is_empty(), "{name}: located regions");
+        assert_eq!(meta.unread_items(), 0, "{name}");
+        assert!(
+            UNCOUNTED
+                .iter()
+                .any(|(f, q, s)| *f == name && *q == QT_GPS_OUTSIDE && *s == "SPEC-067"),
+            "{name}: a named uncounted exception"
+        );
+        let entries: Vec<_> = heic_entries()
+            .into_iter()
+            .filter(|d| d.fixture == name)
+            .collect();
+        let mut selectors: Vec<&str> = entries.iter().map(|d| d.selector).collect();
+        selectors.sort_unstable();
+        assert_eq!(
+            selectors,
+            vec!["Composite:GPSLatitude", "Composite:GPSLongitude"],
+            "{name}"
+        );
+        assert!(entries.iter().all(|d| d.question_id == QT_GPS_OUTSIDE));
+        assert_clean(name);
+    }
+}
+
 /// The wildcard pins are shown red. For every pinned fixture and every Exif
 /// selector: perturb our value, set our value to `None`, and perturb ExifTool's
 /// value. Each must name exactly that selector. Control first: the unmodified pair
@@ -1616,6 +1688,7 @@ fn xmp_outside_the_items_is_read_by_exiftool_and_not_located_by_us() {
 fn oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture() {
     let names = oracle::heic_names();
     let (mut ours_changed, mut ours_none, mut theirs_changed) = (0usize, 0usize, 0usize);
+    let mut ours_set_over_none = 0usize;
     for (name, _) in oracle::HEIC_PINS {
         let (ours, theirs) = readings(name);
         let control = compare(name, &ours, &theirs);
@@ -1654,6 +1727,18 @@ fn oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture() {
                 check("ExifTool's value changed", &ours, &t);
                 theirs_changed += 1;
             }
+            // Ours absent, ExifTool's present: the `EXIF_UNREAD` side. Setting our
+            // value to a perturbed copy of theirs makes both sides hold a value
+            // that differs, which no wildcard may cover (mutant F': dropping the
+            // `ours.is_none()` test of the `EXIF_UNREAD` clause).
+            if ours[i].is_none() {
+                if let Some(v) = &theirs[i] {
+                    let mut o = ours.clone();
+                    o[i] = Some(oracle::perturb(SELECTORS[i].norm, v));
+                    check("ours absent, ExifTool's present: ours set", &o, &theirs);
+                    ours_set_over_none += 1;
+                }
+            }
         }
     }
     assert!(
@@ -1664,6 +1749,12 @@ fn oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture() {
     assert!(
         theirs_changed >= 20,
         "{theirs_changed} cases: ExifTool's value changed"
+    );
+    // Only the pins covered by an EXIF_UNREAD entry (ExifTool reads more) have an
+    // absent ours beside a present theirs.
+    assert!(
+        ours_set_over_none >= 1,
+        "{ours_set_over_none} cases: ours absent, ExifTool's present"
     );
 }
 
