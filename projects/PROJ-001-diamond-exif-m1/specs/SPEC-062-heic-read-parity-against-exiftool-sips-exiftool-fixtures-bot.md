@@ -6,7 +6,7 @@
 task:
   id: SPEC-062
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -119,10 +119,20 @@ cost:
       duration_minutes: 34
       recorded_at: 2026-12-17
       notes: "Fix round 2 cost from the harness agent result (final task notification): 160,287 subagent tokens, 51 tool uses, 2,034,914 ms (34 min, rounded up). estimated_usd left null."
+    - cycle: verify
+      handoff: HANDOFF-178
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 211118
+      estimated_usd: null
+      duration_minutes: 29
+      recorded_at: 2026-12-17
+      notes: "Verify round 3 cost from the harness agent result (final task notification): 211,118 subagent tokens, 85 tool uses, 1,696,525 ms (29 min, rounded up). Punch list: 1 L (seven more families outside items read by ExifTool, uncounted), 2 S. estimated_usd left null."
   totals:
-    tokens_total: 1277232
+    tokens_total: 1488350
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 6
 ---
 
 # SPEC-062: HEIC read parity against ExifTool: sips + ExifTool fixtures (both byte orders, GPS, XMP), code-built ICC, records, comparator rows, divergences, live and replay comparison, replay-and-perturb red-proof (applies the SPEC-031/034 apparatus; the mutated-copy red-proofs are SPEC-065)
@@ -323,3 +333,19 @@ All five round-1 items are closed.
 - **S, mutant F′:** the `EXIF_UNREAD` clause loosened. The perturb test gains an arm for "ours `None`, ExifTool `Some`".
 - **S, wording:** the `idat` collision depends on layout, not version. Version 1 warns at 23 bytes. Fix the wording in `questions.yaml` and the test.
 - **Nits:** the "Difference 11" comment, and `HEIC_OUTSIDE_MEASURED`.
+
+### Verify round 3 (HANDOFF-178, ⚠ punch list at `8cead98a`)
+
+Fix round 2 is correct. The class is not closed: seven more families outside items are read by ExifTool, and we count nothing (DEC-026 amendment of 2026-12-17). jysf chose (2026-12-17) one pinned representative per family, then stop: verify round 4 is narrow, and SPEC-067 (widened, Canon included) owns the survey.
+
+The shapes to add:
+- `moov-uuid-canon-cmt1`;
+- `moov-uuid-canon-cmt1-beside-exif-item` (a value conflict: ExifTool keeps the outside value);
+- `moov-udta-rmkn`;
+- `meta-keys-location-iso6709` (inside the HEIC's own `meta`);
+- `moov-meta-ilst-xyz` (plain `meta`);
+- `moov-udta-at-xyz`;
+- `moov-udta-loci`;
+- `moov-trak-uuid-spherical-xmp`.
+
+Plus two wording fixes, in `questions.yaml` (the `idat` collision) and in DEC-026.

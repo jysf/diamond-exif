@@ -9,7 +9,7 @@ task:
   cycle: design                    # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
-  complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
+  complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
@@ -102,9 +102,26 @@ This spec's design must survey every place under `moov`, and every `uuid`, from 
 
 **Note for the design:** a packet that holds only GPS reads as `XMP-exif:GPSLatitude` but leaves `Composite:GPSLatitude` empty. Test GPS-only packets directly, rather than relying on CreatorTool presence.
 
+## Widened again at the SPEC-062 verify round 3 (2026-12-17)
+
+HANDOFF-178 found seven more families of places outside items that ExifTool reads in a file it calls HEIC, while we count nothing:
+
+| Family | Where | What ExifTool fills |
+|---|---|---|
+| a. TIFF under `moov` | Canon's `moov/uuid` `85C0B687-820F-11E0-8111-F4CE462B6A48` holding `CMT1`; `moov/udta/RMKN`; `SIGM`; `MVTG` (with an 8-byte header); `moov/trak/udta/RMKN` | all 20 Exif selectors. Beside a real Exif item, ExifTool keeps the outside value. |
+| b. Apple `mdta` key `location.ISO6709` | plain `moov/meta`, `moov/udta/meta`, `moov/trak/meta`, `moov/meco/meta`, `meco/meta`, `moof/meta`, and the HEIC's own top-level `meta` (`keys` + `ilst`) | GPS |
+| c. ItemList `©xyz` | plain `moov/meta`, `moov/trak/meta`, the HEIC's own `meta` | GPS |
+| d. `moov/udta/@xyz` | | GPS |
+| e. 3GPP `moov/udta/loci` | | GPS |
+| f. `moov/trak/uuid` with the SphericalVideoXML UUID | | XMP |
+
+jysf chose (2026-12-17) that this spec covers every place under `moov`, `meco`, `moof` and `uuid`, and inside the HEIC's own `meta`, where ExifTool reads metadata in a HEIC. Canon's CMT boxes are included; the earlier Non-Goal is dropped. SPEC-062 pins one representative per family.
+
+HANDOFF-178's "Survey for SPEC-067" lists the further privacy-relevant fields this design must decide on: QuickTime Make, Model, dates, serial numbers, and OriginalFileName/Path. Its builders are under `/private/tmp/claude-501/spec062-verify3/tools/`. The design should consider a conservative rule as well as locating each place: count a box ExifTool may read as metadata present but unread.
+
 ## Goal
 
-The HEIC reader locates, as regions or counted unread metadata, every place outside items where ExifTool 13.55 reads XMP or GPS:
+The HEIC reader locates, as regions or counted unread metadata, every place outside items where ExifTool 13.55 reads Exif, XMP or GPS (and, by the design's decision, other privacy-relevant fields):
 - a top-level XMP `uuid` box;
 - `moov/udta/XMP_`;
 - `moov/trak/udta/XMP_`;
@@ -115,7 +132,7 @@ It comes with a DEC-025/026 amendment. SPEC-062's pinned exceptions are removed,
 
 ## Non-Goals
 
-- Entering any other `uuid` or `moov` content, such as Canon CR3 `uuid` boxes; that is format dispatch for SPEC-063.
+- Timed metadata read only with ExifTool's `-ee` (`moov/gps `, `udat`, `GPS `, `camm`/`gpmd` streams). It is recorded in the design survey, and the design decides whether to count it.
 - Decoding XMP.
 - The audit wiring itself (SPEC-063).
 
