@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 800000          # L: SPEC-034 (WebP parity, L) took 694,985; HEIC specs ran one size over (SPEC-060 M→L, SPEC-061 L→XL, SPEC-064 S→L); the shapes reuse SPEC-034's apparatus
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-173
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 370515
+      estimated_usd: null
+      duration_minutes: 49
+      recorded_at: 2026-12-16
+      notes: "Build cost from the harness agent result (final task notification): 370,515 subagent tokens, 87 tool uses, 2,889,285 ms (49 min, rounded up). estimated_usd left null."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 370515
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-062: HEIC read parity against ExifTool: sips + ExifTool fixtures (both byte orders, GPS, XMP), code-built ICC, records, comparator rows, divergences, live and replay comparison, replay-and-perturb red-proof (applies the SPEC-031/034 apparatus; the mutated-copy red-proofs are SPEC-065)

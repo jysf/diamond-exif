@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # not estimated: the orchestrator records it from the harness
+  tokens_total: 370515               # not estimated: the orchestrator records it from the harness
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 49
   branch: chore/spec-062-heic-read-parity
   pr: 108
   completed_at: 2026-12-16
-  notes: "tokens_total is null on purpose: the harness reports the agent total to the orchestrator, which records it. No token or duration estimate was made."
-  synced_at: null                  # stamped by `just handback-sync` - do not edit
+  notes: "Build cost from the harness agent result (final task notification): 370,515 subagent tokens, 87 tool uses, 2,889,285 ms (49 min, rounded up). estimated_usd left null."
+  synced_at: 2026-12-16
 ---
 
 # HANDOFF-173: HEIC read parity against ExifTool (SPEC-062) (build)
