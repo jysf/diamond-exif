@@ -2722,8 +2722,9 @@ fn size_rows(v: &mut Vec<Row>) {
     // B2 to B4: a base offset of 40 in a field ExifTool skips and takes as 0,
     // the extent offset 40 lower. ExifTool reads the wrong place and so do we
     // (the base is 0 for us too, DEC-025 amendment as changed at the verify):
-    // neither reads an Artist, and ExifTool says "Invalid EXIF header" where
-    // we record only the nonstandard size.
+    // neither reads an Artist. ExifTool says "Invalid EXIF header"; we record
+    // the nonstandard size and then `ExifOffsetOutOfRange`, the Exif offset
+    // field of those wrong bytes being past the item.
     for (name, id, size) in [
         ("f-b2-base-2-nonzero", "FB2", 2u8),
         ("f-b3-base-1-nonzero", "FB3", 1),
@@ -2733,9 +2734,12 @@ fn size_rows(v: &mut Vec<Row>) {
         cfg.bases = vec![(2, h::wide_n(40, size))];
         v.push(
             Row::new(name, id, size_file(cfg, 40))
-                .issues(vec![Ix::name(NONSTANDARD)])
+                .issues(vec![
+                    Ix::name(NONSTANDARD),
+                    Ix::name("ExifOffsetOutOfRange"),
+                ])
                 .both(&[], &[], &[], 0, 0)
-                .warns(&[("Invalid EXIF header", "none")]),
+                .warns(&[("Invalid EXIF header", "ExifOffsetOutOfRange")]),
         );
     }
     // B5: base_offset_size 12, base 2^88 (does not fit): read as 0, with an

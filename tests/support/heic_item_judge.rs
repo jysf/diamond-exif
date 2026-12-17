@@ -289,10 +289,10 @@ pub fn read_file(path: &std::path::Path, uninit_stderr: bool) -> Result<Reading,
 /// stdout, `-Warning`) and nothing is recorded from them. A row that declares
 /// them (`tolerate_uninit`) may have them; on any other row they fail, and any
 /// other stderr text fails on every row.
-pub fn stray_stderr(stderr: &str, _tolerate_uninit: bool) -> bool {
-    stderr
-        .lines()
-        .any(|l| !l.trim().is_empty() && !l.starts_with("Use of uninitialized value"))
+pub fn stray_stderr(stderr: &str, tolerate_uninit: bool) -> bool {
+    stderr.lines().any(|l| {
+        !l.trim().is_empty() && !(tolerate_uninit && l.starts_with("Use of uninitialized value"))
+    })
 }
 
 /// Write `bytes` to a temp `.heic`, read it, remove it.

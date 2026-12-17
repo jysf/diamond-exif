@@ -868,7 +868,9 @@ impl<'a> Walk<'a> {
         // `offset_size` and `length_size` outside {0, 4, 8} make the `iloc`
         // unusable (ExifTool reads nothing through it either). The base and
         // index sizes are read at any size from 0 to 15 (DEC-025 amendment of
-        // 2026-12-16): one non-halting issue each, base before index.
+        // 2026-12-16): one non-halting issue each, base before index. A base
+        // of a nonstandard size has its bytes read and its value taken as 0;
+        // an index is decoded.
         for &(field, size) in nibbles.iter().take(2) {
             if !matches!(size, 0 | 4 | 8) {
                 self.record(
@@ -960,7 +962,15 @@ impl<'a> Walk<'a> {
             0
         };
         let data_reference_index = cur.uint(2)? as u16;
-        let base_offset = cur.field(sizes.base)?;
+        // The base's bytes are always read, so the entry stays aligned. Its
+        // value is used only at a size of 0, 4 or 8; at any other size it is 0,
+        // as ExifTool takes it (DEC-025 amendment as changed at the verify).
+        let base_field = cur.field(sizes.base)?;
+        let base_offset = if matches!(sizes.base, 0 | 4 | 8) {
+            base_field
+        } else {
+            0
+        };
         let extent_count = cur.uint(2)?;
         let mut extents = Vec::new();
         for _ in 0..extent_count {

@@ -424,12 +424,13 @@ pub enum Error {
 
     /// An `iloc` `base_offset_size` or `index_size` other than 0, 4 or 8
     /// (ISO 14496-12 allows only those). Non-halting, and the locations are
-    /// still read: the field is decoded as that many bytes. One issue per
-    /// such field, `base_offset_size` before `index_size`.
+    /// still read: the field's bytes are read, an index is decoded, and a base
+    /// is taken as 0 (as ExifTool takes it). One issue per such field,
+    /// `base_offset_size` before `index_size`.
     NonstandardIlocFieldSize {
         /// Which field: `"base_offset_size"` or `"index_size"`.
         field: &'static str,
-        /// The size found (1 to 15).
+        /// The size found (1 to 15, not 4 or 8).
         size: u8,
         /// Input offset of the `iloc` box.
         at: usize,

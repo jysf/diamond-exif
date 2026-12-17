@@ -348,6 +348,10 @@
 [IFD0]          Artist                          : Tester
 ## f-b6-base-4-nonzero
 [IFD0]          Artist                          : Tester
+## f-b7-base-2-absolute
+[IFD0]          Artist                          : Tester
+## f-b8-base-12-overflow-absolute
+[IFD0]          Artist                          : Tester
 ## f-x1-base-2-index-2
 [IFD0]          Artist                          : Tester
 ## f-o1-offset-2
