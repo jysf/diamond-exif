@@ -57,7 +57,7 @@ handback:
   branch: chore/spec-065-heic-mutated-copy-red-proofs
   pr: 110
   completed_at: 2026-12-17               # YYYY-MM-DD
-  notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 161318, duration_ms 1033023 (17.22 min, rounded up to 18). Red a0580421, green 0fef01b9, timeline c2e0236b." starts a YAML comment
+  notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 161318, duration_ms 1033023 (17.22 min, rounded up to 18). Red a0580421, green 0fef01b9, timeline c2e0236b."
   synced_at: 2026-12-17
 ---
 
