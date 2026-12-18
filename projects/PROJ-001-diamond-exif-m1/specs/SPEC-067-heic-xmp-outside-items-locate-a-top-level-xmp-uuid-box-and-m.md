@@ -108,10 +108,10 @@ HANDOFF-178 found seven more families of places outside items that ExifTool read
 
 | Family | Where | What ExifTool fills |
 |---|---|---|
-| a. TIFF under `moov` | Canon's `moov/uuid` `85C0B687-820F-11E0-8111-F4CE462B6A48` holding `CMT1`; `moov/udta/RMKN`; `SIGM`; `MVTG` (with an 8-byte header); `moov/trak/udta/RMKN` | all 20 Exif selectors. Beside a real Exif item, ExifTool keeps the outside value. |
+| a. TIFF under `moov` | Canon's `moov/uuid` `85C0B687-820F-11E0-8111-F4CE462B6A48` holding `CMT1`; `moov/udta/RMKN`; `SIGM`; `MVTG` (with an 8-byte header); `moov/trak/udta/RMKN` | all 20 Exif selectors. Beside a real Exif item, ExifTool takes the outside value for 16 selectors and keeps the item's for the four first-block-wins ones (measured at the SPEC-062 verify round 4). |
 | b. Apple `mdta` key `location.ISO6709` | plain `moov/meta`, `moov/udta/meta`, `moov/trak/meta`, `moov/meco/meta`, `meco/meta`, `moof/meta`, and the HEIC's own top-level `meta` (`keys` + `ilst`) | GPS |
 | c. ItemList `©xyz` | plain `moov/meta`, `moov/trak/meta`, the HEIC's own `meta` | GPS |
-| d. `moov/udta/@xyz` | | GPS |
+| d. `moov/udta/@xyz` | | only the raw string as `Composite:GPSLatitude`, no longitude (as built with a length and language header; whether a well-formed atom gives the pair is for this design) |
 | e. 3GPP `moov/udta/loci` | | GPS |
 | f. `moov/trak/uuid` with the SphericalVideoXML UUID | | XMP |
 

@@ -1120,11 +1120,10 @@ fn a_divergence_that_stops_being_one_fails() {
 
 /// Reads-less is always counted: for every pinned divergence where ExifTool reads
 /// a selector we do not (or reads another value), `unread_items()` is not zero on
-/// our reading. The exceptions are the named [`UNCOUNTED`] ones: SPEC-066's
-/// TIFF-engine gap, and SPEC-067's XMP and QuickTime GPS outside the items (a
-/// top-level `uuid`, `moov/udta/XMP_`, `moov/trak/udta/XMP_`, `moov/udta/©xyz`
-/// and `moov/udta/meta/ilst/©xyz`). The other direction: where we read more, ExifTool reads
-/// nothing for that selector.
+/// our reading. The exceptions are the named [`UNCOUNTED`] ones, each beside the
+/// spec that removes it: SPEC-066's TIFF-engine gap, and SPEC-067's Exif, XMP and
+/// GPS outside the items (see the table for the places). The other direction:
+/// where we read more, ExifTool reads nothing for that selector.
 #[test]
 fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
     let (mut less, mut more, mut gap) = (0usize, 0usize, 0usize);

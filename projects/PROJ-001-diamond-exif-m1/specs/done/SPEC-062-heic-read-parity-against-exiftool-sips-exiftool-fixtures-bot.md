@@ -6,19 +6,19 @@
 task:
   id: SPEC-062
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: XL            # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -139,10 +139,31 @@ cost:
       duration_minutes: 29
       recorded_at: 2026-12-17
       notes: "Fix round 3 cost from the harness agent result (final task notification): 181,281 subagent tokens, 54 tool uses, 1,690,455 ms (29 min, rounded up). The builder reported a non-empty src/fuzz diff against origin/main; the orchestrator re-checked after git fetch and both the tip and merge-base diffs are empty (stale ref). estimated_usd left null."
+    - cycle: verify
+      handoff: HANDOFF-180
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 156787
+      estimated_usd: null
+      duration_minutes: 16
+      recorded_at: 2026-12-17
+      notes: "Verify round 4 cost from the harness agent result (final task notification): 156,787 subagent tokens, 56 tool uses, 920,502 ms (16 min, rounded up). Punch list: 3 S, wording only; the architect fixed them in the ship commit (DEC-026, SPEC-067 frame, two test-file comments) and checked them with cargo fmt --check, just lint and the heic_oracle tests. estimated_usd left null."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-17
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-020's orchestration cost at its close)."
   totals:
-    tokens_total: 1669631
+    tokens_total: 1826418
     estimated_usd: 0.00
-    session_count: 7
+    session_count: 9
+shipped_at: 2026-12-17
 ---
 
 # SPEC-062: HEIC read parity against ExifTool: sips + ExifTool fixtures (both byte orders, GPS, XMP), code-built ICC, records, comparator rows, divergences, live and replay comparison, replay-and-perturb red-proof (applies the SPEC-031/034 apparatus; the mutated-copy red-proofs are SPEC-065)
@@ -359,3 +380,29 @@ The shapes to add:
 - `moov-trak-uuid-spherical-xmp`.
 
 Plus two wording fixes, in `questions.yaml` (the `idat` collision) and in DEC-026.
+
+## Reflection
+
+*Appended during **ship**. Three questions, short answers.*
+
+1. **What would I do differently next time?**
+   — Survey at design every place where the oracle reads metadata, not only the items. The design measured the item paths well: the header variants, ICC, XMP and seeds all held. But ExifTool reads a HEIC as QuickTime, so `moov`, `uuid` and the HEIC's own `meta` (`keys`/`ilst`) are metadata places too. Verify rounds 1 to 3 each found new ones:
+   - round 1: XMP in a top-level `uuid` and in `udta`;
+   - round 2: `©xyz` GPS, and XMP in `trak`;
+   - round 3: seven families, including a full TIFF in Canon's `CMT1`.
+
+   That cost three extra fix-and-verify cycles. jysf stopped it after round 3 with one pin per family, and moved the survey to SPEC-067. The spec was designed L, with an estimate of 800,000 tokens. It took 1,826,418 over 8 metered sessions (4 builds, 4 verifies), about 2.3 times the estimate: XL.
+
+2. **Does any template, constraint, or decision need updating?**
+   — These are accepted on merge:
+   - DEC-026's amendment of 2026-12-17: the reads-more shape, the `idat` collision as layout-dependent, and the places outside items;
+   - DEC-025's note on walker containers.
+
+   SPEC-067 is widened to L and owns every place outside items, Canon's included, before SPEC-063.
+
+   For the STAGE-020 close's signals walk:
+   - **New candidate, N=1:** a parity spec surveys where the oracle reads, not only where the format puts metadata. It is a sibling of "measure both writer layouts" (N=1).
+   - **The last verify's punch list was wording only (3 S).** The architect fixed it in the ship commit and checked it with fmt, lint and the `heic_oracle` tests (53 passed), rather than run a fifth verify. `verify_rounds` records all four punch lists as they were.
+
+3. **Is there a follow-up spec to write now?**
+   — SPEC-067's design is next. It starts from HANDOFF-178's survey and HANDOFF-180's corrections: the split beside an Exif item, and `@xyz` as built. After it come SPEC-065, SPEC-063 and SPEC-066.
