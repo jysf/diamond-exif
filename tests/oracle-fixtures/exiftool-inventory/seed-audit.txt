@@ -108,6 +108,20 @@ GPS	0x0001	GPSLatitudeRef
 ## jpeg-app1-len-2
 ## jpeg-app1-len-ffff
 ## jpeg-app1-past-eof
+## jpeg-c2pa
+JUMBF	-	JUMDType
+JUMBF	-	JUMDToggles
+JUMBF	-	JUMDLabel
+JUMBF	-	JUMDType
+JUMBF	-	JUMDToggles
+JUMBF	-	JUMDLabel
+## jpeg-c2pa-split
+JUMBF	-	JUMDType
+JUMBF	-	JUMDToggles
+JUMBF	-	JUMDLabel
+JUMBF	-	JUMDType
+JUMBF	-	JUMDToggles
+JUMBF	-	JUMDLabel
 ## jpeg-exif-after-scan
 ## jpeg-exif-and-xmp
 ## jpeg-exif-bad-tiff

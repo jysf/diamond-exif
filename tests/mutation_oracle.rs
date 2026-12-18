@@ -1723,13 +1723,15 @@ fn inventory_probe_control_run_is_clean_before_every_mutant() {
     // 186 + the 8 JFIF seeds of SPEC-040 (their audit copies add no new content)
     // + the 8 hand-built shapes of SPEC-066 (the four `tiff_ifd` seeds repeat the
     // bare TIFF ones byte for byte).
-    assert_eq!(distinct.len(), 202);
+    // SPEC-068: + the two JPEG C2PA audit seeds (the PNG and WebP ones are in the
+    // `png-webp` corpus, which the probe does not run).
+    assert_eq!(distinct.len(), 204);
     let keys: Vec<String> = distinct
         .iter()
         .filter(|d| !inventory_corpus::is_not_run(d))
         .map(|d| d.canonical.key())
         .collect();
-    assert_eq!(keys.len(), 201);
+    assert_eq!(keys.len(), 203);
     let refs: Vec<&str> = keys.iter().map(String::as_str).collect();
     assert_inventory_control("inventory-all", &refs);
     // The mutants' inputs are among them.

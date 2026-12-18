@@ -131,7 +131,8 @@ fn audit_never_panics_on_every_committed_seed() {
     // SPEC-033: 87 + 17 audit seeds, plus the 72 PNG and 56 WebP copies (53 + the three RIFF-chunk seeds).
     // SPEC-040: eight JFIF seeds each in `jpeg_segments` and in `audit`.
     // SPEC-063: and the 225 HEIC copies.
-    assert_eq!(seen, [36, 37 + 8 + 17, 91 + 8 + 17 + 72 + 56 + 225]);
+    // SPEC-068: and the four C2PA seeds (`jpeg-c2pa`, `jpeg-c2pa-split`, `png-c2pa`, `webp-c2pa`).
+    assert_eq!(seen, [36, 37 + 8 + 17, 91 + 8 + 17 + 72 + 56 + 225 + 4]);
 }
 
 // ── SPEC-013, carried from the SPEC-012 verify (HANDOFF-024 F2/F3/F4) ───────

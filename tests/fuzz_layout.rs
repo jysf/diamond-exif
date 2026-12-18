@@ -1518,6 +1518,10 @@ fn audit_seeds_are_committed_and_have_the_shapes_they_claim() {
         assert_eq!(audit_seed(&format!("heic-{n}")), old, "heic-{n} is a copy");
         want.push(format!("heic-{n}"));
     }
+    // SPEC-068: the SPEC-059 C2PA fixtures `jpeg-c2pa`, `jpeg-split` (a store split
+    // over two APP11 segments), `png-c2pa` and `webp-c2pa`, byte for byte (checked
+    // by `tests/c2pa_oracle.rs`).
+    want.extend(["jpeg-c2pa", "jpeg-c2pa-split", "png-c2pa", "webp-c2pa"].map(String::from));
     want.sort();
     assert_eq!(
         names, want,
@@ -1706,8 +1710,8 @@ fn audit_harness_holds_on_every_seed_and_degenerate_inputs() {
     }
     assert_eq!(
         seen,
-        91 + 8 + 17 + 72 + 56 + 225,
-        "36 TIFF + 37 JPEG + 8 SPEC-040 JFIF + 18 new + 17 SPEC-019 shapes + 72 PNG + 56 WebP + 225 HEIC"
+        91 + 8 + 17 + 72 + 56 + 225 + 4,
+        "36 TIFF + 37 JPEG + 8 SPEC-040 JFIF + 18 new + 17 SPEC-019 shapes + 72 PNG + 56 WebP + 225 HEIC + 4 SPEC-068 C2PA"
     );
     for data in audit_degenerate_inputs() {
         audit_invariants::check(&data);
@@ -2863,7 +2867,8 @@ fn tiff_harness_entry_budget_invariants_hold_on_every_seed() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 36 + 91 + 8 + 17 + 72 + 56 + 225);
+    // SPEC-068: + the four C2PA audit seeds.
+    assert_eq!(seen, 36 + 91 + 8 + 17 + 72 + 56 + 225 + 4);
     // The degenerate inputs too, and the generated big inventory.
     for data in audit_degenerate_inputs() {
         entry_budget_invariants::check_input(&data);
@@ -3342,7 +3347,11 @@ fn preview_guards_hold_on_every_seed_and_degenerate_inputs() {
             inputs.push((path.display().to_string(), data));
         }
     }
-    assert_eq!(inputs.len(), 36 + 37 + 8 + 91 + 8 + 17 + 17 + 72 + 56 + 225);
+    // SPEC-068: + the four C2PA audit seeds.
+    assert_eq!(
+        inputs.len(),
+        36 + 37 + 8 + 91 + 8 + 17 + 17 + 72 + 56 + 225 + 4
+    );
     for (i, d) in audit_degenerate_inputs().into_iter().enumerate() {
         inputs.push((format!("degenerate {i}"), d));
     }

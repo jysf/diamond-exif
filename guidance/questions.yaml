@@ -2007,6 +2007,8 @@ questions:
       harness model (fuzz/shared/audit_invariants.rs) knows `C2pa`, and tests/c2pa_oracle.rs runs that
       harness over all 15 fixtures. Option A: add the seeds in a follow-up spec that also re-records and
       re-pins. Option B: allow it here.
+      SPEC-068 (2026-12-18) added the seeds: `jpeg-c2pa`, `jpeg-c2pa-split`, `png-c2pa` and `webp-c2pa`
+      in fuzz/seeds/audit, the inventory records re-recorded (additions only) and 13 pins re-pinned.
 
   - id: heic-icc-profile-not-validated
     question: "ExifTool 13.55 prints ICC-header tags only for a colr profile it can validate; exif-core locates every non-empty colr prof or rICC and never validates the profile (DEC-026): is locating enough?"

@@ -274,6 +274,9 @@ fn existing_records_and_seeds_are_byte_identical() {
     new_audit.extend(shape_refs.iter().copied());
     let jfif_audit: Vec<String> = JFIF_SEEDS.iter().map(|n| format!("jpeg-{n}")).collect();
     new_audit.extend(jfif_audit.iter().map(String::as_str));
+    // SPEC-068: the two JPEG C2PA seeds (the `png-c2pa` and `webp-c2pa` seeds are
+    // filtered out above with the other `png-*` and `webp-*` names).
+    new_audit.extend(["jpeg-c2pa", "jpeg-c2pa-split"]);
     check_dir("fuzz/seeds/audit", &OLD_AUDIT_SEEDS, &new_audit);
 }
 
