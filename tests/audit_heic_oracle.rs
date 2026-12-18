@@ -235,7 +235,7 @@ const READS_MORE: &[Pin] = &[
     Pin {
         input: "heic-canon-cmt4-only",
         categories: "gps",
-        why: "ExifTool reads Canon's CMT4 (a TIFF whose root IFD holds GPS tags) inside a moov/uuid and prints Composite GPS; the audit counts the box (a failed block, OtherSegment) and does not decode it (question heic-quicktime-boxes-counted-not-read).",
+        why: "ExifTool reads Canon's CMT4 (a TIFF whose root IFD holds GPS tags) inside a moov/uuid and prints Composite GPS; the audit counts the box (a failed block, OtherSegment) and does not decode it (question heic-quicktime-exif-outside-items).",
     },
     Pin {
         input: "heic-exif-17-items-gps-last",
@@ -313,7 +313,7 @@ const LOCATES_MORE: &[Pin] = &[
     Pin {
         input: "heic-file-sips-exif-xmp",
         categories: "xmp",
-        why: "ExifTool parses the XMP packet and prints no CreatorTool for this one; the audit locates a non-empty XMP item (located, not valid; question heic-xmp-content-not-parsed).",
+        why: "ExifTool parses the XMP packet (it prints XMP-dc:Creator and XMP-x:XMPToolkit) and the packet has no CreatorTool, so the selector is absent; the audit locates the non-empty XMP item, a selector gap and not an invalid packet (question heic-xmp-content-not-parsed).",
     },
     Pin {
         input: "heic-icc-header-only",
@@ -348,7 +348,7 @@ const LOCATES_MORE: &[Pin] = &[
     Pin {
         input: "heic-moov-trak-udta-rmkn",
         categories: "gps",
-        why: "ExifTool prints the GPS of a TIFF in moov/trak/udta/RMKN as Track1:GPS* tags and no Composite GPS; exif-core locates the box as a plain TIFF and reads its GPS IFD (the HEIC_QT_TRAK_RMKN divergence).",
+        why: "ExifTool prints the GPS of a TIFF in moov/trak/udta/RMKN as Track1:GPS* tags and prints Composite:GPSPosition but no Composite:GPSLatitude or GPSLongitude selector; exif-core locates the box as a plain TIFF and reads its GPS IFD (the HEIC_QT_TRAK_RMKN divergence).",
     },
     Pin {
         input: "heic-moov-trak-xyz",
@@ -373,12 +373,12 @@ const LOCATES_MORE: &[Pin] = &[
     Pin {
         input: "heic-xmp-cut-to-40",
         categories: "xmp",
-        why: "ExifTool parses the XMP packet and prints no CreatorTool for this one; the audit locates a non-empty XMP item (located, not valid; question heic-xmp-content-not-parsed).",
+        why: "ExifTool warns Empty XMP for this packet and prints no XMP tag at all; the audit locates the non-empty XMP item and never parses it (question heic-xmp-content-not-parsed).",
     },
     Pin {
         input: "heic-xmp-garbage",
         categories: "xmp",
-        why: "ExifTool parses the XMP packet and prints no CreatorTool for this one; the audit locates a non-empty XMP item (located, not valid; question heic-xmp-content-not-parsed).",
+        why: "ExifTool warns Empty XMP for this packet and prints no XMP tag at all; the audit locates the non-empty XMP item and never parses it (question heic-xmp-content-not-parsed).",
     },
 ];
 

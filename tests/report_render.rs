@@ -304,7 +304,8 @@ fn a_heic_report_in_all_three_formats() {
     let csv = render(Format::Csv, &files, &opts);
     assert!(csv.contains("not_strippable"));
     assert!(csv.contains("heic"));
-    // The split item's tags are listed, and none has a value.
+    // The split item's tags are listed (its values are not asserted here:
+    // `a_joined_exif_block_has_its_tags_and_no_values` in `audit_heic.rs`).
     assert!(csv.contains("camera_model") && csv.contains("gps"), "{csv}");
 }
 

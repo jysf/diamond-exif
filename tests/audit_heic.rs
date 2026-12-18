@@ -286,10 +286,12 @@ fn a_counted_box_is_a_carrier_under_its_box_type_category() {
     assert_eq!(a.health().failed_blocks, 1);
     assert!(!a.health().clean);
 
-    // Canon's `CMT2` and `CMT4` sit inside a `uuid` payload, which the walker
-    // does not record box by box: each is still an item with its payload, placed
-    // at the `uuid` that holds it, and `OtherSegment` (ExifTool reads Exif and
-    // GPS from them; the audit does not decode them).
+    // Canon's `CMT2` and `CMT4` sit inside a `uuid` payload: the reader counts
+    // the `uuid` itself for each (so the item's offset and segment are the
+    // `uuid`'s; this fixture's two items are one `uuid`, counted twice),
+    // each with its payload, `OtherSegment` (ExifTool reads Exif and GPS from
+    // them; the audit does not decode them). `CMT1` differs: the reader finds
+    // its enclosing `uuid` by walking up from the box.
     let bytes = fixture("heic-canon-cmt2-only");
     let a = audit(&bytes);
     let heic = Heic::parse(&bytes).unwrap();
