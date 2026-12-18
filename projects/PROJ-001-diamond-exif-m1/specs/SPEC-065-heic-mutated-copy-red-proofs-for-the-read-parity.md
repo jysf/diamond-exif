@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 450000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-185
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 161318
+      estimated_usd: null
+      duration_minutes: 18
+      recorded_at: 2026-12-17
+      notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 161318, duration_ms 1033023 (17.22 min, rounded up to 18). Red a0580421, green 0fef01b9, timeline c2e0236b."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 161318
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-065: HEIC mutated-copy red-proofs for the read parity
