@@ -25,9 +25,10 @@ mod oracle_webp;
 #[path = "support/tools.rs"]
 mod tools;
 
-// The audit fuzz harness's independent model, run over the fixtures. The
-// `audit` seed directory is pinned by the inventory and budget records, which
-// SPEC-059 must not change, so the C2PA shapes are checked here, not as seeds.
+// The audit fuzz harness's independent model, run over the fixtures. SPEC-068
+// added four of them (`jpeg-c2pa`, `jpeg-split`, `png-c2pa`, `webp-c2pa`) to the
+// `audit` seed directory too; SPEC-059 could not, as the inventory and budget
+// records pin that directory.
 include!("../fuzz/shared/audit_invariants.rs");
 
 use std::sync::OnceLock;

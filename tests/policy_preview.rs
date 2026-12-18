@@ -475,7 +475,8 @@ fn nesting_holds_on_every_committed_seed_for_every_preset() {
     // plus the 17 SPEC-019 `shape-*` seeds in each of the last two.
     // SPEC-032 adds the 72 PNG and 53 WebP copies and five new audit shapes.
     // SPEC-040: eight JFIF seeds each in `jpeg_segments` and in `audit`.
-    assert_eq!(seen, [36, 37 + 8 + 17, 91 + 8 + 17 + 72 + 56 + 225]);
+    // SPEC-068: and the four C2PA seeds (`jpeg-c2pa`, `jpeg-c2pa-split`, `png-c2pa`, `webp-c2pa`).
+    assert_eq!(seen, [36, 37 + 8 + 17, 91 + 8 + 17 + 72 + 56 + 225 + 4]);
     let mut with_findings = 0usize;
     for (name, data) in &seeds {
         let a = audit(data);
