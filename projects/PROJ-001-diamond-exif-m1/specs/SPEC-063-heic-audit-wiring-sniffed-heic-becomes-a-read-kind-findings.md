@@ -89,10 +89,20 @@ cost:
       duration_minutes: 30
       recorded_at: 2026-12-18
       notes: "Verified at 538e71ee. Orchestrator recorded tokens_total 218,382 and duration 30 min (1,742,485 ms rounded up) from the final task-notification usage. Punch list: 3 S."
+    - cycle: build
+      handoff: HANDOFF-189
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 161203
+      estimated_usd: null
+      duration_minutes: 21
+      recorded_at: 2026-12-18
+      notes: "Orchestrator recorded tokens_total 161,203 and duration 21 min (1,231,580 ms rounded up) from the final task-notification usage. P1 red is a text check on the model arm; heic-xmp-cut-to-40 and heic-xmp-garbage reasons worded from live ExifTool (Empty XMP)."
   totals:
-    tokens_total: 386130
+    tokens_total: 547333
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-063: HEIC audit wiring: `Sniffed::Heic` becomes a read kind; findings, inventory, preview and writer refusal naming M1's read-only rule; renderers, CLI, fuzz seeds, README

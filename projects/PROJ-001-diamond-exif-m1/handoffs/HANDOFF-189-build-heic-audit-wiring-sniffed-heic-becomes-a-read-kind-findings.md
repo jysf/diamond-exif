@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null               # the orchestrator records it (handoff Return Criteria 1)
+  tokens_total: 161203         # the orchestrator records it (handoff Return Criteria 1)
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 21
   branch: chore/spec-063-heic-audit-wiring
   pr: 111
   completed_at: 2026-12-18
-  notes: "Tokens and duration are recorded by the orchestrator, as the handoff says."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Orchestrator recorded tokens_total 161,203 and duration 21 min (1,231,580 ms rounded up) from the final task-notification usage. P1 red is a text check on the model arm; heic-xmp-cut-to-40 and heic-xmp-garbage reasons worded from live ExifTool (Empty XMP)."
+  synced_at: 2026-12-18
 ---
 
 # HANDOFF-189: HEIC audit wiring, verify round 1 punch list (SPEC-063) (build, fix round 1)
