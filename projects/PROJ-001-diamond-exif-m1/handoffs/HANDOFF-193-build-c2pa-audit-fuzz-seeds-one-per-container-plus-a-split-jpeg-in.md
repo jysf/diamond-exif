@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                    # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 142682             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 36
   branch: chore/spec-068-c2pa-audit-seeds
   pr: 113
   completed_at: 2026-12-18               # YYYY-MM-DD
-  notes: "tokens_total left null: the orchestrator records it, per the handoff. See Handback for two measured observations (budget_oracle takes 2 names not 4; the inventory replay is set-based)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 142682, duration_ms 2155890 (35.9 min, rounded up to 36). pr is null per the handoff; PR #113 is already open on this branch and was not touched."
+  synced_at: 2026-12-18
 ---
 
 # HANDOFF-193: C2PA audit fuzz seeds, one per container plus a split JPEG (SPEC-068) (build)

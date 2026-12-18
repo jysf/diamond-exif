@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 250000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-193
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 142682
+      estimated_usd: null
+      duration_minutes: 36
+      recorded_at: 2026-12-18
+      notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 142682, duration_ms 2155890 (35.9 min, rounded up to 36). pr is null per the handoff; PR #113 is already open on this branch and was not touched."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 142682
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-068: C2PA audit fuzz seeds: one per container plus a split JPEG, inventory and budget records re-pinned
