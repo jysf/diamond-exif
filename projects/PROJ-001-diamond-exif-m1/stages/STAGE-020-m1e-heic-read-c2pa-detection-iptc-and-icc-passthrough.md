@@ -99,7 +99,7 @@ Order: the two independent small specs first, then the HEIC chain, one spec at a
 - [x] SPEC-063 (shipped on 2026-12-18) — [L] HEIC audit wiring: `Sniffed::Heic` becomes a read kind; findings, inventory, preview and writer refusal naming M1's read-only rule; renderers, CLI, fuzz seeds, README. From the SPEC-061 ship: `HeicMetadata::unread_items()` > 0, and a walker halt (`TooManyBoxes`/`TooManyItems`), count as metadata present but unread, so an audit never calls such a file clean
 - [x] SPEC-066 (shipped on 2026-12-18) — [M] TIFF engine: an IFD whose table ends at the data end with 0 or 2 bytes of its next-IFD word is read and flagged (new non-halting NextIfdPointerMissing issue), as ExifTool 13.55 reads it in TIFF, JPEG, PNG, WebP and HEIC; 1 or 3 bytes stay a failure; writer unchanged (refuses unclean blocks). DEC-001 amendment; jysf chose "Read and flag" (2026-12-18)
 
-- [ ] (not yet created) — [S] C2PA audit fuzz seeds: one C2PA seed per container plus a split JPEG in `fuzz/seeds/audit`; re-record and re-pin the inventory and budget records that corpus feeds; optionally an oracle fixture `Z` 1, 3, 2 with the rest. jysf chose a follow-up spec at the SPEC-059 verify (2026-12-08, `spec-059-audit-seeds-vs-pinned-records`). Not counted until `just new-spec` creates it.
+- [ ] SPEC-068 (build) — [S] C2PA audit fuzz seeds: `jpeg-c2pa`, `jpeg-c2pa-split`, `png-c2pa`, `webp-c2pa` in `fuzz/seeds/audit` (byte for byte the SPEC-059 fixtures); inventory records re-recorded (additions only) and 13 pins updated. jysf chose a follow-up spec at the SPEC-059 verify (2026-12-08, `spec-059-audit-seeds-vs-pinned-records`); the optional `Z` 1, 3, 2 fixture already exists (`jpeg-split-z-out-of-order`).
 **Count:** 10 shipped / 1 active / 0 pending
 
 ## Design Notes
