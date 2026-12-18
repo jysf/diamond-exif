@@ -586,7 +586,8 @@ pub enum Error {
     /// A HEIC `Exif` item after `cap` Exif blocks have parsed (DEC-026,
     /// difference 9). It is not resolved and gets no block, so the audit can
     /// tell Exif present but unread from Exif read. It replaces the item's
-    /// `ExtraExif`.
+    /// `ExtraExif`. `item_id` is 0 for a TIFF in a box outside the items
+    /// (SPEC-067), which has no ID.
     TooManyExifBlocks {
         /// The item.
         item_id: u32,

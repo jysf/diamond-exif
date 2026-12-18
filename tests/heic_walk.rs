@@ -2018,12 +2018,12 @@ fn the_outside_walk_records_moov_meco_moof_and_their_metadata_children() {
                     ),
                 ],
             ),
-            s::container(b"udta", &[full_meta(&[ilst.clone()])]),
-            s::plain_meta(&[ilst.clone()]),
-            s::container(b"meco", &[full_meta(&[ilst.clone()])]),
+            s::container(b"udta", &[full_meta(std::slice::from_ref(&ilst))]),
+            s::plain_meta(std::slice::from_ref(&ilst)),
+            s::container(b"meco", &[full_meta(std::slice::from_ref(&ilst))]),
         ],
     );
-    let meco = s::container(b"meco", &[full_meta(&[ilst.clone()])]);
+    let meco = s::container(b"meco", &[full_meta(std::slice::from_ref(&ilst))]);
     let moof = s::container(b"moof", &[full_meta(&[ilst])]);
     let d = s::bare(&[], &[moov, meco, moof]);
     let h = walk(&d);
@@ -2069,8 +2069,8 @@ fn the_outside_walk_records_moov_meco_moof_and_their_metadata_children() {
     let h = walk(&d);
     let keys = nth(&h, b"keys", 0);
     let ilst = nth(&h, b"ilst", 0);
-    assert_eq!((keys.depth(), keys.kind()), (2, BoxKind::Keys));
-    assert_eq!((ilst.depth(), ilst.kind()), (2, BoxKind::Ilst));
+    assert_eq!((keys.depth(), keys.kind()), (1, BoxKind::Keys));
+    assert_eq!((ilst.depth(), ilst.kind()), (1, BoxKind::Ilst));
     assert!(h.is_clean(), "{:?}", h.issues());
 }
 

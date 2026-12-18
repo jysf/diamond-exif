@@ -2126,6 +2126,13 @@ questions:
       SPEC-067 (widened to every place outside the items; jysf, 2026-12-17: one pinned shape per
       family, then stop).
 
+      SPEC-067 build (HANDOFF-181): RESOLVED IN CODE, no entry remains. Every place above is located:
+      a top-level uuid with the XMP UUID, moov/udta/XMP_, moov/trak/udta/XMP_ and a moov/trak/uuid
+      with the SphericalVideoXML UUID are HeicRegion::XmpBox regions, in file order with the XMP items.
+      The four heic-uuid-xmp, heic-moov-udta-xmp, heic-moov-trak-udta-xmp and
+      heic-moov-trak-uuid-spherical-xmp entries and their UNCOUNTED rows are gone, and the
+      readings agree with ExifTool. Left open for the architect to mark resolved.
+
   - id: heic-quicktime-gps-outside-items
     question: "ExifTool 13.55 reads GPS from the QuickTime atom moov/udta/©xyz and from moov/udta/meta/ilst/©xyz of a HEIC; exif-core locates nothing under moov. SPEC-067 is to locate both: confirm the places."
     priority: medium
@@ -2159,6 +2166,13 @@ questions:
       language bytes, then +37.4175-122.1000/) as Composite:GPSLatitude and nothing for the
       longitude, so it has one entry, on the latitude. The record wins.
 
+      SPEC-067 build (HANDOFF-181): NARROWED. No QuickTime atom is decoded (the DEC-025 amendment of
+      2026-12-17): each box that holds GPS is counted as present but unread (unread_boxes(), one
+      UnreadMetadataBox issue), so the GPS divergences stay pinned, now as counted reads-less
+      divergences, and the UNCOUNTED rows are gone. The selectors are the same exact ones as above
+      (heic-moov-udta-at-xyz-raw, the raw-text form of @xyz, is a new fixture: ExifTool prints both
+      selectors for it, so it has two entries, where the length-and-language form has one).
+
   - id: heic-quicktime-exif-outside-items
     question: "ExifTool 13.55 reads a TIFF from Canon's moov/uuid CMT1 box and from moov/udta/RMKN of a HEIC as the file's Exif; exif-core locates no Exif block under moov. SPEC-067 is to locate them and decide which value an audit reports beside an Exif item: confirm the places and the rule."
     priority: medium
@@ -2188,6 +2202,16 @@ questions:
       ExifTool. SPEC-067 locates the boxes and removes all 56 entries. Pinned in
       KNOWN_DIVERGENCES. jysf chose on 2026-12-17 one pinned shape per family, then stop; the
       full survey (Canon CMT2 to CMT4, the other udta atoms) belongs to SPEC-067's design.
+
+      SPEC-067 build (HANDOFF-181): NARROWED. The plain TIFFs are located (Canon's CMT1 in a
+      moov/uuid, RMKN and SIGM in a udta) and read as Exif blocks beside the items in file order, so
+      the 56 entries above are gone and the values agree with ExifTool, including beside an Exif item
+      (the four first-block-wins selectors are the first block's, the other 16 the last's: the harness
+      model, now over item and outside blocks together). What stays pinned is what we count and do not
+      read, as exact selectors: CMT2 (FNumber, ISO, DateTimeOriginal), CMT4 (the GPS pair), MVTG (the
+      ten IFD0 selectors), CMT1 beside CMT2 and CMT4 (four value conflicts: ISO, DateTimeOriginal and
+      the GPS pair, because the later boxes win in ExifTool), and one reads-more pair
+      (heic-moov-trak-udta-rmkn: ExifTool does not read the GPS of an RMKN in a trak, we do).
 
   - id: heic-exiftool-idat-address-collision
     question: "ExifTool 13.55 warns 'ExifIFD pointer references previous EXIF directory' and skips the ExifIFD of an Exif item in the second of two idat boxes, at some layouts (iloc v2 with a 17-byte first idat, iloc v1 with 23); exif-core reads it. Keep the over-read?"

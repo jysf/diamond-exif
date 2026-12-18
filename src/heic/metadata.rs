@@ -12,7 +12,7 @@ use core::ops::Range;
 use crate::error::Error;
 use crate::tiff::{Container, ParseIssue};
 
-use super::{Heic, HeicIssue, ItemInfo, Meta, MAX_HEIC_ISSUES};
+use super::{Heic, HeicIssue, ItemInfo, Meta, Outside, MAX_HEIC_ISSUES};
 
 /// Most `Exif` blocks whose TIFF parsed that are read from one HEIC file. Once
 /// that many have parsed, a later `Exif` item is not resolved: it gets an
@@ -196,18 +196,22 @@ impl<'a> HeicMetadata<'a> {
         &self.heic
     }
 
-    /// One block per `Exif` item read, in `meta` then item-ID order.
+    /// One block per `Exif` item read, and per plain TIFF in a box outside the
+    /// items (SPEC-067), in file order: an item sits at its `meta`'s offset,
+    /// the items of one `meta` by item ID.
     pub fn exif_blocks(&self) -> &[HeicExifBlock<'a>] {
         &self.exif_blocks
     }
 
-    /// The primary Exif: the first block whose TIFF parsed.
+    /// The primary Exif: the first block whose TIFF parsed, in file order (an
+    /// item or a box outside the items).
     pub fn exif(&self) -> Option<&Container<'a>> {
         self.exif_blocks.iter().find_map(|b| b.container().ok())
     }
 
-    /// The located regions: per `meta`, the XMP items in ID order, then the
-    /// ICC profiles in box order.
+    /// The located regions in file order: per `meta`, the XMP items in ID
+    /// order, then the ICC profiles in box order, with the XMP packets of the
+    /// boxes outside the items (SPEC-067) at their own offsets.
     pub fn regions(&self) -> &[HeicRegion<'a>] {
         &self.regions
     }
@@ -322,6 +326,37 @@ enum Pending<'a> {
         encoding: Option<&'a [u8]>,
     },
     Icc(HeicRegion<'a>),
+    /// A TIFF in a box outside the items (SPEC-067).
+    BoxExif {
+        offset: usize,
+        box_type: [u8; 4],
+        data_at: usize,
+        data: &'a [u8],
+    },
+    /// An XMP packet in a box outside the items (SPEC-067).
+    BoxXmp {
+        offset: usize,
+        box_type: [u8; 4],
+        data: &'a [u8],
+    },
+}
+
+impl Pending<'_> {
+    /// The input offset that places it in file order: an item and a profile sit
+    /// at their `meta`'s offset, an outside box at its own.
+    fn position(&self, heic: &Heic<'_>) -> usize {
+        let of_meta = |meta: usize| {
+            heic.metas()
+                .get(meta)
+                .and_then(|m| heic.boxes().get(m.box_index()))
+                .map_or(0, |b| b.offset())
+        };
+        match self {
+            Pending::Exif { meta, .. } | Pending::Xmp { meta, .. } => of_meta(*meta),
+            Pending::Icc(r) => r.meta().map_or(0, of_meta),
+            Pending::BoxExif { offset, .. } | Pending::BoxXmp { offset, .. } => *offset,
+        }
+    }
 }
 
 /// One item, decided in two passes and reported in order.
@@ -363,6 +398,8 @@ struct Plan<'a> {
     parsed: usize,
     /// Items refused by the block cap or the join budget.
     unread: usize,
+    /// Metadata boxes outside the items that are present and not read.
+    unread_boxes: usize,
 }
 
 /// The first four bytes of a TIFF header, either order.
@@ -389,6 +426,7 @@ impl<'a> Plan<'a> {
             exif_seen: 0,
             parsed: 0,
             unread: 0,
+            unread_boxes: 0,
         }
     }
 
@@ -497,6 +535,58 @@ impl<'a> Plan<'a> {
                     if let Some(meta) = heic.metas().get(index) {
                         self.icc(heic, index, meta);
                     }
+                }
+            }
+        }
+        self.outside(heic);
+    }
+
+    /// The boxes outside the items, in file order, after every item (so the
+    /// block cap is spent on items first, then on these in order).
+    fn outside(&mut self, heic: &Heic<'a>) {
+        for o in heic.outside() {
+            match *o {
+                Outside::Tiff {
+                    offset,
+                    box_type,
+                    data_at,
+                    data,
+                } => {
+                    if self.parsed < MAX_HEIC_EXIF_BLOCKS {
+                        if Container::parse(data).is_ok() {
+                            self.parsed = self.parsed.saturating_add(1);
+                        }
+                        self.pending.push(Pending::BoxExif {
+                            offset,
+                            box_type,
+                            data_at,
+                            data,
+                        });
+                    } else {
+                        // Refused by the cap, as an item is; there is no item ID.
+                        self.unread = self.unread.saturating_add(1);
+                        self.record(
+                            Error::TooManyExifBlocks {
+                                item_id: 0,
+                                cap: MAX_HEIC_EXIF_BLOCKS,
+                            },
+                            offset,
+                        );
+                    }
+                }
+                Outside::Xmp {
+                    offset,
+                    box_type,
+                    data,
+                } => self.pending.push(Pending::BoxXmp {
+                    offset,
+                    box_type,
+                    data,
+                }),
+                Outside::Unread { box_type, offset } => {
+                    // Counted whether or not the issue is recorded.
+                    self.unread_boxes = self.unread_boxes.saturating_add(1);
+                    self.record(Error::UnreadMetadataBox { box_type, offset }, offset);
                 }
             }
         }
@@ -784,7 +874,14 @@ impl<'a> Plan<'a> {
     fn finish(self, heic: Heic<'a>, scratch: &'a [u8]) -> HeicMetadata<'a> {
         let mut exif_blocks = Vec::new();
         let mut regions = Vec::new();
-        for p in self.pending {
+        // File order: stable, so what shares a `meta` keeps its reporting order.
+        let mut pending: Vec<(usize, Pending<'a>)> = self
+            .pending
+            .into_iter()
+            .map(|p| (p.position(&heic), p))
+            .collect();
+        pending.sort_by_key(|(at, _)| *at);
+        for (_, p) in pending {
             match p {
                 Pending::Exif { meta, item_id, at } => {
                     let tiff = at.bytes(self.data, scratch);
@@ -813,6 +910,27 @@ impl<'a> Plan<'a> {
                     joined: matches!(at, Where::Scratch(_)),
                 }),
                 Pending::Icc(r) => regions.push(r),
+                Pending::BoxExif {
+                    offset,
+                    box_type,
+                    data_at,
+                    data,
+                } => exif_blocks.push(HeicExifBlock {
+                    source: HeicSource::Box { offset, box_type },
+                    tiff: data,
+                    tiff_at: Some(data_at),
+                    joined: false,
+                    container: Container::parse(data),
+                }),
+                Pending::BoxXmp {
+                    offset,
+                    box_type,
+                    data,
+                } => regions.push(HeicRegion::XmpBox {
+                    offset,
+                    box_type,
+                    data,
+                }),
             }
         }
         HeicMetadata {
@@ -821,7 +939,7 @@ impl<'a> Plan<'a> {
             regions,
             heic_issues: self.issues,
             unread: self.unread,
-            unread_boxes: 0,
+            unread_boxes: self.unread_boxes,
         }
     }
 }
