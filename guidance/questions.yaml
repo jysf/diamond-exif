@@ -2102,10 +2102,12 @@ questions:
   - id: heic-xmp-outside-items
     question: "ExifTool 13.55 reads XMP from a top-level XMP uuid box and from moov/udta/XMP_; exif-core locates XMP only in meta items. SPEC-067 is to locate both: confirm the places."
     priority: medium
-    status: open
+    status: answered
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-17
     assigned_to: null
+    answer: "Resolved by SPEC-067 (jysf, 2026-12-17: locate them): a top-level uuid with the XMP UUID, XMP_ in a udta, and a moov/trak uuid with the SphericalVideoXML UUID are HeicRegion::XmpBox regions in file order; the readings agree with ExifTool and no entry remains (DEC-026 amendment of 2026-12-17)."
+    answered_at: 2026-12-17
     notes: |
       DIVERGENCE (SPEC-062 fix round 1, found at the verify, HANDOFF-174). Command as for
       heic-icc-profile-not-validated. Measured on heic-uuid-xmp (a top-level uuid box with the XMP
@@ -2172,6 +2174,15 @@ questions:
       divergences, and the UNCOUNTED rows are gone. The selectors are the same exact ones as above
       (heic-moov-udta-at-xyz-raw, the raw-text form of @xyz, is a new fixture: ExifTool prints both
       selectors for it, so it has two entries, where the length-and-language form has one).
+
+      SPEC-067 fix round 1 (HANDOFF-183): one more place. A plain meta with keys
+      com.apple.quicktime.location.ISO6709 and an ilst inside moof/traf (heic-moof-traf-meta-keys-
+      location): ExifTool prints the pair (37.4175, -122.1); a traf is entered inside a moof only
+      (moov/traf/meta and meco/traf/meta read nothing, measured). It is counted like the others, one
+      UnreadMetadataBox, two exact entries. Seven shapes with a © atom outside a udta
+      (heic-toplevel-xyz, heic-moov-xyz, heic-moov-trak-xyz, heic-moov-trak-mdia-xyz,
+      heic-meco-xyz, heic-moof-xyz, heic-moov-mak) print only raw UserData values in ExifTool and
+      fill none of the 22 selectors: counted (jysf), with no entry.
 
   - id: heic-quicktime-exif-outside-items
     question: "ExifTool 13.55 reads a TIFF from Canon's moov/uuid CMT1 box and from moov/udta/RMKN of a HEIC as the file's Exif; exif-core locates no Exif block under moov. SPEC-067 is to locate them and decide which value an audit reports beside an Exif item: confirm the places and the rule."

@@ -5,7 +5,8 @@
 //! fixed set of containers that carry the item model (the top level, `meta`,
 //! `iinf`, `iref`, `iprp` and `ipco`), and, from SPEC-067, the QuickTime
 //! containers where metadata also lives (`moov`, `meco`, `moof` and the `trak`,
-//! `mdia`, `minf`, `udta` and `meta` boxes inside them, to depth 6). It
+//! `mdia`, `minf`, `traf` (in a `moof`), `udta` and `meta` boxes inside them, to
+//! depth 6). It
 //! returns the ordered box list, the
 //! `ftyp`, per `meta` its handler, primary item, item infos, item locations
 //! (with checked extents) and item references, and a list of per-box
@@ -108,6 +109,8 @@ pub enum BoxKind {
     Mdia,
     /// `minf`, a track's media information box (SPEC-067).
     Minf,
+    /// `traf`, a track fragment inside a `moof` (SPEC-067).
+    Traf,
     /// `udta`, QuickTime user data (SPEC-067).
     Udta,
     /// `ilst`, a metadata item list (SPEC-067).
@@ -142,6 +145,7 @@ pub(crate) fn kind_of(ty: [u8; 4]) -> BoxKind {
         b"trak" => BoxKind::Trak,
         b"mdia" => BoxKind::Mdia,
         b"minf" => BoxKind::Minf,
+        b"traf" => BoxKind::Traf,
         b"udta" => BoxKind::Udta,
         b"ilst" => BoxKind::Ilst,
         b"keys" => BoxKind::Keys,
@@ -204,7 +208,7 @@ impl<'a> IsoBox<'a> {
     /// Nesting depth: 0 at the top level, 1 inside `meta`, 2 inside
     /// `iinf`, `iref` or `iprp`, 3 inside `ipco`; under `moov`, `meco` or
     /// `moof` (SPEC-067) 1 inside them, up to 6 (`moov/trak/mdia/minf/udta/meta/
-    /// ilst`).
+    /// ilst`; a `moof` also holds `traf`).
     pub fn depth(&self) -> u8 {
         self.depth
     }

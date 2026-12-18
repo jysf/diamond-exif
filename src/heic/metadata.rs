@@ -231,7 +231,8 @@ impl<'a> HeicMetadata<'a> {
     /// read (SPEC-067, DEC-026): `udta` children other than the located ones,
     /// `meta` boxes under `moov`, `meco` and `moof`, `uuid` boxes of `moov`
     /// that are not located, an `ilst` in the HEIC's own `meta`, a dated
-    /// `mvhd`, `tkhd` or `mdhd`, and a top-level `IDIT`. Each also gives one
+    /// `mvhd`, `tkhd` or `mdhd`, a top-level `IDIT`, and a `©` atom outside a `udta`.
+    /// Each also gives one
     /// [`Error::UnreadMetadataBox`] issue. No QuickTime atom is decoded. Like
     /// [`HeicMetadata::unread_items`], the count is kept outside the capped
     /// issue list.

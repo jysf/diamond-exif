@@ -215,15 +215,19 @@ jysf chose the hybrid rule on 2026-12-17. SPEC-067's "The rule" has the full tab
 2. **Counted** as present but unread: every other metadata-bearing box in the outside walk. That means:
    - `udta` children;
    - `meta`s;
-   - `uuid`s that are not located (Canon's `CMT2`–`CMT4` included, being TIFFs whose root IFD is not IFD0);
+   - a `uuid` that is a direct child of `moov` and is not located (Canon's `CMT2`–`CMT4` included, being TIFFs whose root IFD is not IFD0). A `uuid` under `trak`, `mdia`, `minf`, `meco`, `moof` or `traf` is neither located nor counted, except the spherical one: ExifTool reads none of them (measured at verify round 1);
    - an `ilst` in the HEIC's own `meta`;
    - an `mvhd`, `tkhd` or `mdhd` with non-zero times;
-   - a top-level `IDIT`.
+   - a top-level `IDIT`;
+   - a `©`-prefixed atom (`©xyz`, `©mak`) at the top level or directly in a table container other than a `udta`. ExifTool prints these as raw `UserData` values and fills none of the 22 compared selectors (verify round 1; jysf chose to count them).
 
    Each adds 1 to `unread_boxes()` and gives one non-halting `UnreadMetadataBox { box_type, offset }`. No QuickTime atom is decoded.
 3. **Order.** Exif blocks and regions are reported in file order. An item takes its `meta` box's offset; an outside box takes its own. This is ExifTool's order (measured: E1–E6, X4). Its per-selector first/last merge then applies across item and outside blocks alike.
 4. **Differences.**
    - We read more GPS from `moov/trak/udta/RMKN`, where ExifTool gives no Composite GPS.
+   - We locate `XMP_` in a `udta` below `mdia`, `minf`, `meco`, `moof`, `udta/udta` or `udta/trak/udta`, where ExifTool reads nothing. It is the safe side for an audit: a packet we report that ExifTool does not.
    - Where ExifTool reads Canon `CMT2`/`CMT4`, we read `CMT1`'s values and count the rest.
 
-   Both are pinned in SPEC-062's records. The earlier "uncounted today" bullets of the 2026-12-17 amendment are resolved by this one.
+   - A `meta` with `keys` `location.ISO6709` inside `moof/traf` gives ExifTool a GPS pair (and one inside `moov/traf` or `meco/traf` gives nothing); we count every `meta` the walk enters, a `traf` of a `moof` included (verify round 1).
+
+   The pairs are pinned in SPEC-062's records. The earlier "uncounted today" bullets of the 2026-12-17 amendment are resolved by this one.

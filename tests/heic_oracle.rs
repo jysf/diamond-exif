@@ -348,7 +348,7 @@ fn replay_heic_records_are_clean_on_an_unmodified_reading() {
         seeds += 1;
     }
     assert_eq!(fixtures, oracle_heic::fixtures().len());
-    assert_eq!(seeds, 223, "the committed heic_boxes seeds");
+    assert_eq!(seeds, 225, "the committed heic_boxes seeds");
 }
 
 #[test]
@@ -1103,10 +1103,10 @@ fn a_divergence_that_stops_being_one_fails() {
 
 /// Reads-less is always counted: for every pinned divergence where ExifTool reads
 /// a selector we do not (or reads another value), `unread_items()` is not zero on
-/// our reading. The exceptions are the named [`UNCOUNTED`] ones, each beside the
-/// spec that removes it: SPEC-066's TIFF-engine gap, and SPEC-067's Exif, XMP and
-/// GPS outside the items (see the table for the places). The other direction:
-/// where we read more, ExifTool reads nothing for that selector.
+/// our reading (items and outside boxes together). The one exception is the named
+/// [`UNCOUNTED`] row, beside the spec that removes it: SPEC-066's TIFF-engine gap.
+/// The other direction: where we read more, ExifTool reads nothing for that
+/// selector.
 #[test]
 fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
     let (mut less, mut more, mut gap) = (0usize, 0usize, 0usize);
@@ -1167,10 +1167,10 @@ fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
         }
     }
     // 28 selectors the items (DEC-026 differences 9 and 10) leave unread, as
-    // before SPEC-067. SPEC-067 counts the rest: 11 (the GPS pair in a `udta/
+    // before SPEC-067. SPEC-067 counts the rest: 13 (the GPS pair in a `udta/
     // ©xyz`, a `udta/meta/ilst`, the HEIC's own `keys`/`ilst`, a plain `moov/
-    // meta`, and `loci`, and the latitude alone of `@xyz`), and the new shapes'
-    // 21: CMT2 3, CMT4 2, `CMT1` beside both 4 (value conflicts), `MVTG` 10, and
+    // meta`, a plain `moof/traf/meta` (verify round 1), and `loci`, and the
+    // latitude alone of `@xyz`), and the new shapes' 21: CMT2 3, CMT4 2, `CMT1` beside both 4 (value conflicts), `MVTG` 10, and
     // the raw `@xyz` 2. SPEC-066's 3 selectors are the only uncounted ones.
     assert_eq!((less, gap), (62, 3), "reads-less selectors, uncounted");
     uncounted_seen.sort_unstable();
@@ -2138,7 +2138,7 @@ fn the_last_xmp_in_file_order_gives_creator_tool() {
 }
 
 /// AC7: no seed of the 218 originals and none of the real encoder files has a
-/// metadata box we count; the five SPEC-067 seeds exist to exercise the walk.
+/// metadata box we count; the seven `outside-` SPEC-067 seeds exist to exercise the walk.
 #[test]
 fn seeds_and_sips_files_have_no_unread_boxes() {
     let mut originals = 0usize;

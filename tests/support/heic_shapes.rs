@@ -1434,6 +1434,27 @@ pub fn outside_dated_mvhd_file() -> Vec<u8> {
     )
 }
 
+/// SPEC-067 seed (verify round 1): a plain `meta` with an `ilst` inside
+/// `moof/traf`, which ExifTool reads for GPS.
+pub fn outside_moof_traf_meta_file() -> Vec<u8> {
+    let ilst = bx(b"ilst", &bx(b"\xa9xyz", b"data"));
+    let traf = container(b"traf", &[plain_meta(&[ilst])]);
+    bare(&[], &[container(b"moof", &[traf])])
+}
+
+/// SPEC-067 seed (verify round 1): `©` atoms at the top level and directly in
+/// a `moov` and a `trak`, outside any `udta`.
+pub fn outside_copyright_atoms_file() -> Vec<u8> {
+    let atom = || bx(b"\xa9xyz", b"\0\x04\x15\xc7Acme");
+    bare(
+        &[],
+        &[
+            atom(),
+            container(b"moov", &[atom(), container(b"trak", &[atom()])]),
+        ],
+    )
+}
+
 /// Every shape with its seed name: the real files, `minimal` and one entry
 /// per row of the SPEC-060 measured table (plus the header edge cases).
 pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
@@ -1516,5 +1537,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("outside-udta-counted", outside_udta_counted_file()),
         ("outside-keys-ilst", outside_keys_ilst_file()),
         ("outside-dated-mvhd", outside_dated_mvhd_file()),
+        ("outside-moof-traf-meta", outside_moof_traf_meta_file()),
+        ("outside-copyright-atoms", outside_copyright_atoms_file()),
     ]
 }

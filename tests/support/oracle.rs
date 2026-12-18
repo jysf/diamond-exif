@@ -2134,7 +2134,7 @@ const HEIC_LESS_RIGHT: &str = "neither: the block cap and the join budget are bo
 
 /// QuickTime GPS that ExifTool reads from a place outside the meta items: counted
 /// by us, not decoded (SPEC-067).
-const HEIC_QT_GPS_MEASURED: &str = "ExifTool prints Composite:GPSLatitude and Composite:GPSLongitude (from UserData:GPSCoordinates in udta, ItemList:GPSCoordinates in a plain meta, Keys:GPSCoordinates in the HEIC's own meta, and UserData:LocationInformation for loci) for an ISO 6709 string in a QuickTime atom that is not an item: moov/udta/©xyz, moov/udta/meta/ilst/©xyz, a plain moov/meta with ilst/©xyz, keys and ilst (com.apple.quicktime.location.ISO6709) inside the HEIC's own meta, or a 3GPP moov/udta/loci. (A moov/udta/@xyz atom in its length-and-language form prints only the raw string as Composite:GPSLatitude, and no longitude; the raw-text form prints both.) exif-core decodes no QuickTime atom: it counts the box as present and not read (unread_boxes(), one UnreadMetadataBox issue), so the selectors read absent on our side.";
+const HEIC_QT_GPS_MEASURED: &str = "ExifTool prints Composite:GPSLatitude and Composite:GPSLongitude (from UserData:GPSCoordinates in udta, ItemList:GPSCoordinates in a plain meta, Keys:GPSCoordinates in the HEIC's own meta, and UserData:LocationInformation for loci) for an ISO 6709 string in a QuickTime atom that is not an item: moov/udta/©xyz, moov/udta/meta/ilst/©xyz, a plain moov/meta or moof/traf/meta with keys, ilst and ilst/©xyz (com.apple.quicktime.location.ISO6709), keys and ilst inside the HEIC's own meta, or a 3GPP moov/udta/loci. (A moov/udta/@xyz atom in its length-and-language form prints only the raw string as Composite:GPSLatitude, and no longitude; the raw-text form prints both.) exif-core decodes no QuickTime atom: it counts the box as present and not read (unread_boxes(), one UnreadMetadataBox issue), so the selectors read absent on our side.";
 const HEIC_QT_GPS_RIGHT: &str = "neither: ExifTool decodes the QuickTime atom, exif-core counts it as present but unread (the DEC-025 amendment of 2026-12-17: no QuickTime atom is decoded). The audit must treat a non-zero unread_boxes() as metadata present but unread.";
 
 /// A TIFF that ExifTool reads from a QuickTime box exif-core counts and does not
@@ -2158,8 +2158,8 @@ const HEIC_GAP_RIGHT: &str = "ExifTool: the entries are intact and a missing poi
 
 /// Our reading of every selector from a HEIC, modelled on what ExifTool 13.55
 /// was measured to do with several `Exif` items (SPEC-062 M1 to M3, records
-/// `heic-two-exif-ab`, `-ba`, `-ids-out-of-order`): over the Exif items in
-/// item-ID order (`HeicMetadata::exif_blocks`), the tags MERGE, a block whose TIFF
+/// `heic-two-exif-ab`, `-ba`, `-ids-out-of-order`): over the Exif blocks, item
+/// and outside box alike, in file order (`HeicMetadata::exif_blocks`), the tags MERGE, a block whose TIFF
 /// did not parse is ignored, and the winner is PER SELECTOR, exactly as for WebP
 /// ([`read_ours_webp`]): the FIRST block that has the tag for the four selectors
 /// in [`WEBP_FIRST_BLOCK_WINS`], the LAST block that has it for the other 16. It

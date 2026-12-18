@@ -2096,6 +2096,7 @@ fn traf_is_entered_inside_a_moof_and_nowhere_else() {
             t(b"ilst", 3, Some(b"meta")),
         ]
     );
+    assert_eq!(nth(&h, b"traf", 0).kind(), BoxKind::Traf);
     assert!(h.is_clean(), "{:?}", h.issues());
     // In a `moov` or a `meco` the `traf` is recorded and not entered.
     for outer in [b"moov", b"meco"] {

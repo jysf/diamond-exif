@@ -600,7 +600,8 @@ pub enum Error {
     /// and does not read (SPEC-067, DEC-026): a `udta` child such as `©xyz`,
     /// a `meta` under `moov`, `meco` or `moof`, a `uuid` of `moov` that is not
     /// located, an `ilst` in the HEIC's own `meta`, an `mvhd`, `tkhd` or
-    /// `mdhd` with a non-zero date, or a top-level `IDIT`. Non-halting. The
+    /// `mdhd` with a non-zero date, a top-level `IDIT`, or a `©` atom outside a
+    /// `udta`. Non-halting. The
     /// count is `heic::metadata::HeicMetadata::unread_boxes`.
     UnreadMetadataBox {
         /// The box's four type bytes.

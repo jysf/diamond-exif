@@ -210,9 +210,9 @@ These were decided in the build, where the text above was silent. Each has a tes
 
 ExifTool reads a HEIC as QuickTime: it finds metadata under `moov`, `meco` and `moof`, and in `keys`/`ilst` inside the HEIC's own `meta` (DEC-026 amendments of 2026-12-17). The walker therefore also descends:
 - top-level `moov`, `meco` and `moof`;
-- inside them, by a fixed table: `trak`, `mdia`, `minf`, `meco`, `udta`, and a `meta`, then its `ilst`. A `meta` is plain or full: if the 4 bytes after the header are zero they are a full-box header, otherwise the box is plain;
+- inside them, by a fixed table: `trak`, `mdia`, `minf`, `meco`, `traf` (inside a `moof` only: ExifTool reads a `meta` there and nowhere else), `udta`, and a `meta`, then its `ilst`. A `meta` is plain or full: if the 4 bytes after the header are zero they are a full-box header, otherwise the box is plain;
 - inside the top-level HEIC `meta`, its `keys` and `ilst` children are recorded.
 
-Depth stays at most 6, with no generic recursion and the same caps. `uuid`, `free`, `skip`, `mdat` and unknown boxes are still not entered: a located `uuid`'s payload is read in place (DEC-026), not walked. A malformed box in the outside walk is the usual per-box issue.
+Depth stays at most 6, with no generic recursion and the same caps. A table container at depth 6 is counted once as unread and not entered. `uuid`, `free`, `skip`, `mdat` and unknown boxes are still not entered: a located `uuid`'s payload is read in place (DEC-026), not walked. A malformed box in the outside walk is the usual per-box issue.
 
 The earlier sentence "Every other box is recorded and not entered: … `moov` …" is superseded for `moov`, `meco` and `moof`.

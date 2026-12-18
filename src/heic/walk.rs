@@ -293,6 +293,11 @@ fn frame(data: &[u8], p: usize, end: usize) -> Framed<'_> {
     })
 }
 
+/// A QuickTime atom whose type starts with the byte 0xA9 (`©`).
+fn is_copyright_atom(ty: [u8; 4]) -> bool {
+    ty.first() == Some(&0xA9)
+}
+
 // ── The container stack ───────────────────────────────────────────────────
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -311,7 +316,9 @@ enum Ctx {
     Mdia,
     /// A `udta`, whose children are located or counted by type.
     Udta,
-    /// A `meco`, `moof` or `minf`: only the table containers inside are entered.
+    /// A `moof`: like `Other`, and the only place a `traf` is entered.
+    Moof,
+    /// A `meco`, `minf` or `traf`: only the table containers inside are entered.
     Other,
     /// A `meta` outside the item model: its children are recorded, not entered.
     OutMeta,
@@ -549,6 +556,7 @@ impl<'a> Walk<'a> {
             | Ctx::Trak
             | Ctx::Mdia
             | Ctx::Udta
+            | Ctx::Moof
             | Ctx::Other
             | Ctx::OutMeta => {}
         }
@@ -618,16 +626,21 @@ impl<'a> Walk<'a> {
             (Ctx::Top, BoxKind::Moov) => {
                 self.enter_outside(Ctx::Moov, index, raw, child_depth, stack)
             }
-            (Ctx::Top, BoxKind::Meco | BoxKind::Moof) => {
+            (Ctx::Top, BoxKind::Meco) => {
                 self.enter_outside(Ctx::Other, index, raw, child_depth, stack);
+            }
+            (Ctx::Top, BoxKind::Moof) => {
+                self.enter_outside(Ctx::Moof, index, raw, child_depth, stack);
             }
             (Ctx::Top, BoxKind::Uuid) => {
                 if raw.usertype == Some(&XMP_UUID) {
                     self.locate_xmp(raw);
                 }
             }
-            (Ctx::Top, _) if &raw.ty == b"IDIT" => self.unread(raw.ty, raw.offset),
-            (Ctx::Moov | Ctx::Trak | Ctx::Mdia | Ctx::Udta | Ctx::Other, _) => {
+            (Ctx::Top, _) if &raw.ty == b"IDIT" || is_copyright_atom(raw.ty) => {
+                self.unread(raw.ty, raw.offset)
+            }
+            (Ctx::Moov | Ctx::Trak | Ctx::Mdia | Ctx::Udta | Ctx::Moof | Ctx::Other, _) => {
                 self.outside_child(ctx, index, raw, depth, stack)
             }
             _ => {}
@@ -677,7 +690,7 @@ impl<'a> Walk<'a> {
     }
 
     /// One child of an outside container (`moov`, `trak`, `mdia`, `udta`,
-    /// `meco`, `moof` or `minf`). `depth` is the child's own depth.
+    /// `meco`, `moof`, `traf` or `minf`). `depth` is the child's own depth.
     fn outside_child(
         &mut self,
         ctx: Ctx,
@@ -691,6 +704,8 @@ impl<'a> Walk<'a> {
             BoxKind::Trak => Some(Ctx::Trak),
             BoxKind::Mdia => Some(Ctx::Mdia),
             BoxKind::Minf | BoxKind::Meco => Some(Ctx::Other),
+            // ExifTool reads a `meta` below a `traf` of a `moof` and of nothing else.
+            BoxKind::Traf if ctx == Ctx::Moof => Some(Ctx::Other),
             BoxKind::Udta => Some(Ctx::Udta),
             BoxKind::Meta => Some(Ctx::OutMeta),
             _ => None,
@@ -728,6 +743,9 @@ impl<'a> Walk<'a> {
             (Ctx::Udta, b"XMP_") => self.locate_xmp(raw),
             (Ctx::Udta, b"RMKN" | b"SIGM") => self.locate_tiff(raw),
             (Ctx::Udta, _) => self.unread(raw.ty, raw.offset),
+            // A QuickTime `©` atom (`©xyz`, `©mak`) directly in a table container
+            // other than a `udta`: ExifTool prints it as a raw value, we count it.
+            (_, ty) if is_copyright_atom(*ty) => self.unread(raw.ty, raw.offset),
             _ => {}
         }
     }

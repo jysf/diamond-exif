@@ -142,7 +142,9 @@ mod heic_box_invariants {
         Trak,
         Mdia,
         Udta,
-        /// `meco`, `moof`, `minf`: only their table containers are entered.
+        /// `moof`: the one place a `traf` is entered.
+        Moof,
+        /// `meco`, `minf`, `traf`: only their table containers are entered.
         Other,
         /// A `meta` outside the items: its children are boxes, never entered.
         OutMeta,
@@ -273,18 +275,21 @@ mod heic_box_invariants {
                 match (ctx, &ty) {
                     (Ctx::Top, b"meta") => self.meta(p, inner, next, depth),
                     (Ctx::Top, b"moov") => self.container(Ctx::Moov, inner, next, depth + 1, ms),
-                    (Ctx::Top, b"meco" | b"moof") => {
+                    (Ctx::Top, b"meco") => {
                         self.container(Ctx::Other, inner, next, depth + 1, ms);
                     }
+                    (Ctx::Top, b"moof") => self.container(Ctx::Moof, inner, next, depth + 1, ms),
                     (Ctx::Top, b"uuid") => {
                         if user == Some(XMP_UUID) {
                             self.outs.push(Out::Xmp(p, ty, inner, next));
                         }
                     }
                     (Ctx::Top, b"IDIT") => self.outs.push(Out::Unread(ty, p)),
+                    // A `©` atom at the top level.
+                    (Ctx::Top, t) if t[0] == 0xA9 => self.outs.push(Out::Unread(ty, p)),
                     (Ctx::Meta, b"ilst") => self.outs.push(Out::Unread(ty, p)),
                     (Ctx::OutMeta, _) => {}
-                    (Ctx::Moov | Ctx::Trak | Ctx::Mdia | Ctx::Udta | Ctx::Other, _) => {
+                    (Ctx::Moov | Ctx::Trak | Ctx::Mdia | Ctx::Udta | Ctx::Moof | Ctx::Other, _) => {
                         self.outside(ctx, (p, inner, next), ty, user, depth, ms);
                     }
                     (Ctx::Meta, b"iinf") => {
@@ -347,6 +352,7 @@ mod heic_box_invariants {
                 b"trak" => Some(Ctx::Trak),
                 b"mdia" => Some(Ctx::Mdia),
                 b"minf" | b"meco" => Some(Ctx::Other),
+                b"traf" if ctx == Ctx::Moof => Some(Ctx::Other),
                 b"udta" => Some(Ctx::Udta),
                 b"meta" => Some(Ctx::OutMeta),
                 _ => None,
@@ -389,6 +395,8 @@ mod heic_box_invariants {
                 (Ctx::Udta, b"XMP_") => self.outs.push(Out::Xmp(p, ty, inner, next)),
                 (Ctx::Udta, b"RMKN" | b"SIGM") => self.outs.push(Out::Tiff(p, ty, inner, next)),
                 (Ctx::Udta, _) => self.outs.push(Out::Unread(ty, p)),
+                // A `©` atom directly in a table container other than a `udta`.
+                (_, t) if t[0] == 0xA9 => self.outs.push(Out::Unread(ty, p)),
                 _ => {}
             }
         }
