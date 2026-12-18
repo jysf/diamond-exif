@@ -469,3 +469,30 @@ fn the_audit_fuzz_harness_agrees_on_every_fixture() {
         println!("{name}: harness agrees");
     }
 }
+
+/// SPEC-068: four of the fixtures are also `audit` fuzz seeds, byte for byte,
+/// so the `audit` target starts from a C2PA store in each container and from
+/// a split JPEG store. The inventory oracle covers the same four inputs.
+#[test]
+fn c2pa_audit_seeds_are_the_spec_059_fixtures() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fuzz/seeds/audit");
+    // (seed file, fixture it copies, the region names the audit gives it)
+    let seeds: [(&str, &str, &[&str]); 4] = [
+        ("jpeg-c2pa", "jpeg-c2pa", &["c2pa"]),
+        ("jpeg-c2pa-split", "jpeg-split", &["c2pa", "c2pa"]),
+        ("png-c2pa", "png-c2pa", &["c2pa"]),
+        ("webp-c2pa", "webp-c2pa", &["c2pa"]),
+    ];
+    for (seed, fixture, names) in seeds {
+        let path = dir.join(seed);
+        let got = std::fs::read(&path)
+            .unwrap_or_else(|e| panic!("seed {} is missing: {e}", path.display()));
+        assert_eq!(
+            got,
+            c2pa_shapes::fixture(fixture),
+            "{seed}: not byte-identical to fixture {fixture}"
+        );
+        let ours = c2pa_shapes::our_names(&got);
+        assert_eq!(ours, names, "{seed}: the audit's region names");
+    }
+}
