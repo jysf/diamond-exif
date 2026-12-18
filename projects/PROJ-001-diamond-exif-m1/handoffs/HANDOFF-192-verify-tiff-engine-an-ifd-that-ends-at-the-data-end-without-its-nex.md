@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 200283             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 23
   branch: chore/spec-066-tiff-next-ifd-rule
   pr: 112
   completed_at: 2026-12-18         # YYYY-MM-DD
-  notes: "Approved at 7826eeba (code tip 9070a5d5). tokens_total and duration left null for the orchestrator to record from the task-notification usage (the verifier has no token meter). Three non-blocking ship notes (N1 AC6 wording, N2 handback wording, N3 TIFF refusal offset); no punch items."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Approved at 7826eeba (code tip 9070a5d5). Recorded by the orchestrator from the final task-notification usage: subagent_tokens 200283, duration_ms 1324658 (22.1 min, rounded up to 23). Three non-blocking ship notes (N1 AC6 wording, N2 handback wording, N3 TIFF refusal offset); no punch items."
+  synced_at: 2026-12-18
 ---
 
 # HANDOFF-192: TIFF engine, an IFD that ends at the data end without its next-IFD word (SPEC-066) (verify, round 1)

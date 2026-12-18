@@ -131,6 +131,7 @@ Run: the whole suite, `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`,
 - ExifTool parity, replay and live, for the new fixtures in TIFF, JPEG, PNG, WebP and HEIC (`metadata_oracle`, `jpeg_oracle`, `png_oracle`, `webp_oracle`, `heic_oracle`, `inventory_oracle`): `ours=None theirs=Some(..)`, for example `IFD0:Make: ours=None theirs=Some("Abc")`. The control runs of `mutation_oracle`, `png_mutation_oracle`, `heic_mutation_oracle` and the jpeg/inventory probes are red for the same reason.
 - Count and pin failures from the added fixtures (`audit_model`, `budget_oracle`, fixture counts, inventory counts) and the writer parity tests in `strip_png_webp_oracle` (the new shapes are unpinned refusals).
 - `strip_refuses_a_pointerless_block` passes in red (the 3-byte shape is refused today for another reason); it is a regression guard, not a red proof.
+  - *Orchestrator correction at ship (verify round 1, HANDOFF-192 ruling 3): the test uses the 0-byte, 2-byte and ExifIFD shapes, not the 3-byte one. It passes in red because the unchanged engine fails to parse those shapes, so the writer refuses them for that reason. It does guard AC6.*
 
 ### Evidence per AC
 

@@ -6,19 +6,19 @@
 task:
   id: SPEC-066
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,31 @@ cost:
       duration_minutes: 100
       recorded_at: 2026-12-18
       notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 183736, duration_ms 5970590 (99.5 min, rounded up to 100). pr is null per the handoff; PR #112 is already open on this branch and was not touched."
+    - cycle: verify
+      handoff: HANDOFF-192
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 200283
+      estimated_usd: null
+      duration_minutes: 23
+      recorded_at: 2026-12-18
+      notes: "Approved at 7826eeba (code tip 9070a5d5). Recorded by the orchestrator from the final task-notification usage: subagent_tokens 200283, duration_ms 1324658 (22.1 min, rounded up to 23). Three non-blocking ship notes (N1 AC6 wording, N2 handback wording, N3 TIFF refusal offset); no punch items."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-18
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-020's orchestration cost at its close)."
   totals:
-    tokens_total: 183736
+    tokens_total: 384019
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-18
 ---
 
 # SPEC-066: TIFF engine: an IFD that ends at the data end without its next-IFD pointer
@@ -145,15 +166,15 @@ The TIFF engine reads an IFD whose table is whole and ends 0 or 2 bytes before t
 
 ## Acceptance Criteria
 
-- [ ] **AC1 The rule.** For each of IFD0, an ExifIFD and IFD1, both byte orders: with 0 or 2 trailing bytes the IFD is recorded with all its entries, `next() == 0`, and exactly one `NextIfdPointerMissing { at, len }` issue with `at` = end of its table, `len` = 0 or 2, `link == Link::Next`, `from_ifd` = its index, `offset == None`; with 1 or 3 trailing bytes the result is exactly today's (IFD0 `Err(Truncated)`; another IFD omitted with a `Truncated` issue); with 4 bytes nothing changes.
-- [ ] **AC2 No halt, no follow.** The IFD's own sub-IFD pointers are followed (an IFD0 with 0 trailing bytes and an ExifIFD pointer yields the ExifIFD); a 2-byte remainder that would name an earlier IFD is not followed.
-- [ ] **AC3 Ranges.** `table_range()` of such an IFD ends at the end of the data and lies within it; `next_at()` is `None`; every other IFD's ranges are unchanged (existing tests pass untouched).
-- [ ] **AC4 Strict and clean.** `parse_strict` returns `Err(NextIfdPointerMissing { .. })`; `is_clean()` is false.
-- [ ] **AC5 Parity.** In TIFF, JPEG, PNG, WebP and HEIC, the new fixtures' replays agree with their records with no divergence entry; `heic-ifd0-without-next-pointer` agrees with its existing record with its three `KNOWN_DIVERGENCES` entries and `TIFF_GAP` lists removed; every existing record is byte-identical (`just oracle-record` leaves `git status` clean apart from the new records). Each new parity test is shown red (the rule reverted in a scratch copy, or a record perturbed, per the family's red-proof convention).
-- [ ] **AC6 Audit and writer.** The audit of each container's 0-byte IFD0 shape has status `issues` (with its existing exit code), with its `camera_model` finding, not `unreadable`; `strip()` of each container's shape (JPEG, PNG, WebP, TIFF) refuses as today's not-clean block (`BlockNotClean` or that container's existing refusal for an unclean block), writing no bytes; no writer source changes.
-- [ ] **AC7 Cost.** `failed_tiff_parses_cost_o1` passes with a 3-byte remainder; the new 0-byte test gives 16 blocks and `unread_items() == 21_784` within its bound.
-- [ ] **AC8 No panic.** `just fuzz-smoke tiff_ifd` (and `exif_block`) 60 s clean with the new seeds.
-- [ ] **AC9 Gates.** `just lint`, `just lint-fuzz` (lockfile unchanged), `cargo fmt --check`, stable clippy, `just lint-no-allow`, `just forbid-unsafe`, `just doc`, `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` (0 `SKIP`), `just mutation-oracle`, `just oracle-record` idempotent, `just validate`, `just cost-audit`.
+- [x] **AC1 The rule.** For each of IFD0, an ExifIFD and IFD1, both byte orders: with 0 or 2 trailing bytes the IFD is recorded with all its entries, `next() == 0`, and exactly one `NextIfdPointerMissing { at, len }` issue with `at` = end of its table, `len` = 0 or 2, `link == Link::Next`, `from_ifd` = its index, `offset == None`; with 1 or 3 trailing bytes the result is exactly today's (IFD0 `Err(Truncated)`; another IFD omitted with a `Truncated` issue); with 4 bytes nothing changes.
+- [x] **AC2 No halt, no follow.** The IFD's own sub-IFD pointers are followed (an IFD0 with 0 trailing bytes and an ExifIFD pointer yields the ExifIFD); a 2-byte remainder that would name an earlier IFD is not followed.
+- [x] **AC3 Ranges.** `table_range()` of such an IFD ends at the end of the data and lies within it; `next_at()` is `None`; every other IFD's ranges are unchanged (existing tests pass untouched).
+- [x] **AC4 Strict and clean.** `parse_strict` returns `Err(NextIfdPointerMissing { .. })`; `is_clean()` is false.
+- [x] **AC5 Parity.** In TIFF, JPEG, PNG, WebP and HEIC, the new fixtures' replays agree with their records with no divergence entry; `heic-ifd0-without-next-pointer` agrees with its existing record with its three `KNOWN_DIVERGENCES` entries and `TIFF_GAP` lists removed; every existing record is byte-identical (`just oracle-record` leaves `git status` clean apart from the new records). Each new parity test is shown red (the rule reverted in a scratch copy, or a record perturbed, per the family's red-proof convention).
+- [x] **AC6 Audit and writer.** The audit of each container's 0-byte IFD0 shape has status `issues` (with its existing exit code), with its `camera_model` finding, not `unreadable`; `strip()` of each container's shape (JPEG, PNG, WebP, TIFF) behaves as for today's not-clean block: the entry-editing policies (`Gps`, `GpsAndDevice`, `AllPii`) refuse (`BlockNotClean` or that container's existing refusal for an unclean block) writing no bytes, `All`/`Everything` drop a JPEG/PNG/WebP Exif region whole without reading it (no TIFF block is written back), and TIFF refuses under every policy; no writer source changes. *(Wording narrowed at ship from "refuses ... writing no bytes" for every policy, after verify round 1 measured all five presets on the 16 shapes at the tip and at `25fe924e` with identical results.)*
+- [x] **AC7 Cost.** `failed_tiff_parses_cost_o1` passes with a 3-byte remainder; the new 0-byte test gives 16 blocks and `unread_items() == 21_784` within its bound.
+- [x] **AC8 No panic.** `just fuzz-smoke tiff_ifd` (and `exif_block`) 60 s clean with the new seeds.
+- [x] **AC9 Gates.** `just lint`, `just lint-fuzz` (lockfile unchanged), `cargo fmt --check`, stable clippy, `just lint-no-allow`, `just forbid-unsafe`, `just doc`, `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` (0 `SKIP`), `just mutation-oracle`, `just oracle-record` idempotent, `just validate`, `just cost-audit`.
 
 ## Failing Tests
 
@@ -189,31 +210,22 @@ New tests (red first, against the unchanged engine):
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure every writer policy, not only the refusing ones, before writing a writer AC. AC6 said `strip()` refuses "writing no bytes" for each container; verify measured all five presets on the 16 shapes at the tip and at `25fe924e` and found `All`/`Everything` drop a JPEG/PNG/WebP Exif region whole (identical before and after), so the AC was narrowed at ship. Mutating at design (applying the bare rule in a scratch clone and running the suite) worked again: the nine flipping tests and the HEIC cost risk were known before the build, and no surprise test moved.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — The DEC-001 amendment (clauses 1–5) stands as written, accepted on merge. No template change. Signals for the STAGE-020 close: "measure at design by mutating and printing" gains an instance (N=3); "measure both writer layouts" gains a sibling, "measure every writer policy" (N=2 with it).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No. One non-blocking note: for the bare TIFF `exif-ifd-next-missing` shape the writer's refusal offset moved from 38 to 0, because the new issue has `offset: None` and `src/write/tiff.rs:49` falls back to 0 (same refusal, a less specific location; verify N3). Recorded for the STAGE-020 close, not a spec.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — design
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, a file whose Exif IFD0 ends at the data end without its next-IFD pointer was reported `unreadable` and its sub-IFD counterpart lost its tags; now both are read as ExifTool 13.55 reads them (0 or 2 trailing bytes), reported as `issues` with their findings (for example `camera_model`), in TIFF, JPEG, PNG, WebP and HEIC, and the three HEIC divergence entries for this shape are gone.
+
+### Changed at ship (verify round 1 notes)
+
+- AC6 wording narrowed to the measured per-policy behaviour (N1).
+- HANDOFF-191's explanation of why `strip_refuses_a_pointerless_block` passed in red corrected with an orchestrator note (N2).
+- N3 (TIFF refusal offset 38 → 0) recorded above, no change.
