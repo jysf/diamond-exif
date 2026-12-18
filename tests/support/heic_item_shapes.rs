@@ -2951,7 +2951,7 @@ pub fn pointer_cut_tiff_items(items: u32, trailing: usize) -> Built {
         tiff.extend_from_slice(&4u32.to_le_bytes());
         tiff.extend_from_slice(&0u32.to_le_bytes());
     }
-    tiff.extend(core::iter::repeat(0u8).take(trailing));
+    tiff.extend(core::iter::repeat_n(0u8, trailing));
     let payload = exif_item(0, &[], &tiff);
     let len = payload.len() as u64;
     let mut s = Spec::new();

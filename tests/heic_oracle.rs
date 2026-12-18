@@ -1931,13 +1931,6 @@ fn read_one_reads_a_numeric_tag_of_another_type_for_every_format() {
 
 // ── SPEC-067: metadata outside the items ───────────────────────────────────
 
-/// Everything that was counted as "SPEC-067 removes it" is gone, and SPEC-066
-/// removed the last row (the TIFF engine's next-IFD rule).
-#[test]
-fn uncounted_is_empty() {
-    assert!(UNCOUNTED.is_empty());
-}
-
 /// `(fixture, Exif blocks, XMP regions, unread_boxes())` as we read it: the
 /// measured table of SPEC-067. The located ones agree with ExifTool and have no
 /// entry; the counted ones are reads-less (or reads-more) and pinned.

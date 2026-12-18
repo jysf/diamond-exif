@@ -499,7 +499,10 @@ pub fn fixtures() -> Vec<(&'static str, Vec<u8>)> {
         // SPEC-066: the table ends at the data end (see `cut_next_word`).
         ("ifd0-next-missing", cut_next_word(ifd0_inline(false), 0)),
         ("ifd0-next-two-bytes", cut_next_word(ifd0_inline(true), 2)),
-        ("exif-ifd-next-missing", cut_next_word(exif_ifd_last(false), 0)),
+        (
+            "exif-ifd-next-missing",
+            cut_next_word(exif_ifd_last(false), 0),
+        ),
         (
             "ifd0-next-three-bytes",
             cut_next_word(ifd0_inline(false), 3),

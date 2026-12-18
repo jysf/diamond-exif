@@ -3310,10 +3310,7 @@ fn main() {
         ("overlapping-subifds", overlapping_subifds(40)),
         // SPEC-066: the IFD's table ends at the data end (0 and 2 bytes are
         // read and flagged, 3 fail like before).
-        (
-            "next-word-missing",
-            cut_next_word(ifd0_inline_only(&le), 0),
-        ),
+        ("next-word-missing", cut_next_word(ifd0_inline_only(&le), 0)),
         (
             "next-word-two-bytes",
             cut_next_word(ifd0_inline_only(&be), 2),

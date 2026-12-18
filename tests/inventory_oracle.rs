@@ -1205,9 +1205,15 @@ fn existing_oracle_records_are_byte_identical_to_the_committed_set() {
         // SPEC-066: the records of the four fixtures whose IFD table ends at the
         // data end (bare and in a JPEG) and of the four `tiff_ifd` seeds.
         .filter(|n| {
-            !["ifd0-next-", "exif-ifd-next-", "jpeg-ifd0-next-", "jpeg-exif-ifd-next-", "next-word-"]
-                .iter()
-                .any(|p| n.starts_with(p))
+            ![
+                "ifd0-next-",
+                "exif-ifd-next-",
+                "jpeg-ifd0-next-",
+                "jpeg-exif-ifd-next-",
+                "next-word-",
+            ]
+            .iter()
+            .any(|p| n.starts_with(p))
         })
         .collect();
     on_disk.sort();

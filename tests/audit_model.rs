@@ -45,7 +45,11 @@ fn container_independence_audit_of_every_oracle_fixture_bare_and_in_jpeg() {
     let wrapped = oracle_jpeg::wrapped();
     let bare = oracle_tiff::fixtures();
     assert_eq!(wrapped.len(), bare.len());
-    assert_eq!(bare.len(), 16, "the 12 oracle_tiff fixtures and the 4 of SPEC-066");
+    assert_eq!(
+        bare.len(),
+        16,
+        "the 12 oracle_tiff fixtures and the 4 of SPEC-066"
+    );
     let mut compared = 0;
     for ((name, tiff), (jname, jpeg)) in bare.iter().zip(&wrapped) {
         assert_eq!(jname, &format!("jpeg-{name}"));

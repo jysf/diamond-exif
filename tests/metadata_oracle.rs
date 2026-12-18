@@ -309,7 +309,10 @@ fn oracle_names_the_one_field_that_was_perturbed() {
         let theirs = tools::parse_fields(&names, &read_record(name).stdout).expect("record");
         let Ok(c) = Container::parse(&bytes) else {
             // A designed failure reads nothing: no field to perturb.
-            assert!(oracle_tiff::DESIGNED_PARSE_FAILURES.contains(&name), "{name}");
+            assert!(
+                oracle_tiff::DESIGNED_PARSE_FAILURES.contains(&name),
+                "{name}"
+            );
             continue;
         };
         let ours = oracle::read_ours(&c, SELECTORS);

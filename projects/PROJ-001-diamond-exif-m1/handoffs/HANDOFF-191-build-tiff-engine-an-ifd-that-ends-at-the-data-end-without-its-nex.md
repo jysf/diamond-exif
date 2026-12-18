@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-18
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-066
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: chore/spec-066-tiff-next-ifd-rule
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-18         # YYYY-MM-DD
+  notes: "tokens_total is null: the implementer has no token meter, the orchestrator records it from the agent result. pr is null per the handoff; PR #112 is already open on this branch and was not touched."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -117,38 +117,65 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-066-tiff-next-ifd-rule`, PR #112 (already open, not touched)
+- **Completed at:** 2026-12-18
+- **All acceptance criteria met?** yes (evidence below)
+- **Commits:** `08df142b` red (tests, fixtures, 36 new ExifTool records, engine part inverted out); `5a716092` green (engine, `Error::NextIfdPointerMissing`, pins, seeds, question answered); a third commit holds the lint/format fixes and this handback.
+
+### Red (saved at `/private/tmp/claude-501/spec066-build/red.txt`, 404 lines)
+
+Run: the whole suite, `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`, new tests and fixtures against the unchanged engine.
+
+- Unit: `a_table_ending_at_the_data_end_is_read_and_flagged`, `a_missing_next_word_does_not_halt_the_walk`, `a_two_byte_word_is_never_followed` fail with `Truncated { at, len: 4 }` (the old rule).
+- `pointerless_ifd::a_pointerless_ifd0_is_audited_with_issues_not_unreadable` fails (Unreadable instead of `Issues`); `heic_metadata::pointerless_tiff_items_are_capped` fails (0 blocks parsed, expected 16).
+- ExifTool parity, replay and live, for the new fixtures in TIFF, JPEG, PNG, WebP and HEIC (`metadata_oracle`, `jpeg_oracle`, `png_oracle`, `webp_oracle`, `heic_oracle`, `inventory_oracle`): `ours=None theirs=Some(..)`, for example `IFD0:Make: ours=None theirs=Some("Abc")`. The control runs of `mutation_oracle`, `png_mutation_oracle`, `heic_mutation_oracle` and the jpeg/inventory probes are red for the same reason.
+- Count and pin failures from the added fixtures (`audit_model`, `budget_oracle`, fixture counts, inventory counts) and the writer parity tests in `strip_png_webp_oracle` (the new shapes are unpinned refusals).
+- `strip_refuses_a_pointerless_block` passes in red (the 3-byte shape is refused today for another reason); it is a regression guard, not a red proof.
+
+### Evidence per AC
+
+- **AC1 (rule):** `src/tiff/mod.rs` `read_ifd` / `push_ifd`; unit tests in `tiff::tests` (0 and 2 bytes read, 1 and 3 `Truncated`, 4+ unchanged, both byte orders, IFD0 and sub-IFDs, no halt, 2-byte word never followed).
+- **AC2 (ranges and accessors):** `table_range()` ends at the data end, `next_at()` is `None` for a missing word; `a_normal_ifd_keeps_its_ranges`; the fuzz invariants check them on every seed.
+- **AC3 (`Error` variant):** `Error::NextIfdPointerMissing { at, len }` and its `Display` (unit test in `src/error.rs`); `parse_strict` returns it.
+- **AC4 (audit and writer):** `tests/pointerless_ifd.rs`: TIFF, JPEG, PNG, WebP, HEIC audit as `Issues`, one Exif issue, 0 failed blocks, CameraModel found; 3 bytes `Unreadable`. The writer refuses `BlockNotClean` under `Gps` and `GpsAndDevice` with no writer source change.
+- **AC5 (ExifTool parity, shown red):** four new TIFF fixtures (`ifd0-next-missing`, `ifd0-next-two-bytes`, `exif-ifd-next-missing`, `ifd0-next-three-bytes`) wrapped in JPEG, PNG, WebP and HEIC, recorded with ExifTool 13.55 (36 new records). Red run above shows each parity test failing against the old engine; green shows them passing. The 3-byte shape is a designed parse failure (`DESIGNED_PARSE_FAILURES`): ours reads nothing as ExifTool does, ExifTool prints `Warning: Illegal IFD0 directory size (3 entries)`.
+- **AC6 (existing ExifTool records unchanged):** `git diff` over `tests/oracle-fixtures` shows only additions: new records, and two inventory listing files (`fixtures.txt`, `png-webp.txt`, `seed-audit.txt`, `seed-tiff_ifd.txt`) that gained sections. No existing record line changed; `just oracle-record` run again is idempotent (no diff).
+- **AC7 (divergences removed):** the three `heic-ifd0-without-next-pointer` `KNOWN_DIVERGENCES` entries and `HEIC_GAP_*`, `TIFF_GAP`, and the `UNCOUNTED` row are gone; question `heic-tiff-ifd-without-next-pointer` is answered (`guidance/questions.yaml`). The warning-table row now reads `issues=1`.
+- **AC8 (fuzz):** four seeds in `fuzz/seeds/tiff_ifd` (`next-word-missing`, `next-word-two-bytes`, `exif-ifd-next-word-missing`, `next-word-three-bytes`) and four copies in `audit`; model invariants added to `fuzz/fuzz_targets/tiff_ifd.rs` and `tests/fuzz_layout.rs`; `just fuzz-smoke tiff_ifd` (1,253,069 runs) and `just fuzz-smoke exif_block` (22,353 runs), 60 s each, no crash.
+- **AC9 (gates):** see Gates.
+
+### Further tests that moved
+
+Pinned counts and tables, each because the corpus grew: `fuzz_layout` (seed counts 32 to 36, audit 465 to 469, expected audit seed names), `audit_model` (seed counts, the bare-versus-JPEG test treats the 3-byte shape as a designed failure), `policy_preview` (seed counts), `budget_oracle` (record set, seed names), `jpeg_oracle` and `png_oracle` (fixture and record counts), `heic_oracle` (gap `(62, 0)`, warning row), `inventory_oracle` and `mutation_oracle` (inputs 271 to 287, distinct 194 to 202, per-corpus vector, png-webp 628 to 636), `metadata_oracle` and the mutation controls (designed parse failures skipped), `strip_png_webp_oracle` (fixtures 239 to 247; the eight png/webp shapes are pinned as `Uneditable(BlockNotClean)` refusals against ExifTool writing, and four webp shapes join the D1 key list). In `i3_shapes.rs` the design counts stay over the original 174 fixtures: `ORACLE_LISTS_COUNT` (182) and `NEXT_WORD_SHAPES` keep the eight new ones out of "core". Tests changed by the design (nine listed): replaced `ifd0_with_its_next_word_cut_off_is_still_fatal`, `a_bad_subifd_is_omitted_atomically`, `failed_tiff_parses_cost_o1` and the HEIC gap tests.
+
+### Gates (all on the final tree)
+
+`just lint` ok; `just lint-fuzz` ok (`fuzz/Cargo.lock` unchanged); `cargo fmt --check` ok; stable clippy `--all-targets -D warnings` ok; `just lint-no-allow` ok; `just forbid-unsafe` ok; `just doc` ok; `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` 0 failed, 0 SKIP (2304 passed in the earlier whole-suite run, plus the final re-run below); `just mutation-oracle` ok (4 targets); `just oracle-record` idempotent; `just validate` ok; `just cost-audit` ok.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the implementer has no token meter; the orchestrator records it)
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none (the DEC-001 amendment was drafted in design; its status stays "proposed, accepted on merge").
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The four `tiff_ifd` seeds are named `next-word-*` and `exif-ifd-next-word-missing`, not the fixture names, because the seed record and the fixture record share a directory and the names collided.
+  - `strip_refuses_a_pointerless_block` covers `Gps` and `GpsAndDevice` only: `All` and `Everything` remove a JPEG's Exif region without reading it and return Ok.
+  - `i3_shapes::ORACLE_COUNT` stays 174; `ORACLE_LISTS_COUNT` and `NEXT_WORD_SHAPES` were added so the writer-parity design counts stay over the original fixtures.
+  - The `uncounted_is_empty` test was dropped after the last row left `UNCOUNTED` (clippy `const_is_empty`); the staleness assertion over `UNCOUNTED` still runs.
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Seed and fixture names share one record directory; the handoff did not say seeds must not reuse fixture names. Fixing that meant regenerating seeds and re-recording.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That the writer-parity design counts are positional over the first 174 fixtures, so adding fixtures to the shared lists needs a "core" carve-out.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Pick the seed names first, add the fixtures last, and run the full suite once with every pin in one pass instead of correcting pins per target.

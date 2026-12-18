@@ -2125,8 +2125,6 @@ const HEIC_QT_TRAK_RMKN_RIGHT: &str = "neither is wrong: exif-core reads at leas
 const HEIC_IDAT_MEASURED: &str = "ExifTool warns 'ExifIFD pointer references previous EXIF directory' and prints no ExifIFD selector (it prints the ten IFD0 selectors and the two GPS ones); exif-core reads all 20. The warning depends on where the ExifIFD lands in the file, not on the iloc version: with the same TIFF, iloc v2 warns at a 17-byte first idat (ExifIFD at TIFF offset 230) and iloc v1 at 23. The iloc v1 file with a 17-byte first idat is a layout control: both read all 20.";
 const HEIC_IDAT_RIGHT: &str = "exif-core: the ExifIFD is where its pointer says, inside the item; ExifTool's address bookkeeping takes it for a directory it already read. We read at least what ExifTool reads, the safe side for an audit.";
 
-/// SPEC-066's TIFF-engine gap.
-
 /// Our reading of every selector from a HEIC, modelled on what ExifTool 13.55
 /// was measured to do with several `Exif` items (SPEC-062 M1 to M3, records
 /// `heic-two-exif-ab`, `-ba`, `-ids-out-of-order`): over the Exif blocks, item

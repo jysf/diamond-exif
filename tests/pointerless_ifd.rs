@@ -92,7 +92,10 @@ fn a_pointerless_ifd0_is_audited_with_issues_not_unreadable() {
         let what = format!("{:?} ifd0-next-three-bytes", family.0);
         assert!(!a.health().clean, "{what}");
         assert_eq!(a.health().failed_blocks, 1, "{what}");
-        assert!(a.findings_in(Category::CameraModel).next().is_none(), "{what}");
+        assert!(
+            a.findings_in(Category::CameraModel).next().is_none(),
+            "{what}"
+        );
         assert_eq!(
             status_of(&FileResult::Audited(a)),
             Status::Unreadable,

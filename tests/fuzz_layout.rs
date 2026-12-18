@@ -2778,7 +2778,11 @@ fn next_word_seeds_have_the_shapes_they_claim() {
         let last = c.ifds().last().expect("an IFD");
         assert_eq!(last.next(), 0, "{name}");
         assert_eq!(last.next_at(), None, "{name}");
-        assert_eq!(last.table_range().map(|r| r.end), Some(data.len()), "{name}");
+        assert_eq!(
+            last.table_range().map(|r| r.end),
+            Some(data.len()),
+            "{name}"
+        );
         assert_eq!(c.issues().len(), 1, "{name}");
         assert_eq!(
             c.issues()[0].error(),
