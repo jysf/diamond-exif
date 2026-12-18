@@ -6,7 +6,7 @@
 task:
   id: SPEC-067
   type: story                      # epic | story | task | bug | chore
-  cycle: design                    # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -67,7 +67,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 1100000
   sessions: []
   totals:
     tokens_total: 0
@@ -75,7 +75,7 @@ cost:
     session_count: 0
 ---
 
-# SPEC-067: HEIC metadata outside items: locate the XMP and GPS ExifTool reads from a top-level XMP `uuid` box and from `moov` (`udta/XMP_`, `trak/udta/XMP_`, QuickTime `©xyz`)
+# SPEC-067: HEIC metadata outside items: locate XMP and TIFFs outside items in file order, and count every other metadata box ExifTool reads (`moov`, `meco`, `moof`, `uuid`, the HEIC's own `keys`/`ilst`)
 
 ## Context
 
@@ -119,72 +119,206 @@ jysf chose (2026-12-17) that this spec covers every place under `moov`, `meco`, 
 
 HANDOFF-178's "Survey for SPEC-067" lists the further privacy-relevant fields this design must decide on: QuickTime Make, Model, dates, serial numbers, and OriginalFileName/Path. Its builders are under `/private/tmp/claude-501/spec062-verify3/tools/`. The design should consider a conservative rule as well as locating each place: count a box ExifTool may read as metadata present but unread.
 
+## Decided at design (2026-12-17)
+
+jysf chose the **hybrid** rule:
+- **Locate what fits the existing types:**
+  - XMP packets outside items become XMP regions;
+  - plain TIFFs outside items become Exif blocks.
+- **Count every other metadata-bearing box outside items as present but unread,** with an issue naming it.
+- **Decode no QuickTime atoms.** GPS strings, `keys`/`ilst` values and user-data strings are counted, not read.
+
+The other options were count-only (about M; the audit could show no values) and locate-everything (XL; it adds a QuickTime atom decoder).
+
+## Measured at design (ExifTool 13.55, 2026-12-17)
+
+**Probes:**
+- Scratch: `/private/tmp/claude-501/spec067d/` (`mk.py` → `out/d*`, `mk2.py` → `out2/e*`).
+- These build on SPEC-062 verify round 3's builders (`/private/tmp/claude-501/spec062-verify3/tools/`: `vb.py`, `s3.py`, `s4.py`, `s6.py`) and its outputs (`p1/` to `p6/`).
+- Every file is a valid HEIC: `ftyp heic`, a `meta` with one `hvc1` item, `mdat`, plus the shape. The 22 compared selectors are SPEC-062's.
+
+| Row | Shape | ExifTool reads | Under this rule |
+|---|---|---|---|
+| D1a | `moov/uuid` Canon, `CMT2` only (a TIFF whose root IFD holds ExifIFD tags) | `ExifIFD:` FNumber, ISO, DateTimeOriginal | counted |
+| D1b | Canon `CMT4` only (root IFD holds GPS tags) | GPS IFD; Composite GPS pair | counted |
+| D1c | Canon `CMT1` (a full TIFF) + `CMT2` + `CMT4` | all 20; ExifIFD from `CMT2` and GPS from `CMT4` win over `CMT1`'s (later in the file) | `CMT1` located; the `uuid` counted (its `CMT2`/`CMT4`) |
+| C1 | Canon `CMT1` in `moov/uuid`, before or after `meta` (SPEC-062 `moov-uuid-canon-cmt1`) | all 20 | located |
+| C2 | the same at top level, or in `trak` (round 3 g02, g11) | nothing | not located, not counted |
+| R1 | `moov/udta/RMKN`, `moov/udta/SIGM` (a plain TIFF) | all 20 | located |
+| R2 | `moov/trak/udta/RMKN` | 18: no Composite GPS | located; GPS is reads-more, pinned |
+| R3 | `moov/udta/MVTG` (8 bytes, then a TIFF) | the 10 IFD0 selectors | counted |
+| E1–E4 | an Exif item and an outside TIFF (`CMT1` or `RMKN`) with different values; `moov` after or before `meta` | **every block in file order**, merged per selector: ImageWidth from whichever is first, Make and Software from whichever is last. An item's place is its `meta` box's, not its data's (E1's item data is in `mdat`, after `moov`). | the comparator's first/last model over `exif_blocks()` in file order |
+| E5–E6 | `CMT1` and `RMKN` in one `moov`, both orders | the same model, in box order | as E1–E4 |
+| X1 | XMP in a top-level `uuid` with the XMP UUID, before or after `meta`, or with no `meta` | CreatorTool, GPS | located |
+| X2 | `moov/udta/XMP_`, `moov/trak/udta/XMP_` | CreatorTool, GPS | located |
+| X3 | `moov/trak/uuid` with the SphericalVideoXML UUID `FFCC8263-F855-4A93-8814-587A02521FDD` | CreatorTool | located |
+| X4 | an XMP item and an outside packet with different CreatorTool (D3a–D3d) | **the later in file order wins**: outside after `meta` wins, outside before `meta` loses; `uuid` then `udta/XMP_` → `udta` | regions in file order; the comparator takes the last |
+| X5 | XMP in `moov/uuid` with the XMP UUID; `moov/udta/meta/ilst/XMP_`; `free`- or `skip`-wrapped boxes | nothing | `moov/uuid` and `moov/udta/meta` counted, wrapped boxes ignored |
+| G1 | `©xyz` in `moov/udta` or `moov/udta/meta/ilst` | Composite GPS pair | counted |
+| G2 | Apple `mdta` `location.ISO6709` keys in a plain `moov/meta`, `moov/udta/meta`, `moov/trak/meta`, `moov/meco/meta`, a top-level `meco/meta`, `moof/meta` | Composite GPS pair | counted |
+| G3 | `keys` + `ilst`, or `ilst/©xyz`, inside the HEIC's own top-level `meta` | Composite GPS pair | counted (the `ilst`) |
+| G4 | `moov/udta/@xyz` as raw text | GPS pair; with a length and language header, only a raw latitude | counted |
+| G5 | `moov/udta/loci` | GPS pair | counted |
+| Q1 | `moov/udta` `©mak`, `©mod`, `©day`, `©too`, `©swr`, 3GPP `auth`, `cprt`, plain `manu`, `modl`, `slno`, `finm`, `fsid` (round 3 a01–a03) | QuickTime Make, Model, dates, serials, OriginalFileName/Path (none of the 22) | counted |
+| T1 | `mvhd` with zero create and modify times | `0000:00:00 00:00:00` | not counted |
+| T2 | `mvhd` with non-zero times | `QuickTime:CreateDate`/`ModifyDate` | counted |
+| T3 | an empty `moov`; `moov/trak` empty | nothing | not counted |
+| T4 | a top-level `IDIT` | DateTimeOriginal (QuickTime) | counted |
+| S1 | the 218 seeds and 8 `sips` files | no `moov`, `meco` or `moof`; 2 top-level `uuid`s with unknown UUIDs | unchanged |
+
+**`-ee` timed metadata** (`moov/gps `, `udat`, `GPS `, `camm`/`gpmd` tracks) is not read without `-ee`. Under this rule the `moov` boxes that hold it are not counted: a `gps ` box is not one of the counted kinds below. It stays out of scope (Non-Goals).
+
+## The rule
+
+### 1. The outside walk (DEC-025 amendment)
+
+The walker also descends, bounded by the existing caps (`MAX_HEIC_BOXES`, issue cap, depth) and recording every box as now:
+- top-level `moov`, `meco` and `moof`;
+- inside them, recursively by a fixed table and not by generic recursion: `trak`, `mdia`, `minf`, `meco`, `udta`, and a `meta` (plain or full: if the 4 bytes after the header are zero, they are a full-box header, otherwise the box is plain), then its `ilst`;
+- inside the top-level HEIC `meta` (already entered): its `keys` and `ilst` children are recorded.
+
+Depth stays at most 6. No `uuid`, `free`, `skip`, `mdat` or unknown box is entered, except as below. A malformed box in the outside walk is the walker's usual per-box issue. It never fails the parse.
+
+### 2. Located
+
+| Where | As | Order key |
+|---|---|---|
+| a top-level `uuid` with the XMP UUID | `HeicRegion::XmpBox` | box offset |
+| `XMP_` in a `udta` anywhere in the outside walk | `HeicRegion::XmpBox` | box offset |
+| a `uuid` with the SphericalVideoXML UUID inside `moov/trak` | `HeicRegion::XmpBox` | box offset |
+| `CMT1` in a `moov/uuid` with the Canon UUID | an Exif block with `HeicSource::Box` | box offset |
+| `RMKN` or `SIGM` in a `udta` anywhere in the outside walk | an Exif block with `HeicSource::Box` | box offset |
+
+- **XMP payload:** the box payload after any UUID, as stored. It is never decoded.
+- **TIFF payload:** the box payload, parsed with the tolerant TIFF parse like an item's. No `Exif\0\0` header is expected.
+- **The block cap** (`MAX_HEIC_EXIF_BLOCKS` or its current name) counts item and outside blocks together. A block refused by it is counted as unread, with the same `TooManyExifBlocks` issue.
+
+### 3. Counted
+
+Each box below that is not located adds 1 to `unread_boxes()` and gives one non-halting issue `Error::UnreadMetadataBox { box_type, offset }`. The issue is subject to the issue cap; the count is kept outside it, like `unread_items()`.
+- every child of a `udta` in the outside walk except a `meta`, which counts under the next rule (for example `©xyz`, `@xyz`, `loci`, `©mak`, `MVTG`);
+- every `meta` in the outside walk, other than the HEIC's top-level `meta`s, counted once whatever it holds (its `ilst` children are not counted again);
+- an `ilst` inside the HEIC's own top-level `meta`;
+- a `uuid` in the outside walk that is not located: Canon's whole `uuid` counts once when it holds any child other than `CMT1`, and once more if `CMT1` is absent;
+- an `mvhd`, `tkhd` or `mdhd` whose creation or modification time is non-zero (version 0: 32-bit; version 1: 64-bit; too short to hold them: counted);
+- a top-level `IDIT`.
+
+`is_clean()` is false whenever any issue is recorded, as today. `unread_items()` keeps its meaning (items only).
+
+### 4. API (the HEIC module is unreleased: no compatibility constraint)
+
+- **`HeicSource`**, a new `#[non_exhaustive]` enum: `Item { meta: usize, item_id: u32 }` or `Box { offset: usize, box_type: [u8; 4] }`.
+- **`HeicExifBlock::source()`** returns it. `meta()` and `item_id()` become `Option`.
+- **`HeicRegion::XmpBox { offset, box_type, data }`** is added. `HeicRegion::meta()` becomes `Option<usize>`.
+- **`exif_blocks()` and `regions()`** are in file order: an item at its `meta` box's offset, then item-ID order within one `meta`, as now; an outside box at its own offset. `exif()` stays the first block.
+- **`HeicMetadata::unread_boxes() -> usize`** is added.
+
+### 5. Parity (SPEC-062's records and comparator)
+
+- `compare_heic`'s first/last model runs over `exif_blocks()` in file order, item and outside together. CreatorTool comes from the **last** XMP region in file order.
+- The reads-less invariant counts `unread_items() + unread_boxes()`. Its `EXIF_UNREAD` clause does the same.
+- **Every `UNCOUNTED` row that names SPEC-067 is removed.** Only SPEC-066's row stays.
+- SPEC-062's outside-items pins either go away (the shape now agrees) or become counted reads-less pins, by exact selector or the existing `EXIF_UNREAD` wildcard. R2's GPS is a reads-more pin. D1c's ExifIFD and GPS values from `CMT2`/`CMT4` are value-conflict pins on a counted file.
+- A counted box where ExifTool reads nothing (X5, Q1, T2, T4) is not a divergence. The comparator compares values, and the count is asserted per fixture.
+- No existing ExifTool record changes. The 218 seeds and 8 `sips` files read exactly as before, with `unread_boxes() == 0`.
+
 ## Goal
 
-The HEIC reader locates, as regions or counted unread metadata, every place outside items where ExifTool 13.55 reads Exif, XMP or GPS (and, by the design's decision, other privacy-relevant fields):
-- a top-level XMP `uuid` box;
-- `moov/udta/XMP_`;
-- `moov/trak/udta/XMP_`;
-- the `©xyz` atoms;
-- whatever else the design's survey finds.
+The HEIC reader finds every place outside items where ExifTool 13.55 reads metadata in a HEIC:
+- it locates the XMP and TIFF ones as regions and Exif blocks, ordered as ExifTool orders them;
+- it counts the rest as present but unread.
 
-It comes with a DEC-025/026 amendment. SPEC-062's pinned exceptions are removed, and those shapes agree in its parity records.
+SPEC-062's outside-items exceptions are gone, so SPEC-063 can wire HEIC into the audit with nothing silently missed.
 
 ## Non-Goals
 
-- Timed metadata read only with ExifTool's `-ee` (`moov/gps `, `udat`, `GPS `, `camm`/`gpmd` streams). It is recorded in the design survey, and the design decides whether to count it.
+- Decoding any QuickTime atom: GPS strings, `keys`/`ilst` values, user-data strings, dates.
+- Reading a TIFF whose root IFD is the ExifIFD or GPS IFD (Canon `CMT2`/`CMT4`). They are counted.
+- Timed metadata read only with `-ee` (`moov/gps `, `udat`, `GPS `, `camm`/`gpmd` streams).
 - Decoding XMP.
-- The audit wiring itself (SPEC-063).
+- The audit wiring (SPEC-063), and stripping or rewriting these boxes (the writer).
+- The next-IFD rule (SPEC-066) and mutated-copy red-proofs (SPEC-065).
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- **Code:**
+  - `src/heic/walk.rs`: the walker's container table, and `dispatch`/`enter_meta`;
+  - `src/heic/mod.rs`: `BoxKind`, `kind_of` and the caps;
+  - `src/heic/metadata.rs`: `Plan`, `Pending`, `HeicRegion`, `HeicExifBlock` and `finish`;
+  - `src/error.rs`: the error enum.
+- **Tests:**
+  - `tests/support/oracle.rs`: `compare_heic`, `read_ours_heic`, `heic_entry_covers` and the `HEIC_*` texts;
+  - `tests/support/oracle_heic.rs`: `shapes()`;
+  - `tests/heic_oracle.rs`: `UNCOUNTED`, the reads-less test and the outside-items tests;
+  - `tests/heic_walk.rs`, `tests/heic_metadata.rs` and `tests/support/heic_shapes.rs`;
+  - `guidance/questions.yaml`: questions `heic-xmp-outside-items`, `heic-quicktime-gps-outside-items` and `heic-quicktime-exif-outside-items`.
+- **Probes:** `/private/tmp/claude-501/spec067d/mk.py` and `mk2.py`, and SPEC-062 verify round 3's `tools/`. Rebuild the shapes in Rust; do not commit the scripts.
 
 ## Outputs
 
-What the implementer will produce.
-
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+- **Modified:**
+  - `src/heic/walk.rs` (the outside walk);
+  - `src/heic/metadata.rs` (located and counted places, file order, `unread_boxes`, `HeicSource`, `HeicRegion::XmpBox`);
+  - `src/heic/mod.rs` (box kinds);
+  - `src/error.rs` (`UnreadMetadataBox`);
+  - the HEIC tests and the oracle support named in Inputs;
+  - `guidance/questions.yaml` (the three outside-items questions resolved or narrowed);
+  - `fuzz/seeds/heic_boxes/` (new seeds, see AC9).
+- **No new flags, no new dependency, no I/O.**
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] **AC1 — Outside walk.** The walker records the boxes of §1 with correct parent and depth. A malformed box inside `moov`/`udta`/`meta` gives the usual per-box issue and the rest of the file is read. A `uuid`, `free` or unknown box in the outside walk is not entered. Caps and depth hold.
+- [ ] **AC2 — Located XMP.** X1, X2 and X3 give one `HeicRegion::XmpBox` each, with the packet bytes as stored, its offset and box type. X5's places give none.
+- [ ] **AC3 — Located TIFFs.** C1 and R1 give one Exif block each, with `HeicSource::Box`. R2 gives one. C2 gives none. A block cap reached by items plus outside boxes counts the refused one in `unread_items()` and gives `TooManyExifBlocks`.
+- [ ] **AC4 — File order.** E1–E6 and X4: `exif_blocks()` and `regions()` are in file order, as defined in §4. The comparator's per-selector first/last model then agrees with ExifTool on all 20 selectors and on CreatorTool.
+- [ ] **AC5 — Counted.** Each counted shape of the table (D1a, D1b, D1c, R3, X5, G1–G5, Q1, T2, T4) has the exact `unread_boxes()` this spec's §3 gives, and one `UnreadMetadataBox` issue per counted box, naming its type and offset. T1, T3, C2 and S1 have `unread_boxes() == 0`. `is_clean()` is false on every counted file.
+- [ ] **AC6 — Parity.**
+  - `UNCOUNTED` holds only SPEC-066's row.
+  - The reads-less invariant (`unread_items() + unread_boxes()`) holds for every pinned HEIC divergence.
+  - Each SPEC-062 outside-items fixture now agrees, or is pinned as described in §5.
+  - The new shapes (D1a–D1c, E1–E6, X4, X5, R2, R3, T1–T4, Q1, and G4 in both forms) are recorded and compared live and on replay.
+  - The perturb red-proof covers the new pins.
+- [ ] **AC7 — Nothing else moved.**
+  - No existing ExifTool record changes.
+  - The 218 seeds and 8 `sips` files compare exactly as before.
+  - `just oracle-record` run twice gives no diff.
+  - Non-HEIC tests are unchanged.
+- [ ] **AC8 — API.** `HeicSource`, `source()`, `Option` from `meta()`/`item_id()`, `HeicRegion::XmpBox` and `unread_boxes()` exist as in §4, with rustdoc. `exif()` is still the first block in file order.
+- [ ] **AC9 — Fuzz.**
+  - `fuzz/seeds/heic_boxes/` gains one seed per new family (TIFF outside items, XMP outside items, counted `udta`, `keys`/`ilst`, dated `mvhd`). Existing seeds are not changed.
+  - The 60 s `heic_boxes` smoke is clean.
+- [ ] **AC10 — DECs.** The DEC-025 and DEC-026 amendments of this spec are written in the design commit as proposed, and accepted on merge.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Written red in build before the code. The names are binding; the builder may add more.
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
-
-## Non-Goals
-
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
-
-- ...
+- **`tests/heic_walk.rs`**
+  - `the_outside_walk_records_moov_meco_moof_and_their_metadata_children`: AC1, with parent and depth.
+  - `a_malformed_box_in_the_outside_walk_is_an_issue_and_the_file_is_read`: AC1.
+  - `uuid_free_and_unknown_boxes_in_the_outside_walk_are_not_entered`: AC1.
+- **`tests/heic_metadata.rs`**
+  - `xmp_outside_items_is_located_as_an_xmp_box_region`: AC2.
+  - `tiffs_outside_items_are_located_as_exif_blocks_with_a_box_source`: AC3.
+  - `the_block_cap_counts_item_and_outside_blocks_together`: AC3.
+  - `exif_blocks_and_regions_are_in_file_order`: AC4.
+  - `metadata_boxes_outside_items_are_counted_with_an_issue_each`: AC5, a table of every counted shape with its exact count.
+  - `zero_dates_empty_moov_and_unread_places_are_not_counted`: AC5 (T1, T3, C2).
+- **`tests/heic_oracle.rs`**
+  - `uncounted_holds_only_the_spec_066_row`: AC6.
+  - `every_divergence_where_exiftool_reads_more_is_counted_in_unread_items`: keeps its name; AC6, counting both.
+  - `outside_items_shapes_agree_or_are_pinned_and_counted`: AC6.
+  - `exiftool_merges_item_and_outside_exif_blocks_in_file_order`: AC4 (E1–E6) against the records.
+  - `the_last_xmp_in_file_order_gives_creator_tool`: AC4 (X4).
+  - `seeds_and_sips_files_have_no_unread_boxes`: AC7.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- **Show each red failure** before its green: `test-before-implementation` and `oracle-must-be-shown-red`.
+- **Bounded work:** the outside walk is one more frame type on the existing explicit stack, not recursion. Every new path must keep the walker's caps and its no-panic, `forbid(unsafe)` guarantees.
+- **Order by offset:** an item's order key is its `meta` box's offset. Sort item and outside blocks by key, keeping item-ID order within one `meta`.
+- **The probes are authority for shapes, the ExifTool records for values.** If a shape measures differently from this spec's table, the record wins: report it in the handback.
 
 ---
 

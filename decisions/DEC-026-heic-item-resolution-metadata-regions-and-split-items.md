@@ -204,3 +204,26 @@ The build decided these where the text above was silent. Each was measured where
 - **QuickTime metadata outside items, ExifTool reads more, uncounted today (SPEC-062 verify round 2):** ExifTool reads `moov/udta/©xyz` and `moov/udta/meta/ilst/©xyz` as `UserData:GPSCoordinates`, and fills `Composite:GPSLatitude` and `GPSLongitude`. It does so with them before or after `meta`, or with no `meta`, and gives no warning. We locate nothing, and `unread_items()` stays 0. jysf chose on 2026-12-17 to widen SPEC-067 to every place under `moov` (and `uuid`) where ExifTool reads XMP or GPS, still before SPEC-063. SPEC-062 pins the shapes as named exceptions.
 - **More families outside items (SPEC-062 verify rounds 3 and 4):** ExifTool reads all 20 Exif selectors from a TIFF under `moov`. The places are Canon's `moov/uuid` `85C0B687-…` `CMT1`, `moov/udta/RMKN`, `SIGM`, `MVTG` and `moov/trak/udta/RMKN`. Beside a real Exif item, ExifTool takes the outside value for 16 selectors and keeps the item's for the four where the first block wins (ImageWidth, ImageHeight, Orientation, XResolution). ExifTool also reads GPS from Apple `mdta` `location.ISO6709` keys, which can sit in plain `moov/meta`, `udta/meta`, `trak/meta`, `meco/meta`, `moof/meta`, and in the HEIC's own top-level `meta` as `keys` + `ilst`. It reads GPS from ItemList `©xyz` in those `meta` boxes and from 3GPP `loci`. A `moov/udta/@xyz` atom, as built with a length and language header, gives only the raw string as `Composite:GPSLatitude` and no longitude. It reads XMP from `moov/trak/uuid` with the SphericalVideoXML UUID. We count nothing in any of these. `moov/trak/uuid` agrees only with the XMP UUID. jysf chose on 2026-12-17 that SPEC-067 covers all of them, Canon's included. SPEC-062 pins one per family.
 
+
+## Amendment (2026-12-17, SPEC-067; proposed, accepted on merge): metadata outside items, located or counted
+
+jysf chose the hybrid rule on 2026-12-17. SPEC-067's "The rule" has the full tables and the measurements behind them.
+
+1. **Located:**
+   - XMP in a top-level `uuid` with the XMP UUID, in `XMP_` in a `udta`, and in a `moov/trak` `uuid` with the SphericalVideoXML UUID, as `HeicRegion::XmpBox`;
+   - a plain TIFF in Canon's `moov/uuid` `CMT1` and in `RMKN` or `SIGM` in a `udta`, as Exif blocks with `HeicSource::Box`.
+2. **Counted** as present but unread: every other metadata-bearing box in the outside walk. That means:
+   - `udta` children;
+   - `meta`s;
+   - `uuid`s that are not located (Canon's `CMT2`–`CMT4` included, being TIFFs whose root IFD is not IFD0);
+   - an `ilst` in the HEIC's own `meta`;
+   - an `mvhd`, `tkhd` or `mdhd` with non-zero times;
+   - a top-level `IDIT`.
+
+   Each adds 1 to `unread_boxes()` and gives one non-halting `UnreadMetadataBox { box_type, offset }`. No QuickTime atom is decoded.
+3. **Order.** Exif blocks and regions are reported in file order. An item takes its `meta` box's offset; an outside box takes its own. This is ExifTool's order (measured: E1–E6, X4). Its per-selector first/last merge then applies across item and outside blocks alike.
+4. **Differences.**
+   - We read more GPS from `moov/trak/udta/RMKN`, where ExifTool gives no Composite GPS.
+   - Where ExifTool reads Canon `CMT2`/`CMT4`, we read `CMT1`'s values and count the rest.
+
+   Both are pinned in SPEC-062's records. The earlier "uncounted today" bullets of the 2026-12-17 amendment are resolved by this one.

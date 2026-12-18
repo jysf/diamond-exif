@@ -205,3 +205,14 @@ These were decided in the build, where the text above was silent. Each has a tes
    - Version 0's low nibble of byte 1 stays reserved and ignored.
 3. **No recorded difference.** With the base taken as 0 at a nonstandard size, the walker reads exactly what ExifTool reads on every shape measured: the design's 21 rows and 64-file grids, and the verify's 2,736 files over versions 0 to 2 and base and index sizes 0 to 15, plus 111 files whose extents are absolute offsets beside a non-zero base. A file written with its extents relative to a non-zero base of a nonstandard size is read by neither tool (measured: rows B2 to B4, "Invalid EXIF header" or nothing). It is flagged by `NonstandardIlocFieldSize`.
 4. **What does not change.** Extent checking, `ExtentOutOfRange` on overflow, the caps, the per-entry bounds (each entry is still at least 6 bytes) and every other `iloc` rule.
+
+## Amendment (2026-12-17, SPEC-067; proposed, accepted on merge): the outside walk
+
+ExifTool reads a HEIC as QuickTime: it finds metadata under `moov`, `meco` and `moof`, and in `keys`/`ilst` inside the HEIC's own `meta` (DEC-026 amendments of 2026-12-17). The walker therefore also descends:
+- top-level `moov`, `meco` and `moof`;
+- inside them, by a fixed table: `trak`, `mdia`, `minf`, `meco`, `udta`, and a `meta`, then its `ilst`. A `meta` is plain or full: if the 4 bytes after the header are zero they are a full-box header, otherwise the box is plain;
+- inside the top-level HEIC `meta`, its `keys` and `ilst` children are recorded.
+
+Depth stays at most 6, with no generic recursion and the same caps. `uuid`, `free`, `skip`, `mdat` and unknown boxes are still not entered: a located `uuid`'s payload is read in place (DEC-026), not walked. A malformed box in the outside walk is the usual per-box issue.
+
+The earlier sentence "Every other box is recorded and not entered: … `moov` …" is superseded for `moov`, `meco` and `moof`.
