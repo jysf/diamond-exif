@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-17
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-067
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-067-heic-outside-items
+  pr: 109
+  completed_at: 2026-12-17         # YYYY-MM-DD
+  notes: "tokens_total is null: a subagent cannot see its token count; the orchestrator records it from the task-notification usage. Verdict punch-list (1 S, wording only) at 374442f1."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -118,38 +118,148 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-067-heic-outside-items`, PR #109 (https://github.com/jysf/diamond-exif/pull/109), verified at `374442f1` (code at `bfac1c3f`).
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** Yes, for behaviour. All three round-1 punch items are fixed, and I found no new reads-less gap. One wording item remains: the spec and DEC-026 under-describe two places where we locate more than ExifTool reads (item 1 below).
+- **For `verify`:** ⚠ PUNCH LIST: one S item (wording only, no code change).
+
+Method:
+- **Clones:** `/private/tmp/claude-501/spec067-verify2/repo` for tests, gates and records, and `/private/tmp/claude-501/spec067-verify2/mut` for mutants. Each has its own `CARGO_TARGET_DIR`.
+- **Tools:** `RUSTUP_TOOLCHAIN=1.90.0`. ExifTool 13.55 always ran under `alarm 30`, never with `-m`.
+- **Probes:**
+  - `tools/mk.py` and `tools/mk2.py` build 370 probe files into `probes/` and `probes2/`. They import only the box helpers `vb.py`/`s3.py` from round 3.
+  - `tools/sweep.py` runs ExifTool's 22 selectors and its `-a -G1 -j` tags beyond a bare-HEIC baseline. It compares them with our located and counted output, read by `dump/`, a small binary linked to the clone.
+  - The sweep output is in `sweep.txt`.
+
+#### Punch list
+
+1. **(S) Wording: two places where we read more are not described.** Both are on the safe side, but neither the spec nor DEC-026 says so. There is no reads-less risk and the code needs no change.
+   - **a. The SphericalVideoXML `uuid` is located in any `trak`, not just `moov/trak`.** `src/heic/walk.rs:738-741` matches `(Ctx::Trak, b"uuid")`, so the `uuid` is also located in `moof/trak`, `meco/trak`, `moov/meco/trak` and (new with `traf`) `moof/traf/trak`.
+     - **Measured:** ExifTool reads CreatorTool only from `moov/trak` (`probes/moov-trak__sp`). It prints nothing for `probes/moof-trak__sp`, `moof-traf-trak__sp`, `probes2/meco-trak__sp` or `moov-meco-trak__sp`. We give one `XmpBox` in each.
+     - **Where the docs are wrong:** spec §2 (`SPEC-067-…md:208`) and DEC-026 §1 (`DEC-026-…md:213`) say "inside `moov/trak`".
+     - **Fix:** add a bullet to DEC-026 §4 ("Differences", line 228) naming these places as reads-more, and say "in a `trak`" in §2 and §1. Or restrict the match to a `trak` whose parent is `moov`, if the architect prefers code to match the table.
+   - **b. `RMKN`/`SIGM` in a deep `udta` is located where ExifTool reads nothing.** DEC-026 §4 (line 227) names only `moov/trak/udta/RMKN`.
+     - **Measured:** we also locate an Exif block, and ExifTool prints none of the 22 selectors and no extra tag, for `udta/RMKN` under:
+       - `moov/trak/mdia`, `moov/trak/mdia/minf`;
+       - top-level `meco`, `moov/meco`;
+       - `moof`, `moof/traf`, `moof/trak`, `moof/traf/trak`;
+       - `moov/udta/udta`.
+     - **Probes:** `probes/{moov-trak-mdia,moov-trak-mdia-minf,meco,moov-meco,moof,moof-traf,moof-trak,moof-traf-trak,moov-udta}__ur`.
+     - **Fix:** add these to the line-228 bullet beside `XMP_`. It is the same class round 1 punched for `XMP_`.
+   - **c. A smaller handback error:** HANDOFF-183's handback says "`moof/trak/meta` reads it". That is not so. ExifTool 13.55 gives `- -` for the GPS pair on a plain or full keys `meta` in `moof/trak` (`probes/moof-trak__kp`, `__kf`, and round 1's own `mine2/k-moof-trak.heic`). We count it anyway (`unread_boxes() == 1`), so this is over-counting, on the safe side. It appears in no committed doc, so there is nothing to fix.
+
+#### Check 1: each punch item is fixed, live
+
+- **`traf` (M).**
+  - **In the code:** `src/heic/walk.rs:708` (`BoxKind::Traf if ctx == Ctx::Moof`), `Ctx::Moof` at `:633`, and `BoxKind::Traf` in `src/heic/mod.rs`.
+  - **Live, `moof/traf/meta`:** plain keys (`probes/moof-traf__kp`) and plain `ilst/©xyz` (`__ic`) give ExifTool's pair 37.4175/-122.1. We count 1 for each. A full keys `meta` there (`__kf`): ExifTool nothing, we count 1.
+  - **Pins:** exactly two new pins, `heic-moof-traf-meta-keys-location` `Composite:GPSLatitude` and `Composite:GPSLongitude` under `heic-quicktime-gps-outside-items`. HEIC `KNOWN_DIVERGENCES` goes from 66 to 68, recounted with round 1's `cnt.py` on `3b676fce` against the tip. The record holds `37.4175 -122.1`.
+  - **`moof/trak`:** it is entered (`Ctx::Moof` → `trak` → `Ctx::Trak`) and its `meta` is counted (1). ExifTool reads nothing there (see item 1c).
+  - **`moov/traf` and `meco/traf`:** recorded and not entered. For every payload kind (keys `meta`, `ilst`, `udta/XMP_`/`©xyz`/`RMKN`, XMP and spherical `uuid`, bare `©`), ExifTool prints none of the 22 selectors and no extra tag. We count 0 (`probes/moov-traf__*`, `meco-traf__*`: 20 files). `traf_is_entered_inside_a_moof_and_nowhere_else` pins it.
+- **`©` atoms (S).** Counted exactly once each:
+  - at the top level, before or after `meta` (`top__cx`, `top__cm`, `dbl__top-before`);
+  - directly in `moov`, `moov/trak`, `moov/trak/mdia`, `moov/trak/mdia/minf`, top-level `meco`, `moov/meco`, `moof`, `moof/traf`, `moof/trak`, `moof/trak/mdia`, `moof/trak/mdia/minf`, `moof/traf/{trak,mdia,minf,meco,udta}` and `moof/meco`: `unread_boxes() == 1`;
+  - two in one `moov`: 2.
+  - **Never twice:** `moov/udta/©xyz` gives 1 (the `udta` rule) and `moov/meta/ilst/©xyz` gives 1 (the `meta`).
+  - **Not counted:** `©` in a non-entered `traf`, `mvex`, `edts`, `moof/moof`, `mfhd`, `tfhd` and `moof/trak/traf`. ExifTool prints nothing extra in any of them.
+  - **ExifTool:** it prints `UserData_xyz`/`UserData_mak` (or `Track1:` …) at every place where it reads a `©` atom, and fills none of the 22. The 7 new records are all `-` (checked on disk). `copyright_sign_atoms_outside_a_udta_fill_no_selector_and_are_counted` asserts this with no pin.
+- **Wording (S).** Every sub-item of round 1's item 3 is done and accurate:
+  - DEC-026 `uuid` scope (line 218);
+  - DEC-025 depth-6 line (216) and `traf` (213);
+  - DEC-026 §4 `XMP_` bullet (228) and the `traf` bullet;
+  - the `read_ours_heic` doc in `tests/support/oracle.rs` (file order);
+  - the reads-less test doc at `tests/heic_oracle.rs:1104-1107`, which now names only SPEC-066;
+  - `heic-xmp-outside-items` is `status: answered` with `answer` and `answered_at`, the closed form the other 33 answered questions use.
+
+#### Check 2: builder deviations, ruled
+
+1. **`Ctx::Moof`: accepted.** It is the smallest way to make "`traf` (in a `moof`)" literal: `Ctx::Other` is shared by `meco`, `minf` and `traf`, and ExifTool reads nothing in `meco/traf` or `moov/traf` (measured, 20 files). The fuzz model mirrors it independently (`fuzz/shared/heic_box_invariants.rs`, `Ctx::Moof`, `b"traf" if ctx == Ctx::Moof`), with no call into `src/heic`. My mutant M1, which drops `Ctx::Moof` from the dispatch arm, is killed by 11 tests.
+2. **The `©` rule covering `minf` and `traf`: accepted.**
+   - **Where ExifTool reads:** it prints `Track1:UserData_*` for `moov/trak/mdia/minf/©xyz` and `UserData_xyz` for `moof/traf/©xyz`. Both places read, so the wider set is needed, not just allowed.
+   - **Spec text:** spec §3 says "a table container in the outside walk", and `minf` and `traf` are such containers.
+   - **Over-counting:** the rule also counts `©` in `moof/trak`, `moof/meco` and deeper under `moof`, where ExifTool prints nothing. That is over-counting on the safe side, consistent with the depth-6 ruling.
+   - **Tests:** my mutant M2, which drops the rule for `meco`/`minf`/`traf`, is killed by 3 tests.
+3. **The two extra seeds and records: accepted.** AC9 asks for a seed per family, and both are `A`.
+   - **On disk:** `fuzz/seeds/heic_boxes` has 225 files, which is 218 plus 7 `outside-*`.
+   - **Records:** both seed records were regenerated byte-identical by `just oracle-record`. `fuzz_layout`, `heic_oracle` and the seed count were updated consistently.
+
+#### Check 3: no new gap
+
+- **Sweep:** `sweep.txt` covers 367 files: 31 placements × 12 payloads, plus `©` doubles.
+  - **Placements:** under `moof`, `moof/traf`, `moof/trak` and their `trak`/`mdia`/`minf`/`meco`/`udta`/`traf`/`moof`/`mfhd`/`tfhd` children, `moov/traf`, `meco/traf`, and the `moov` placements.
+  - **Payloads:** plain and full keys `meta`, `ilst/©xyz` `meta`, `udta/XMP_`, `udta/©xyz`, `udta/RMKN`, bare `©xyz`, `©mak`, `RMKN`, `XMP_`, XMP `uuid`, spherical `uuid`.
+- **Result:** no file has ExifTool filling any of the 22 selectors while we locate and count nothing.
+- **The only "ExifTool prints more, we see nothing" rows:** `moof/mfhd/*`, where ExifTool prints `QuickTime:MovieFragmentSequence`. That is the sequence number of the fragment header itself, which is structural and not metadata.
+- **Reads-more rows:** only those in item 1, plus the `XMP_` places DEC-026 §4 already names.
+
+#### Check 4: nothing else moved
+
+- **Records:** `git diff --name-status origin/main -- tests/oracle-fixtures` gives 43 lines, all `A`. `git diff --stat 3b676fce -- tests/oracle-fixtures` lists only the 10 new records (8 fixtures, 2 seeds), all additions.
+- **Fuzz lockfile:** `fuzz/Cargo.lock` has no diff against `origin/main`, and `cmp` before and after `lint-fuzz` and `fuzz-smoke` shows no change.
+- **`decisions/INDEX.md`:** untouched.
+- **Records reproduce:** `just oracle-record` run twice gives `git status` empty after each run. The 338 HEIC records are 113 fixtures and 225 seeds.
+- **Seeds and `sips` files:** my `dump` on the 218 original seeds and 8 `sips` files gives `boxes=0` for all 225 that parse. `no-ftyp` is `NotIsobmff`, as on `main`.
+- **`(less, gap)` = (62, 3), recounted from `tests/heic_oracle.rs:1110-1175`:**
+  - 28 from items;
+  - 13 GPS: `udta/©xyz` 2, `udta/meta/ilst` 2, own `keys`/`ilst` 2, `moov/meta` 2, `moof/traf/meta` 2, `loci` 2, `@xyz` latitude 1;
+  - 21 from the new shapes: CMT2 3, CMT4 2, CMT1+2+4 4, MVTG 10, raw `@xyz` 2;
+  - total 62. The gap is SPEC-066's 3. The one new `KNOWN_DIVERGENCES` pair accounts for the move from 60 to 62.
+
+#### Check 5: Mutants
+
+Each mutant was applied with perl in `mut/`, confirmed by `git diff`, tested with `heic_oracle`, `heic_walk`, `heic_metadata` and `fuzz_layout` (oracle required), then reverted. The tree was clean after each.
+
+| Mutant | Source | Result |
+|---|---|---|
+| A: `traf` not entered | builder | killed, 9 failed: `traf_is_entered…`, `metadata_boxes…`, `quicktime_gps…`, `every_divergence…`, `outside_items_shapes…`, `seeds_and_sips…`, 3 fuzz-model tests |
+| B: top-level `©` not counted | builder | killed, 5 failed: `copyright_sign_atoms…`, `metadata_boxes…`, `outside_items_shapes…`, 2 fuzz-model tests |
+| M1: `moof` children not dispatched (`Ctx::Moof` dropped from the dispatch arm) | mine | killed, 11 failed: adds `the_outside_walk_records…` and `copyright_sign_atoms…` to A's set |
+| M2: `©` rule limited to `moov`/`trak`/`mdia`/`moof` | mine | killed, 3 failed: `metadata_boxes…`, `copyright_sign_atoms…`, `outside_items_shapes…` |
+
+Logs: `/private/tmp/claude-501/spec067-verify2/mut-*.log`.
+
+#### Check 6: gates at the tip (`374442f1`)
+
+| Gate | Result |
+|---|---|
+| `just lint` | 0 |
+| `just lint-fuzz` | 0; `fuzz/Cargo.lock` unchanged |
+| `cargo fmt --check` | 0 |
+| `cargo +stable clippy --all-targets -- -D warnings` | 0 |
+| `just lint-no-allow` | 0 |
+| `just forbid-unsafe` | 0 |
+| `just doc` | 0 |
+| `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` | 2189 passed, 0 failed, 31 ignored, 0 `SKIP` |
+| `just fuzz-smoke heic_boxes` | 81,526 runs in 61 s, exit 0, no crash |
+| `just validate` | ✓ 68 artifacts |
+| `just cost-audit` | ✓ |
+| `gh pr checks 109` | 29/29 pass, head `374442f1` |
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A subagent cannot see its token count; the orchestrator records it from the task-notification usage.
+- **Estimated USD:** null
+- **Duration (minutes):** null (the orchestrator records it)
+- **Source of the number:** none available to the agent (harness report, to be transcribed by the orchestrator)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - None by the verifier.
+  - The code locates the spherical `uuid` in any `trak`, while spec §2 says `moov/trak` (item 1a).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Item 1 (S, wording) for this spec.
+  - Round 1's note still stands: the reads-less invariant is per file, not per selector. It is a candidate for SPEC-063.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The handoff repeated the builder's claim that ExifTool reads `moof/trak/meta`, which I could not reproduce. Handing on measured claims with their probe paths would make them quicker to check.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — DEC-026 §4's reads-more list has no rule for completeness. A rule such as "every located place outside `moov`/`moov/udta`/`moov/trak` must be measured and listed" would have caught item 1 at design.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would build the sweep with "we locate, ExifTool reads nothing" as a first-class column from the start, not grep for it afterwards. Reads-more drift is cheap to find that way.
