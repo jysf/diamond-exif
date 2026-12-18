@@ -670,6 +670,29 @@ character, and no PNG seed held an unlocated text, `iCCP` or `tIME` chunk after
 `IEND` (signal `fuzz-guard-needs-seeds-for-every-class`, codified at STAGE-016
 close, N=3).
 
+**Before design is done, check the rules and red-proofs** (four signals,
+codified at STAGE-020 close, each N=3):
+- **One test for every rule and every check within it.** Failing Tests name
+  a test for each rule the spec states in prose, and for each separate check
+  inside a rule, not only one per AC (`a-rule-stated-in-prose-needs-its-own-test`:
+  SPEC-050, SPEC-058, SPEC-059).
+- **A stop gets a valid element after it.** A rule that ends, halts, caps or
+  skips part of a sequence gets a test with a valid element after the
+  condition, one for each loop the check sits in. Otherwise "end" and "skip"
+  cannot be told apart (`stop-condition-needs-a-valid-element-after-it`:
+  SPEC-059, SPEC-060, SPEC-061).
+- **The builder measures every gap it fills.** The handoff tells the builder
+  that any rule it decides where the DEC is silent must be measured against the
+  oracle before handback, above all where we might read less. The builder lists
+  each such rule with its measurement, and the verify brief re-runs them
+  (`builder-decided-gaps-need-an-oracle-check`: SPEC-060, SPEC-061, SPEC-063).
+- **Mutate and run at design.** Apply the change, or each fault the spec
+  plants, in a scratch clone. Run the suite, or print the whole comparison
+  instead of asserting it, so the tests that move are known before build. Run
+  every red-proof the spec writes at design too: a red-proof that was never
+  run may stay green (`measure-at-design-by-mutating`: SPEC-065, SPEC-066,
+  SPEC-068).
+
 ### During **build** (implementer reads this)
 
 Before writing code:
