@@ -1400,6 +1400,7 @@ mod tests {
                 Error::TooManyExifBlocks { .. } => 67,
                 Error::NonstandardIlocFieldSize { .. } => 68,
                 Error::UnreadMetadataBox { .. } => 69,
+                Error::NextIfdPointerMissing { .. } => 70,
             }
         }
         let indices: Vec<usize> = errors.iter().map(index).collect();

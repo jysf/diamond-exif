@@ -2934,10 +2934,12 @@ pub fn split_exif_items(items: u32, pieces: u64) -> Built {
 /// `items` `Exif` items (IDs 2 and up) whose one extent is the same payload
 /// (at most about 21,800 fit the walker's 65,536 item records: each is an
 /// `infe`, an `iloc` entry and an extent): the 4-byte Exif offset (0), then a TIFF whose IFD0 has 65,535 entries and
-/// no room for the next-IFD pointer, so the table ends exactly at the end of
-/// the data. The TIFF parse fails, and a parse that reads every entry first
-/// does the work of 65,535 entries per item (SPEC-061 verify round 2, PV2-1).
-pub fn late_failing_tiff_items(items: u32) -> Built {
+/// only `trailing` (0 to 3) bytes of the next-IFD pointer, so the table ends
+/// at or just before the end of the data. With 1 or 3 bytes the TIFF parse
+/// fails, and a parse that reads every entry first does the work of 65,535
+/// entries per item (SPEC-061 verify round 2, PV2-1). With 0 or 2 it parses
+/// (SPEC-066) and the block cap bounds the work instead.
+pub fn pointer_cut_tiff_items(items: u32, trailing: usize) -> Built {
     const ENTRIES: u16 = 65_535;
     let mut tiff = b"II*\0".to_vec();
     tiff.extend_from_slice(&8u32.to_le_bytes());
@@ -2949,6 +2951,7 @@ pub fn late_failing_tiff_items(items: u32) -> Built {
         tiff.extend_from_slice(&4u32.to_le_bytes());
         tiff.extend_from_slice(&0u32.to_le_bytes());
     }
+    tiff.extend(core::iter::repeat_n(0u8, trailing));
     let payload = exif_item(0, &[], &tiff);
     let len = payload.len() as u64;
     let mut s = Spec::new();

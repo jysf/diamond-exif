@@ -218,7 +218,7 @@ fn jpeg_fixtures_are_deterministic_and_uniquely_named() {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), count, "fixture names must be unique");
-    assert_eq!(count, 12 + 32, "12 wrapped TIFFs and 32 shapes");
+    assert_eq!(count, 16 + 32, "16 wrapped TIFFs and 32 shapes");
     // Record files are keyed by name: no collision with a TIFF fixture, a TIFF
     // seed, or the `jpeg-seed-` records.
     for (tiff, _) in oracle_tiff::fixtures() {
@@ -345,7 +345,7 @@ fn replay_jpeg_records_are_clean_on_an_unmodified_reading() {
         }
         seeds += 1;
     }
-    assert_eq!(fixtures, 44);
+    assert_eq!(fixtures, 48);
     // 37 + the 8 `jfif-*` seeds of SPEC-040.
     assert_eq!(seeds, 45);
 }
@@ -487,8 +487,10 @@ fn tiff_records_are_byte_identical_to_the_committed_set() {
         .count();
     // 41 older TIFF records, plus the SPEC-017 ones: one for each of the three
     // new `tiff_ifd` seeds and `hostile-subifds-overlap` (whose `# stderr:`
-    // line is the ExifTool warning; it is not in `TIFF_RECORD_HASHES`).
-    assert_eq!(others, 41 + 3 + 1);
+    // line is the ExifTool warning; it is not in `TIFF_RECORD_HASHES`), plus
+    // the four SPEC-066 fixtures (`ifd0-next-missing` and its three siblings)
+    // and the four SPEC-066 `tiff_ifd` seeds (`next-word-missing` and its siblings).
+    assert_eq!(others, 41 + 3 + 1 + 4 + 4);
     let jpeg_records = std::fs::read_dir(&dir)
         .expect("read records")
         .filter(|e| {
@@ -499,8 +501,9 @@ fn tiff_records_are_byte_identical_to_the_committed_set() {
                 .starts_with("jpeg-")
         })
         .count();
-    // 44 hand-built + 37 seeds + the 8 `jpeg-seed-jfif-*` records of SPEC-040.
-    assert_eq!(jpeg_records, 44 + 37 + 8);
+    // 48 hand-built (SPEC-066 added four) + 37 seeds + the 8 `jpeg-seed-jfif-*`
+    // records of SPEC-040.
+    assert_eq!(jpeg_records, 48 + 37 + 8);
 }
 
 /// Replay-and-perturb on JPEG records: for every field our reading has, change
@@ -600,8 +603,14 @@ fn container_independence_every_wrapped_fixture_reads_the_same_bare_and_in_jpeg(
             "{name}: no region fields"
         );
 
-        let bare = Container::parse(&tiff).unwrap_or_else(|e| panic!("{tiff_name}: {e:?}"));
-        let bare_ours = oracle::read_ours(&bare, SELECTORS);
+        let bare_ours = match Container::parse(&tiff) {
+            Ok(bare) => oracle::read_ours(&bare, SELECTORS),
+            // SPEC-066: a designed failure (a 3-byte next-IFD word) reads nothing.
+            Err(_) if oracle_tiff::DESIGNED_PARSE_FAILURES.contains(&tiff_name) => {
+                vec![None; SELECTORS.len()]
+            }
+            Err(e) => panic!("{tiff_name}: {e:?}"),
+        };
         let bytes = fixture(&name);
         let meta = jpeg::read(&bytes).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let wrapped_ours = oracle::read_ours_jpeg(&meta, SELECTORS);
@@ -1141,6 +1150,18 @@ const WARNING_TABLE: &[WarningRow] = &[
     ("jpeg-exif-gps-full-le", "", "ok", None),
     ("jpeg-signed-float-le", "", "ok", None),
     ("jpeg-signed-float-be", "", "ok", None),
+    // SPEC-066: the table ends at the data end. 0 or 2 bytes of the next-IFD
+    // word: ExifTool reads the IFD silently and so do we, flagged; 3: both read
+    // nothing, ExifTool says so.
+    ("jpeg-ifd0-next-missing", "", "issues=1", None),
+    ("jpeg-ifd0-next-two-bytes", "", "issues=1", None),
+    ("jpeg-exif-ifd-next-missing", "", "issues=1", None),
+    (
+        "jpeg-ifd0-next-three-bytes",
+        "",
+        "fatal",
+        Some("Illegal IFD0 directory size"),
+    ),
 ];
 
 /// `a,b,b,b` -> `a,b*3`.

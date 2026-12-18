@@ -497,6 +497,47 @@ fn leaf_next_word(w: &Writer) -> Vec<u8> {
     w.build(&ifds)
 }
 
+/// SPEC-066: the last IFD ends `trailing` (0 to 3) bytes into its next-IFD
+/// word, at the end of the data. Every value is inline, so no payload follows
+/// the table and cutting the word cuts the data.
+fn cut_next_word(mut bytes: Vec<u8>, trailing: usize) -> Vec<u8> {
+    bytes.truncate(bytes.len() - 4 + trailing);
+    bytes
+}
+
+/// IFD0 (`Make`, `Model` and `Orientation`, inline) and nothing after.
+fn ifd0_inline_only(w: &Writer) -> Vec<u8> {
+    let ifd = Ifd {
+        entries: vec![
+            entry(271, ASCII, 4, inline_bytes(b"Abc\0")),
+            entry(272, ASCII, 4, inline_bytes(b"Xyz\0")),
+            entry(274, SHORT, 1, w.short_inline(6)),
+        ],
+        next: Next::End,
+    };
+    w.build(&[ifd])
+}
+
+/// IFD0 (`Make`, the Exif pointer) then an Exif IFD (`ExifVersion`,
+/// `ExifImageWidth`) that is the last thing in the data.
+fn exif_ifd_last(w: &Writer) -> Vec<u8> {
+    let ifd0 = Ifd {
+        entries: vec![
+            entry(271, ASCII, 4, inline_bytes(b"Abc\0")),
+            entry(EXIF_IFD, LONG, 1, Val::Refs(vec![1])),
+        ],
+        next: Next::End,
+    };
+    let exif = Ifd {
+        entries: vec![
+            entry(0x9000, 7, 4, inline_bytes(b"0232")),
+            entry(0xA002, LONG, 1, w.long_inline(640)),
+        ],
+        next: Next::End,
+    };
+    w.build(&[ifd0, exif])
+}
+
 /// Up to four bytes stored inline, zero padded.
 fn inline_bytes(b: &[u8]) -> Val {
     let mut v = [0u8; 4];
@@ -3267,6 +3308,21 @@ fn main() {
         ("entry-budget-exact", budget_pair(2)),
         ("entry-budget-over", budget_pair(3)),
         ("overlapping-subifds", overlapping_subifds(40)),
+        // SPEC-066: the IFD's table ends at the data end (0 and 2 bytes are
+        // read and flagged, 3 fail like before).
+        ("next-word-missing", cut_next_word(ifd0_inline_only(&le), 0)),
+        (
+            "next-word-two-bytes",
+            cut_next_word(ifd0_inline_only(&be), 2),
+        ),
+        (
+            "exif-ifd-next-word-missing",
+            cut_next_word(exif_ifd_last(&le), 0),
+        ),
+        (
+            "next-word-three-bytes",
+            cut_next_word(ifd0_inline_only(&le), 3),
+        ),
     ];
     for (name, bytes) in &seeds {
         fs::write(dir.join(name), bytes).expect("write seed");

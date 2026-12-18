@@ -96,6 +96,19 @@ ExifIFD	0x829a	ExposureTime
 ExifIFD	0x8822	ExposureProgram
 ExifIFD	0x920a	FocalLength
 ExifIFD	0xa002	ExifImageWidth
+## ifd0-next-missing
+IFD0	0x010f	Make
+IFD0	0x0110	Model
+IFD0	0x0112	Orientation
+## ifd0-next-two-bytes
+IFD0	0x010f	Make
+IFD0	0x0110	Model
+IFD0	0x0112	Orientation
+## exif-ifd-next-missing
+IFD0	0x010f	Make
+ExifIFD	0x9000	ExifVersion
+ExifIFD	0xa002	ExifImageWidth
+## ifd0-next-three-bytes
 ## tiff-chain-four
 IFD0	0x010f	Make
 IFD1	0x0110	Model
@@ -201,6 +214,19 @@ ExifIFD	0x829a	ExposureTime
 ExifIFD	0x8822	ExposureProgram
 ExifIFD	0x920a	FocalLength
 ExifIFD	0xa002	ExifImageWidth
+## jpeg-ifd0-next-missing
+IFD0	0x010f	Make
+IFD0	0x0110	Model
+IFD0	0x0112	Orientation
+## jpeg-ifd0-next-two-bytes
+IFD0	0x010f	Make
+IFD0	0x0110	Model
+IFD0	0x0112	Orientation
+## jpeg-exif-ifd-next-missing
+IFD0	0x010f	Make
+ExifIFD	0x9000	ExifVersion
+ExifIFD	0xa002	ExifImageWidth
+## jpeg-ifd0-next-three-bytes
 ## jpeg-jfif-then-exif
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit

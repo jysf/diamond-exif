@@ -2086,10 +2086,12 @@ questions:
   - id: heic-tiff-ifd-without-next-pointer
     question: "ExifTool 13.55 reads an IFD0 whose entry table ends at the data end with no next-IFD pointer; exif-core's TIFF engine fails such a block. SPEC-066 is to change the engine: confirm the rule."
     priority: medium
-    status: open
+    status: answered
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-16
     assigned_to: null
+    answer: "Resolved by SPEC-066 (jysf, 2026-12-18: read and flag): an IFD whose entry table is whole and followed by exactly 0 or 2 bytes before the end of the data is read, its next() is 0, and the walk records one non-halting NextIfdPointerMissing issue (DEC-001 amendment of 2026-12-18); 1 or 3 trailing bytes stay Truncated, as ExifTool 13.55 rejects them. The three KNOWN_DIVERGENCES entries and the UNCOUNTED row are gone."
+    answered_at: 2026-12-18
     notes: |
       DIVERGENCE (SPEC-062), first measured at the SPEC-061 verify (HANDOFF-163). Measured on
       heic-ifd0-without-next-pointer (a little-endian IFD0 of three inline entries: Make, Model,

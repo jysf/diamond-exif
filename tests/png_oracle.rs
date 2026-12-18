@@ -204,7 +204,7 @@ fn png_fixtures_are_deterministic_and_uniquely_named() {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), count, "fixture names must be unique");
-    assert_eq!(count, 12 + 49, "12 wrapped TIFFs and 49 shapes");
+    assert_eq!(count, 16 + 49, "16 wrapped TIFFs and 49 shapes");
     for (tiff, _) in oracle_tiff::fixtures() {
         assert!(
             !names.contains(&tiff),
@@ -345,7 +345,7 @@ fn replay_png_records_are_clean_on_an_unmodified_reading() {
         }
         seeds += 1;
     }
-    assert_eq!(fixtures, 61);
+    assert_eq!(fixtures, 65);
     assert_eq!(seeds, 72);
 }
 
@@ -524,8 +524,14 @@ fn container_independence_every_wrapped_fixture_reads_the_same_bare_and_in_png()
             "{name}: no region fields"
         );
 
-        let bare = Container::parse(&tiff).unwrap_or_else(|e| panic!("{tiff_name}: {e:?}"));
-        let bare_ours = oracle::read_ours(&bare, SELECTORS);
+        let bare_ours = match Container::parse(&tiff) {
+            Ok(bare) => oracle::read_ours(&bare, SELECTORS),
+            // SPEC-066: a designed failure (a 3-byte next-IFD word) reads nothing.
+            Err(_) if oracle_tiff::DESIGNED_PARSE_FAILURES.contains(&tiff_name) => {
+                vec![None; SELECTORS.len()]
+            }
+            Err(e) => panic!("{tiff_name}: {e:?}"),
+        };
         let bytes = fixture(&name);
         let meta = png::read(&bytes).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let wrapped_ours = oracle::read_ours_png(&meta, SELECTORS);

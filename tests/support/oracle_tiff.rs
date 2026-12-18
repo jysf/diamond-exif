@@ -438,9 +438,47 @@ pub fn inventory_fixtures() -> Vec<(&'static str, Vec<u8>)> {
     vec![("tiff-chain-four", chain), ("tiff-subifds-three", subs)]
 }
 
-/// Fixtures whose parse is designed to fail (none today): names listed here
-/// are allowed to be `Err` in `every_fixture_parses_or_is_a_designed_failure`.
-pub const DESIGNED_PARSE_FAILURES: &[&str] = &[];
+/// SPEC-066: an IFD whose entry table ends at the data end with `trailing`
+/// (0 to 3) of its 4 next-IFD bytes: the value fields are all inline, so no
+/// payload follows the table and the cut is the last IFD's own. ExifTool 13.55
+/// reads the IFD at 0 and 2 bytes without a warning, and reads nothing of it
+/// at 1 or 3 (`Illegal IFD0 directory size`).
+fn cut_next_word(mut bytes: Vec<u8>, trailing: usize) -> Vec<u8> {
+    bytes.truncate(bytes.len() - 4 + trailing);
+    bytes
+}
+
+/// IFD0 with `Make`, `Model` and `Orientation`, all inline, and nothing after.
+fn ifd0_inline(big: bool) -> Vec<u8> {
+    assemble(
+        big,
+        &[ifd(vec![
+            ascii(T_MAKE, b"Abc\0"),
+            ascii(T_MODEL, b"Xyz\0"),
+            short(big, T_ORIENTATION, 6),
+        ])],
+    )
+}
+
+/// IFD0 (`Make`, the Exif pointer) and an Exif IFD (`ExifVersion`,
+/// `ExifImageWidth`) that is the last thing in the data.
+fn exif_ifd_last(big: bool) -> Vec<u8> {
+    assemble(
+        big,
+        &[
+            ifd(vec![ascii(T_MAKE, b"Abc\0"), ptr(T_EXIF_IFD, 1)]),
+            ifd(vec![
+                undef(0x9000, b"0232"),
+                long(big, T_EXIF_IMAGE_WIDTH, 640),
+            ]),
+        ],
+    )
+}
+
+/// Fixtures whose parse is designed to fail: names listed here are allowed to
+/// be `Err` in `every_fixture_parses_or_is_a_designed_failure`. SPEC-066:
+/// `ifd0-next-three-bytes`, where ExifTool reads nothing either.
+pub const DESIGNED_PARSE_FAILURES: &[&str] = &["ifd0-next-three-bytes"];
 
 /// The single named list. Order and names are stable: the committed ExifTool
 /// records are keyed by name.
@@ -458,6 +496,17 @@ pub fn fixtures() -> Vec<(&'static str, Vec<u8>)> {
         ("exif-gps-full-le", exif_gps_full(false)),
         ("signed-float-le", signed_float(false)),
         ("signed-float-be", signed_float(true)),
+        // SPEC-066: the table ends at the data end (see `cut_next_word`).
+        ("ifd0-next-missing", cut_next_word(ifd0_inline(false), 0)),
+        ("ifd0-next-two-bytes", cut_next_word(ifd0_inline(true), 2)),
+        (
+            "exif-ifd-next-missing",
+            cut_next_word(exif_ifd_last(false), 0),
+        ),
+        (
+            "ifd0-next-three-bytes",
+            cut_next_word(ifd0_inline(false), 3),
+        ),
     ]
 }
 

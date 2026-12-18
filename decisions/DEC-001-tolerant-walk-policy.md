@@ -80,6 +80,16 @@ Refinements that follow from the decision, recorded so the code and this file ag
 
 - **A second global budget: retained entries.** Besides `MAX_IFDS` (visits), the walk has a total-entry budget: the entries of all recorded IFDs, IFD0 included, may not exceed `data.len() / 12` (every entry occupies its own 12-byte slot in a file whose IFD tables do not overlap, so a real file never reaches it; only overlapping tables can). An IFD whose declared entry count would cross it is **omitted atomically** (decided from the declared count, before any entry is decoded), one `TooManyEntries { limit }` issue is recorded, and, like `TooManyIfds`, the **whole walk halts** (a global budget fails every other branch the same way; halting bounds time as well as memory). Memory is thereby linear in the input, not in `MAX_IFDS x 65,535`. Measured motivation: a 789,516-byte TIFF naming 511 overlapping IFDs parsed cleanly to 33,488,386 entries (about 804 MB, ~1,018x the input) before this rule; ExifTool 13.55 on the same shape returns in 0.04 s at 22 MB because it ignores all but the first 10 SubIFD directories (`Warning: Ignoring N SubIFD directories`), a different policy that this library does not copy (its SubIFD cap stays `MAX_IFDS`).
 
+## Amendment (2026-12-18, SPEC-066; proposed, accepted on merge): an IFD whose next-IFD word is missing at the data end
+
+jysf chose "Read and flag" on 2026-12-18. SPEC-066's "Measured at design" has the detail.
+
+1. **The rule.** An IFD whose entry table lies whole in the input and is followed by exactly **0 or 2** bytes before the end of the input is **read**: every entry is kept, `next()` is 0 (the chain ends there; the 2 bytes are never read as a pointer), and the walk records one `ParseIssue` with the new `Error::NextIfdPointerMissing { at, len }` (`at`: where the word should start; `len`: 0 or 2), `Link::Next`, `from_ifd` = that IFD's index, `offset: None`. This replaces the SPEC-003 clarification "an IFD0 whose ... trailing next-word is past the end of input is fatal" for these two remainders, for IFD0 and every other IFD alike.
+2. **Not a halt.** The issue does not stop the walk: the IFD's pointer tags are still followed. The container is not clean, so `parse_strict` fails, the audit reports `issues`, and the writer refuses the block as unclean.
+3. **1 or 3 trailing bytes are unchanged**: `Truncated`, decided before any entry is decoded; IFD0 fatal, any other IFD omitted whole.
+4. **Ranges.** For such an IFD, `Ifd::table_range()` is the bytes actually in the input (the count word, the entries and the 0 or 2 bytes), so "every IFD present in an `Ok` container lies fully within the input" still holds; `Ifd::next_at()` is `None`.
+5. **Why.** ExifTool 13.55 reads exactly these two remainders, silently, in TIFF, JPEG, PNG, WebP and HEIC, and rejects 1 or 3 (`Illegal IFD0 directory size`); the rule depends only on the trailing byte count. Reading them closes a reads-less divergence (`heic-tiff-ifd-without-next-pointer`); flagging them keeps DEC-001's "corruption is a finding" and leaves the writer fail-closed with no change.
+
 ## Consequences
 
 - **Positive:** partial results survive corruption; the audit CLI gets corruption as findings; the policy is testable (a corrupt GPS IFD leaves IFD0 readable).

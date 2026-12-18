@@ -442,8 +442,14 @@ fn container_independence_every_wrapped_fixture_reads_the_same_bare_and_in_heic(
             "{name}: no region fields"
         );
 
-        let bare = Container::parse(&tiff).unwrap_or_else(|e| panic!("{tiff_name}: {e:?}"));
-        let bare_ours = oracle::read_ours(&bare, SELECTORS);
+        let bare_ours = match Container::parse(&tiff) {
+            Ok(bare) => oracle::read_ours(&bare, SELECTORS),
+            // SPEC-066: a designed failure (a 3-byte next-IFD word) reads nothing.
+            Err(_) if oracle_tiff::DESIGNED_PARSE_FAILURES.contains(&tiff_name) => {
+                vec![None; SELECTORS.len()]
+            }
+            Err(e) => panic!("{tiff_name}: {e:?}"),
+        };
         let bytes = fixture(&name);
         let mut scratch = Vec::new();
         let meta = read_with(&bytes, &mut scratch).unwrap_or_else(|e| panic!("{name}: {e:?}"));
@@ -952,7 +958,6 @@ fn empty_regions_never_count_as_present() {
 
 const READS_MORE: &str = "heic-dec026-reads-more";
 const READS_LESS: &str = "heic-dec026-reads-less-counted";
-const TIFF_GAP: &str = "heic-tiff-ifd-without-next-pointer";
 const QT_GPS_OUTSIDE: &str = "heic-quicktime-gps-outside-items";
 const QT_EXIF_OUTSIDE: &str = "heic-quicktime-exif-outside-items";
 const IDAT_COLLISION: &str = "heic-exiftool-idat-address-collision";
@@ -960,10 +965,11 @@ const IDAT_COLLISION: &str = "heic-exiftool-idat-address-collision";
 /// The reads-less divergences that are counted by neither `unread_items()` nor
 /// `unread_boxes()`, by name, each with the spec that removes it. Anything else
 /// where ExifTool reads more must be counted. `(fixture, question id, the spec
-/// that removes it)`. SPEC-067 emptied it of its own rows: the one left is
-/// SPEC-066's TIFF-engine gap.
-const UNCOUNTED: &[(&str, &str, &str)] =
-    &[("heic-ifd0-without-next-pointer", TIFF_GAP, "SPEC-066")];
+/// that removes it)`. SPEC-067 emptied it of its own rows and SPEC-066 of the
+/// last one (the TIFF engine's next-IFD rule): it is empty, and
+/// `every_divergence_where_exiftool_reads_more_is_counted_in_unread_items`
+/// still checks it for staleness.
+const UNCOUNTED: &[(&str, &str, &str)] = &[];
 
 /// Every `KNOWN_DIVERGENCES` entry of a HEIC fixture or seed.
 fn heic_entries() -> Vec<&'static oracle::Divergence> {
@@ -1049,7 +1055,6 @@ fn every_known_divergence_has_a_question_entry() {
         (READS_LESS, "heic-seed-item-v5-17-valid-gps-last"),
         (READS_LESS, "heic-seed-item-v7-exif-extent-twice"),
         (READS_LESS, "heic-seed-item-v8-issue-cap-hides-the-flag"),
-        (TIFF_GAP, "heic-ifd0-without-next-pointer"),
         (QT_GPS_OUTSIDE, "heic-moov-udta-gps-coordinates"),
         (QT_GPS_OUTSIDE, "heic-moov-udta-meta-ilst-gps-coordinates"),
         (QT_EXIF_OUTSIDE, "heic-canon-cmt2-only"),
@@ -1103,8 +1108,8 @@ fn a_divergence_that_stops_being_one_fails() {
 
 /// Reads-less is always counted: for every pinned divergence where ExifTool reads
 /// a selector we do not (or reads another value), `unread_items()` is not zero on
-/// our reading (items and outside boxes together). The one exception is the named
-/// [`UNCOUNTED`] row, beside the spec that removes it: SPEC-066's TIFF-engine gap.
+/// our reading (items and outside boxes together). A named exception would be an
+/// [`UNCOUNTED`] row, beside the spec that removes it; there is none left.
 /// The other direction: where we read more, ExifTool reads nothing for that
 /// selector.
 #[test]
@@ -1171,8 +1176,8 @@ fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
     // ©xyz`, a `udta/meta/ilst`, the HEIC's own `keys`/`ilst`, a plain `moov/
     // meta`, a plain `moof/traf/meta` (verify round 1), and `loci`, and the
     // latitude alone of `@xyz`), and the new shapes' 21: CMT2 3, CMT4 2, `CMT1` beside both 4 (value conflicts), `MVTG` 10, and
-    // the raw `@xyz` 2. SPEC-066's 3 selectors are the only uncounted ones.
-    assert_eq!((less, gap), (62, 3), "reads-less selectors, uncounted");
+    // the raw `@xyz` 2. SPEC-066 read its 3 selectors and left none uncounted.
+    assert_eq!((less, gap), (62, 0), "reads-less selectors, uncounted");
     uncounted_seen.sort_unstable();
     uncounted_seen.dedup();
     let mut named_ones: Vec<&str> = UNCOUNTED.iter().map(|(f, _, _)| *f).collect();
@@ -1294,8 +1299,9 @@ const WARNING_TABLE: &[(&str, &str, &str, &[&str])] = &[
         &[],
     ),
     ("heic-exif-extent-twice", "ItemTooLarge", "", &[]),
-    // SPEC-066's shape: ExifTool reads it silently, our block fails.
-    ("heic-ifd0-without-next-pointer", "", "fatal", &[]),
+    // SPEC-066's shape: ExifTool reads it silently, we read it too and flag the
+    // missing next-IFD word (a TIFF-layer issue, so the block is `ok`).
+    ("heic-ifd0-without-next-pointer", "", "issues=1", &[]),
     // The address collision: ExifTool warns and prints no ExifIFD selector, we read
     // all 20 and say nothing. The v1 17-byte layout control is silent on both sides.
     (
@@ -1924,16 +1930,6 @@ fn read_one_reads_a_numeric_tag_of_another_type_for_every_format() {
 }
 
 // ── SPEC-067: metadata outside the items ───────────────────────────────────
-
-/// Everything that was counted as "SPEC-067 removes it" is gone: the one row left
-/// is SPEC-066's TIFF-engine gap.
-#[test]
-fn uncounted_holds_only_the_spec_066_row() {
-    assert_eq!(
-        UNCOUNTED,
-        &[("heic-ifd0-without-next-pointer", TIFF_GAP, "SPEC-066")]
-    );
-}
 
 /// `(fixture, Exif blocks, XMP regions, unread_boxes())` as we read it: the
 /// measured table of SPEC-067. The located ones agree with ExifTool and have no

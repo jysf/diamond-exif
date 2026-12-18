@@ -557,8 +557,14 @@ fn container_independence_every_wrapped_fixture_reads_the_same_bare_and_in_webp(
             "{name}: no region fields"
         );
 
-        let bare = Container::parse(&tiff).unwrap_or_else(|e| panic!("{tiff_name}: {e:?}"));
-        let bare_ours = oracle::read_ours(&bare, SELECTORS);
+        let bare_ours = match Container::parse(&tiff) {
+            Ok(bare) => oracle::read_ours(&bare, SELECTORS),
+            // SPEC-066: a designed failure (a 3-byte next-IFD word) reads nothing.
+            Err(_) if oracle_tiff::DESIGNED_PARSE_FAILURES.contains(&tiff_name) => {
+                vec![None; SELECTORS.len()]
+            }
+            Err(e) => panic!("{tiff_name}: {e:?}"),
+        };
         let bytes = fixture(&name);
         let meta = webp::read(&bytes).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let wrapped_ours = oracle::read_ours_webp(&meta, SELECTORS);

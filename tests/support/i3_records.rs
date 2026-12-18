@@ -726,6 +726,120 @@ pub const DESIGN_REFUSED_PRESET_PAIRS: usize = 113;
 /// rule 2). Of the five presets: 13 fixtures are refused under all five, 16
 /// under `gps`, `gps_and_device` and `all_pii`.
 pub const REFUSALS: &[(&str, &str, &[&str])] = &[
+    // SPEC-066: a table that ends at the data end is read and flagged, so the
+    // block is not clean and the writer refuses it (the 3-byte shape is fatal).
+    (
+        "png-ifd0-next-missing",
+        "Uneditable(BlockNotClean)",
+        &[
+            "gps",
+            "gps_and_device",
+            "all_pii",
+            "xmp",
+            "icc",
+            "rights",
+            "timestamps",
+            "free_text",
+        ],
+    ),
+    (
+        "png-ifd0-next-two-bytes",
+        "Uneditable(BlockNotClean)",
+        &[
+            "gps",
+            "gps_and_device",
+            "all_pii",
+            "xmp",
+            "icc",
+            "rights",
+            "timestamps",
+            "free_text",
+        ],
+    ),
+    (
+        "png-exif-ifd-next-missing",
+        "Uneditable(BlockNotClean)",
+        &[
+            "gps",
+            "gps_and_device",
+            "all_pii",
+            "xmp",
+            "icc",
+            "rights",
+            "timestamps",
+            "free_text",
+        ],
+    ),
+    (
+        "png-ifd0-next-three-bytes",
+        "Uneditable(BlockNotClean)",
+        &[
+            "gps",
+            "gps_and_device",
+            "all_pii",
+            "xmp",
+            "icc",
+            "rights",
+            "timestamps",
+            "free_text",
+        ],
+    ),
+    (
+        "webp-ifd0-next-missing",
+        "Uneditable(BlockNotClean)",
+        &[
+            "gps",
+            "gps_and_device",
+            "all_pii",
+            "xmp",
+            "icc",
+            "rights",
+            "timestamps",
+            "free_text",
+        ],
+    ),
+    (
+        "webp-ifd0-next-two-bytes",
+        "Uneditable(BlockNotClean)",
+        &[
+            "gps",
+            "gps_and_device",
+            "all_pii",
+            "xmp",
+            "icc",
+            "rights",
+            "timestamps",
+            "free_text",
+        ],
+    ),
+    (
+        "webp-exif-ifd-next-missing",
+        "Uneditable(BlockNotClean)",
+        &[
+            "gps",
+            "gps_and_device",
+            "all_pii",
+            "xmp",
+            "icc",
+            "rights",
+            "timestamps",
+            "free_text",
+        ],
+    ),
+    (
+        "webp-ifd0-next-three-bytes",
+        "Uneditable(BlockNotClean)",
+        &[
+            "gps",
+            "gps_and_device",
+            "all_pii",
+            "xmp",
+            "icc",
+            "rights",
+            "timestamps",
+            "free_text",
+        ],
+    ),
     ("png-exif-after-iend", "Overlap", &["other"]),
     (
         "png-exif-empty",
@@ -1342,6 +1456,11 @@ pub const DIFFERENCES: &[Diff] = &[
         ],
         theirs_only: &[],
         fixtures: &[
+            // SPEC-066: the same keys as every other webp fixture with an Exif block.
+            "webp-ifd0-next-missing",
+            "webp-ifd0-next-two-bytes",
+            "webp-exif-ifd-next-missing",
+            "webp-ifd0-next-three-bytes",
             "webp-all-three",
             "webp-ascii-edges",
             "webp-exif-16-then-gps",
@@ -2173,6 +2292,55 @@ pub const DIFFERENCES: &[Diff] = &[
 /// Outcome differences: one tool refuses where the other writes. `(fixture, pair,
 /// who, detail)`: ExifTool's first `Error:` line, or our `StripError` variant.
 pub const OUTCOMES: &[(&str, &str, &str, &str)] = &[
+    // SPEC-066: the same eight shapes under `Gps`; ExifTool writes.
+    (
+        "png-ifd0-next-missing",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "png-ifd0-next-two-bytes",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "png-exif-ifd-next-missing",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "png-ifd0-next-three-bytes",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "webp-ifd0-next-missing",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "webp-ifd0-next-two-bytes",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "webp-exif-ifd-next-missing",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "webp-ifd0-next-three-bytes",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
     (
         "png-exif-bad-crc",
         "all",

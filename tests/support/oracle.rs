@@ -902,33 +902,6 @@ pub const KNOWN_DIVERGENCES: &[Divergence] = &[
         question_id: "heic-dec026-reads-less-counted",
     },
     Divergence {
-        fixture: "heic-ifd0-without-next-pointer",
-        selector: "IFD0:Make",
-        command: HEIC_COMMAND,
-        exiftool_version: "13.55",
-        measured_stdout: HEIC_GAP_MEASURED,
-        right_side: HEIC_GAP_RIGHT,
-        question_id: "heic-tiff-ifd-without-next-pointer",
-    },
-    Divergence {
-        fixture: "heic-ifd0-without-next-pointer",
-        selector: "IFD0:Model",
-        command: HEIC_COMMAND,
-        exiftool_version: "13.55",
-        measured_stdout: HEIC_GAP_MEASURED,
-        right_side: HEIC_GAP_RIGHT,
-        question_id: "heic-tiff-ifd-without-next-pointer",
-    },
-    Divergence {
-        fixture: "heic-ifd0-without-next-pointer",
-        selector: "IFD0:Orientation",
-        command: HEIC_COMMAND,
-        exiftool_version: "13.55",
-        measured_stdout: HEIC_GAP_MEASURED,
-        right_side: HEIC_GAP_RIGHT,
-        question_id: "heic-tiff-ifd-without-next-pointer",
-    },
-    Divergence {
         fixture: "heic-moov-udta-gps-coordinates",
         selector: "Composite:GPSLatitude",
         command: HEIC_COMMAND,
@@ -2151,10 +2124,6 @@ const HEIC_QT_TRAK_RMKN_RIGHT: &str = "neither is wrong: exif-core reads at leas
 /// Construction method 1, two `idat` boxes (`iloc` v2 at 17 bytes, v1 at 23).
 const HEIC_IDAT_MEASURED: &str = "ExifTool warns 'ExifIFD pointer references previous EXIF directory' and prints no ExifIFD selector (it prints the ten IFD0 selectors and the two GPS ones); exif-core reads all 20. The warning depends on where the ExifIFD lands in the file, not on the iloc version: with the same TIFF, iloc v2 warns at a 17-byte first idat (ExifIFD at TIFF offset 230) and iloc v1 at 23. The iloc v1 file with a 17-byte first idat is a layout control: both read all 20.";
 const HEIC_IDAT_RIGHT: &str = "exif-core: the ExifIFD is where its pointer says, inside the item; ExifTool's address bookkeeping takes it for a directory it already read. We read at least what ExifTool reads, the safe side for an audit.";
-
-/// SPEC-066's TIFF-engine gap.
-const HEIC_GAP_MEASURED: &str = "ExifTool reads an IFD0 whose entry table ends where the data ends, with no 4-byte next-IFD pointer after it (it prints Make, Model and Orientation); exif-core's TIFF engine fails the block (Truncated, a fatal container) and reads none; unread_items() is 0.";
-const HEIC_GAP_RIGHT: &str = "ExifTool: the entries are intact and a missing pointer is tolerable. SPEC-066 changes the TIFF engine's next-IFD rule and removes these entries.";
 
 /// Our reading of every selector from a HEIC, modelled on what ExifTool 13.55
 /// was measured to do with several `Exif` items (SPEC-062 M1 to M3, records

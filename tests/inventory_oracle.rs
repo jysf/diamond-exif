@@ -475,7 +475,9 @@ fn distinct_inputs_are_counted_once_across_seed_directories() {
     let all = all_inputs();
     // 255 + the 8 `jfif-*` seeds SPEC-040 added to the JPEG corpus and the
     // same 8 copied into the audit corpus.
-    assert_eq!(all.len(), 271, "inputs over the five corpora");
+    // SPEC-066: and 4 + 4 hand-built (TIFF and JPEG), 4 `tiff_ifd` seeds and
+    // their 4 copies in the audit corpus.
+    assert_eq!(all.len(), 287, "inputs over the five corpora");
     let per_corpus: Vec<usize> = inventory_corpus::CORPORA
         .iter()
         .map(|c| all.iter().filter(|i| i.corpus == *c).count())
@@ -483,12 +485,12 @@ fn distinct_inputs_are_counted_once_across_seed_directories() {
     // 63 hand-built (12 + 2 TIFF, 44 + 5 JPEG; SPEC-035 added two), 41 DEC-008 ids, and the seeds
     // (32 TIFF, 37 JPEG, 82 audit; SPEC-033 added `audit-copyright-only-le`;
     // SPEC-040 added 8 JFIF seeds to each of the JPEG and audit corpora).
-    assert_eq!(per_corpus, vec![63, 41, 32, 45, 90]);
+    assert_eq!(per_corpus, vec![71, 41, 36, 45, 94]);
     let keys: BTreeSet<String> = all.iter().map(Input::key).collect();
     assert_eq!(keys.len(), all.len(), "keys are unique");
 
     let distinct = inventory_corpus::distinct(&all);
-    assert_eq!(distinct.len(), 194, "distinct inputs by content");
+    assert_eq!(distinct.len(), 202, "distinct inputs by content");
     let members: usize = distinct.iter().map(|d| d.keys.len()).sum();
     assert_eq!(members, all.len(), "every input belongs to one group");
 
@@ -677,7 +679,7 @@ fn live_inventory_parity_on_hand_built_fixtures() {
         return;
     }
     let n = live_parity(|d| d.canonical.corpus == "fixtures");
-    assert_eq!(n, 63, "all 63 hand-built fixtures are distinct and run");
+    assert_eq!(n, 71, "all 71 hand-built fixtures are distinct and run");
 }
 
 #[test]
@@ -1200,6 +1202,19 @@ fn existing_oracle_records_are_byte_identical_to_the_committed_set() {
         .filter(|n| !n.starts_with("jpeg-exif-full-"))
         // SPEC-040: the records of the eight JFIF thumbnail seeds are additions.
         .filter(|n| !n.starts_with("jpeg-seed-jfif-"))
+        // SPEC-066: the records of the four fixtures whose IFD table ends at the
+        // data end (bare and in a JPEG) and of the four `tiff_ifd` seeds.
+        .filter(|n| {
+            ![
+                "ifd0-next-",
+                "exif-ifd-next-",
+                "jpeg-ifd0-next-",
+                "jpeg-exif-ifd-next-",
+                "next-word-",
+            ]
+            .iter()
+            .any(|p| n.starts_with(p))
+        })
         .collect();
     on_disk.sort();
     let want: Vec<String> = EXISTING_RECORDS
@@ -1826,8 +1841,8 @@ fn class_s_region_kinds_are_excluded_exactly_and_the_existing_pins_are_unchanged
     );
     // The five old corpora are the five old corpora, with their old counts.
     assert_eq!(inventory_corpus::CORPORA.len(), 5);
-    assert_eq!(all_inputs().len(), 271);
-    assert_eq!(distinct_inputs().len(), 194);
+    assert_eq!(all_inputs().len(), 287);
+    assert_eq!(distinct_inputs().len(), 202);
     // The pinned table: the same rows as before plus DEC-012's one new row
     // (`fixtures/jpeg-iptc-without-0404`); the seed row that gained `Iptc` is
     // the other change. Counted by class.
@@ -1994,8 +2009,8 @@ fn png_webp_corpus_counts_are_pinned() {
     assert!(!inventory_corpus::CORPORA.contains(&"png-webp"));
     assert!(inventory_corpus::NEW_CORPORA.contains(&"png-webp"));
     let all = png_webp_inputs();
-    assert_eq!(all.len(), 628, "inputs of png-webp");
-    assert_eq!(inventory_corpus::distinct(&all).len(), 367, "distinct");
+    assert_eq!(all.len(), 636, "inputs of png-webp");
+    assert_eq!(inventory_corpus::distinct(&all).len(), 375, "distinct");
     // Every name is unique (a record section is keyed by it).
     let names: BTreeSet<&str> = all.iter().map(|i| i.name.as_str()).collect();
     assert_eq!(names.len(), all.len());
@@ -2431,7 +2446,7 @@ fn png_webp_live_parity() {
         checked += 1;
     }
     assert!(errors.is_empty(), "{}", errors.join("\n"));
-    assert_eq!(checked, 367, "every distinct png-webp input runs live");
+    assert_eq!(checked, 375, "every distinct png-webp input runs live");
 }
 
 /// The dropped `[PNG]` names are measured, listed as constants and pinned: the

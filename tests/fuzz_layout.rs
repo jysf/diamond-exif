@@ -256,13 +256,14 @@ fn the_existing_63_seeds_are_byte_identical() {
         assert_eq!(fnv1a_64(&bytes), hash, "{target}/{name}: contents changed");
     }
     // And nothing but the three SPEC-011 seeds was added (the three SPEC-017
-    // `tiff_ifd` seeds make 32; `new_tiff_seeds_have_the_shapes_they_claim`).
+    // `tiff_ifd` seeds make 32 and the four SPEC-066 ones 36;
+    // `new_tiff_seeds_have_the_shapes_they_claim`).
     let count = |t: &str| {
         fs::read_dir(root().join("fuzz/seeds").join(t))
             .unwrap_or_else(|e| panic!("{t}: {e}"))
             .count()
     };
-    assert_eq!(count("tiff_ifd"), 32);
+    assert_eq!(count("tiff_ifd"), 36);
     // 37 + the 15 `shape-*` seeds SPEC-019 added (none of the 37 changed) + the
     // 8 `jfif-*` seeds SPEC-040 added.
     assert_eq!(count("jpeg_segments"), 37 + 8 + SHAPE_SEEDS.len());
@@ -475,10 +476,33 @@ fn exercise(data: &[u8]) {
         }
     }
 
-    // Containment: every recorded IFD lies fully inside the input.
-    for ifd in container.ifds() {
-        let end = u64::from(ifd.offset()) + 2 + 12 * ifd.entries().len() as u64 + 4;
-        assert!(end <= data.len() as u64, "IFD escapes the input");
+    // Containment: every recorded IFD lies fully inside the input. An IFD whose
+    // next-IFD word is missing (SPEC-066, DEC-001) carries exactly one
+    // `NextIfdPointerMissing` issue, ends at the data end with 0 or 2 bytes of
+    // the word, chains nowhere and has no next-word offset; every other IFD
+    // has none of these.
+    for (i, ifd) in container.ifds().iter().enumerate() {
+        let range = ifd.table_range().expect("an IFD offset fits usize");
+        assert!(range.end <= data.len(), "an IFD escapes the input");
+        let missing: Vec<&exif_core::Error> = container
+            .issues()
+            .iter()
+            .filter(|issue| issue.from_ifd() == i)
+            .map(|issue| issue.error())
+            .filter(|e| matches!(e, exif_core::Error::NextIfdPointerMissing { .. }))
+            .collect();
+        assert!(missing.len() <= 1, "two missing-word issues for one IFD");
+        assert_eq!(
+            ifd.next_at().is_none(),
+            missing.len() == 1,
+            "next_at is None iff the word is missing"
+        );
+        if let Some(exif_core::Error::NextIfdPointerMissing { at, len }) = missing.first() {
+            assert!(*len == 0 || *len == 2, "missing word of {len} bytes");
+            assert_eq!(ifd.next(), 0, "a missing word chains nowhere");
+            assert_eq!(range.end, data.len(), "a missing word ends the data");
+            assert_eq!(at + len, data.len(), "the word starts at the table end");
+        }
     }
 
     // Bounds.
@@ -1383,13 +1407,13 @@ fn the_existing_66_seeds_are_byte_identical() {
         assert_eq!(fnv1a_64(&bytes), hash, "{target}/{name}: contents changed");
     }
     // Nothing was added to or removed from the two older targets, except the
-    // three SPEC-017 `tiff_ifd` seeds.
+    // three SPEC-017 and four SPEC-066 `tiff_ifd` seeds.
     let count = |t: &str| {
         fs::read_dir(root().join("fuzz/seeds").join(t))
             .unwrap_or_else(|e| panic!("{t}: {e}"))
             .count()
     };
-    assert_eq!(count("tiff_ifd"), 32);
+    assert_eq!(count("tiff_ifd"), 36);
     assert_eq!(count("jpeg_segments"), 37 + 8 + SHAPE_SEEDS.len());
 }
 
@@ -1458,10 +1482,15 @@ fn audit_seeds_are_committed_and_have_the_shapes_they_claim() {
     want.extend(JPEG_SEEDS.iter().map(|n| format!("jpeg-{n}")));
     want.extend(AUDIT_NEW_SEEDS.iter().map(|n| n.to_string()));
     // SPEC-017: the three new `tiff_ifd` seeds are copied under the same prefix.
+    // SPEC-066: and the four seeds whose IFD table ends at the data end.
     for n in [
         "entry-budget-exact",
         "entry-budget-over",
         "overlapping-subifds",
+        "next-word-missing",
+        "next-word-two-bytes",
+        "exif-ifd-next-word-missing",
+        "next-word-three-bytes",
     ] {
         want.push(format!("tiff-{n}"));
     }
@@ -1677,8 +1706,8 @@ fn audit_harness_holds_on_every_seed_and_degenerate_inputs() {
     }
     assert_eq!(
         seen,
-        87 + 8 + 17 + 72 + 56 + 225,
-        "32 TIFF + 37 JPEG + 8 SPEC-040 JFIF + 18 new + 17 SPEC-019 shapes + 72 PNG + 56 WebP + 225 HEIC"
+        91 + 8 + 17 + 72 + 56 + 225,
+        "36 TIFF + 37 JPEG + 8 SPEC-040 JFIF + 18 new + 17 SPEC-019 shapes + 72 PNG + 56 WebP + 225 HEIC"
     );
     for data in audit_degenerate_inputs() {
         audit_invariants::check(&data);
@@ -2737,6 +2766,44 @@ fn tiff_seed(name: &str) -> Vec<u8> {
     fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
+/// SPEC-066: the four seeds whose IFD table ends at the data end reach each
+/// arm of the next-word rule: 0 and 2 bytes read and flagged (IFD0, and an Exif
+/// IFD that is last in the data), 3 bytes still fatal.
+#[test]
+fn next_word_seeds_have_the_shapes_they_claim() {
+    let at_end = |name: &str, want_ifds: usize, len: usize| {
+        let data = tiff_seed(name);
+        let c = Container::parse(&data).expect("parses");
+        assert_eq!(c.ifds().len(), want_ifds, "{name}");
+        let last = c.ifds().last().expect("an IFD");
+        assert_eq!(last.next(), 0, "{name}");
+        assert_eq!(last.next_at(), None, "{name}");
+        assert_eq!(
+            last.table_range().map(|r| r.end),
+            Some(data.len()),
+            "{name}"
+        );
+        assert_eq!(c.issues().len(), 1, "{name}");
+        assert_eq!(
+            c.issues()[0].error(),
+            &Error::NextIfdPointerMissing {
+                at: data.len() - len,
+                len
+            },
+            "{name}"
+        );
+        assert_eq!(c.issues()[0].from_ifd(), want_ifds - 1, "{name}");
+    };
+    at_end("next-word-missing", 1, 0);
+    at_end("next-word-two-bytes", 1, 2);
+    at_end("exif-ifd-next-word-missing", 2, 0);
+    // 3 bytes: nothing is read, by either reader.
+    assert!(matches!(
+        Container::parse(&tiff_seed("next-word-three-bytes")),
+        Err(Error::Truncated { .. })
+    ));
+}
+
 #[test]
 fn new_tiff_seeds_have_the_shapes_they_claim() {
     use exif_core::tiff::entry_budget;
@@ -2796,7 +2863,7 @@ fn tiff_harness_entry_budget_invariants_hold_on_every_seed() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 32 + 87 + 8 + 17 + 72 + 56 + 225);
+    assert_eq!(seen, 36 + 91 + 8 + 17 + 72 + 56 + 225);
     // The degenerate inputs too, and the generated big inventory.
     for data in audit_degenerate_inputs() {
         entry_budget_invariants::check_input(&data);
@@ -3275,7 +3342,7 @@ fn preview_guards_hold_on_every_seed_and_degenerate_inputs() {
             inputs.push((path.display().to_string(), data));
         }
     }
-    assert_eq!(inputs.len(), 32 + 37 + 8 + 87 + 8 + 17 + 17 + 72 + 56 + 225);
+    assert_eq!(inputs.len(), 36 + 37 + 8 + 91 + 8 + 17 + 17 + 72 + 56 + 225);
     for (i, d) in audit_degenerate_inputs().into_iter().enumerate() {
         inputs.push((format!("degenerate {i}"), d));
     }

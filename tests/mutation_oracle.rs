@@ -186,9 +186,13 @@ fn marked(code: &str) -> String {
 /// apparatus reproduces ExifTool's committed answer for each of them.
 #[test]
 fn controls_are_green_for_every_fixture_used() {
+    // A designed parse failure (SPEC-066: a 3-byte next-IFD word) has no
+    // reading for the probe to render; `tests/metadata_oracle.rs` checks that it
+    // reads nothing, as ExifTool does.
     let all: Vec<&str> = oracle_tiff::fixtures()
         .into_iter()
         .map(|(n, _)| n)
+        .filter(|n| !oracle_tiff::DESIGNED_PARSE_FAILURES.contains(n))
         .collect();
     for used in [
         "exif-basic-le",
@@ -1716,14 +1720,16 @@ fn inventory_probe_control_run_is_clean_before_every_mutant() {
     // returns on (its answer is not recorded, so there is nothing to compare).
     let all = inventory_corpus::all_inputs(&root());
     let distinct = inventory_corpus::distinct(&all);
-    // 186 + the 8 JFIF seeds of SPEC-040 (their audit copies add no new content).
-    assert_eq!(distinct.len(), 194);
+    // 186 + the 8 JFIF seeds of SPEC-040 (their audit copies add no new content)
+    // + the 8 hand-built shapes of SPEC-066 (the four `tiff_ifd` seeds repeat the
+    // bare TIFF ones byte for byte).
+    assert_eq!(distinct.len(), 202);
     let keys: Vec<String> = distinct
         .iter()
         .filter(|d| !inventory_corpus::is_not_run(d))
         .map(|d| d.canonical.key())
         .collect();
-    assert_eq!(keys.len(), 193);
+    assert_eq!(keys.len(), 201);
     let refs: Vec<&str> = keys.iter().map(String::as_str).collect();
     assert_inventory_control("inventory-all", &refs);
     // The mutants' inputs are among them.
