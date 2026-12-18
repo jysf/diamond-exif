@@ -134,3 +134,14 @@ Clause 4's `Copyright` row moves to `Rights` (DEC-008 amendment, 2026-11-21): a 
 
    A strip may still refuse a file whose preview shows removals (2026-11-24 amendment, item 2). The preview's counts, its residual severity and the reports' dispositions change for files holding carriers, raw profiles or such a trailer: they now say `removed`.
 5. **Validation.** A test strips every `rewrite_png` and `rewrite_webp` seed under the five presets and the 16 single-category policies. Wherever the strip succeeds, it compares the preview's removed count with the findings the output no longer has, per region kind and category: zero disagreements. The measured disagreements are its red.
+
+## Amendment (2026-12-17, SPEC-063; proposed, accepted on merge): HEIC
+
+jysf chose both HEIC-specific rules on 2026-12-17. SPEC-063's "Decided at design" and "Measured at design" have the detail.
+
+1. **Kind.** A sniffed HEIC is `ContainerKind::Heic`, read with `heic::metadata::read_with` and a scratch buffer local to the audit. A HEIC the reader rejects is unreadable, never clean.
+2. **Blocks.** Every Exif block, item or outside (`CMT1`, `RMKN`, `SIGM`), is inventoried as a PNG's or WebP's is. A block whose TIFF was joined from a split item is inventoried with every tag and category and **no value** (jysf: "Join, no value"), so a GPS tag in it is still a GPS finding; a block in the input borrows it.
+3. **Counted boxes are carriers categorised by box type** (jysf: "By box type"). Each box `unread_boxes()` counts is a `Carrier` item whose category comes from a box-type table: `©xyz`, `@xyz`, `loci` → `Gps`; `©mak`, `©mod`, `manu`, `modl` → `CameraModel`; `slno` → `DeviceId`; `©day`, a dated `mvhd`/`tkhd`/`mdhd`, `IDIT` → `Timestamps`; `©too`, `©swr` → `Software`; `auth` → `Authorship`; `cprt` → `Rights`; `finm`, `fsid` → `FreeText`; any other type (`meta`, `ilst`, `keys`, `uuid`, `MVTG`) → `OtherSegment`. Measured against ExifTool 13.55. This differs from WebP, where a carrier is always `OtherSegment`.
+4. **Never clean when anything is unread** (clause 5 applied): each counted box, each unread item and a walker halt add a failed block.
+5. **Read-only.** `strip()` refuses a HEIC (`StripError::Unsupported { kind: ContainerKind::Heic }`) for every policy; the preview keeps everything and is not strippable.
+6. **Origin.** `segment` is the box index of the item's `meta` or of the outside box; `after_scan` is always false for HEIC.
