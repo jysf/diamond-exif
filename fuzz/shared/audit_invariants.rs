@@ -924,7 +924,9 @@ mod audit_invariants {
         if let Some(i) = by_offset.get(&offset) {
             return *i;
         }
-        let mut at = boxes.partition_point(|b| b.offset() <= offset).checked_sub(1);
+        let mut at = boxes
+            .partition_point(|b| b.offset() <= offset)
+            .checked_sub(1);
         while let Some(i) = at {
             let Some(b) = boxes.get(i) else { break };
             if b.range().contains(&offset) {
@@ -971,16 +973,12 @@ mod audit_invariants {
         // Anything unread is a failed block: refused items, counted boxes, and
         // a walk that hit a cap (typed again: the two cap errors).
         *failed += meta.unread_items() + meta.unread_boxes();
-        if meta
-            .heic_issues()
-            .iter()
-            .any(|i| {
-                matches!(
-                    i.error(),
-                    exif_core::Error::TooManyBoxes { .. } | exif_core::Error::TooManyItems { .. }
-                )
-            })
-        {
+        if meta.heic_issues().iter().any(|i| {
+            matches!(
+                i.error(),
+                exif_core::Error::TooManyBoxes { .. } | exif_core::Error::TooManyItems { .. }
+            )
+        }) {
             *failed += 1;
         }
         let mut exif_issues = 0usize;
@@ -1008,12 +1006,18 @@ mod audit_invariants {
                     let offset = heic.boxes().get(at).map_or(0, |b| b.offset());
                     ("Xmp", "Xmp", at, offset)
                 }
-                HeicRegion::XmpBox { offset, .. } => {
-                    ("Xmp", "Xmp", heic_segment(heic, &by_offset, *offset), *offset)
-                }
-                HeicRegion::Icc { offset, .. } => {
-                    ("Icc", "Icc", heic_segment(heic, &by_offset, *offset), *offset)
-                }
+                HeicRegion::XmpBox { offset, .. } => (
+                    "Xmp",
+                    "Xmp",
+                    heic_segment(heic, &by_offset, *offset),
+                    *offset,
+                ),
+                HeicRegion::Icc { offset, .. } => (
+                    "Icc",
+                    "Icc",
+                    heic_segment(heic, &by_offset, *offset),
+                    *offset,
+                ),
                 _ => panic!("a HeicRegion variant the harness does not know"),
             };
             let len = r.data().len();
@@ -1045,9 +1049,9 @@ mod audit_invariants {
                 Some(b) if b.offset() == *offset => b.payload().len(),
                 _ => {
                     let at = data.get(*offset..).unwrap_or(&[]);
-                    let size = at.get(..4).map_or(0, |x| {
-                        u32::from_be_bytes([x[0], x[1], x[2], x[3]]) as usize
-                    });
+                    let size = at
+                        .get(..4)
+                        .map_or(0, |x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]) as usize);
                     match size {
                         0 => at.len().saturating_sub(8),
                         1 => at
@@ -1630,10 +1634,7 @@ mod audit_invariants {
         }
         // `clean` iff readable, no issue of any layer, no failed block, no
         // truncation; restated from `got` alone so it cannot ride on `want`.
-        let supported = matches!(
-            got.kind.as_str(),
-            "Tiff" | "Jpeg" | "Png" | "Webp" | "Heic"
-        );
+        let supported = matches!(got.kind.as_str(), "Tiff" | "Jpeg" | "Png" | "Webp" | "Heic");
         let clean = supported
             && got.health.jpeg_issues == 0
             && got.health.exif_issues == 0
