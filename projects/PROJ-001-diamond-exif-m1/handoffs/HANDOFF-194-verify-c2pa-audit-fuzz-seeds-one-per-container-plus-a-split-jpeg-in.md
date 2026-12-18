@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-18
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-068
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-068-c2pa-audit-seeds
+  pr: 113
+  completed_at: 2026-12-18         # YYYY-MM-DD
+  notes: "Verify round 1, approved at 3ccaf1ee. tokens_total is null: the verifier has no meter for its own run; the orchestrator records it from the task-notification usage."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -92,49 +92,97 @@ handback:
 
 ## Expected Deliverables
 
-Exactly one verdict: ✅ APPROVED (at a SHA), ⚠ PUNCH LIST (items sized S/M/L, each with file, line and fix), or ❌ REJECTED. Evidence per check and a ruling on each deviation in this file's `## Handback` section. Fill the `handback:` front matter (`status`, `agent`, `verdict`, `basis: agent-result`, `tokens_total: null` with a note that the orchestrator records it, `completed_at`). Commit only this handoff file to the branch, then push.
-
----
-
-## Handback
+Exactly one verdict: ✅ APPROVED (at a SHA), ⚠ PUNCH LIST (items sized S/M/L, each with file, line and fix), or ❌ REJECTED. Evidence per check and a ruling on each deviation in this file's `## Handback
 
 *Filled in by the receiving agent. The orchestrator does not reconstruct any of
 this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-068-c2pa-audit-seeds`, PR #113
+- **Completed at:** 2026-12-18
+- **All acceptance criteria met?** yes. AC3's example red-proof (drop one `JUMDLabel` line) is wrong in the spec; the correct red-proof (drop every `JUMBF` line of a section) goes red as required. See deviation 1.
+- **For `verify`:** ✅ APPROVED at `3ccaf1ee02cafa65e9a50f56f59253c8dc9c06d8` (code tip; this handback commit adds only this file)
+
+**Where.** A fresh clone at `/private/tmp/claude-501/spec068-verify1/repo` at `3ccaf1ee`, `CARGO_TARGET_DIR=/private/tmp/claude-501/spec068-verify1/target`. A second clone, `.../scratch`, with its own target dir, held the throw-away edits (red-proofs, fixture dump) and was reset before the gates ran. Toolchain `RUSTUP_TOOLCHAIN=1.90.0` (rustc 1.90.0), ExifTool 13.55. Every ExifTool call ran under `alarm 30`, with no `-m`.
+
+**AC1 Seeds. Pass.** A throw-away test in scratch wrote `c2pa_shapes::fixture(..)` to disk. The committed seeds match byte for byte (`cmp`, sha256):
+
+| seed | fixture | bytes | sha256 (first 16 hex) |
+|---|---|---|---|
+| `jpeg-c2pa` | `jpeg-c2pa` | 123 | `38dade96e1ac5a37` |
+| `jpeg-c2pa-split` | `jpeg-split` | 143 | `a0127249c5e046b3` |
+| `png-c2pa` | `png-c2pa` | 177 | `9c2e532321a668b3` |
+| `webp-c2pa` | `webp-c2pa` | 152 | `c081b9763f64f585` |
+
+`tests/c2pa_oracle.rs::c2pa_audit_seeds_are_the_spec_059_fixtures` (red commit `7ccb4dd2`) checks the bytes against `fixture(..)` and checks the audit's region names (`c2pa`, `c2pa c2pa` for the split JPEG). It passes at the tip.
+
+**AC2 Records. Pass.** `git diff ec8715c6 HEAD -- tests/oracle-fixtures` is additions only, in two files: `seed-audit.txt` +14 (sections `jpeg-c2pa`, `jpeg-c2pa-split`) and `png-webp.txt` +24 (sections `audit-png-c2pa`, `audit-webp-c2pa`). `just oracle-record` (exit 0) in the clean scratch clone left `git status` empty. Spot check: I ran `exiftool -a -u -G1 -H -s` on `jpeg-c2pa-split` and `png-c2pa`. For `jpeg-c2pa-split` it prints two `[JUMBF] - JUMDType/JUMDToggles/JUMDLabel` triples, labels `c2pa` and `c2pa.manifest`. For `png-c2pa` it prints the seven `[PNG]` IHDR lines (`0x0000`..`0x000c`) and the same two triples. Leaving out the `System`/`File`/`Composite` groups, that is exactly what the record holds.
+
+**AC3 Parity. Pass (see deviation 1).** The replay and live tests are green at the tip, and no divergence entry was added (the diff touches no divergence table).
+
+**AC4 Pins. Pass.** I read the diff of `ca49487e` line by line. Every change raises a count by the four seeds (all-dir totals +4), by the two JPEG seeds (five-corpus inputs, distinct, audit-only canonical, live seed parity, probe distinct and keys) or by the PNG/WebP two (png-webp inputs, distinct, live). The other changes add the four names to an exact name list (or two names to the budget list), or update comments and messages. No `assert` was removed or loosened, and none became `>=` or a filter. Test files changed: `audit_model`, `budget_oracle`, `c2pa_oracle` (the new test and its header comment), `fuzz_layout`, `inventory_oracle`, `mutation_oracle`, `policy_preview`. All seven are in the spec's table or are the new test. No `src/`, `fuzz/` code or `examples/` change.
+
+**AC5 Fuzz. Pass.** `just fuzz-smoke audit`: 148,458 runs in 61 s, exit 0. libFuzzer found 472 of the 473 seed files; the one it skips is `audit-empty-marker`, which is 0 bytes and already in the corpus before this branch. `fuzz/Cargo.lock` is unchanged (sha1 `b6426d7e…` before and after).
+
+**AC6 Gates. All exit 0 at `3ccaf1ee`.**
+- `just lint`, and `just lint-fuzz` (lockfile unchanged).
+- `cargo fmt --check`, and `cargo +stable clippy --all-targets -- -D warnings`.
+- `just lint-no-allow`, `just forbid-unsafe`, `just doc`.
+- `just mutation-oracle`: 38 + 71 + 46 + 47 passed, 0 failed.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 2304 passed, 0 failed, 34 ignored, 0 `SKIP`. This matches the builder's 2304.
+- `just validate`, and `just cost-audit`.
+
+**PR checks.** `gh pr checks 113`, read before this commit: every check passes except `rust / test (with pinned ExifTool, oracle REQUIRED)`, which was still pending. The same suite passed locally (above). The orchestrator should confirm that job is green before merging.
+
+### Rulings on the builder's deviations
+
+1. **AC3 red-proof. The builder is right; the spec's example is the error. Size S: fix the wording at ship.** The replay folds every `LibRegionKind::Jumbf | C2pa` region into one `RegionKind::Jumbf` presence set (`tests/support/inventory.rs:363`, `inv.regions.insert(k)`). On the ExifTool side, any group starting with `JUMBF` maps to `RegionKind::Jumbf` (`inventory.rs:537`). So a section counts as having a JUMBF region as long as one `JUMBF` line is left.
+   - **Confirmed in scratch:** dropping one `JUMDLabel` line from `jpeg-c2pa` leaves `replay_every_corpus_is_clean_except_pinned_divergences` green.
+   - **The red-proof that should work does work:** I dropped every `JUMBF` line of `jpeg-c2pa` (`seed-audit.txt`) and of `audit-png-c2pa` (`png-webp.txt`). Both replays failed, naming the input:
+     - `replay_every_corpus_is_clean_except_pinned_divergences`: "seed-audit/jpeg-c2pa: UNEXPLAINED difference from ExifTool: ours only: region Jumbf"
+     - `png_webp_replay_is_clean_or_pinned`: "png-webp/audit-png-c2pa: UNEXPLAINED difference from ExifTool: ours only: region Jumbf"
+   - **What the records guard:** in replay, that the record shows a JUMBF region (and, for PNG/WebP, the IHDR/VP8X tag lines). The live tests compare the listing to the record byte for byte, so they catch a single dropped line (builder's evidence).
+   - **Small correction to the builder:** the two triples are identical only in the record, which keeps no values. ExifTool's labels differ (`c2pa` and `c2pa.manifest`).
+   - **Ship fix:** in the spec, AC3, replace "drop a `JUMDLabel` line" with "drop every `JUMBF` line of the section".
+2. **budget_oracle adds 2 names, not 4. Accepted; no change needed.** The `png-*`/`webp-*` filter was already there at `ec8715c6`: `git show ec8715c6:tests/budget_oracle.rs`, line 172, `.filter(|n| !n.starts_with("png-") && !n.starts_with("webp-") && !n.starts_with("heic-"))`. `png-c2pa` and `webp-c2pa` are pinned elsewhere:
+   - by name, in the exact list of `fuzz_layout.rs::audit_seeds_are_committed_and_have_the_shapes_they_claim`;
+   - byte for byte, by the new `c2pa_oracle.rs::c2pa_audit_seeds_are_the_spec_059_fixtures`;
+   - by content, by the `png-webp` inventory pins (636→638 inputs, 375→377 distinct, live 375→377).
+   The spec table's "+ 4 names" for budget_oracle was a design miscount (S, wording at ship).
+3. **The further pins inside three of the 13 tests. Each follows from the seeds; nothing was weakened.**
+   - The five corpora are the hand-built fixtures, the DEC-008 ids, and the `tiff`, `jpeg` and `audit` seed directories. `png-webp` is not one of them.
+   - Only the two JPEG seeds route into `seed-audit`. That moves:
+     - per-corpus `[71, 41, 36, 45, 94]` → `96`;
+     - all inputs 287 → 289;
+     - distinct 202 → 204, which means both are new content (as expected: the SPEC-059 fixtures sit in none of the five corpora).
+   - **"audit-only canonical shapes 13→15":** a distinct group's canonical key comes from the first corpus in order (fixtures, then audit-tags, then the seed directories). The test counts groups whose canonical corpus is `seed-audit`, that is, content found only in the audit seeds. `jpeg-c2pa` and `jpeg-c2pa-split` have no byte-equal twin in an earlier corpus, so each is canonical in `seed-audit`: 13 + 2 = 15.
+   - `class_s_…`: `all_inputs()` 287→289 and `distinct_inputs()` 202→204, the same two inputs.
+   - `inventory_probe_control_run_…`: distinct 202→204. Keys 201→203 is the same count after `is_not_run`, which drops only the pre-existing `two-hop-cycle`. The probe does not run `png-webp`, so the PNG/WebP seeds rightly add nothing there.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The verifier has no meter for its own run; the orchestrator records it from the task-notification usage.
+- **Estimated USD:** null
+- **Duration (minutes):** about 40 (the full suite took about 15 of them)
+- **Source of the number:** harness report (taken by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - AC3's example red-proof does not go red. The fix is to drop every `JUMBF` line; wording at ship (S).
+  - The spec table's budget_oracle "+ 4 names" is really + 2, because the filter was already there; wording at ship (S).
+  - The table leaves out the inner pins of three tests (per-corpus, audit-only canonical 13→15, probe keys 201→203). All follow from the seeds.
+- **Follow-up work identified:** none required. Optional: the inventory replay compares region presence, so it cannot notice a duplicate JUMBF line lost from a record. Only the live byte comparison does. This is acceptable as designed, and could be noted in the inventory's comments.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material. The handoff already named the likely cause of the AC3 deviation and the exact red-proof to run.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That the inventory replay compares region presence, not line counts. A design-time red-proof should be checked against that before it is written into an AC.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — The same, but I would start the full suite first, since it dominates the time, and do the red-proofs and gates in a second clone in parallel, as here.
