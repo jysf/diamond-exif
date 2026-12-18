@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null
+  tokens_total: 270880
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 50
   branch: chore/spec-067-heic-outside-items
   pr: 109
   completed_at: 2026-12-17
-  notes: "Token count and duration are not exposed to the implementer: the orchestrator records them from the task-notification usage."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 270880, duration_ms 2983307 (49.72 min, rounded up to 50). Red a56cb5b1, green bfac1c3f, handback e0342a37."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-183: HEIC metadata outside items: locate XMP and plain TIFFs, count the rest (SPEC-067) (build, fix round 1)

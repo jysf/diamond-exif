@@ -210,7 +210,7 @@ The build decided these where the text above was silent. Each was measured where
 jysf chose the hybrid rule on 2026-12-17. SPEC-067's "The rule" has the full tables and the measurements behind them.
 
 1. **Located:**
-   - XMP in a top-level `uuid` with the XMP UUID, in `XMP_` in a `udta`, and in a `moov/trak` `uuid` with the SphericalVideoXML UUID, as `HeicRegion::XmpBox`;
+   - XMP in a top-level `uuid` with the XMP UUID, in `XMP_` in a `udta`, and in a `uuid` with the SphericalVideoXML UUID in any `trak` the walk enters, as `HeicRegion::XmpBox`;
    - a plain TIFF in Canon's `moov/uuid` `CMT1` and in `RMKN` or `SIGM` in a `udta`, as Exif blocks with `HeicSource::Box`.
 2. **Counted** as present but unread: every other metadata-bearing box in the outside walk. That means:
    - `udta` children;
@@ -226,8 +226,9 @@ jysf chose the hybrid rule on 2026-12-17. SPEC-067's "The rule" has the full tab
 4. **Differences.**
    - We read more GPS from `moov/trak/udta/RMKN`, where ExifTool gives no Composite GPS.
    - We locate `XMP_` in a `udta` below `mdia`, `minf`, `meco`, `moof`, `udta/udta` or `udta/trak/udta`, where ExifTool reads nothing. It is the safe side for an audit: a packet we report that ExifTool does not.
+   - We locate the SphericalVideoXML `uuid` in a `trak` under `moof`, `meco`, `moov/meco` or `moof/traf`, where ExifTool reads it only from `moov/trak` (verify round 2).
+   - We locate `RMKN` or `SIGM` in a `udta` under `moov/trak/mdia`, `moov/trak/mdia/minf`, `meco`, `moov/meco`, `moof`, `moof/traf`, `moof/trak`, `moof/traf/trak` or `moov/udta/udta`, where ExifTool reads nothing (verify round 2). Like the `XMP_` case, these are on the safe side.
    - Where ExifTool reads Canon `CMT2`/`CMT4`, we read `CMT1`'s values and count the rest.
-
    - A `meta` with `keys` `location.ISO6709` inside `moof/traf` gives ExifTool a GPS pair (and one inside `moov/traf` or `meco/traf` gives nothing); we count every `meta` the walk enters, a `traf` of a `moof` included (verify round 1).
 
    The pairs are pinned in SPEC-062's records. The earlier "uncounted today" bullets of the 2026-12-17 amendment are resolved by this one.

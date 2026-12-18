@@ -6,19 +6,19 @@
 task:
   id: SPEC-067
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,41 @@ cost:
       duration_minutes: 29
       recorded_at: 2026-12-17
       notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 249509, duration_ms 1685071 (28.08 min, rounded up to 29). Verdict punch-list (1 M, 2 S) at 3b676fce; handback a66e5f5c."
+    - cycle: build
+      handoff: HANDOFF-183
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 270880
+      estimated_usd: null
+      duration_minutes: 50
+      recorded_at: 2026-12-17
+      notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 270880, duration_ms 2983307 (49.72 min, rounded up to 50). Red a56cb5b1, green bfac1c3f, handback e0342a37."
+    - cycle: verify
+      handoff: HANDOFF-184
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 189838
+      estimated_usd: null
+      duration_minutes: 28
+      recorded_at: 2026-12-17
+      notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 189838, duration_ms 1660964 (27.68 min, rounded up to 28). Verdict punch-list (1 S, wording) at 374442f1; handback caaaf6e8."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-17
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-020's orchestration cost at its close)."
   totals:
-    tokens_total: 576999
+    tokens_total: 1037717
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 5
+shipped_at: 2026-12-17
 ---
 
 # SPEC-067: HEIC metadata outside items: locate XMP and TIFFs outside items in file order, and count every other metadata box ExifTool reads (`moov`, `meco`, `moof`, `uuid`, the HEIC's own `keys`/`ilst`)
@@ -205,7 +236,7 @@ Depth stays at most 6: a table container at depth 6 is not entered and counts on
 |---|---|---|
 | a top-level `uuid` with the XMP UUID | `HeicRegion::XmpBox` | box offset |
 | `XMP_` in a `udta` anywhere in the outside walk | `HeicRegion::XmpBox` | box offset |
-| a `uuid` with the SphericalVideoXML UUID inside `moov/trak` | `HeicRegion::XmpBox` | box offset |
+| a `uuid` with the SphericalVideoXML UUID inside a `trak` the walk enters (ExifTool reads it only in `moov/trak`; the others are reads-more, verify round 2) | `HeicRegion::XmpBox` | box offset |
 | `CMT1` in a `moov/uuid` with the Canon UUID | an Exif block with `HeicSource::Box` | box offset |
 | `RMKN` or `SIGM` in a `udta` anywhere in the outside walk | an Exif block with `HeicSource::Box` | box offset |
 
@@ -249,6 +280,13 @@ The independent verify (HANDOFF-182, at `3b676fce`) returned a punch list:
 - **(M) `moof/traf/meta` GPS.** A plain `meta` with `keys` `location.ISO6709` and `ilst` under `moof/traf` gives ExifTool `Composite:GPSLatitude` 37.4175 and `GPSLongitude` -122.1, while we gave `unread_boxes() == 0`. §1's table had no `traf`. Fixed in the table: `traf` is entered like `minf`.
 - **(S) `©` atoms outside a `udta`.** `©xyz` directly in `moov`, `trak`, `mdia`, `meco`, `moof` or at the top level, and `©mak` in `moov`, are printed by ExifTool as `UserData_xyz` / `UserData_mak`. jysf chose to count them (§3, last rule).
 - **(S) Wording.** The `uuid` rule covers only a direct child of `moov`; a container at depth 6 counts once and is not entered (both builder deviations, accepted by the verifier and now written into §1 and §3); `XMP_` in a `udta` below `mdia`, `minf`, `meco`, `moof` or another `udta` is located by us while ExifTool reads nothing there (a reads-more case for DEC-026's amendment).
+
+## Changed at verify round 2 (2026-12-17)
+
+The independent verify (HANDOFF-184, at `374442f1`, code at `bfac1c3f`) found all three round-1 items fixed and no new reads-less gap across 367 probe files. Its one S item was wording, fixed by the architect in the ship commit with no code change:
+- the spherical `uuid` is located in any `trak` the walk enters, not only `moov/trak` (§2 and DEC-026 §1 now say so; the other places are a reads-more bullet in DEC-026 §4);
+- `RMKN`/`SIGM` in a deep `udta` (under `mdia`, `minf`, `meco`, `moof`, `traf`, a `moof` `trak`, or another `udta`) are located where ExifTool reads nothing, now a reads-more bullet in DEC-026 §4.
+- Correction to HANDOFF-183's handback: ExifTool does not read GPS from `moof/trak/meta`; we count that `meta` anyway (safe side).
 
 ## Goal
 
@@ -383,3 +421,18 @@ Written red in build before the code. The names are binding; the builder may add
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
    — <answer | none>
+
+## Reflection
+
+*Appended during **ship**. Three questions, short answers.*
+
+1. **What would I do differently next time?**
+   — Draw the outside walk's container table from a sweep of placements, not from the families already found. Design measured each family's own path well (the D/C/R/E/X/G/Q/T/S table held), but the table listed the containers those families sat in. Verify round 1 swept about 20 container paths and found `moof/traf/meta` GPS, missing only because `traf` was not in the table, and `©` atoms directly in containers. Verify round 2 swept 367 files (31 placements × 12 payloads) and found no reads-less gap. Its one punch item was wording for two reads-more places (the spherical `uuid` in any `trak`; `RMKN`/`SIGM` in a deep `udta`). I fixed that in the ship commit rather than run a third verify. Designed L with an estimate of 1,100,000 tokens; it took 1,037,717 over 4 metered sessions (2 builds, 2 verifies), 0.94 of the estimate: L.
+
+2. **Does any template, constraint, or decision need updating?**
+   — These are accepted on merge: DEC-025's amendment (the outside walk: `moov`/`meco`/`moof`, the fixed table with `traf` in a `moof`, depth 6 with a container at the limit counted once) and DEC-026's amendment (located or counted, file order, the reads-more list). `heic-xmp-outside-items` is answered; the GPS and Exif outside-items questions are narrowed to what remains counted, not decoded.
+
+   For the STAGE-020 close's signals walk: "survey where the oracle reads" (SPEC-062, N=1) recurs here as "sweep placements, not families": N=2. Builder deviations were all accepted with live evidence, and a record that differs from the design table wins (three cases), as the handoff said.
+
+3. **Is there a follow-up spec to write now?**
+   — No new one. SPEC-063 (audit wiring) can now use `unread_items()` and `unread_boxes()` together; SPEC-065 and SPEC-066 follow as planned.

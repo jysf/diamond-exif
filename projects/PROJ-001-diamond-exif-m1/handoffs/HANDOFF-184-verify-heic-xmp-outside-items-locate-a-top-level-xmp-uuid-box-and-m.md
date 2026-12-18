@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 189838               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 28
   branch: chore/spec-067-heic-outside-items
   pr: 109
   completed_at: 2026-12-17         # YYYY-MM-DD
-  notes: "tokens_total is null: a subagent cannot see its token count; the orchestrator records it from the task-notification usage. Verdict punch-list (1 S, wording only) at 374442f1."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 189838, duration_ms 1660964 (27.68 min, rounded up to 28). Verdict punch-list (1 S, wording) at 374442f1; handback caaaf6e8."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-184: HEIC metadata outside items: locate XMP and plain TIFFs, count the rest (SPEC-067) (verify, round 2)
