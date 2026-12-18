@@ -226,10 +226,33 @@ fuzz_target!(|data: &[u8]| {
         }
     }
 
-    // Containment: every recorded IFD lies fully inside the input.
-    for ifd in container.ifds() {
-        let end = u64::from(ifd.offset()) + 2 + 12 * ifd.entries().len() as u64 + 4;
-        assert!(end <= data.len() as u64, "an IFD escapes the input");
+    // Containment: every recorded IFD lies fully inside the input. An IFD whose
+    // next-IFD word is missing (SPEC-066, DEC-001) carries exactly one
+    // `NextIfdPointerMissing` issue, ends at the data end with 0 or 2 bytes of
+    // the word, chains nowhere and has no next-word offset; every other IFD
+    // has none of these.
+    for (i, ifd) in container.ifds().iter().enumerate() {
+        let range = ifd.table_range().expect("an IFD offset fits usize");
+        assert!(range.end <= data.len(), "an IFD escapes the input");
+        let missing: Vec<&exif_core::Error> = container
+            .issues()
+            .iter()
+            .filter(|issue| issue.from_ifd() == i)
+            .map(|issue| issue.error())
+            .filter(|e| matches!(e, exif_core::Error::NextIfdPointerMissing { .. }))
+            .collect();
+        assert!(missing.len() <= 1, "two missing-word issues for one IFD");
+        assert_eq!(
+            ifd.next_at().is_none(),
+            missing.len() == 1,
+            "next_at is None iff the word is missing"
+        );
+        if let Some(exif_core::Error::NextIfdPointerMissing { at, len }) = missing.first() {
+            assert!(*len == 0 || *len == 2, "missing word of {len} bytes");
+            assert_eq!(ifd.next(), 0, "a missing word chains nowhere");
+            assert_eq!(range.end, data.len(), "a missing word ends the data");
+            assert_eq!(at + len, data.len(), "the word starts at the table end");
+        }
     }
 
     // Bounds, and exercise the issue getters and Display.

@@ -45,6 +45,19 @@ pub struct Fixture {
 /// How many fixtures the two oracle lists hold (the design's 174).
 pub const ORACLE_COUNT: usize = 174;
 
+/// SPEC-066: the four TIFF shapes whose IFD table ends at the data end are
+/// wrapped by both oracle lists, so those lists hold eight more fixtures than
+/// the design's 174. The design's counts stay over the 174; these eight are
+/// pinned apart (see `is_core` in `strip_png_webp_oracle.rs`).
+pub const NEXT_WORD_SHAPES: [&str; 4] = [
+    "ifd0-next-missing",
+    "ifd0-next-two-bytes",
+    "exif-ifd-next-missing",
+    "ifd0-next-three-bytes",
+];
+/// The two oracle lists with the SPEC-066 fixtures: a prefix of `fixtures()`.
+pub const ORACLE_LISTS_COUNT: usize = ORACLE_COUNT + 2 * NEXT_WORD_SHAPES.len();
+
 /// The keywords of ExifTool 13.55's `PNG::TextualData` table (`-listx`, read
 /// 2026-11-24), in the table's order. The keyword sweep checks this list
 /// against ExifTool's own.

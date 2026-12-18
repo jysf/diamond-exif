@@ -475,9 +475,10 @@ fn exif_ifd_last(big: bool) -> Vec<u8> {
     )
 }
 
-/// Fixtures whose parse is designed to fail (none today): names listed here
-/// are allowed to be `Err` in `every_fixture_parses_or_is_a_designed_failure`.
-pub const DESIGNED_PARSE_FAILURES: &[&str] = &[];
+/// Fixtures whose parse is designed to fail: names listed here are allowed to
+/// be `Err` in `every_fixture_parses_or_is_a_designed_failure`. SPEC-066:
+/// `ifd0-next-three-bytes`, where ExifTool reads nothing either.
+pub const DESIGNED_PARSE_FAILURES: &[&str] = &["ifd0-next-three-bytes"];
 
 /// The single named list. Order and names are stable: the committed ExifTool
 /// records are keyed by name.

@@ -260,6 +260,39 @@ pub enum IfdKind {
     Interop,
 }
 
+/// What follows an IFD's entry table (SPEC-066).
+#[derive(Debug, Clone, Copy)]
+enum NextWord {
+    /// All four bytes were in the input: the next IFD's offset (0 for none).
+    Whole(u32),
+    /// The table ends at the data end with `len` (0 or 2) of the 4 bytes: the
+    /// IFD is read, the chain ends, and the walk records an issue.
+    Missing {
+        /// Offset where the word should start.
+        at: usize,
+        /// Bytes of it present.
+        len: usize,
+    },
+}
+
+impl NextWord {
+    /// The next IFD's offset; 0 when the word is missing (never followed).
+    fn next(self) -> u32 {
+        match self {
+            NextWord::Whole(next) => next,
+            NextWord::Missing { .. } => 0,
+        }
+    }
+
+    /// Bytes of the word present when it is missing, `None` when whole.
+    fn present(self) -> Option<usize> {
+        match self {
+            NextWord::Whole(_) => None,
+            NextWord::Missing { len, .. } => Some(len),
+        }
+    }
+}
+
 /// One Image File Directory: its entries, where it was found, and how it was
 /// reached.
 #[derive(Debug, Clone)]
@@ -269,6 +302,9 @@ pub struct Ifd {
     parent: Option<usize>,
     kind: IfdKind,
     next: u32,
+    /// `Some(n)` when the 4-byte next-IFD word is not whole: the table ends at
+    /// the data end with `n` (0 or 2) bytes of it (SPEC-066).
+    next_word_present: Option<usize>,
     entries: Vec<Entry>,
 }
 
@@ -296,7 +332,9 @@ impl Ifd {
         self.kind
     }
 
-    /// Offset of the next IFD in this chain, or 0 for the last.
+    /// Offset of the next IFD in this chain, or 0 for the last. Also 0 for an
+    /// IFD whose next-IFD word is missing at the data end (the chain ends
+    /// there; see [`Error::NextIfdPointerMissing`]).
     pub fn next(&self) -> u32 {
         self.next
     }
@@ -308,19 +346,26 @@ impl Ifd {
 
     /// The bytes of this IFD's table in the blob: the count word, the entries
     /// and the next-IFD word (`offset .. offset + 2 + 12 * entries + 4`).
-    /// `None` if that end does not fit `usize`.
+    /// For an IFD whose next-IFD word is missing at the data end (SPEC-066)
+    /// only the bytes actually present: the word's 0 or 2 bytes, so the range
+    /// ends at the data end. `None` if that end does not fit `usize`.
     pub fn table_range(&self) -> Option<core::ops::Range<usize>> {
         let start = usize::try_from(self.offset).ok()?;
         let end = start
             .checked_add(2)?
             .checked_add(self.entries.len().checked_mul(ENTRY_SIZE)?)?
-            .checked_add(4)?;
+            .checked_add(self.next_word_present.unwrap_or(4))?;
         Some(start..end)
     }
 
     /// Blob offset of this IFD's next-IFD word (the last four bytes of the
-    /// table). `None` if the table range does not fit `usize`.
+    /// table). `None` if the table range does not fit `usize`, and `None` when
+    /// the word is not whole in the input (SPEC-066: the table ends at the
+    /// data end with 0 or 2 bytes of it).
     pub fn next_at(&self) -> Option<usize> {
+        if self.next_word_present.is_some() {
+            return None;
+        }
         self.table_range()?.end.checked_sub(4)
     }
 
@@ -438,8 +483,11 @@ impl<'a> Container<'a> {
     /// Parse the header and walk every IFD reachable from IFD0, tolerantly
     /// (DEC-001).
     ///
-    /// Only a bad header or an unreadable IFD0 (entry table or trailing
-    /// next-word) is `Err`. Every other structural failure omits the bad IFD
+    /// Only a bad header or an unreadable IFD0 (entry table, or 1 or 3 bytes
+    /// of its next-word at the end of the data) is `Err`. An IFD whose table
+    /// ends at the data end with 0 or 2 bytes of the next-word is read, and
+    /// recorded as [`Error::NextIfdPointerMissing`] (SPEC-066). Every other
+    /// structural failure omits the bad IFD
     /// and is recorded as a [`ParseIssue`], see [`Container::issues`]. Depth
     /// first: an IFD is recorded, then its `SubIFDs`, Exif, GPS and Interop
     /// pointers are walked (DEC-005), then the chain continues.
@@ -482,16 +530,20 @@ impl<'a> Container<'a> {
         // Its table must lie inside the input, so it cannot exceed the entry
         // budget (`count * 12 <= len`); it is still counted against it.
         let budget = entry_budget(data.len());
-        let (entries, next) = container.read_ifd(ifd0_offset, budget)?;
+        let (entries, word) = container.read_ifd(ifd0_offset, budget)?;
         let ifd0_entries = entries.len();
-        container.ifds.push(Ifd {
-            offset: ifd0_offset,
-            depth: 0,
-            parent: None,
-            kind: IfdKind::Ifd0,
-            next,
-            entries,
-        });
+        container.push_ifd(
+            Ifd {
+                offset: ifd0_offset,
+                depth: 0,
+                parent: None,
+                kind: IfdKind::Ifd0,
+                next: word.next(),
+                next_word_present: word.present(),
+                entries,
+            },
+            word,
+        );
         let mut walk = Walk {
             visited: vec![ifd0_offset],
             attempts: 1,
@@ -732,17 +784,21 @@ impl<'a> Container<'a> {
         // entry is decoded or allocated.
         let budget = entry_budget(self.data.len());
         match self.read_ifd(offset, budget.saturating_sub(walk.entries)) {
-            Ok((entries, next)) => {
+            Ok((entries, word)) => {
                 walk.entries = walk.entries.saturating_add(entries.len());
                 let index = self.ifds.len();
-                self.ifds.push(Ifd {
-                    offset,
-                    depth,
-                    parent,
-                    kind,
-                    next,
-                    entries,
-                });
+                self.push_ifd(
+                    Ifd {
+                        offset,
+                        depth,
+                        parent,
+                        kind,
+                        next: word.next(),
+                        next_word_present: word.present(),
+                        entries,
+                    },
+                    word,
+                );
                 Some(index)
             }
             Err(error) => {
@@ -759,15 +815,34 @@ impl<'a> Container<'a> {
         }
     }
 
+    /// Record `ifd` and, if its next-IFD word was missing, the issue for it.
+    /// The IFD goes first so the issue's `from_ifd` is a recorded index. The
+    /// issue does not halt the walk (SPEC-066, DEC-001 amendment).
+    fn push_ifd(&mut self, ifd: Ifd, word: NextWord) {
+        let index = self.ifds.len();
+        self.ifds.push(ifd);
+        if let NextWord::Missing { at, len } = word {
+            self.issues.push(ParseIssue::new(
+                Error::NextIfdPointerMissing { at, len },
+                Link::Next,
+                index,
+                None,
+            ));
+        }
+    }
+
     /// Read the entry table at `offset` and the chain pointer after it.
     ///
     /// `budget_left` is how many more entries the walk may retain. Order of
     /// checks: the count word, then the table's bounds (`Truncated`), then the
-    /// declared count against `budget_left` (`TooManyEntries`), and only then
-    /// the `Vec<Entry>` is allocated and entries decoded. The over-budget IFD
-    /// therefore allocates nothing; a table that is not in the input is a
-    /// plain `Truncated` branch loss and spends no budget.
-    fn read_ifd(&self, offset: u32, budget_left: usize) -> Result<(Vec<Entry>, u32), Error> {
+    /// declared count against `budget_left` (`TooManyEntries`), then the bytes
+    /// left after the table: 0 or 2 mean the next-IFD word is missing and the
+    /// IFD is read with no next ([`NextWord::Missing`], SPEC-066), 1 or 3 are a
+    /// `Truncated` pointer; and only then the `Vec<Entry>` is allocated and
+    /// entries decoded. The over-budget IFD therefore allocates nothing; a
+    /// table that is not in the input is a plain `Truncated` branch loss and
+    /// spends no budget.
+    fn read_ifd(&self, offset: u32, budget_left: usize) -> Result<(Vec<Entry>, NextWord), Error> {
         let at = offset_to_usize(offset)?;
         let count = read_u16(self.data, at, self.byte_order)?;
 
@@ -800,7 +875,18 @@ impl<'a> Container<'a> {
         // not leave room for it fails here, after the header checks and not
         // after one entry parse per row (a failed parse costs O(1), which
         // the HEIC reader relies on: it parses many hostile Exif items).
-        let next = read_u32(self.data, entries_end, self.byte_order)?;
+        // `entries_end <= data.len()` (the table slice above exists), so
+        // `left` is exact. ExifTool 13.55 reads an IFD that ends 0 or 2 bytes
+        // short of its word and rejects 1 or 3, whatever the byte order.
+        let left = self.data.len().saturating_sub(entries_end);
+        let word = if left == 0 || left == 2 {
+            NextWord::Missing {
+                at: entries_end,
+                len: left,
+            }
+        } else {
+            NextWord::Whole(read_u32(self.data, entries_end, self.byte_order)?)
+        };
 
         let mut entries = Vec::with_capacity(usize::from(count));
         // `as_chunks` rather than `chunks_exact`: it yields `&[u8; ENTRY_SIZE]`,
@@ -820,7 +906,7 @@ impl<'a> Container<'a> {
             })?;
         }
 
-        Ok((entries, next))
+        Ok((entries, word))
     }
 
     // ── payloads ────────────────────────────────────────────────────────────

@@ -340,6 +340,10 @@ IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
 InteropIFD	0x0100	ImageWidth
 GPS	0x0100	GPS_0x0100
+## tiff-exif-ifd-next-word-missing
+IFD0	0x010f	Make
+ExifIFD	0x9000	ExifVersion
+ExifIFD	0xa002	ExifImageWidth
 ## tiff-exif-points-at-ifd0
 IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
@@ -355,6 +359,15 @@ IFD0	0x0100	ImageWidth
 IFD1	0x0100	ImageWidth
 ## tiff-next-past-eof
 IFD0	0x0100	ImageWidth
+## tiff-next-word-missing
+IFD0	0x010f	Make
+IFD0	0x0110	Model
+IFD0	0x0112	Orientation
+## tiff-next-word-three-bytes
+## tiff-next-word-two-bytes
+IFD0	0x010f	Make
+IFD0	0x0110	Model
+IFD0	0x0112	Orientation
 ## tiff-overlapping-subifds
 ## tiff-payload-past-eof
 IFD0	0x0100	ImageWidth

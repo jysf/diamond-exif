@@ -98,8 +98,15 @@ fn names_of(selectors: &[oracle::Selector]) -> Vec<&'static str> {
 /// Compare one fixture's bytes against ExifTool's fields; reported
 /// divergences are removed (and printed).
 fn fixture_mismatches(name: &str, bytes: &[u8], theirs: &[Option<String>]) -> Vec<Mismatch> {
-    let container = Container::parse(bytes).unwrap_or_else(|e| panic!("{name}: parse: {e:?}"));
-    let ours = oracle::read_ours(&container, SELECTORS);
+    // A designed failure (SPEC-066: a 3-byte next-IFD word) reads nothing, and
+    // ExifTool must read nothing either: every selector is `None` on our side.
+    let ours = match Container::parse(bytes) {
+        Ok(container) => oracle::read_ours(&container, SELECTORS),
+        Err(_) if oracle_tiff::DESIGNED_PARSE_FAILURES.contains(&name) => {
+            vec![None; SELECTORS.len()]
+        }
+        Err(e) => panic!("{name}: parse: {e:?}"),
+    };
     oracle::diff(&ours, theirs, SELECTORS)
         .into_iter()
         .filter(|m| match oracle::known_divergence(name, m.selector) {
@@ -216,10 +223,27 @@ fn corrupt_fixtures_are_corrupt_in_the_designed_way() {
     // The two "corrupt" fixtures must really trip the tolerant walk, or the
     // parity claim over them proves nothing.
     for (name, bytes) in oracle_tiff::fixtures() {
+        if oracle_tiff::DESIGNED_PARSE_FAILURES.contains(&name) {
+            continue;
+        }
         let c = Container::parse(&bytes).expect("parses");
         match name {
             "gps-corrupt-exif-ok" | "ifd1-corrupt" => {
                 assert!(!c.is_clean(), "{name} must record an issue");
+            }
+            // SPEC-066: read, and flagged with exactly the missing word.
+            "ifd0-next-missing" | "ifd0-next-two-bytes" | "exif-ifd-next-missing" => {
+                assert!(
+                    matches!(
+                        c.issues(),
+                        [issue] if matches!(
+                            issue.error(),
+                            exif_core::Error::NextIfdPointerMissing { .. }
+                        )
+                    ),
+                    "{name}: {:?}",
+                    c.issues()
+                );
             }
             _ => assert!(c.is_clean(), "{name} must be clean: {:?}", c.issues()),
         }
@@ -283,7 +307,11 @@ fn oracle_names_the_one_field_that_was_perturbed() {
     let mut norms_seen: Vec<Norm> = Vec::new();
     for (name, bytes) in oracle_tiff::fixtures() {
         let theirs = tools::parse_fields(&names, &read_record(name).stdout).expect("record");
-        let c = Container::parse(&bytes).expect("parses");
+        let Ok(c) = Container::parse(&bytes) else {
+            // A designed failure reads nothing: no field to perturb.
+            assert!(oracle_tiff::DESIGNED_PARSE_FAILURES.contains(&name), "{name}");
+            continue;
+        };
         let ours = oracle::read_ours(&c, SELECTORS);
         for (i, sel) in SELECTORS.iter().enumerate() {
             let Some(v) = ours.get(i).and_then(|o| o.clone()) else {

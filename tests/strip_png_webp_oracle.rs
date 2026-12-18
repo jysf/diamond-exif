@@ -75,7 +75,10 @@ fn is_core(name: &str) -> bool {
     fixtures()
         .iter()
         .position(|f| f.name == name)
-        .is_some_and(|i| i < i3_shapes::ORACLE_COUNT)
+        .is_some_and(|i| i < i3_shapes::ORACLE_LISTS_COUNT)
+        && !i3_shapes::NEXT_WORD_SHAPES
+            .iter()
+            .any(|n| name.ends_with(&format!("-{n}")))
 }
 
 fn record_path(fx: &Fixture) -> PathBuf {
@@ -138,17 +141,17 @@ fn expected_sections(fx: &Fixture) -> Vec<String> {
 #[test]
 fn the_i3_fixture_set_is_the_designed_one() {
     let f = fixtures();
-    assert_eq!(f.len(), 239);
-    assert_eq!(f.iter().filter(|x| x.ext == "png").count(), 92);
-    assert_eq!(f.iter().filter(|x| x.ext == "webp").count(), 147);
+    assert_eq!(f.len(), 247);
+    assert_eq!(f.iter().filter(|x| x.ext == "png").count(), 96);
+    assert_eq!(f.iter().filter(|x| x.ext == "webp").count(), 151);
     let names: BTreeSet<_> = f.iter().map(|x| x.name.to_ascii_lowercase()).collect();
     assert_eq!(names.len(), f.len(), "names are unique even case-folded");
-    assert!(f[..i3_shapes::ORACLE_COUNT]
+    assert!(f[..i3_shapes::ORACLE_LISTS_COUNT]
         .iter()
         .all(|x| !x.name.starts_with("png-carrier-")));
     // New shapes go at the end: the exception (c) fixtures, then the XMP
     // plain-and-carrier fixture of the exception (a) red-proof.
-    let last: Vec<&str> = f[236..].iter().map(|x| x.name.as_str()).collect();
+    let last: Vec<&str> = f[f.len() - 3..].iter().map(|x| x.name.as_str()).collect();
     assert_eq!(
         last,
         [

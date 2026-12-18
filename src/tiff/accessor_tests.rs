@@ -62,6 +62,7 @@ fn ifd_table_range_overflow_is_none() {
         parent: None,
         kind: IfdKind::Ifd0,
         next: 0,
+        next_word_present: None,
         entries: vec![entry; 3],
     };
     let want = usize::try_from(u32::MAX).ok().and_then(|o| {

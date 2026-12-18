@@ -45,7 +45,7 @@ fn container_independence_audit_of_every_oracle_fixture_bare_and_in_jpeg() {
     let wrapped = oracle_jpeg::wrapped();
     let bare = oracle_tiff::fixtures();
     assert_eq!(wrapped.len(), bare.len());
-    assert_eq!(bare.len(), 12, "the 12 oracle_tiff fixtures");
+    assert_eq!(bare.len(), 16, "the 12 oracle_tiff fixtures and the 4 of SPEC-066");
     let mut compared = 0;
     for ((name, tiff), (jname, jpeg)) in bare.iter().zip(&wrapped) {
         assert_eq!(jname, &format!("jpeg-{name}"));
@@ -76,12 +76,18 @@ fn container_independence_audit_of_every_oracle_fixture_bare_and_in_jpeg() {
         for (fa, fb) in a.findings().iter().zip(b.findings()) {
             assert_eq!(fa.thumbnail, fb.thumbnail, "{name}");
         }
-        // The fixtures are readable.
-        assert_eq!(b.health().failed_blocks, 0, "{jname}");
-        assert!(!a.items().is_empty(), "{name}");
+        if oracle_tiff::DESIGNED_PARSE_FAILURES.contains(name) {
+            // SPEC-066: 3 bytes of the next-IFD word read nothing, bare or wrapped.
+            assert_eq!(b.health().failed_blocks, 1, "{jname}");
+            assert!(a.items().is_empty(), "{name}");
+        } else {
+            // The other fixtures are readable (a missing word is flagged, not fatal).
+            assert_eq!(b.health().failed_blocks, 0, "{jname}");
+            assert!(!a.items().is_empty(), "{name}");
+        }
         compared += 1;
     }
-    assert_eq!(compared, 12);
+    assert_eq!(compared, 16);
 }
 
 fn seed_dir(target: &str) -> PathBuf {
@@ -92,7 +98,7 @@ fn seed_dir(target: &str) -> PathBuf {
 
 #[test]
 fn audit_never_panics_on_every_committed_seed() {
-    // 32 TIFF + 37 JPEG + the audit directory (69 copies + 9 new shapes), plus the
+    // 36 TIFF (SPEC-066: four more) + 37 JPEG + the audit directory (69 copies + 9 new shapes), plus the
     // 17 SPEC-019 shape seeds in each of the last two.
     let mut seen = [0usize; 3];
     for (slot, target) in ["tiff_ifd", "jpeg_segments", "audit"].iter().enumerate() {
@@ -121,7 +127,7 @@ fn audit_never_panics_on_every_committed_seed() {
     // SPEC-033: 87 + 17 audit seeds, plus the 72 PNG and 56 WebP copies (53 + the three RIFF-chunk seeds).
     // SPEC-040: eight JFIF seeds each in `jpeg_segments` and in `audit`.
     // SPEC-063: and the 225 HEIC copies.
-    assert_eq!(seen, [32, 37 + 8 + 17, 87 + 8 + 17 + 72 + 56 + 225]);
+    assert_eq!(seen, [36, 37 + 8 + 17, 91 + 8 + 17 + 72 + 56 + 225]);
 }
 
 // ── SPEC-013, carried from the SPEC-012 verify (HANDOFF-024 F2/F3/F4) ───────

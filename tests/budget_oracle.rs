@@ -206,12 +206,34 @@ fn existing_records_and_seeds_are_byte_identical() {
             "jpeg-seed-jfif-header-cut-short.txt",
             "jpeg-seed-jfif-two-segments.txt",
             "jpeg-seed-jfif-after-exif-version-2.txt",
+            // SPEC-066: the four fixtures whose IFD table ends at the data end,
+            // bare and in a JPEG (the PNG, WebP and HEIC ones are checked by
+            // their own tests).
+            "ifd0-next-missing.txt",
+            "ifd0-next-two-bytes.txt",
+            "exif-ifd-next-missing.txt",
+            "ifd0-next-three-bytes.txt",
+            "jpeg-ifd0-next-missing.txt",
+            "jpeg-ifd0-next-two-bytes.txt",
+            "jpeg-exif-ifd-next-missing.txt",
+            "jpeg-ifd0-next-three-bytes.txt",
+            // ... and the records of the four SPEC-066 `tiff_ifd` seeds.
+            "next-word-missing.txt",
+            "next-word-two-bytes.txt",
+            "exif-ifd-next-word-missing.txt",
+            "next-word-three-bytes.txt",
         ],
     );
     let new_tiff = [
         "entry-budget-exact",
         "entry-budget-over",
         "overlapping-subifds",
+        // SPEC-066 (named apart from the oracle fixtures, whose records share
+        // the directory).
+        "next-word-missing",
+        "next-word-two-bytes",
+        "exif-ifd-next-word-missing",
+        "next-word-three-bytes",
     ];
     check_dir("fuzz/seeds/tiff_ifd", &OLD_TIFF_SEEDS, &new_tiff);
     // SPEC-019: the fifteen `shape-*` seeds are the only additions.
@@ -226,6 +248,11 @@ fn existing_records_and_seeds_are_byte_identical() {
         "tiff-entry-budget-exact",
         "tiff-entry-budget-over",
         "tiff-overlapping-subifds",
+        // SPEC-066.
+        "tiff-next-word-missing",
+        "tiff-next-word-two-bytes",
+        "tiff-exif-ifd-next-word-missing",
+        "tiff-next-word-three-bytes",
         // SPEC-015: the two full-house inputs (carried SPEC-014 F1).
         "audit-full-house-tiff",
         "audit-full-house-jpeg",
