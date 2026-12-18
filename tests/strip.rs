@@ -114,7 +114,7 @@ fn heic_and_gif_are_unsupported_naming_the_container() {
     let gif = b"GIF89a\x01\0\x01\0\0\0\0;".to_vec();
     for (bytes, want) in [
         (gif, ContainerKind::Unsupported(Sniffed::Gif)),
-        (heic, ContainerKind::Unsupported(Sniffed::Heic)),
+        (heic, ContainerKind::Heic),
     ] {
         for (_, policy) in policies() {
             assert_eq!(

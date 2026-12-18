@@ -403,6 +403,7 @@ pub(crate) fn container_name(kind: ContainerKind) -> &'static str {
         ContainerKind::Jpeg => "jpeg",
         ContainerKind::Png => "png",
         ContainerKind::Webp => "webp",
+        ContainerKind::Heic => "heic",
         ContainerKind::Unsupported(s) => match s {
             Sniffed::Png => "png",
             Sniffed::Webp => "webp",
