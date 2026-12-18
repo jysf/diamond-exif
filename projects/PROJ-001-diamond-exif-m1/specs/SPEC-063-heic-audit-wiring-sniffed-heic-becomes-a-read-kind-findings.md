@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 900000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-187
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 167748
+      estimated_usd: null
+      duration_minutes: 71
+      recorded_at: 2026-12-17
+      notes: "Orchestrator recorded tokens_total 167,748 and duration 71 min (4,250,677 ms rounded up) from the final task-notification usage. Two deviations: AC8 unread-box-only is unreadable not issues; AC1-AC7 tests live in tests/audit_heic.rs"
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 167748
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-063: HEIC audit wiring: `Sniffed::Heic` becomes a read kind; findings, inventory, preview and writer refusal naming M1's read-only rule; renderers, CLI, fuzz seeds, README

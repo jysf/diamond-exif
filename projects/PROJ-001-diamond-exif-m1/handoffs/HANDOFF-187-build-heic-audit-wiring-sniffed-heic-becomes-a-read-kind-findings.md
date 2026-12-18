@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 167748             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 71
   branch: chore/spec-063-heic-audit-wiring
   pr: 111
   completed_at: 2026-12-17               # YYYY-MM-DD
-  notes: "tokens_total is null: the subagent has no usage counter, the orchestrator records it from the harness report. Two deviations: AC8 unread-box-only is unreadable not issues; AC1-AC7 tests live in tests/audit_heic.rs"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Orchestrator recorded tokens_total 167,748 and duration 71 min (4,250,677 ms rounded up) from the final task-notification usage. Two deviations: AC8 unread-box-only is unreadable not issues; AC1-AC7 tests live in tests/audit_heic.rs"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-187: HEIC audit wiring (SPEC-063) (build, part A then part B)
