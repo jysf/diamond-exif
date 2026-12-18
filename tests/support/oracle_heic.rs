@@ -132,6 +132,8 @@ struct Cfg {
     colr: Vec<Vec<u8>>,
     /// A first `meta` that holds only the `hvc1` item, before the real one.
     leading_meta: bool,
+    /// Boxes between the `ftyp` and the `meta` (SPEC-067: a `moov`, a `uuid`).
+    before_meta: Vec<u8>,
     /// Boxes between the `meta` and the `mdat` (a top-level `uuid`, a `moov`).
     after_meta: Vec<u8>,
     /// The length of a decoy `idat` before the one that holds the items (two
@@ -152,6 +154,7 @@ impl Cfg {
             base: 0,
             colr: Vec::new(),
             leading_meta: false,
+            before_meta: Vec::new(),
             after_meta: Vec::new(),
             idat_decoy: 0,
             meta_extra: Vec::new(),
@@ -346,10 +349,16 @@ fn build(cfg: &Cfg, items: &[Item]) -> Vec<u8> {
     } else {
         Vec::new()
     };
-    let start = (ftyp.len() + leading.len() + meta(0).len() + cfg.after_meta.len() + 8) as u64;
+    let start = (ftyp.len()
+        + cfg.before_meta.len()
+        + leading.len()
+        + meta(0).len()
+        + cfg.after_meta.len()
+        + 8) as u64;
     let meta = meta(start);
     [
         ftyp,
+        cfg.before_meta.clone(),
         leading,
         meta,
         cfg.after_meta.clone(),
@@ -805,6 +814,232 @@ pub fn shapes() -> Vec<(String, Vec<u8>)> {
         ),
     );
     add("moov-trak-uuid-spherical-xmp", build(&cfg, &[hvc1()]));
+
+    // SPEC-067: metadata outside the items, every shape of the design's measured
+    // table (ExifTool 13.55). Each is a valid HEIC (an `hvc1` item, plus an Exif
+    // or XMP item where the shape needs one) with the boxes named.
+    let alt_packet = |tool: &str| {
+        let p = packet();
+        let at = p
+            .windows(11)
+            .position(|w| w == b"DiamondTool")
+            .expect("the packet names its tool");
+        [&p[..at], tool.as_bytes(), &p[at + 11..]].concat()
+    };
+    let canon_of = |kids: &[(&[u8; 4], Vec<u8>)]| {
+        let body: Vec<Vec<u8>> = kids.iter().map(|(ty, p)| bx(ty, p)).collect();
+        bx(b"uuid", &[&CANON_UUID[..], &body.concat()].concat())
+    };
+    let exif_root = t::assemble(
+        false,
+        &[t::ifd(vec![
+            t::rational(false, t::T_F_NUMBER, &[(28, 10)]),
+            t::short(false, t::T_ISO, 400),
+            t::ascii(t::T_DATE_TIME_ORIGINAL, b"2031:01:02 03:04:05\0"),
+        ])],
+    );
+    let gps_root = t::assemble(
+        false,
+        &[t::ifd(vec![
+            t::ascii(t::T_GPS_LAT_REF, b"N\0"),
+            t::rational(false, t::T_GPS_LAT, &[(11, 1), (22, 1), (33, 1)]),
+            t::ascii(t::T_GPS_LON_REF, b"W\0"),
+            t::rational(false, t::T_GPS_LON, &[(44, 1), (55, 1), (0, 1)]),
+        ])],
+    );
+    let moov_of = |kids: &[Vec<u8>]| bx(b"moov", &kids.concat());
+    let udta_of = |kids: &[Vec<u8>]| bx(b"udta", &kids.concat());
+    // D1: Canon `CMT2` (a TIFF whose root IFD holds ExifIFD tags), `CMT4` (GPS
+    // tags), and all three with a full `CMT1`.
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[canon_of(&[(b"CMT2", exif_root.clone())])]);
+    add("canon-cmt2-only", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[canon_of(&[(b"CMT4", gps_root.clone())])]);
+    add("canon-cmt4-only", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[canon_of(&[
+        (b"CMT1", x.clone()),
+        (b"CMT2", exif_root.clone()),
+        (b"CMT4", gps_root.clone()),
+    ])]);
+    add("canon-cmt1-cmt2-cmt4", build(&cfg, &[hvc1()]));
+    // E1 to E4: an Exif item (all 20 values `tiff_full(2)`) and an outside TIFF
+    // (`tiff_full(1)`), the outside `moov` after the `meta` and before it.
+    let item = || Item::exif(2, &y);
+    let cmt1_moov = moov_of(&[canon_of(&[(b"CMT1", x.clone())])]);
+    let rmkn_moov = moov_of(&[udta_of(&[bx(b"RMKN", &x)])]);
+    for (name, moov, before) in [
+        ("exif-item-then-moov-cmt1", &cmt1_moov, false),
+        ("moov-cmt1-then-exif-item", &cmt1_moov, true),
+        ("exif-item-then-moov-rmkn", &rmkn_moov, false),
+        ("moov-rmkn-then-exif-item", &rmkn_moov, true),
+    ] {
+        let mut cfg = Cfg::new();
+        if before {
+            cfg.before_meta = moov.clone();
+        } else {
+            cfg.after_meta = moov.clone();
+        }
+        add(name, build(&cfg, &[hvc1(), item()]));
+    }
+    // E5 and E6: `CMT1` (`tiff_full(1)`) and `RMKN` (`tiff_full(2)`) in one `moov`.
+    let cmt1_box = canon_of(&[(b"CMT1", x.clone())]);
+    let rmkn_box = udta_of(&[bx(b"RMKN", &y)]);
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[cmt1_box.clone(), rmkn_box.clone()]);
+    add("moov-cmt1-then-rmkn", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[rmkn_box, cmt1_box]);
+    add("moov-rmkn-then-cmt1", build(&cfg, &[hvc1()]));
+    // R2: `RMKN` in a `trak`'s `udta`. R3: `MVTG`, an 8-byte header and a TIFF.
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[bx(b"trak", &udta_of(&[bx(b"RMKN", &x)]))]);
+    add("moov-trak-udta-rmkn", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[udta_of(&[bx(b"MVTG", &[&[0u8; 8][..], &x].concat())])]);
+    add("moov-udta-mvtg", build(&cfg, &[hvc1()]));
+    // C2: Canon's `CMT1` at the top level, and in a `trak`.
+    let mut cfg = Cfg::new();
+    cfg.after_meta = canon_of(&[(b"CMT1", x.clone())]);
+    add("toplevel-uuid-canon-cmt1", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[bx(b"trak", &canon_of(&[(b"CMT1", x.clone())]))]);
+    add("moov-trak-uuid-canon-cmt1", build(&cfg, &[hvc1()]));
+    // X4: an XMP item (`DiamondTool`) and an outside packet (another tool).
+    let xmp_uuid = |tool: &str| bx(b"uuid", &[&XMP_UUID[..], &alt_packet(tool)].concat());
+    let xmp_udta = |tool: &str| moov_of(&[udta_of(&[bx(b"XMP_", &alt_packet(tool))])]);
+    let xmp_item = || Item::xmp(2, &packet());
+    let mut cfg = Cfg::new();
+    cfg.after_meta = xmp_uuid("UuidTool");
+    add("xmp-item-then-uuid-xmp", build(&cfg, &[hvc1(), xmp_item()]));
+    let mut cfg = Cfg::new();
+    cfg.before_meta = xmp_uuid("UuidTool");
+    add("uuid-xmp-then-xmp-item", build(&cfg, &[hvc1(), xmp_item()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = xmp_udta("UdtaTool");
+    add(
+        "xmp-item-then-moov-udta-xmp",
+        build(&cfg, &[hvc1(), xmp_item()]),
+    );
+    let mut cfg = Cfg::new();
+    cfg.before_meta = xmp_uuid("UuidTool");
+    cfg.after_meta = xmp_udta("UdtaTool");
+    add("uuid-xmp-and-moov-udta-xmp", build(&cfg, &[hvc1()]));
+    // X5: places ExifTool does not read XMP from.
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[xmp_uuid("MoovUuid")]);
+    add("moov-uuid-xmp-uuid", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    let ilst_xmp = full(b"meta", 0, 0, &bx(b"ilst", &bx(b"XMP_", &packet())));
+    cfg.after_meta = moov_of(&[udta_of(&[ilst_xmp])]);
+    add("moov-udta-meta-ilst-xmp", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"free", &xmp_udta("FreeTool"));
+    add("free-wrapped-moov-udta-xmp", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"skip", &xmp_uuid("SkipTool"));
+    add("skip-wrapped-uuid-xmp", build(&cfg, &[hvc1()]));
+    // T1 to T4: dates in `mvhd` (zero and non-zero), an empty `moov`, an empty
+    // `trak`, and a top-level `IDIT`.
+    let mvhd = |t: u32| {
+        let mut p = vec![0u8; 4];
+        for v in [t, t, 600, 0] {
+            p.extend_from_slice(&v.to_be_bytes());
+        }
+        p.extend_from_slice(&[0u8; 80]);
+        bx(b"mvhd", &p)
+    };
+    for (name, moov) in [
+        ("moov-mvhd-zero", moov_of(&[mvhd(0)])),
+        ("moov-mvhd-dated", moov_of(&[mvhd(3_700_000_000)])),
+        ("moov-empty", moov_of(&[])),
+        ("moov-trak-empty", moov_of(&[bx(b"trak", &[])])),
+        ("toplevel-idit", bx(b"IDIT", b"Tue Jan  2 03:04:05 2031")),
+    ] {
+        let mut cfg = Cfg::new();
+        cfg.after_meta = moov;
+        add(name, build(&cfg, &[hvc1()]));
+    }
+    // Q1: QuickTime user-data strings (Make, Model, dates, tool, copyright,
+    // serial numbers): none of the 22 compared selectors.
+    let qt = |ty: &[u8; 4], text: &str| {
+        let mut a = (text.len() as u16).to_be_bytes().to_vec();
+        a.extend_from_slice(&0x15c7u16.to_be_bytes());
+        a.extend_from_slice(text.as_bytes());
+        bx(ty, &a)
+    };
+    let mut kids = vec![
+        qt(b"\xa9mak", "AcmeMake"),
+        qt(b"\xa9mod", "AcmeModel"),
+        qt(b"\xa9day", "2031-01-02T03:04:05+0000"),
+        qt(b"\xa9too", "AcmeTool"),
+        qt(b"\xa9swr", "AcmeSoft"),
+    ];
+    kids.push(full(
+        b"auth",
+        0,
+        0,
+        &[&0x15c7u16.to_be_bytes()[..], b"Author\0"].concat(),
+    ));
+    kids.push(full(
+        b"cprt",
+        0,
+        0,
+        &[&0x15c7u16.to_be_bytes()[..], b"(c) Acme\0"].concat(),
+    ));
+    for ty in [b"manu", b"modl", b"slno", b"finm", b"fsid"] {
+        kids.push(bx(ty, b"SN12345"));
+    }
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[udta_of(&kids)]);
+    add("moov-udta-strings", build(&cfg, &[hvc1()]));
+    // G4: `@xyz` as raw text (the header form is `moov-udta-at-xyz`).
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[udta_of(&[bx(b"@xyz", iso6709)])]);
+    add("moov-udta-at-xyz-raw", build(&cfg, &[hvc1()]));
+    // Verify round 1 (HANDOFF-182): a plain `meta` with `keys` `location.ISO6709` and
+    // an `ilst` inside `moof/traf` (ExifTool fills the Composite GPS pair), and the
+    // `©` atoms placed outside any `udta` (ExifTool prints them as raw `UserData`
+    // values and fills none of the 22 selectors).
+    let traf_meta = bx(
+        b"meta",
+        &[
+            full(
+                b"hdlr",
+                0,
+                0,
+                &[&[0u8; 4][..], b"mdta", &[0u8; 13]].concat(),
+            ),
+            full(b"keys", 0, 0, &keys_body),
+            bx(b"ilst", &bx(&1u32.to_be_bytes(), &bx(b"data", &data))),
+        ]
+        .concat(),
+    );
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moof", &bx(b"traf", &traf_meta));
+    add("moof-traf-meta-keys-location", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = xyz.clone();
+    add("toplevel-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(std::slice::from_ref(&xyz));
+    add("moov-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[bx(b"trak", &xyz)]);
+    add("moov-trak-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[bx(b"trak", &bx(b"mdia", &xyz))]);
+    add("moov-trak-mdia-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"meco", &xyz);
+    add("meco-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moof", &xyz);
+    add("moof-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[qt(b"\xa9mak", "AcmeMake")]);
+    add("moov-mak", build(&cfg, &[hvc1()]));
     out
 }
 

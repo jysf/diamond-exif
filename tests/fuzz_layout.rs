@@ -9616,7 +9616,7 @@ mod heic_shapes;
 include!("../fuzz/shared/heic_box_invariants.rs");
 
 /// The committed `heic_boxes` seed names, pinned (sorted).
-const HEIC_SEEDS: [&str; 218] = [
+const HEIC_SEEDS: [&str; 225] = [
     "brand-avif",
     "cut-inside-mdat",
     "cut-inside-meta",
@@ -9821,6 +9821,13 @@ const HEIC_SEEDS: [&str; 218] = [
     "meta-version-1",
     "minimal",
     "no-ftyp",
+    "outside-copyright-atoms",
+    "outside-dated-mvhd",
+    "outside-keys-ilst",
+    "outside-moof-traf-meta",
+    "outside-tiff",
+    "outside-udta-counted",
+    "outside-xmp",
     "real-sips-bare",
     "real-sips-exif-xmp",
     "size-zero-in-ipco",

@@ -153,7 +153,7 @@ fn check(row: &Row, exp: &Exp, m: &HeicMetadata<'_>, ctx: &str) {
     for (b, e) in m.exif_blocks().iter().zip(&exp.blocks) {
         assert_eq!(
             (b.meta(), b.item_id(), b.joined()),
-            (e.meta, e.id, e.joined),
+            (Some(e.meta), Some(e.id), e.joined),
             "{name}: {ctx}: block meta, item, joined"
         );
         assert_eq!(b.tiff(), &e.tiff[..], "{name}: {ctx}: block {} tiff", e.id);
@@ -777,7 +777,7 @@ fn exif_block_cap_at_the_edge() {
     assert_eq!(m.exif_blocks().len(), 16);
     assert_eq!(extras(&m), 15, "the 17th has no ExtraExif");
     assert_eq!(m.unread_items(), 1, "the 17th is refused");
-    let ids: Vec<u32> = m.exif_blocks().iter().map(|b| b.item_id()).collect();
+    let ids: Vec<u32> = m.exif_blocks().iter().filter_map(|b| b.item_id()).collect();
     assert_eq!(
         ids,
         (2..=17).collect::<Vec<u32>>(),
@@ -840,7 +840,7 @@ fn exif_block_cap_at_the_edge() {
         let b = exif_run(&kinds);
         let m = read(&b.bytes).expect("reads");
         assert_eq!(m.exif_blocks().len(), 1, "{first:?}: the 17th is read");
-        assert_eq!(m.exif_blocks()[0].item_id(), 18);
+        assert_eq!(m.exif_blocks()[0].item_id(), Some(18));
         assert_eq!(too_many(&m), 0, "{first:?}");
     }
 }
@@ -1187,4 +1187,1111 @@ fn item_resolution_is_linear() {
             assert_eq!(m.heic_issues().len(), 1, "one halt: {:?}", m.heic_issues());
         },
     );
+}
+
+// ── SPEC-067: metadata outside the items (DEC-026 amendment of 2026-12-17) ──
+
+use exif_core::heic::metadata::HeicSource;
+use heic_shapes as h;
+
+/// Input offset of the `nth` box whose type is `ty` (the size field is 4 bytes
+/// before the type). The builders put each type where it is expected, except
+/// that the `hvc1` stand-in data holds an `xmpmeta` element: that one is skipped.
+fn offset_of(bytes: &[u8], ty: &[u8; 4], nth: usize) -> usize {
+    bytes
+        .windows(4)
+        .enumerate()
+        .filter(|(i, w)| *w == ty && !bytes[..*i].ends_with(b"xmp"))
+        .nth(nth)
+        .map(|(i, _)| i - 4)
+        // lossy-ok: not ExifTool output (a box type in a panic message)
+        .unwrap_or_else(|| panic!("no box {nth} of type {}", String::from_utf8_lossy(ty)))
+}
+
+/// IFD0 `Artist` of each block, `None` where the TIFF did not parse.
+fn artists(m: &HeicMetadata<'_>) -> Vec<Option<String>> {
+    m.exif_blocks()
+        .iter()
+        .map(|b| {
+            let c = b.container().ok()?;
+            let e = c.ifd0()?.entry(exif_core::tiff::tags::ARTIST)?;
+            let a = c.ascii(e).ok()?;
+            std::str::from_utf8(a.as_bytes()).ok().map(str::to_string)
+        })
+        .collect()
+}
+
+fn names(v: &[&str]) -> Vec<Option<String>> {
+    v.iter().map(|s| Some((*s).to_string())).collect()
+}
+
+/// `(type, offset)` of every `UnreadMetadataBox` issue, in order.
+fn unread_issues(m: &HeicMetadata<'_>) -> Vec<([u8; 4], usize)> {
+    m.heic_issues()
+        .iter()
+        .filter_map(|i| match i.error() {
+            Error::UnreadMetadataBox { box_type, offset } => {
+                assert_eq!(i.offset(), *offset, "the issue is at the box");
+                Some((*box_type, *offset))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A file with an `Exif` item (Artist `Item`) and `head` before its `meta` and
+/// `tail` after its `mdat`.
+fn item_file(head: Vec<Vec<u8>>, tail: Vec<Vec<u8>>) -> Vec<u8> {
+    let mut s = Spec::new();
+    s.head = head.concat();
+    s.tail = tail.concat();
+    s.item(Info::exif(2), exif_for("Item"));
+    s.build().bytes
+}
+
+#[test]
+fn xmp_outside_items_is_located_as_an_xmp_box_region() {
+    let pkt = h::xmp_packet("OutsideTool");
+    let xmp_uuid = h::uuid(&h::XMP_UUID, &pkt);
+    let udta_xmp = |kids: Vec<Vec<u8>>| h::container(b"udta", &kids);
+    let moov = |kids: Vec<Vec<u8>>| h::container(b"moov", &kids);
+    let hdr = h::heic_ftyp();
+    // (name, file, type of the located box, which box of that type)
+    let cases: Vec<(&str, Vec<u8>, &[u8; 4], usize)> = vec![
+        // X1: a top-level `uuid`, after the `meta`, before it, and with none.
+        (
+            "uuid after meta",
+            h::bare(&[], std::slice::from_ref(&xmp_uuid)),
+            b"uuid",
+            0,
+        ),
+        (
+            "uuid before meta",
+            h::bare(std::slice::from_ref(&xmp_uuid), &[]),
+            b"uuid",
+            0,
+        ),
+        (
+            "uuid and no meta",
+            h::file(&[hdr.clone(), xmp_uuid.clone()]),
+            b"uuid",
+            0,
+        ),
+        // X2: `XMP_` in a `udta` of the `moov` and of a `trak`.
+        (
+            "moov/udta/XMP_",
+            h::bare(&[], &[moov(vec![udta_xmp(vec![h::bx(b"XMP_", &pkt)])])]),
+            b"XMP_",
+            0,
+        ),
+        (
+            "moov/trak/udta/XMP_",
+            h::bare(
+                &[],
+                &[moov(vec![h::container(
+                    b"trak",
+                    &[udta_xmp(vec![h::bx(b"XMP_", &pkt)])],
+                )])],
+            ),
+            b"XMP_",
+            0,
+        ),
+        // X3: the SphericalVideoXML UUID in a `uuid` of a `trak`.
+        (
+            "moov/trak/uuid spherical",
+            h::bare(
+                &[],
+                &[moov(vec![h::container(
+                    b"trak",
+                    &[h::uuid(&h::SPHERICAL_UUID, &pkt)],
+                )])],
+            ),
+            b"uuid",
+            0,
+        ),
+    ];
+    for (name, bytes, ty, nth) in &cases {
+        for with_buffer in [false, true] {
+            let mut scratch = Vec::new();
+            let m = if with_buffer {
+                read_with(bytes, &mut scratch).expect("reads")
+            } else {
+                read(bytes).expect("reads")
+            };
+            let [r] = m.regions() else {
+                panic!("{name}: one region, got {}", m.regions().len())
+            };
+            let HeicRegion::XmpBox {
+                offset,
+                box_type,
+                data,
+            } = r
+            else {
+                panic!("{name}: an XmpBox, got {r:?}")
+            };
+            assert_eq!(*offset, offset_of(bytes, ty, *nth), "{name}: offset");
+            assert_eq!(box_type, *ty, "{name}: box type");
+            assert_eq!(*data, &pkt[..], "{name}: the packet as stored");
+            assert!(inside(bytes, data), "{name}: borrowed from the input");
+            assert_eq!((r.meta(), r.data()), (None, &pkt[..]), "{name}");
+            assert_eq!(m.unread_boxes(), 0, "{name}");
+            assert_eq!(m.unread_items(), 0, "{name}");
+            // A file with no `meta` has the one `MissingMeta` issue and no other.
+            if !name.contains("no meta") {
+                assert!(m.is_clean(), "{name}: {:?}", m.heic_issues());
+            }
+        }
+    }
+    // X5: the places neither tool reads give no region.
+    let free = |inner: Vec<u8>| h::bx(b"free", &inner);
+    let skip = |inner: Vec<u8>| h::bx(b"skip", &inner);
+    let none: Vec<(&str, Vec<u8>)> = vec![
+        (
+            "moov/uuid with the XMP UUID",
+            h::bare(&[], &[moov(vec![xmp_uuid.clone()])]),
+        ),
+        (
+            "moov/udta/meta/ilst/XMP_",
+            h::bare(
+                &[],
+                &[moov(vec![udta_xmp(vec![h::meta(&[h::bx(
+                    b"ilst",
+                    &h::bx(b"XMP_", &pkt),
+                )])])])],
+            ),
+        ),
+        (
+            "moov/udta/meta/XMP_",
+            h::bare(
+                &[],
+                &[moov(vec![udta_xmp(vec![h::meta(&[h::bx(b"XMP_", &pkt)])])])],
+            ),
+        ),
+        (
+            "a top-level udta/XMP_",
+            h::bare(&[], &[udta_xmp(vec![h::bx(b"XMP_", &pkt)])]),
+        ),
+        (
+            "free-wrapped moov/udta/XMP_",
+            h::bare(
+                &[],
+                &[free(moov(vec![udta_xmp(vec![h::bx(b"XMP_", &pkt)])]))],
+            ),
+        ),
+        ("skip-wrapped uuid", h::bare(&[], &[skip(xmp_uuid.clone())])),
+        ("free-wrapped uuid", h::bare(&[], &[free(xmp_uuid.clone())])),
+        (
+            "moov/udta/uuid",
+            h::bare(&[], &[moov(vec![udta_xmp(vec![xmp_uuid.clone()])])]),
+        ),
+        (
+            "moov/XMP_",
+            h::bare(&[], &[moov(vec![h::bx(b"XMP_", &pkt)])]),
+        ),
+        (
+            "moov/trak/uuid with the XMP UUID",
+            h::bare(
+                &[],
+                &[moov(vec![h::container(
+                    b"trak",
+                    std::slice::from_ref(&xmp_uuid),
+                )])],
+            ),
+        ),
+        (
+            "a top-level uuid with another UUID",
+            h::bare(&[], &[h::uuid(&h::USERTYPE, &pkt)]),
+        ),
+        (
+            "moov/trak/meta/XMP_",
+            h::bare(
+                &[],
+                &[moov(vec![h::container(
+                    b"trak",
+                    &[h::meta(&[h::bx(b"XMP_", &pkt)])],
+                )])],
+            ),
+        ),
+    ];
+    for (name, bytes) in &none {
+        let m = read(bytes).expect("reads");
+        assert!(m.regions().is_empty(), "{name}: {:?}", m.regions());
+    }
+}
+
+#[test]
+fn tiffs_outside_items_are_located_as_exif_blocks_with_a_box_source() {
+    let t = h::artist_tiff("Outside");
+    let canon = |kids: &[(&[u8; 4], Vec<u8>)]| h::container(b"moov", &[h::canon_uuid(kids)]);
+    let udta = |ty: &[u8; 4]| h::container(b"moov", &[h::container(b"udta", &[h::bx(ty, &t)])]);
+    // (name, file, type of the box, which box of that type)
+    let cases: Vec<(&str, Vec<u8>, &[u8; 4], usize)> = vec![
+        // C1: Canon's `CMT1` in `moov/uuid`, before or after the `meta`.
+        (
+            "CMT1 after meta",
+            h::bare(&[], &[canon(&[(b"CMT1", t.clone())])]),
+            b"CMT1",
+            0,
+        ),
+        (
+            "CMT1 before meta",
+            h::bare(&[canon(&[(b"CMT1", t.clone())])], &[]),
+            b"CMT1",
+            0,
+        ),
+        // D1c: `CMT1` among `CMT2` and `CMT4`.
+        (
+            "CMT1 with CMT2 and CMT4",
+            h::bare(
+                &[],
+                &[canon(&[
+                    (b"CMT2", h::artist_tiff("Two2")),
+                    (b"CMT1", t.clone()),
+                    (b"CMT4", h::artist_tiff("Four")),
+                ])],
+            ),
+            b"CMT1",
+            0,
+        ),
+        // R1: `RMKN` and `SIGM` in `moov/udta`.
+        ("RMKN", h::bare(&[], &[udta(b"RMKN")]), b"RMKN", 0),
+        ("SIGM", h::bare(&[], &[udta(b"SIGM")]), b"SIGM", 0),
+        // R2: `RMKN` in `moov/trak/udta`.
+        (
+            "trak RMKN",
+            h::bare(
+                &[],
+                &[h::container(
+                    b"moov",
+                    &[h::container(
+                        b"trak",
+                        &[h::container(b"udta", &[h::bx(b"RMKN", &t)])],
+                    )],
+                )],
+            ),
+            b"RMKN",
+            0,
+        ),
+    ];
+    for (name, bytes, ty, nth) in &cases {
+        for with_buffer in [false, true] {
+            let mut scratch = Vec::new();
+            let m = if with_buffer {
+                read_with(bytes, &mut scratch).expect("reads")
+            } else {
+                read(bytes).expect("reads")
+            };
+            let [b] = m.exif_blocks() else {
+                panic!("{name}: one block, got {}", m.exif_blocks().len())
+            };
+            let at = offset_of(bytes, ty, *nth);
+            assert_eq!(
+                b.source(),
+                HeicSource::Box {
+                    offset: at,
+                    box_type: **ty
+                },
+                "{name}"
+            );
+            assert_eq!((b.meta(), b.item_id()), (None, None), "{name}");
+            assert_eq!(b.tiff(), &t[..], "{name}: the box payload");
+            assert_eq!(b.tiff_at(), Some(at + 8), "{name}");
+            assert!(!b.joined() && inside(bytes, b.tiff()), "{name}");
+            assert!(b.container().is_ok(), "{name}");
+            assert_eq!(artists(&m), names(&["Outside"]), "{name}");
+            assert!(m.exif().is_some(), "{name}: the primary Exif");
+            assert_eq!(m.unread_items(), 0, "{name}");
+        }
+    }
+    // C2: the same `CMT1` at the top level, and in a `trak`, is not read.
+    let top = h::canon_uuid(&[(b"CMT1", t.clone())]);
+    let in_trak = h::container(
+        b"moov",
+        &[h::container(
+            b"trak",
+            &[h::canon_uuid(&[(b"CMT1", t.clone())])],
+        )],
+    );
+    // R3: `MVTG` has an 8-byte header before its TIFF and is counted.
+    let mvtg = h::container(
+        b"moov",
+        &[h::container(
+            b"udta",
+            &[h::bx(b"MVTG", &[&[0u8; 8][..], &t].concat())],
+        )],
+    );
+    for (name, bytes) in [
+        ("top-level Canon uuid", h::bare(&[], &[top])),
+        ("trak Canon uuid", h::bare(&[], &[in_trak])),
+        ("MVTG", h::bare(&[], &[mvtg])),
+    ] {
+        let m = read(&bytes).expect("reads");
+        assert!(m.exif_blocks().is_empty(), "{name}");
+    }
+    // A box that is not a TIFF is still a block, with a fatal container, and
+    // does not count toward the cap.
+    let junk = h::bare(
+        &[],
+        &[h::container(
+            b"moov",
+            &[h::container(b"udta", &[h::bx(b"RMKN", b"not a tiff")])],
+        )],
+    );
+    let m = read(&junk).expect("reads");
+    assert_eq!(m.exif_blocks().len(), 1);
+    assert!(m.exif_blocks()[0].container().is_err());
+    assert!(!m.is_clean());
+}
+
+#[test]
+fn the_block_cap_counts_item_and_outside_blocks_together() {
+    let out = |ty: &[u8; 4], who: &str| h::container(b"udta", &[h::bx(ty, &h::artist_tiff(who))]);
+    // 16 items parse, so the outside TIFF is the 17th: refused and counted.
+    let mut b = many_exif(16);
+    b.bytes
+        .extend(h::container(b"moov", &[out(b"RMKN", "Late")]));
+    let m = read(&b.bytes).expect("reads");
+    assert_eq!(m.exif_blocks().len(), 16);
+    assert!(m.exif_blocks().iter().all(|x| x.meta().is_some()));
+    assert_eq!(m.unread_items(), 1, "the outside block is refused");
+    assert_eq!(m.unread_boxes(), 0, "it is not a counted box");
+    let at = offset_of(&b.bytes, b"RMKN", 0);
+    let last = m.heic_issues().last().expect("an issue");
+    assert_eq!(
+        last.error(),
+        &Error::TooManyExifBlocks {
+            item_id: 0,
+            cap: MAX_HEIC_EXIF_BLOCKS
+        }
+    );
+    assert_eq!(last.offset(), at);
+    // 15 items and two outside blocks: the first outside block is the 16th
+    // parsed one and is read, the second is refused.
+    let mut b = many_exif(15);
+    b.bytes.extend(h::container(
+        b"moov",
+        &[h::container(
+            b"udta",
+            &[
+                h::bx(b"RMKN", &h::artist_tiff("First")),
+                h::bx(b"SIGM", &h::artist_tiff("Second")),
+            ],
+        )],
+    ));
+    let m = read(&b.bytes).expect("reads");
+    assert_eq!(m.exif_blocks().len(), 16);
+    let [.., read_last] = m.exif_blocks() else {
+        panic!("blocks")
+    };
+    assert_eq!(
+        read_last.source(),
+        HeicSource::Box {
+            offset: offset_of(&b.bytes, b"RMKN", 0),
+            box_type: *b"RMKN"
+        }
+    );
+    assert_eq!(m.unread_items(), 1);
+    let last = m.heic_issues().last().expect("an issue");
+    assert!(matches!(
+        last.error(),
+        Error::TooManyExifBlocks {
+            item_id: 0,
+            cap: 16
+        }
+    ));
+    assert_eq!(last.offset(), offset_of(&b.bytes, b"SIGM", 0));
+    // The count is kept outside the issue list, as for items.
+    assert_eq!(
+        read_with(&b.bytes, &mut Vec::new())
+            .expect("reads")
+            .unread_items(),
+        1
+    );
+}
+
+#[test]
+fn exif_blocks_and_regions_are_in_file_order() {
+    let rmkn = |who: &str| {
+        h::container(
+            b"moov",
+            &[h::container(
+                b"udta",
+                &[h::bx(b"RMKN", &h::artist_tiff(who))],
+            )],
+        )
+    };
+    let cmt1 =
+        |who: &str| h::container(b"moov", &[h::canon_uuid(&[(b"CMT1", h::artist_tiff(who))])]);
+    // E1 to E4: the item sits at its `meta`'s offset, so a `moov` before the
+    // `meta` comes first and one after it comes last.
+    for (name, make) in [("rmkn", rmkn as fn(&str) -> Vec<u8>), ("cmt1", cmt1)] {
+        let after = item_file(vec![], vec![make("Outside")]);
+        let m = read(&after).expect("reads");
+        assert_eq!(
+            artists(&m),
+            names(&["Item", "Outside"]),
+            "{name}: moov after"
+        );
+        assert_eq!(m.exif_blocks()[0].meta(), Some(0));
+        assert!(m.exif_blocks()[1].meta().is_none());
+        let before = item_file(vec![make("Outside")], vec![]);
+        let m = read(&before).expect("reads");
+        assert_eq!(
+            artists(&m),
+            names(&["Outside", "Item"]),
+            "{name}: moov before"
+        );
+        // `exif()` is the first block in file order.
+        let first = m.exif().expect("a primary");
+        let c = m.exif_blocks()[0].container().expect("parsed");
+        assert!(std::ptr::eq(first, c), "{name}: exif() is the first block");
+    }
+    // E5 and E6: two outside boxes in one `moov`, in box order.
+    let canon = h::canon_uuid(&[(b"CMT1", h::artist_tiff("InCmt1"))]);
+    let udta = h::container(b"udta", &[h::bx(b"RMKN", &h::artist_tiff("InRmkn"))]);
+    let one = h::bare(
+        &[],
+        &[h::container(b"moov", &[canon.clone(), udta.clone()])],
+    );
+    assert_eq!(
+        artists(&read(&one).expect("reads")),
+        names(&["InCmt1", "InRmkn"])
+    );
+    let two = h::bare(&[], &[h::container(b"moov", &[udta, canon])]);
+    assert_eq!(
+        artists(&read(&two).expect("reads")),
+        names(&["InRmkn", "InCmt1"])
+    );
+    // Several `meta` boxes: an item takes its own `meta`'s offset, so an
+    // outside box between them sits between their items.
+    let mut s = Spec::new();
+    s.metas.push(MetaSpec::base());
+    s.metas[1].infos.push(Info::exif(2));
+    s.metas[1].locs.push(Loc {
+        id: 2,
+        method: 0,
+        dref: 0,
+        exts: vec![ex(At::Payload(1, 0), exif_for("Second").len() as u64)],
+    });
+    s.put(exif_for("Second"));
+    s.item(Info::exif(2), exif_for("First"));
+    let two_metas = s.build().bytes;
+    let m = read(&two_metas).expect("reads");
+    assert_eq!(artists(&m), names(&["First", "Second"]));
+    // XMP (X4): an item and an outside packet, in file order, and two outside
+    // packets (`uuid`, then `udta/XMP_`).
+    let pkt = |tool: &str| h::xmp_packet(tool);
+    let uuid = |tool: &str| h::uuid(&h::XMP_UUID, &pkt(tool));
+    let udta = |tool: &str| {
+        h::container(
+            b"moov",
+            &[h::container(b"udta", &[h::bx(b"XMP_", &pkt(tool))])],
+        )
+    };
+    let tools = |m: &HeicMetadata<'_>| -> Vec<String> {
+        m.regions()
+            .iter()
+            .map(|r| {
+                let text = std::str::from_utf8(r.data()).unwrap_or("");
+                ["ItemTool", "UuidTool", "UdtaTool"]
+                    .iter()
+                    .find(|t| text.contains(**t))
+                    .map_or("?", |t| *t)
+                    .to_string()
+            })
+            .collect()
+    };
+    let with_item = |head: Vec<Vec<u8>>, tail: Vec<Vec<u8>>| {
+        let mut s = Spec::new();
+        s.head = head.concat();
+        s.tail = tail.concat();
+        let mut x = h::xmp_packet("ItemTool");
+        x.push(b' ');
+        s.item(Info::xmp(2), x);
+        s.build().bytes
+    };
+    let f = with_item(vec![], vec![uuid("UuidTool")]);
+    let m = read(&f).expect("reads");
+    assert_eq!(tools(&m), ["ItemTool", "UuidTool"], "uuid after meta");
+    let f = with_item(vec![uuid("UuidTool")], vec![]);
+    let m = read(&f).expect("reads");
+    assert_eq!(tools(&m), ["UuidTool", "ItemTool"], "uuid before meta");
+    let f = with_item(vec![], vec![udta("UdtaTool")]);
+    let m = read(&f).expect("reads");
+    assert_eq!(tools(&m), ["ItemTool", "UdtaTool"], "udta after meta");
+    let both = h::bare(&[uuid("UuidTool")], &[udta("UdtaTool")]);
+    assert_eq!(
+        tools(&read(&both).expect("reads")),
+        ["UuidTool", "UdtaTool"]
+    );
+    let both = h::bare(&[udta("UdtaTool")], &[uuid("UuidTool")]);
+    assert_eq!(
+        tools(&read(&both).expect("reads")),
+        ["UdtaTool", "UuidTool"]
+    );
+}
+
+/// One counted shape: a name, the file, and the boxes it must count as
+/// `(type, which box of that type)`, in file order, one issue each.
+type Counted = (&'static str, Vec<u8>, Vec<(&'static [u8; 4], usize)>);
+
+fn moov(kids: &[Vec<u8>]) -> Vec<u8> {
+    h::container(b"moov", kids)
+}
+
+fn udta(kids: &[Vec<u8>]) -> Vec<u8> {
+    h::container(b"udta", kids)
+}
+
+fn qt_gps() -> Vec<u8> {
+    let mut atom = 18u16.to_be_bytes().to_vec();
+    atom.extend_from_slice(&0x15c7u16.to_be_bytes());
+    atom.extend_from_slice(b"+37.4175-122.1000/");
+    h::bx(b"\xa9xyz", &atom)
+}
+
+fn ilst_xyz() -> Vec<u8> {
+    h::bx(b"ilst", &qt_gps())
+}
+
+fn keys_box() -> Vec<u8> {
+    let key = b"com.apple.quicktime.location.ISO6709";
+    let mut body = 1u32.to_be_bytes().to_vec();
+    body.extend_from_slice(&((key.len() + 8) as u32).to_be_bytes());
+    body.extend_from_slice(b"mdta");
+    body.extend_from_slice(key);
+    h::full_box(b"keys", 0, &body)
+}
+
+fn counted_table() -> Vec<Counted> {
+    let t = h::artist_tiff("Tiff");
+    let cmt = |ty: &'static [u8; 4]| (ty, t.clone());
+    let own_meta = |extra: Vec<Vec<u8>>| {
+        let mut p = h::Parts::new();
+        p.extra = extra;
+        p.build()
+    };
+    let mut rows: Vec<Counted> = vec![
+        // D1a, D1b: a Canon `uuid` with no `CMT1` counts for the child that is
+        // not `CMT1` and again for the missing `CMT1`.
+        (
+            "D1a CMT2 only",
+            h::bare(&[], &[moov(&[h::canon_uuid(&[cmt(b"CMT2")])])]),
+            vec![(b"uuid", 0), (b"uuid", 0)],
+        ),
+        (
+            "D1b CMT4 only",
+            h::bare(&[], &[moov(&[h::canon_uuid(&[cmt(b"CMT4")])])]),
+            vec![(b"uuid", 0), (b"uuid", 0)],
+        ),
+        // D1c: `CMT1` is located, the `uuid` counts once for the others.
+        (
+            "D1c CMT1, CMT2 and CMT4",
+            h::bare(
+                &[],
+                &[moov(&[h::canon_uuid(&[
+                    cmt(b"CMT1"),
+                    cmt(b"CMT2"),
+                    cmt(b"CMT4"),
+                ])])],
+            ),
+            vec![(b"uuid", 0)],
+        ),
+        (
+            "a Canon uuid with no children",
+            h::bare(&[], &[moov(&[h::canon_uuid(&[])])]),
+            vec![(b"uuid", 0)],
+        ),
+        // R3
+        (
+            "R3 MVTG",
+            h::bare(
+                &[],
+                &[moov(&[udta(&[h::bx(
+                    b"MVTG",
+                    &[&[0u8; 8][..], &t].concat(),
+                )])])],
+            ),
+            vec![(b"MVTG", 0)],
+        ),
+        // X5: a `uuid` of the `moov` that is not located counts, whatever it holds.
+        (
+            "X5 moov/uuid with the XMP UUID",
+            h::bare(&[], &[moov(&[h::uuid(&h::XMP_UUID, b"packet")])]),
+            vec![(b"uuid", 0)],
+        ),
+        (
+            "moov/uuid with another UUID",
+            h::bare(&[], &[moov(&[h::uuid(&h::USERTYPE, b"x")])]),
+            vec![(b"uuid", 0)],
+        ),
+        (
+            "X5 moov/udta/meta/ilst/XMP_",
+            h::bare(
+                &[],
+                &[moov(&[udta(&[h::meta(&[h::bx(
+                    b"ilst",
+                    &h::bx(b"XMP_", b"p"),
+                )])])])],
+            ),
+            vec![(b"meta", 1)],
+        ),
+        // G1
+        (
+            "G1 moov/udta/©xyz",
+            h::bare(&[], &[moov(&[udta(&[qt_gps()])])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "G1 moov/udta/meta/ilst/©xyz",
+            h::bare(&[], &[moov(&[udta(&[h::meta(&[ilst_xyz()])])])]),
+            vec![(b"meta", 1)],
+        ),
+        // G2: a `meta` anywhere in the outside walk counts once, whatever it holds.
+        (
+            "G2 moov/meta (full)",
+            h::bare(&[], &[moov(&[h::meta(&[ilst_xyz()])])]),
+            vec![(b"meta", 1)],
+        ),
+        (
+            "G2 moov/meta (plain)",
+            h::bare(&[], &[moov(&[h::plain_meta(&[keys_box(), ilst_xyz()])])]),
+            vec![(b"meta", 1)],
+        ),
+        (
+            "G2 moov/trak/meta",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[h::plain_meta(&[ilst_xyz()])],
+                )])],
+            ),
+            vec![(b"meta", 1)],
+        ),
+        (
+            "G2 moov/meco/meta",
+            h::bare(
+                &[],
+                &[moov(&[h::container(b"meco", &[h::meta(&[ilst_xyz()])])])],
+            ),
+            vec![(b"meta", 1)],
+        ),
+        (
+            "G2 meco/meta",
+            h::bare(&[], &[h::container(b"meco", &[h::meta(&[ilst_xyz()])])]),
+            vec![(b"meta", 1)],
+        ),
+        (
+            "G2 moof/meta",
+            h::bare(&[], &[h::container(b"moof", &[h::meta(&[ilst_xyz()])])]),
+            vec![(b"meta", 1)],
+        ),
+        // Verify round 1: `traf` is entered inside a `moof`, so its `meta` and
+        // `udta` count like those of any other table container.
+        (
+            "G2 moof/traf/meta (plain)",
+            h::bare(
+                &[],
+                &[h::container(
+                    b"moof",
+                    &[h::container(
+                        b"traf",
+                        &[h::plain_meta(&[keys_box(), ilst_xyz()])],
+                    )],
+                )],
+            ),
+            vec![(b"meta", 1)],
+        ),
+        (
+            "G2 moof/traf/meta (full)",
+            h::bare(
+                &[],
+                &[h::container(
+                    b"moof",
+                    &[h::container(b"traf", &[h::meta(&[ilst_xyz()])])],
+                )],
+            ),
+            vec![(b"meta", 1)],
+        ),
+        (
+            "moof/traf/udta/©xyz",
+            h::bare(
+                &[],
+                &[h::container(
+                    b"moof",
+                    &[h::container(b"traf", &[udta(&[qt_gps()])])],
+                )],
+            ),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        // Verify round 1: a `©` atom at the top level or directly in a table
+        // container other than a `udta` is counted, one issue each.
+        (
+            "© top-level ©xyz",
+            h::bare(&[], &[qt_gps()]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/©xyz",
+            h::bare(&[], &[moov(&[qt_gps()])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/©mak",
+            h::bare(&[], &[moov(&[h::bx(b"\xa9mak", b"\0\x04\x15\xc7text")])]),
+            vec![(b"\xa9mak", 0)],
+        ),
+        (
+            "© moov/trak/©xyz",
+            h::bare(&[], &[moov(&[h::container(b"trak", &[qt_gps()])])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/trak/mdia/©xyz",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[h::container(b"mdia", &[qt_gps()])],
+                )])],
+            ),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/trak/mdia/minf/©xyz",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[h::container(b"mdia", &[h::container(b"minf", &[qt_gps()])])],
+                )])],
+            ),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© meco/©xyz",
+            h::bare(&[], &[h::container(b"meco", &[qt_gps()])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/meco/©xyz",
+            h::bare(&[], &[moov(&[h::container(b"meco", &[qt_gps()])])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moof/©xyz",
+            h::bare(&[], &[h::container(b"moof", &[qt_gps()])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moof/traf/©xyz",
+            h::bare(
+                &[],
+                &[h::container(b"moof", &[h::container(b"traf", &[qt_gps()])])],
+            ),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© two in one moov",
+            h::bare(&[], &[moov(&[qt_gps(), qt_gps()])]),
+            vec![(b"\xa9xyz", 0), (b"\xa9xyz", 1)],
+        ),
+        (
+            "G2 two meta boxes",
+            h::bare(&[], &[moov(&[h::meta(&[]), udta(&[h::meta(&[])])])]),
+            vec![(b"meta", 1), (b"meta", 2)],
+        ),
+        // G3: an `ilst` in the HEIC's own `meta` counts, a `keys` does not.
+        (
+            "G3 keys and ilst in the HEIC's meta",
+            own_meta(vec![keys_box(), ilst_xyz()]),
+            vec![(b"ilst", 0)],
+        ),
+        (
+            "G3 ilst/©xyz alone",
+            own_meta(vec![ilst_xyz()]),
+            vec![(b"ilst", 0)],
+        ),
+        (
+            "G3 two ilst",
+            own_meta(vec![ilst_xyz(), ilst_xyz()]),
+            vec![(b"ilst", 0), (b"ilst", 1)],
+        ),
+        // G4: `@xyz` as raw text and with a length and language header.
+        (
+            "G4 @xyz raw",
+            h::bare(
+                &[],
+                &[moov(&[udta(&[h::bx(b"@xyz", b"+37.4175-122.1000/")])])],
+            ),
+            vec![(b"@xyz", 0)],
+        ),
+        (
+            "G4 @xyz with a header",
+            h::bare(
+                &[],
+                &[moov(&[udta(&[h::bx(
+                    b"@xyz",
+                    &[&[0, 18, 0x15, 0xc7][..], b"+37.4175-122.1000/"].concat(),
+                )])])],
+            ),
+            vec![(b"@xyz", 0)],
+        ),
+        // G5
+        (
+            "G5 loci",
+            h::bare(
+                &[],
+                &[moov(&[udta(&[h::full_box(
+                    b"loci",
+                    0,
+                    b"\x15\xc7Somewhere\0",
+                )])])],
+            ),
+            vec![(b"loci", 0)],
+        ),
+        // T2, T4
+        (
+            "T2 mvhd with a creation time",
+            h::bare(&[], &[moov(&[h::dated(b"mvhd", 0, 5, 0)])]),
+            vec![(b"mvhd", 0)],
+        ),
+        (
+            "T2 mvhd with a modification time",
+            h::bare(&[], &[moov(&[h::dated(b"mvhd", 0, 0, 5)])]),
+            vec![(b"mvhd", 0)],
+        ),
+        (
+            "T2 mvhd version 1",
+            h::bare(&[], &[moov(&[h::dated(b"mvhd", 1, 0, 1 << 40)])]),
+            vec![(b"mvhd", 0)],
+        ),
+        (
+            "T2 mvhd too short to hold the times",
+            h::bare(&[], &[moov(&[h::bx(b"mvhd", &[0, 0, 0, 0])])]),
+            vec![(b"mvhd", 0)],
+        ),
+        (
+            "T2 mvhd of an unknown version",
+            h::bare(&[], &[moov(&[h::dated(b"mvhd", 2, 0, 0)])]),
+            vec![(b"mvhd", 0)],
+        ),
+        (
+            "T2 tkhd and mdhd",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[
+                        h::dated(b"tkhd", 0, 7, 7),
+                        h::container(b"mdia", &[h::dated(b"mdhd", 1, 7, 7)]),
+                    ],
+                )])],
+            ),
+            vec![(b"tkhd", 0), (b"mdhd", 0)],
+        ),
+        (
+            "T4 a top-level IDIT",
+            h::bare(&[], &[h::bx(b"IDIT", b"Tue Jan  2 03:04:05 2031")]),
+            vec![(b"IDIT", 0)],
+        ),
+    ];
+    // Q1: the user-data strings, one box each.
+    let strings: [&[u8; 4]; 12] = [
+        b"\xa9mak", b"\xa9mod", b"\xa9day", b"\xa9too", b"\xa9swr", b"auth", b"cprt", b"manu",
+        b"modl", b"slno", b"finm", b"fsid",
+    ];
+    let kids: Vec<Vec<u8>> = strings
+        .iter()
+        .map(|ty| h::bx(ty, b"\0\x04\x15\xc7text"))
+        .collect();
+    rows.push((
+        "Q1 user-data strings",
+        h::bare(&[], &[moov(&[udta(&kids)])]),
+        strings.iter().map(|ty| (*ty, 0)).collect(),
+    ));
+    // A `udta` with a located box and counted ones: only the counted ones.
+    rows.push((
+        "located and counted beside each other",
+        h::bare(
+            &[],
+            &[moov(&[udta(&[
+                h::bx(b"XMP_", b"p"),
+                h::bx(b"RMKN", &t),
+                h::bx(b"SIGM", &t),
+                qt_gps(),
+                h::meta(&[]),
+            ])])],
+        ),
+        vec![(b"\xa9xyz", 0), (b"meta", 1)],
+    ));
+    // Judgement call, not in the table: a table container too deep to enter
+    // counts once (here the sixth `meco`, at depth 6), so nothing hides below it.
+    let mut deep = h::udta_gps_for_depth();
+    for _ in 0..6 {
+        deep = h::container(b"meco", &[deep]);
+    }
+    rows.push((
+        "a container too deep to enter",
+        h::bare(&[], &[moov(&[deep])]),
+        vec![(b"meco", 5)],
+    ));
+    rows
+}
+
+#[test]
+fn metadata_boxes_outside_items_are_counted_with_an_issue_each() {
+    let rows = counted_table();
+    assert!(rows.len() >= 30, "{} rows", rows.len());
+    for (name, bytes, want) in &rows {
+        for with_buffer in [false, true] {
+            let mut scratch = Vec::new();
+            let m = if with_buffer {
+                read_with(bytes, &mut scratch).expect("reads")
+            } else {
+                read(bytes).expect("reads")
+            };
+            let expected: Vec<([u8; 4], usize)> = want
+                .iter()
+                .map(|(ty, nth)| (**ty, offset_of(bytes, ty, *nth)))
+                .collect();
+            // Two issues of one `uuid` are at the same offset: sort by offset
+            // (the walk is in file order, and so are these).
+            assert_eq!(unread_issues(&m), expected, "{name}: the issues");
+            assert_eq!(m.unread_boxes(), expected.len(), "{name}: unread_boxes()");
+            assert_eq!(m.unread_items(), 0, "{name}: items are not boxes");
+            assert!(!m.is_clean(), "{name}: a counted file is not clean");
+            assert!(m.heic_issues().len() >= expected.len(), "{name}");
+        }
+    }
+}
+
+#[test]
+fn zero_dates_empty_moov_and_unread_places_are_not_counted() {
+    let t = h::artist_tiff("Tiff");
+    let none: Vec<(&str, Vec<u8>)> = vec![
+        // T1: zero creation and modification times, both versions.
+        (
+            "T1 mvhd v0",
+            h::bare(&[], &[moov(&[h::dated(b"mvhd", 0, 0, 0)])]),
+        ),
+        (
+            "T1 mvhd v1",
+            h::bare(&[], &[moov(&[h::dated(b"mvhd", 1, 0, 0)])]),
+        ),
+        (
+            "T1 tkhd and mdhd",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[
+                        h::dated(b"tkhd", 0, 0, 0),
+                        h::container(b"mdia", &[h::dated(b"mdhd", 1, 0, 0)]),
+                    ],
+                )])],
+            ),
+        ),
+        // T3: an empty `moov`, and an empty `trak`.
+        ("T3 empty moov", h::bare(&[], &[moov(&[])])),
+        (
+            "T3 empty trak",
+            h::bare(&[], &[moov(&[h::container(b"trak", &[])])]),
+        ),
+        // C2: Canon's `CMT1` at the top level and in a `trak`.
+        (
+            "C2 top-level Canon uuid",
+            h::bare(&[], &[h::canon_uuid(&[(b"CMT1", t.clone())])]),
+        ),
+        (
+            "C2 trak Canon uuid",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[h::canon_uuid(&[(b"CMT1", t.clone())])],
+                )])],
+            ),
+        ),
+        // Places neither tool reads, and boxes outside the counted kinds.
+        (
+            "a top-level uuid with another UUID",
+            h::bare(&[], &[h::uuid(&h::USERTYPE, b"x")]),
+        ),
+        ("a top-level udta", h::bare(&[], &[udta(&[qt_gps()])])),
+        (
+            "free-wrapped moov",
+            h::bare(&[], &[h::bx(b"free", &moov(&[udta(&[qt_gps()])]))]),
+        ),
+        (
+            "skip-wrapped meta",
+            h::bare(&[], &[h::bx(b"skip", &h::meta(&[ilst_xyz()]))]),
+        ),
+        // `traf` is entered inside a `moof` only: ExifTool reads a `meta` below a
+        // `traf` of a `moov` or a `meco` as nothing (measured, 13.55).
+        (
+            "traf in a moov",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"traf",
+                    &[h::plain_meta(&[keys_box(), ilst_xyz()])],
+                )])],
+            ),
+        ),
+        (
+            "traf in a meco",
+            h::bare(
+                &[],
+                &[h::container(
+                    b"meco",
+                    &[h::container(
+                        b"traf",
+                        &[h::plain_meta(&[keys_box(), ilst_xyz()])],
+                    )],
+                )],
+            ),
+        ),
+        (
+            "a trak uuid with another UUID",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[h::uuid(&h::USERTYPE, b"x")],
+                )])],
+            ),
+        ),
+        (
+            "timed metadata (-ee) boxes in moov",
+            h::bare(
+                &[],
+                &[moov(&[h::bx(b"gps ", b"timed"), h::bx(b"mdat", b"x")])],
+            ),
+        ),
+        (
+            "a trak with tracks' other boxes",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[
+                        h::bx(b"edts", b"x"),
+                        h::container(b"mdia", &[h::bx(b"hdlr", b"x")]),
+                    ],
+                )])],
+            ),
+        ),
+    ];
+    for (name, bytes) in &none {
+        let m = read(bytes).expect("reads");
+        assert_eq!(m.unread_boxes(), 0, "{name}");
+        assert_eq!(unread_issues(&m), vec![], "{name}");
+        assert!(m.is_clean(), "{name}: {:?}", m.heic_issues());
+    }
+    // A located TIFF is not a counted box.
+    let located = h::bare(&[], &[moov(&[h::canon_uuid(&[(b"CMT1", t.clone())])])]);
+    let m = read(&located).expect("reads");
+    assert_eq!((m.exif_blocks().len(), m.unread_boxes()), (1, 0));
 }

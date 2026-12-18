@@ -3,23 +3,30 @@
 //! A HEIC file is an ISO base media file: a run of boxes, each a 4-byte
 //! big-endian size, a 4-byte type and a payload. [`Heic::parse`] walks the
 //! fixed set of containers that carry the item model (the top level, `meta`,
-//! `iinf`, `iref`, `iprp` and `ipco`) and returns the ordered box list, the
+//! `iinf`, `iref`, `iprp` and `ipco`), and, from SPEC-067, the QuickTime
+//! containers where metadata also lives (`moov`, `meco`, `moof` and the `trak`,
+//! `mdia`, `minf`, `traf` (in a `moof`), `udta` and `meta` boxes inside them, to
+//! depth 6). It
+//! returns the ordered box list, the
 //! `ftyp`, per `meta` its handler, primary item, item infos, item locations
 //! (with checked extents) and item references, and a list of per-box
 //! [`HeicIssue`]s. Only "not ISOBMFF at all" is an `Err` (DEC-025); everything
 //! else is an issue and the walk continues wherever it safely can.
 //!
-//! The walk does not read item data: Exif, XMP and ICC bytes are located by a
-//! later spec (SPEC-061). Nothing here is wired into the audit.
+//! The walk does not read item data: Exif, XMP and ICC bytes are located by
+//! [`metadata`] (SPEC-061). It does note what the outside walk finds: an XMP
+//! packet or a plain TIFF is located, and any other metadata-bearing box is
+//! counted as present and not read; no QuickTime atom is decoded (SPEC-067).
+//! Nothing here is wired into the audit.
 //!
 //! Provenance (DEC-003, class 1): net-new code written from ISO/IEC 14496-12
 //! (box header, `FullBox`, `ftyp`, `meta`, `hdlr`, `pitm`, `iinf`/`infe`,
 //! `iloc`, `iref`) and ISO/IEC 23008-12 (the item model). Nothing is ported.
 //!
 //! Progress argument: the container loop is one explicit stack of at most
-//! five frames (top level, `meta`, `iinf`/`iref`/`iprp`, `ipco`), with no
-//! recursion. Every iteration ends a container or advances its cursor by at
-//! least 8 bytes (a whole box); every table loop advances by at least the
+//! seven frames (the item model's five, and SPEC-067's outside walk, at most
+//! six boxes deep), with no recursion. Every iteration ends a container or
+//! advances its cursor by at least 8 bytes (a whole box); every table loop advances by at least the
 //! size of one record, or ends. The only records that can occupy no bytes are
 //! `iloc` extents with all field sizes 0, and those are bounded by
 //! [`MAX_HEIC_EXTENTS`]. Work is linear in the input. Every offset is computed
@@ -90,6 +97,26 @@ pub enum BoxKind {
     Free,
     /// `uuid`, an extension box with a 16-byte user type.
     Uuid,
+    /// `moov`, the QuickTime movie box (SPEC-067: walked for metadata).
+    Moov,
+    /// `moof`, a movie fragment (SPEC-067).
+    Moof,
+    /// `meco`, an additional metadata container (SPEC-067).
+    Meco,
+    /// `trak`, a track (SPEC-067).
+    Trak,
+    /// `mdia`, a track's media box (SPEC-067).
+    Mdia,
+    /// `minf`, a track's media information box (SPEC-067).
+    Minf,
+    /// `traf`, a track fragment inside a `moof` (SPEC-067).
+    Traf,
+    /// `udta`, QuickTime user data (SPEC-067).
+    Udta,
+    /// `ilst`, a metadata item list (SPEC-067).
+    Ilst,
+    /// `keys`, a metadata key table (SPEC-067).
+    Keys,
     /// Any other box.
     Other,
 }
@@ -112,6 +139,16 @@ pub(crate) fn kind_of(ty: [u8; 4]) -> BoxKind {
         b"mdat" => BoxKind::Mdat,
         b"free" | b"skip" => BoxKind::Free,
         b"uuid" => BoxKind::Uuid,
+        b"moov" => BoxKind::Moov,
+        b"moof" => BoxKind::Moof,
+        b"meco" => BoxKind::Meco,
+        b"trak" => BoxKind::Trak,
+        b"mdia" => BoxKind::Mdia,
+        b"minf" => BoxKind::Minf,
+        b"traf" => BoxKind::Traf,
+        b"udta" => BoxKind::Udta,
+        b"ilst" => BoxKind::Ilst,
+        b"keys" => BoxKind::Keys,
         _ => BoxKind::Other,
     }
 }
@@ -169,7 +206,9 @@ impl<'a> IsoBox<'a> {
     }
 
     /// Nesting depth: 0 at the top level, 1 inside `meta`, 2 inside
-    /// `iinf`, `iref` or `iprp`, 3 inside `ipco`.
+    /// `iinf`, `iref` or `iprp`, 3 inside `ipco`; under `moov`, `meco` or
+    /// `moof` (SPEC-067) 1 inside them, up to 6 (`moov/trak/mdia/minf/udta/meta/
+    /// ilst`; a `moof` also holds `traf`).
     pub fn depth(&self) -> u8 {
         self.depth
     }
@@ -452,9 +491,37 @@ pub struct Heic<'a> {
     metas: Vec<Meta<'a>>,
     trailer: &'a [u8],
     issues: Vec<HeicIssue>,
+    outside: Vec<Outside<'a>>,
+}
+
+/// What the outside walk found (SPEC-067), in file order: XMP packets and plain
+/// TIFFs located as bytes, and metadata boxes that are present and not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Outside<'a> {
+    /// An XMP packet: a `uuid` payload after its user type, or an `XMP_` box.
+    Xmp {
+        offset: usize,
+        box_type: [u8; 4],
+        data: &'a [u8],
+    },
+    /// A TIFF: the payload of `CMT1`, `RMKN` or `SIGM`, which starts at input
+    /// offset `data_at`.
+    Tiff {
+        offset: usize,
+        box_type: [u8; 4],
+        data_at: usize,
+        data: &'a [u8],
+    },
+    /// A box that holds metadata ExifTool reads and we do not decode.
+    Unread { box_type: [u8; 4], offset: usize },
 }
 
 impl<'a> Heic<'a> {
+    /// What the outside walk located or counted, in file order.
+    pub(crate) fn outside(&self) -> &[Outside<'a>] {
+        &self.outside
+    }
+
     /// Walk `data`. `Err` only when it is not ISOBMFF at all (fewer than eight
     /// bytes, or no `ftyp` at offset 4); every other problem is a
     /// [`HeicIssue`] (DEC-025).

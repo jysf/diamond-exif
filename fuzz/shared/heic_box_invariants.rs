@@ -16,6 +16,11 @@
 // predict is the ordinary-issue cap, so when the library reports
 // `TooManyIssues` the box list, and the last `meta`'s items and locations, are
 // only required to be prefixes of the model's.
+//
+// SPEC-067: the model also walks the boxes outside the items (`moov`, `meco`,
+// `moof`, to depth 6) and says what the library must locate (XMP packets, plain
+// TIFFs, in file order beside the items) and count (`unread_boxes()`, one
+// issue each), again from the decision text and without a call into `src/heic`.
 
 mod heic_box_invariants {
     use exif_core::heic::{
@@ -127,9 +132,61 @@ mod heic_box_invariants {
         Top,
         Meta,
         Iinf,
-        Iref { wide: bool },
+        Iref {
+            wide: bool,
+        },
         Iprp,
         Ipco,
+        // SPEC-067: the outside walk.
+        Moov,
+        Trak,
+        Mdia,
+        Udta,
+        /// `moof`: the one place a `traf` is entered.
+        Moof,
+        /// `meco`, `minf`, `traf`: only their table containers are entered.
+        Other,
+        /// A `meta` outside the items: its children are boxes, never entered.
+        OutMeta,
+    }
+
+    const XMP_UUID: [u8; 16] = [
+        0xBE, 0x7A, 0xCF, 0xCB, 0x97, 0xA9, 0x42, 0xE8, 0x9C, 0x71, 0x99, 0x94, 0x91, 0xE3, 0xAF,
+        0xAC,
+    ];
+    const CANON_UUID: [u8; 16] = [
+        0x85, 0xC0, 0xB6, 0x87, 0x82, 0x0F, 0x11, 0xE0, 0x81, 0x11, 0xF4, 0xCE, 0x46, 0x2B, 0x6A,
+        0x48,
+    ];
+    const SPHERICAL_UUID: [u8; 16] = [
+        0xFF, 0xCC, 0x82, 0x63, 0xF8, 0x55, 0x4A, 0x93, 0x88, 0x14, 0x58, 0x7A, 0x02, 0x52, 0x1F,
+        0xDD,
+    ];
+
+    /// What the outside walk says, in file order.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    enum Out {
+        /// `(box offset, type, payload start, payload end)` of an XMP packet.
+        Xmp(usize, [u8; 4], usize, usize),
+        /// The same for a plain TIFF.
+        Tiff(usize, [u8; 4], usize, usize),
+        /// `(type, offset)` of a box present and not read.
+        Unread([u8; 4], usize),
+    }
+
+    /// A header that has a creation or modification time, written without a
+    /// helper: version 0 holds two 32-bit times at payload bytes 4 to 11,
+    /// version 1 two 64-bit times at 4 to 19; anything else is counted.
+    fn dated(payload: &[u8]) -> bool {
+        let n = match payload.first() {
+            Some(0) => 8,
+            Some(1) => 16,
+            _ => return true,
+        };
+        match payload.get(4..4 + n) {
+            Some(times) => times.iter().any(|&b| b != 0),
+            None => true,
+        }
     }
 
     #[derive(Clone)]
@@ -157,6 +214,8 @@ mod heic_box_invariants {
     struct MetaState {
         item_ids: Vec<u32>,
         locs: Vec<Loc>,
+        /// Input offset of the `meta` box.
+        box_at: usize,
         idat: Option<usize>,
         /// Input range of the last `idat` payload.
         idat_range: Option<(usize, usize)>,
@@ -181,6 +240,10 @@ mod heic_box_invariants {
         metas: Vec<ObsMeta>,
         /// Each parsed `meta`'s full state, for the item model.
         states: Vec<MetaState>,
+        /// SPEC-067: what the outside walk located or counted.
+        outs: Vec<Out>,
+        /// Canon children read in place, counted against the box cap.
+        inner: usize,
         items: usize,
         extents: usize,
         halted: bool,
@@ -203,8 +266,32 @@ mod heic_box_invariants {
                 let payload = &self.d[p + hlen..p + total];
                 let inner = p + hlen;
                 let next = p + total;
+                let base = if be(self.d, p, 4) == Some(1) { 16 } else { 8 };
+                let user: Option<[u8; 16]> = if &ty == b"uuid" && hlen == base + 16 {
+                    self.d[p + hlen - 16..p + hlen].try_into().ok()
+                } else {
+                    None
+                };
                 match (ctx, &ty) {
-                    (Ctx::Top, b"meta") => self.meta(inner, next, depth),
+                    (Ctx::Top, b"meta") => self.meta(p, inner, next, depth),
+                    (Ctx::Top, b"moov") => self.container(Ctx::Moov, inner, next, depth + 1, ms),
+                    (Ctx::Top, b"meco") => {
+                        self.container(Ctx::Other, inner, next, depth + 1, ms);
+                    }
+                    (Ctx::Top, b"moof") => self.container(Ctx::Moof, inner, next, depth + 1, ms),
+                    (Ctx::Top, b"uuid") => {
+                        if user == Some(XMP_UUID) {
+                            self.outs.push(Out::Xmp(p, ty, inner, next));
+                        }
+                    }
+                    (Ctx::Top, b"IDIT") => self.outs.push(Out::Unread(ty, p)),
+                    // A `©` atom at the top level.
+                    (Ctx::Top, t) if t[0] == 0xA9 => self.outs.push(Out::Unread(ty, p)),
+                    (Ctx::Meta, b"ilst") => self.outs.push(Out::Unread(ty, p)),
+                    (Ctx::OutMeta, _) => {}
+                    (Ctx::Moov | Ctx::Trak | Ctx::Mdia | Ctx::Udta | Ctx::Moof | Ctx::Other, _) => {
+                        self.outside(ctx, (p, inner, next), ty, user, depth, ms);
+                    }
                     (Ctx::Meta, b"iinf") => {
                         let need = match payload.first() {
                             Some(0) => 6,
@@ -249,12 +336,107 @@ mod heic_box_invariants {
             }
         }
 
+        /// One child of an outside container, `at` being its `(offset, payload
+        /// start, end)` and `depth` its own depth.
+        fn outside(
+            &mut self,
+            ctx: Ctx,
+            at: (usize, usize, usize),
+            ty: [u8; 4],
+            user: Option<[u8; 16]>,
+            depth: u8,
+            ms: &mut MetaState,
+        ) {
+            let (p, inner, next) = at;
+            let enter = match &ty {
+                b"trak" => Some(Ctx::Trak),
+                b"mdia" => Some(Ctx::Mdia),
+                b"minf" | b"meco" => Some(Ctx::Other),
+                b"traf" if ctx == Ctx::Moof => Some(Ctx::Other),
+                b"udta" => Some(Ctx::Udta),
+                b"meta" => Some(Ctx::OutMeta),
+                _ => None,
+            };
+            if let Some(c) = enter {
+                let is_meta = c == Ctx::OutMeta;
+                if is_meta {
+                    self.outs.push(Out::Unread(ty, p));
+                }
+                if depth < 6 {
+                    let mut start = inner;
+                    if is_meta && self.d[inner..next].starts_with(&[0, 0, 0, 0]) {
+                        start += 4;
+                    }
+                    self.container(c, start, next, depth + 1, ms);
+                } else if !is_meta {
+                    self.outs.push(Out::Unread(ty, p));
+                }
+                return;
+            }
+            let payload = &self.d[inner..next];
+            match (ctx, &ty) {
+                (Ctx::Moov, b"mvhd") | (Ctx::Trak, b"tkhd") | (Ctx::Mdia, b"mdhd") => {
+                    if dated(payload) {
+                        self.outs.push(Out::Unread(ty, p));
+                    }
+                }
+                (Ctx::Moov, b"uuid") => {
+                    if user == Some(CANON_UUID) {
+                        self.canon(p, inner, next);
+                    } else {
+                        self.outs.push(Out::Unread(ty, p));
+                    }
+                }
+                (Ctx::Trak, b"uuid") => {
+                    if user == Some(SPHERICAL_UUID) {
+                        self.outs.push(Out::Xmp(p, ty, inner, next));
+                    }
+                }
+                (Ctx::Udta, b"XMP_") => self.outs.push(Out::Xmp(p, ty, inner, next)),
+                (Ctx::Udta, b"RMKN" | b"SIGM") => self.outs.push(Out::Tiff(p, ty, inner, next)),
+                (Ctx::Udta, _) => self.outs.push(Out::Unread(ty, p)),
+                // A `©` atom directly in a table container other than a `udta`.
+                (_, t) if t[0] == 0xA9 => self.outs.push(Out::Unread(ty, p)),
+                _ => {}
+            }
+        }
+
+        /// Canon's `uuid` of a `moov`: its children are read in place.
+        fn canon(&mut self, p: usize, inner: usize, next: usize) {
+            let (mut q, mut other, mut cmt1) = (inner, false, false);
+            while q < next && !self.halted {
+                let (total, hlen, ty) = match header(self.d, q, next) {
+                    Hdr::End | Hdr::Stop => break,
+                    Hdr::Box { total, hlen, ty } => (total, hlen, ty),
+                };
+                if self.boxes.len() + self.inner >= BOXES {
+                    self.halted = true;
+                    break;
+                }
+                self.inner += 1;
+                if &ty == b"CMT1" {
+                    cmt1 = true;
+                    self.outs.push(Out::Tiff(q, ty, q + hlen, q + total));
+                } else {
+                    other = true;
+                }
+                q += total;
+            }
+            let count = usize::from(other) + usize::from(!cmt1);
+            for _ in 0..count {
+                self.outs.push(Out::Unread(*b"uuid", p));
+            }
+        }
+
         /// A top-level `meta`: parsed only when it has a version and flags.
-        fn meta(&mut self, inner: usize, next: usize, depth: u8) {
+        fn meta(&mut self, box_at: usize, inner: usize, next: usize, depth: u8) {
             if next - inner < 4 {
                 return;
             }
-            let mut ms = MetaState::default();
+            let mut ms = MetaState {
+                box_at,
+                ..MetaState::default()
+            };
             self.container(Ctx::Meta, inner + 4, next, depth + 1, &mut ms);
             self.finish(ms);
         }
@@ -483,7 +665,7 @@ mod heic_box_invariants {
     }
 
     /// The model's answer for `d`, which must start with `size` + `ftyp`.
-    fn model_full(d: &[u8], swap: bool) -> (Observed, Vec<MetaState>) {
+    fn model_full(d: &[u8], swap: bool) -> (Observed, Vec<MetaState>, Vec<Out>) {
         model_with(d, swap, false, false)
     }
 
@@ -492,7 +674,7 @@ mod heic_box_invariants {
         swap: bool,
         refuse: bool,
         decode_base: bool,
-    ) -> (Observed, Vec<MetaState>) {
+    ) -> (Observed, Vec<MetaState>, Vec<Out>) {
         let mut m = Model {
             d,
             swap,
@@ -501,6 +683,8 @@ mod heic_box_invariants {
             boxes: Vec::new(),
             metas: Vec::new(),
             states: Vec::new(),
+            outs: Vec::new(),
+            inner: 0,
             items: 0,
             extents: 0,
             halted: false,
@@ -515,6 +699,7 @@ mod heic_box_invariants {
                 out_of_range: m.out_of_range,
             },
             m.states,
+            m.outs,
         )
     }
 
@@ -658,13 +843,23 @@ mod heic_box_invariants {
         }
     }
 
-    /// What the model says one block or region is: `(meta, id, bytes,
-    /// joined, encoding)`; for an ICC region `id` is the `colr` offset.
-    type Want = (usize, u32, Vec<u8>, bool, Option<Vec<u8>>);
+    /// Where a block or region came from (SPEC-067): an item of a `meta`, or a
+    /// box outside the items with its offset, type and payload start.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    enum Src {
+        Item(usize, u32),
+        Boxed(usize, [u8; 4], usize),
+    }
+
+    /// What the model says one block or region is: `(source, bytes, joined,
+    /// encoding)`; for an ICC region the item ID is the `colr` offset.
+    type Want = (Src, Vec<u8>, bool, Option<Vec<u8>>);
 
     struct Items {
         blocks: Vec<Want>,
         xmps: Vec<(u8, Want)>,
+        /// The boxes outside the items present and not read.
+        unread_boxes: usize,
         issues: Vec<Error>,
         /// The items present but refused by the block cap or the join
         /// budget, counted from the rules (not from the issue list).
@@ -712,6 +907,7 @@ mod heic_box_invariants {
     fn model_items(
         d: &[u8],
         states: &[MetaState],
+        outs: &[Out],
         walker_issues: usize,
         can_join: bool,
         fault: u8,
@@ -838,9 +1034,14 @@ mod heic_box_invariants {
         let mut out = Items {
             blocks: Vec::new(),
             xmps: Vec::new(),
+            unread_boxes: 0,
             issues: Vec::new(),
             unread: 0,
         };
+        // Each block and region with its place in the file: an item and a
+        // profile at their `meta`'s offset, an outside box at its own.
+        let mut placed_blocks: Vec<(usize, Want)> = Vec::new();
+        let mut placed_xmps: Vec<(usize, (u8, Want))> = Vec::new();
         let mut halted = false;
         let note = |out: &mut Items, halted: &mut bool, e: Error| {
             if *halted {
@@ -861,19 +1062,24 @@ mod heic_box_invariants {
                         note(&mut out, &mut halted, e);
                     }
                     if let (Some(x), Some((bytes, joined))) = (w.xmp, w.bytes.as_ref()) {
-                        out.xmps.push((
-                            1,
+                        placed_xmps.push((
+                            states[w.mi].box_at,
                             (
-                                w.mi,
-                                w.id,
-                                bytes.view(d).to_vec(),
-                                *joined,
-                                x.encoding.clone().filter(|e| !e.is_empty()),
+                                1,
+                                (
+                                    Src::Item(w.mi, w.id),
+                                    bytes.view(d).to_vec(),
+                                    *joined,
+                                    x.encoding.clone().filter(|e| !e.is_empty()),
+                                ),
                             ),
                         ));
                     }
                     if let (Some(t), Some((_, joined))) = (w.block, w.bytes.as_ref()) {
-                        out.blocks.push((w.mi, w.id, t, *joined, None));
+                        placed_blocks.push((
+                            states[w.mi].box_at,
+                            (Src::Item(w.mi, w.id), t, *joined, None),
+                        ));
                     }
                 }
                 Slot::Colrs(mi) => {
@@ -881,13 +1087,63 @@ mod heic_box_invariants {
                         let p = &d[a..b];
                         if p.len() >= 4 && (&p[..4] == b"prof" || &p[..4] == b"rICC") && p.len() > 4
                         {
-                            out.xmps
-                                .push((2, (mi, at as u32, p[4..].to_vec(), false, None)));
+                            placed_xmps.push((
+                                states[mi].box_at,
+                                (2, (Src::Item(mi, at as u32), p[4..].to_vec(), false, None)),
+                            ));
                         }
                     }
                 }
             }
         }
+        // SPEC-067: the boxes outside the items, in file order, after every
+        // item. A TIFF is refused at the block cap like an item (no ID: 0).
+        for o in outs {
+            match o {
+                Out::Tiff(at, ty, a, b) => {
+                    if parsed < 16 {
+                        let t = d[*a..*b].to_vec();
+                        if exif_core::tiff::Container::parse(&t).is_ok() {
+                            parsed += 1;
+                        }
+                        placed_blocks.push((*at, (Src::Boxed(*at, *ty, *a), t, false, None)));
+                    } else {
+                        out.unread += 1;
+                        note(
+                            &mut out,
+                            &mut halted,
+                            Error::TooManyExifBlocks {
+                                item_id: 0,
+                                cap: 16,
+                            },
+                        );
+                    }
+                }
+                Out::Xmp(at, ty, a, b) => placed_xmps.push((
+                    *at,
+                    (
+                        3,
+                        (Src::Boxed(*at, *ty, *a), d[*a..*b].to_vec(), false, None),
+                    ),
+                )),
+                Out::Unread(ty, at) => {
+                    out.unread_boxes += 1;
+                    note(
+                        &mut out,
+                        &mut halted,
+                        Error::UnreadMetadataBox {
+                            box_type: *ty,
+                            offset: *at,
+                        },
+                    );
+                }
+            }
+        }
+        // File order; stable, so what shares a `meta` keeps its order.
+        placed_blocks.sort_by_key(|(at, _)| *at);
+        placed_xmps.sort_by_key(|(at, _)| *at);
+        out.blocks = placed_blocks.into_iter().map(|(_, w)| w).collect();
+        out.xmps = placed_xmps.into_iter().map(|(_, w)| w).collect();
         if fault == 7 {
             // The count taken from the recorded issues: the issue cap hides
             // the items it dropped.
@@ -1031,7 +1287,7 @@ mod heic_box_invariants {
     /// (see [`model_items`]). Returns how many blocks and regions it
     /// compared; `Err` names the first difference.
     pub(super) fn check_items(data: &[u8], fault: u8) -> Result<usize, String> {
-        use exif_core::heic::metadata::{read, read_with, HeicRegion};
+        use exif_core::heic::metadata::{read, read_with, HeicRegion, HeicSource};
         let Ok(h) = Heic::parse(data) else {
             return Ok(0);
         };
@@ -1059,10 +1315,10 @@ mod heic_box_invariants {
             }
             return Ok(0);
         }
-        let (_, states) = model_full(data, false);
+        let (_, states, outs) = model_full(data, false);
         let mut compared = 0usize;
         for (can_join, m) in [(true, &with), (false, &plain)] {
-            let want = model_items(data, &states, walker, can_join, fault);
+            let want = model_items(data, &states, &outs, walker, can_join, fault);
             let got_issues: Vec<&Error> = m
                 .heic_issues()
                 .iter()
@@ -1089,6 +1345,13 @@ mod heic_box_invariants {
                     want.unread
                 ));
             }
+            if m.unread_boxes() != want.unread_boxes {
+                return Err(format!(
+                    "unread_boxes() is {} (join {can_join}), the model has {}",
+                    m.unread_boxes(),
+                    want.unread_boxes
+                ));
+            }
             if m.exif_blocks().len() != want.blocks.len() {
                 return Err(format!(
                     "{} blocks, the model has {}",
@@ -1097,8 +1360,19 @@ mod heic_box_invariants {
                 ));
             }
             for (b, w) in m.exif_blocks().iter().zip(&want.blocks) {
-                if (b.meta(), b.item_id(), b.tiff(), b.joined()) != (w.0, w.1, &w.2[..], w.3) {
-                    return Err(format!("block of item {} differs", w.1));
+                let src_ok = match &w.0 {
+                    Src::Item(mi, id) => (b.meta(), b.item_id()) == (Some(*mi), Some(*id)),
+                    Src::Boxed(at, ty, data_at) => {
+                        b.source()
+                            == HeicSource::Box {
+                                offset: *at,
+                                box_type: *ty,
+                            }
+                            && b.tiff_at() == Some(*data_at)
+                    }
+                };
+                if !src_ok || (b.tiff(), b.joined()) != (&w.1[..], w.2) {
+                    return Err(format!("block {:?} differs", w.0));
                 }
                 if b.joined() == b.tiff_at().is_some() {
                     return Err("tiff_at and joined disagree".into());
@@ -1117,7 +1391,7 @@ mod heic_box_invariants {
                 ));
             }
             for (r, (kind, w)) in m.regions().iter().zip(&want.xmps) {
-                let ok = match (r, kind) {
+                let ok = match (r, kind, &w.0) {
                     (
                         HeicRegion::Xmp {
                             meta,
@@ -1127,6 +1401,7 @@ mod heic_box_invariants {
                             joined,
                         },
                         1,
+                        Src::Item(mi, id),
                     ) => {
                         (
                             *meta,
@@ -1134,7 +1409,7 @@ mod heic_box_invariants {
                             *bytes,
                             *joined,
                             encoding.map(|e| e.to_vec()),
-                        ) == (w.0, w.1, &w.2[..], w.3, w.4.clone())
+                        ) == (*mi, *id, &w.1[..], w.2, w.3.clone())
                     }
                     (
                         HeicRegion::Icc {
@@ -1144,11 +1419,25 @@ mod heic_box_invariants {
                             ..
                         },
                         2,
-                    ) => (*meta, *offset as u32, *bytes) == (w.0, w.1, &w.2[..]),
+                        Src::Item(mi, id),
+                    ) => (*meta, *offset as u32, *bytes) == (*mi, *id, &w.1[..]),
+                    (
+                        HeicRegion::XmpBox {
+                            offset,
+                            box_type,
+                            data: bytes,
+                        },
+                        3,
+                        Src::Boxed(at, ty, data_at),
+                    ) => {
+                        (*offset, *box_type, *bytes) == (*at, *ty, &w.1[..])
+                            && inside(data, bytes)
+                            && std::ptr::eq(bytes.as_ptr(), data[*data_at..].as_ptr())
+                    }
                     _ => false,
                 };
                 if !ok {
-                    return Err(format!("region of meta {} item {} differs", w.0, w.1));
+                    return Err(format!("region {:?} differs", w.0));
                 }
             }
             compared += want.blocks.len() + want.xmps.len();

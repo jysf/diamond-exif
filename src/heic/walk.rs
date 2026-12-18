@@ -2,20 +2,44 @@
 //! the `ftyp`, `meta`, `hdlr`, `pitm`, `iinf`/`infe`, `iloc` and `iref`
 //! readers.
 //!
-//! The descent is a fixed tree driven by one explicit stack of at most five
-//! frames; nothing recurses. Every issue goes through [`Walk::record`], so no
+//! The descent is a fixed tree driven by one explicit stack of at most seven
+//! frames (the item model needs five; the outside walk of SPEC-067 is at most
+//! six boxes deep); nothing recurses. Every issue goes through [`Walk::record`], so no
 //! code path can bypass the issue cap or record after a halt.
 
 use std::collections::BTreeSet;
 
 use super::{
     kind_of, BoxKind, Extent, Ftyp, Heic, HeicIssue, IsoBox, ItemInfo, ItemLocation, ItemRef, Meta,
-    MAX_HEIC_BOXES, MAX_HEIC_EXTENTS, MAX_HEIC_ISSUES, MAX_HEIC_ITEMS,
+    Outside, MAX_HEIC_BOXES, MAX_HEIC_EXTENTS, MAX_HEIC_ISSUES, MAX_HEIC_ITEMS,
 };
 use crate::error::Error;
 
 /// The size and type of every box header.
 const HEADER: usize = 8;
+
+/// The deepest box the outside walk records (SPEC-067): `moov/trak/mdia/minf/
+/// udta/meta/ilst` is the longest chain it needs, with `ilst` at depth 6. A
+/// container at depth 6 is recorded and not entered.
+const MAX_OUTSIDE_DEPTH: u8 = 6;
+
+/// The `uuid` user type of an XMP packet box (BE7ACFCB-97A9-42E8-9C71-
+/// 999491E3AFAC).
+const XMP_UUID: [u8; 16] = [
+    0xBE, 0x7A, 0xCF, 0xCB, 0x97, 0xA9, 0x42, 0xE8, 0x9C, 0x71, 0x99, 0x94, 0x91, 0xE3, 0xAF, 0xAC,
+];
+
+/// The `uuid` user type of Canon's `CMT1` to `CMT4` box (85C0B687-820F-11E0-
+/// 8111-F4CE462B6A48).
+const CANON_UUID: [u8; 16] = [
+    0x85, 0xC0, 0xB6, 0x87, 0x82, 0x0F, 0x11, 0xE0, 0x81, 0x11, 0xF4, 0xCE, 0x46, 0x2B, 0x6A, 0x48,
+];
+
+/// The `uuid` user type of SphericalVideoXML in a `trak` (FFCC8263-F855-4A93-
+/// 8814-587A02521FDD).
+const SPHERICAL_UUID: [u8; 16] = [
+    0xFF, 0xCC, 0x82, 0x63, 0xF8, 0x55, 0x4A, 0x93, 0x88, 0x14, 0x58, 0x7A, 0x02, 0x52, 0x1F, 0xDD,
+];
 
 fn u64_of(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
@@ -25,6 +49,18 @@ fn u64_of(n: usize) -> u64 {
 /// fallback is the whole slice, so the result always borrows from `data`.
 fn tail(data: &[u8], at: usize) -> &[u8] {
     data.get(at..).unwrap_or(data)
+}
+
+/// Whether a movie, track or media header (`mvhd`, `tkhd`, `mdhd`) carries a
+/// creation or modification time that is not zero. A header too short to hold
+/// the times, or of a version other than 0 and 1, is counted: it may hold one.
+fn has_time(payload: &[u8]) -> bool {
+    let times = match payload.first() {
+        Some(0) => payload.get(4..12),
+        Some(1) => payload.get(4..20),
+        _ => None,
+    };
+    times.is_none_or(|t| t.iter().any(|&b| b != 0))
 }
 
 fn be_bytes(bytes: &[u8]) -> u64 {
@@ -257,6 +293,11 @@ fn frame(data: &[u8], p: usize, end: usize) -> Framed<'_> {
     })
 }
 
+/// A QuickTime atom whose type starts with the byte 0xA9 (`©`).
+fn is_copyright_atom(ty: [u8; 4]) -> bool {
+    ty.first() == Some(&0xA9)
+}
+
 // ── The container stack ───────────────────────────────────────────────────
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -267,6 +308,20 @@ enum Ctx {
     Iref,
     Iprp,
     Ipco,
+    /// SPEC-067: `moov`, whose `mvhd` and `uuid` children are read.
+    Moov,
+    /// A `trak`, whose `tkhd` and `uuid` children are read.
+    Trak,
+    /// A `mdia`, whose `mdhd` child is read.
+    Mdia,
+    /// A `udta`, whose children are located or counted by type.
+    Udta,
+    /// A `moof`: like `Other`, and the only place a `traf` is entered.
+    Moof,
+    /// A `meco`, `minf` or `traf`: only the table containers inside are entered.
+    Other,
+    /// A `meta` outside the item model: its children are recorded, not entered.
+    OutMeta,
 }
 
 struct Frame {
@@ -319,6 +374,11 @@ struct Walk<'a> {
     top_metas: usize,
     /// The `meta` being read, if any (they never nest).
     cur: Option<Meta<'a>>,
+    /// SPEC-067: what the outside walk located or counted, in file order.
+    outside: Vec<Outside<'a>>,
+    /// Canon `uuid` children read in place: they are not in `boxes`, and count
+    /// against [`MAX_HEIC_BOXES`] beside them.
+    inner: usize,
 }
 
 /// The four `iloc` field sizes, as the box declared them.
@@ -489,7 +549,16 @@ impl<'a> Walk<'a> {
                     );
                 }
             }
-            Ctx::Iref | Ctx::Iprp | Ctx::Ipco => {}
+            Ctx::Iref
+            | Ctx::Iprp
+            | Ctx::Ipco
+            | Ctx::Moov
+            | Ctx::Trak
+            | Ctx::Mdia
+            | Ctx::Udta
+            | Ctx::Moof
+            | Ctx::Other
+            | Ctx::OutMeta => {}
         }
     }
 
@@ -515,6 +584,9 @@ impl<'a> Walk<'a> {
                 }
             }
             (Ctx::Meta, BoxKind::Iloc) => self.read_iloc(raw),
+            // SPEC-067: an `ilst` in the HEIC's own `meta` is counted, a `keys`
+            // is recorded only (the `ilst` carries the values).
+            (Ctx::Meta, BoxKind::Ilst) => self.unread(raw.ty, raw.offset),
             (Ctx::Meta, BoxKind::Iinf) => self.enter_iinf(index, raw, child_depth, stack),
             (Ctx::Meta, BoxKind::Iref) => self.enter_iref(index, raw, child_depth, stack),
             (Ctx::Meta, BoxKind::Iprp) => stack.push(Frame::new(
@@ -550,7 +622,187 @@ impl<'a> Walk<'a> {
                     self.pop(stack, true);
                 }
             }
+            // SPEC-067: the outside walk.
+            (Ctx::Top, BoxKind::Moov) => {
+                self.enter_outside(Ctx::Moov, index, raw, child_depth, stack)
+            }
+            (Ctx::Top, BoxKind::Meco) => {
+                self.enter_outside(Ctx::Other, index, raw, child_depth, stack);
+            }
+            (Ctx::Top, BoxKind::Moof) => {
+                self.enter_outside(Ctx::Moof, index, raw, child_depth, stack);
+            }
+            (Ctx::Top, BoxKind::Uuid) => {
+                if raw.usertype == Some(&XMP_UUID) {
+                    self.locate_xmp(raw);
+                }
+            }
+            (Ctx::Top, _) if &raw.ty == b"IDIT" || is_copyright_atom(raw.ty) => {
+                self.unread(raw.ty, raw.offset)
+            }
+            (Ctx::Moov | Ctx::Trak | Ctx::Mdia | Ctx::Udta | Ctx::Moof | Ctx::Other, _) => {
+                self.outside_child(ctx, index, raw, depth, stack)
+            }
             _ => {}
+        }
+    }
+
+    // ── SPEC-067: metadata outside the items ──────────────────────────────
+
+    /// Count one metadata-bearing box that is present and not read.
+    fn unread(&mut self, box_type: [u8; 4], offset: usize) {
+        self.outside.push(Outside::Unread { box_type, offset });
+    }
+
+    fn locate_xmp(&mut self, raw: &RawBox<'a>) {
+        self.outside.push(Outside::Xmp {
+            offset: raw.offset,
+            box_type: raw.ty,
+            data: raw.payload,
+        });
+    }
+
+    fn locate_tiff(&mut self, raw: &RawBox<'a>) {
+        self.outside.push(Outside::Tiff {
+            offset: raw.offset,
+            box_type: raw.ty,
+            data_at: raw.payload_start(),
+            data: raw.payload,
+        });
+    }
+
+    /// Push the frame of an outside container, whose children are at `depth`.
+    /// A `meta` is a full box in QuickTime files written for HEIC and a plain
+    /// one in older ones: four zero bytes after the header mean full.
+    fn enter_outside(
+        &mut self,
+        ctx: Ctx,
+        index: usize,
+        raw: &RawBox<'a>,
+        depth: u8,
+        stack: &mut Vec<Frame>,
+    ) {
+        let mut start = raw.payload_start();
+        if ctx == Ctx::OutMeta && raw.payload.get(..4) == Some(&[0, 0, 0, 0]) {
+            start = start.saturating_add(4);
+        }
+        stack.push(Frame::new(ctx, start, raw.end(), depth, Some(index)));
+    }
+
+    /// One child of an outside container (`moov`, `trak`, `mdia`, `udta`,
+    /// `meco`, `moof`, `traf` or `minf`). `depth` is the child's own depth.
+    fn outside_child(
+        &mut self,
+        ctx: Ctx,
+        index: usize,
+        raw: &RawBox<'a>,
+        depth: u8,
+        stack: &mut Vec<Frame>,
+    ) {
+        let child_depth = depth.saturating_add(1);
+        let enter = match kind_of(raw.ty) {
+            BoxKind::Trak => Some(Ctx::Trak),
+            BoxKind::Mdia => Some(Ctx::Mdia),
+            BoxKind::Minf | BoxKind::Meco => Some(Ctx::Other),
+            // ExifTool reads a `meta` below a `traf` of a `moof` and of nothing else.
+            BoxKind::Traf if ctx == Ctx::Moof => Some(Ctx::Other),
+            BoxKind::Udta => Some(Ctx::Udta),
+            BoxKind::Meta => Some(Ctx::OutMeta),
+            _ => None,
+        };
+        if let Some(inner) = enter {
+            let is_meta = inner == Ctx::OutMeta;
+            // A `meta` is counted whatever it holds, once, and its `ilst` or
+            // `keys` is not counted again.
+            if is_meta {
+                self.unread(raw.ty, raw.offset);
+            }
+            if child_depth <= MAX_OUTSIDE_DEPTH {
+                self.enter_outside(inner, index, raw, child_depth, stack);
+            } else if !is_meta {
+                // Too deep to look inside: it may hold anything.
+                self.unread(raw.ty, raw.offset);
+            }
+            return;
+        }
+        match (ctx, &raw.ty) {
+            (Ctx::Moov, b"mvhd") | (Ctx::Trak, b"tkhd") | (Ctx::Mdia, b"mdhd") => {
+                if has_time(raw.payload) {
+                    self.unread(raw.ty, raw.offset);
+                }
+            }
+            (Ctx::Moov, b"uuid") => match raw.usertype {
+                Some(u) if u == &CANON_UUID => self.canon_children(raw),
+                _ => self.unread(raw.ty, raw.offset),
+            },
+            (Ctx::Trak, b"uuid") => {
+                if raw.usertype == Some(&SPHERICAL_UUID) {
+                    self.locate_xmp(raw);
+                }
+            }
+            (Ctx::Udta, b"XMP_") => self.locate_xmp(raw),
+            (Ctx::Udta, b"RMKN" | b"SIGM") => self.locate_tiff(raw),
+            (Ctx::Udta, _) => self.unread(raw.ty, raw.offset),
+            // A QuickTime `©` atom (`©xyz`, `©mak`) directly in a table container
+            // other than a `udta`: ExifTool prints it as a raw value, we count it.
+            (_, ty) if is_copyright_atom(*ty) => self.unread(raw.ty, raw.offset),
+            _ => {}
+        }
+    }
+
+    /// Canon's `uuid` in a `moov`: its children are read in place (they are not
+    /// in the box list). `CMT1` is a TIFF and is located. The `uuid` counts once
+    /// when it has any other child (`CMT2` to `CMT4` are Exif IFDs ExifTool
+    /// reads), and once more when it has no `CMT1`, so an empty one counts once.
+    fn canon_children(&mut self, raw: &RawBox<'a>) {
+        let (mut p, end) = (raw.payload_start(), raw.end());
+        let (mut others, mut found) = (false, false);
+        while !self.halted {
+            match frame(self.data, p, end) {
+                Framed::Done | Framed::Stray => break,
+                Framed::TooShort { need } => {
+                    self.record(Error::Truncated { at: p, len: need }, p);
+                    break;
+                }
+                Framed::BadSize { ty, size } => {
+                    self.record(
+                        Error::BadBoxSize {
+                            box_type: ty,
+                            size,
+                            at: p,
+                        },
+                        p,
+                    );
+                    break;
+                }
+                Framed::Past { total } => {
+                    self.record(Error::Truncated { at: p, len: total }, p);
+                    break;
+                }
+                Framed::Box(child) => {
+                    if self.boxes.len().saturating_add(self.inner) >= MAX_HEIC_BOXES {
+                        self.halt(
+                            Error::TooManyBoxes {
+                                limit: MAX_HEIC_BOXES,
+                            },
+                            p,
+                        );
+                        break;
+                    }
+                    self.inner = self.inner.saturating_add(1);
+                    if &child.ty == b"CMT1" {
+                        found = true;
+                        self.locate_tiff(&child);
+                    } else {
+                        others = true;
+                    }
+                    p = p.saturating_add(child.total);
+                }
+            }
+        }
+        let count = usize::from(others).saturating_add(usize::from(!found));
+        for _ in 0..count {
+            self.unread(raw.ty, raw.offset);
         }
     }
 
@@ -1082,6 +1334,8 @@ pub(super) fn parse(data: &[u8]) -> Result<Heic<'_>, Error> {
         extents: 0,
         top_metas: 0,
         cur: None,
+        outside: Vec::new(),
+        inner: 0,
     };
     walk.run();
     let trailer = tail(data, walk.trailer_start);
@@ -1091,5 +1345,6 @@ pub(super) fn parse(data: &[u8]) -> Result<Heic<'_>, Error> {
         metas: walk.metas,
         trailer,
         issues: walk.issues,
+        outside: walk.outside,
     })
 }
