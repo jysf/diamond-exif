@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-18
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-063
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null               # the orchestrator records it (handoff Return Criteria 1)
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-063-heic-audit-wiring
+  pr: 111
+  completed_at: 2026-12-18
+  notes: "Tokens and duration are recorded by the orchestrator, as the handoff says."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -126,38 +125,52 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-063-heic-audit-wiring` / PR #111
+- **Completed at:** 2026-12-18
+- **All acceptance criteria met?** yes (fix round 1: P1, P2 and both nits)
+
+**P1** (red `a2e3dc6c`, green `89a4efc2`). `payloads` in `fuzz/shared/render_invariants.rs`, `"Heic"` arm, no longer calls `exif_core::audit::audit`. The region entries come from `rederive(data).items` (`Region` items in order). A `Carrier` takes its payload prefix (at most 65 bytes) from the reader's data as `derive_heic` finds its length: the walked box's `payload()` when a box offset equals the `UnreadMetadataBox` offset, else read from the header at that offset (32-bit size, 0 to the end, 1 the 64-bit `largesize`, clipped to the data; new helper `heic_payload_at`). Carriers are sorted by offset (stable, as `push_located` does) and consumed in the order the model lists its `Carrier` items. An `Xmp` or `Icc` region is `None`. `rederive` items carry only a length, so new code was needed for the payload.
+Test `render_model_heic_regions_come_from_the_model_not_the_audit` (`tests/fuzz_layout.rs`): the arm's text must name no call into the audit; on every HEIC seed the model's region entries equal the audit's item values (carrier payloads and `None`); a carrier value shifted by one byte, and a missing entry, each differ from the model's.
+Red failure (at the red commit, against the old arm):
+```
+thread 'render_model_heic_regions_come_from_the_model_not_the_audit' panicked at tests/fuzz_layout.rs:10279:5:
+the HEIC arm of `payloads` calls the audit it is the model of
+```
+Limit worth knowing: the red is a text check on the arm. A behavioral red would need a faulty audit (the probe), and an audit that is right gives the same values by either route. The behavioral part guards the model against the audit, green now. Note also that `expected_value` in the render guards ignores a Region's payload, so the carrier values are not yet read by a guard, only the entry count and order are (as for PNG and WebP).
+
+**P2** (`51659a6d`, with the nits). Text only in `tests/audit_heic_oracle.rs`:
+1. `heic-canon-cmt4-only` now cites `heic-quicktime-exif-outside-items` (exists, `guidance/questions.yaml:2187`; it is the Canon `uuid` CMT question).
+2. `heic-file-sips-exif-xmp`: "located, not valid" dropped; says the packet parses (live `exiftool -a -G1 -s` prints `XMP-dc:Creator`, `XMP-x:XMPToolkit`) and has no `CreatorTool`, a selector gap. Deviation: the two copies (`heic-xmp-cut-to-40`, `heic-xmp-garbage`) are not the same case. ExifTool run live on both prints `Warning: [minor] Empty XMP` and no XMP tag, so "the packet parses and has no CreatorTool" is false for them. Their reason now says that and that the audit locates the non-empty item and never parses it.
+3. `heic-moov-trak-udta-rmkn`: says ExifTool prints `Composite:GPSPosition` (and `Track1:GPS*`) but no `Composite:GPSLatitude`/`GPSLongitude` selector (checked live).
+
+**Nits.** `tests/report_render.rs`: reworded to what is asserted, pointing at `a_joined_exif_block_has_its_tags_and_no_values` for the values. `tests/audit_heic.rs`: reworded; the reader counts the `uuid` itself for `CMT2`/`CMT4` (offset and segment are the `uuid`'s; the `cmt2-only` fixture's two items are one `uuid` counted twice), and finds `CMT1`'s enclosing `uuid` by walking up.
+
+### Gates (all at the tip)
+
+- `just lint`, `just lint-fuzz` (`fuzz/Cargo.lock` md5 unchanged), `cargo fmt --check`, `cargo +stable clippy --all-targets -- -D warnings`, `just lint-no-allow`, `just forbid-unsafe`, `just doc`, `just mutation-oracle` (47 passed), `just validate`, `just cost-audit`: each exit 0.
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: 2,293 passed, 0 failed, 34 ignored, 0 `SKIP`.
+- `just fuzz-smoke audit_render`: exit 0, 22,399 runs in 61 s.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records it (handoff Return Criteria 1)
+- **Estimated USD:** null
+- **Duration (minutes):** not measured
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** the xmp-cut and xmp-garbage pin reasons differ from the sips one (above).
+- **Follow-up work identified:** a render guard that compares a Carrier's payload would give P1's carrier values a reader.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Which seed names the fixtures map to: the oracle fixtures are built in `tests/support/oracle_heic.rs`, not in the seed directories, so I dumped them with a throw-away test (not committed).
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That `expected_value` ignores region payloads, which bounds what the P1 red can show.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Read `expected_value` first and say in the handoff what the P1 red could and could not prove.
