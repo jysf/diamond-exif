@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-065
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-065-heic-mutated-copy-red-proofs
+  pr: 110
+  completed_at: 2026-12-17               # YYYY-MM-DD
+  notes: "tokens_total is null: the orchestrator records it from the session transcript. Build made no src/ or record change."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -119,38 +119,34 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** chore/spec-065-heic-mutated-copy-red-proofs / #110
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes. Red commit a0580421 (file alone: 11 of the 12 new tests fail, the controls because the probe's TIFF fallback answers `PARSE-ERROR NotTiff` on a HEIC; the marker guard passes). Green commit adds the probe's HEIC mode and the recipe.
+- **Mutant results** (all as the design table, printed `MUTANT RESULT` lines): H1 reads nothing on both fixtures (Make and the GPS pair named on gps-ne-le); H2 and H3 read nothing, control fixture clean; H4 exactly the 8 ExifIFD selectors and the GPS pair, all `ours = None`; H5 exif-basic reads nothing, xmp-basic CreatorTool only; H6 all 20 Exif selectors both sides `Some`, the other order clean; H7 CreatorTool only, xmp-basic clean; H8 udta-rmkn reads nothing, item-then-rmkn the 16 last-wins, rmkn-then-item the 4 first-wins; H9 icc-valid ICC only, icc-junk one stale `heic-icc-profile-not-validated`; H10 xmp-basic CreatorTool only, xmp-garbage one stale `heic-xmp-content-not-parsed`.
+- **Assertion bite:** scratch edit of one expected entry made H4 (GPS longitude dropped), H7 (ICC added) and H9 (XMP added) fail; reverted.
+- **Gates:** lint, lint-fuzz (fuzz/Cargo.lock unchanged), fmt, clippy +stable, lint-no-allow, forbid-unsafe, doc, mutation-oracle (4 files) pass; `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` 2227 passed, 0 failed, 0 SKIP; new file with exiftool off PATH: 38 passed, no SKIP. `git diff --stat origin/main -- src tests/oracle-fixtures fuzz/Cargo.lock` empty.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it)
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - No measured outcome differed. One addition: `controls_are_green` also touches `oracle_heic::WARNING_FIXTURES`, `WARNINGS_RECORD` and `unwrapped_name` (three items unused by this crate; clippy `-D warnings` rejects them and the repo forbids `allow`). Not in the red commit, so clippy fails on that commit alone.
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing; only the dead-code lint on the shared fixture module.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That oracle_heic.rs has no dead_code allow, unlike oracle_webp.rs.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run clippy on the red commit before committing it.

@@ -25,6 +25,10 @@
 //! a wall-clock limit on the build and on the run (a faulty library may loop; a
 //! timeout is a typed error and a test failure, never a hang).
 //!
+//! SPEC-065 adds a HEIC mode (a file whose bytes 4..8 are `ftyp` is read through
+//! `exif_core::heic::metadata::read_with` and `oracle::read_heic_all`: the 20
+//! Exif selectors, then the two region presences).
+//!
 //! Test support only (`#[path]`-included by `tests/mutation_oracle.rs`, which
 //! also includes `oracle.rs`). std only.
 
@@ -356,6 +360,18 @@ fn main() {
         // WebP model (the several-block rule is the JPEG one).
         match exif_core::webp::read(&data) {
             Ok(meta) => oracle::read_webp_all(&meta),
+            Err(e) => {
+                eprintln!("PARSE-ERROR {e:?}");
+                std::process::exit(3);
+            }
+        }
+    } else if data.get(4..8) == Some(b"ftyp".as_slice()) {
+        // SPEC-065: a file whose bytes 4..8 are `ftyp` is read with
+        // `heic::metadata::read_with` (joining split items, as the oracle reads)
+        // and the HEIC model.
+        let mut scratch = Vec::new();
+        match exif_core::heic::metadata::read_with(&data, &mut scratch) {
+            Ok(meta) => oracle::read_heic_all(&meta),
             Err(e) => {
                 eprintln!("PARSE-ERROR {e:?}");
                 std::process::exit(3);
