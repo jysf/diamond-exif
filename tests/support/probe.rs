@@ -216,7 +216,10 @@ fn repo_root() -> PathBuf {
 /// with `exif_core::jpeg::read` and `oracle::read_jpeg_all` (the Exif selectors,
 /// then the two region presences). A file that starts `89 50 4E 47` is a PNG
 /// (SPEC-031): `exif_core::png::read` and `oracle::read_png_all`, 22 fields too.
-/// Anything else is parsed with
+/// A file that starts `RIFF` is a WebP (SPEC-034): `exif_core::webp::read` and
+/// `oracle::read_webp_all`. A file whose bytes 4..8 are `ftyp` is a HEIC
+/// (SPEC-065): `exif_core::heic::metadata::read_with` (joining, as the HEIC
+/// oracle reads) and `oracle::read_heic_all`. Anything else is parsed with
 /// `exif_core::tiff::Container` and `oracle::read_ours` over `oracle::SELECTORS`.
 /// Either way the answer is one tab-separated line, `-` for `None`. A value
 /// that would break the line (backslash, tab, newline, CR) or collide with the

@@ -298,21 +298,6 @@ fn controls_are_green() {
     for used in MUTANT_FIXTURES {
         assert!(all.iter().any(|n| n == used), "{used} is not a fixture");
     }
-    // The shared fixture module's other public items (its own tests use them
-    // too; they are touched here so this crate compiles clean under
-    // `-D warnings` without an `allow`): the warning list names real fixtures,
-    // its record exists, and a wrapped fixture names its TIFF.
-    for w in oracle_heic::WARNING_FIXTURES {
-        assert!(all.iter().any(|n| n == w), "{w}: a warning fixture");
-    }
-    assert!(root()
-        .join("tests/oracle-fixtures/exiftool")
-        .join(oracle_heic::WARNINGS_RECORD)
-        .is_file());
-    assert_eq!(
-        oracle_heic::unwrapped_name("heic-exif-basic"),
-        Some("exif-basic")
-    );
     let refs: Vec<&str> = all.iter().map(String::as_str).collect();
     assert_control_clean("heic-all-fixtures", &refs);
 
