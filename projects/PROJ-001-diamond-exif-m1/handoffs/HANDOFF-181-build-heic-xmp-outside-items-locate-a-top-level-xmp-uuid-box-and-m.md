@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null
+  tokens_total: 327490
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 67
   branch: chore/spec-067-heic-outside-items
   pr: 109
   completed_at: 2026-12-17
-  notes: "tokens_total is null: a delegated subagent has no token counter of its own; the orchestrator records it from the harness. Red 669c54c4, green e667d9d1."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 327490, duration_ms 3960426 (66.01 min, rounded up to 67). Red 669c54c4, green e667d9d1, handback 1c049c82."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-181: HEIC metadata outside items (SPEC-067) (build)

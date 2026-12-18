@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 1100000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-181
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 327490
+      estimated_usd: null
+      duration_minutes: 67
+      recorded_at: 2026-12-17
+      notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 327490, duration_ms 3960426 (66.01 min, rounded up to 67). Red 669c54c4, green e667d9d1, handback 1c049c82."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 327490
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-067: HEIC metadata outside items: locate XMP and TIFFs outside items in file order, and count every other metadata box ExifTool reads (`moov`, `meco`, `moof`, `uuid`, the HEIC's own `keys`/`ilst`)
