@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-063
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-063-heic-audit-wiring
+  pr: 111
+  completed_at: 2026-12-17               # YYYY-MM-DD
+  notes: "tokens_total is null: the subagent has no usage counter, the orchestrator records it from the harness report. Two deviations: AC8 unread-box-only is unreadable not issues; AC1-AC7 tests live in tests/audit_heic.rs"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -108,52 +108,48 @@ The spec's Non-Goals: strip or sanitise HEIC, decoding QuickTime/XMP/ICC, C2PA i
 ## Return Criteria — how to hand back
 
 1. Fill the `handback:` front matter: `status`, `agent`, `basis: agent-result`, `branch`, `pr` (given by the architect, or null), `completed_at`, and `tokens_total: null` with a note that the orchestrator records it. Do not estimate tokens or duration.
-2. Fill the `## Handback` section.
-3. Set both statuses → `completed`. If both parts are done: `just advance-cycle SPEC-063 verify` and mark `- [x] build` in the spec timeline.
-4. Commit and push.
-5. Reply with SHAs, red failures, evidence per AC, gates and deviations.
-
----
-
-## Handback
-
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+2. Fill the `## Handback
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** chore/spec-063-heic-audit-wiring / PR #111
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes, with the deviations below (AC8 status of an unread-box-only HEIC is `unreadable`, not `issues`).
+- **Commits:** part A red d9e4e563, part A green c1e5fbbd, part B red 2d36650d, part B green 5f6ce9db (CLI gate), 2448ebc7 (fuzz models, seeds, pins), 0c69f0aa (rustfmt), 845e3955 (seed-count pins, mutant text), then the DEC-020 clause 6 wording and this handback.
+- **Red failures:** part A red, 12 failing tests (output `/private/tmp/claude-501/spec063-build/red-a.txt`): lib `heic_box_categories_row_by_row`, `strip_refuses_heic_for_every_policy`; `tests/audit_heic`: `audit_of_a_heic_is_the_heic_kind`, `an_unreadable_heic_is_never_clean`, `every_heic_exif_block_is_inventoried_without_merge` (0 vs 24), `a_joined_exif_block_has_its_tags_and_no_values` (0 vs 4 GPS), `an_unsplit_block_borrows_the_input`, `heic_xmp_and_icc_are_regions`, `a_counted_box_is_a_carrier_under_its_box_type_category`, `the_user_data_strings_give_twelve_findings` (0 vs 12), `anything_unread_makes_a_heic_not_clean`, `a_clean_heic_is_clean`. Part B red: `cli::a_heic_is_audited_and_read_only_and_gif_is_still_unsupported` failed (status `issues`, container heic, 0 vs 1 failed blocks) against the unchanged read gate.
+- **Evidence per AC:** AC1 kind and strip refusal: `tests/audit_heic.rs`, `src/write` unit test. AC2 blocks and joined without values: `tests/audit_heic.rs` (24 items, 4 GPS in the split fixture, all values None). AC3 box types: `src/audit/category.rs` 19-row table tests plus `tests/audit_heic.rs` (12 user-data strings give 12 findings). AC4 regions: `heic_xmp_and_icc_are_regions`. AC5 never clean: failed-block tests. AC6/AC7 preview and strip: `tests/audit_heic.rs`, `tests/strip.rs`. AC8 CLI and renderers: `tests/cli.rs`, `tests/report_render.rs` (text, JSON, CSV), README. Oracle: `tests/audit_heic_oracle.rs` (replay, perturbed record red-proof, live gated; ExifTool 13.55 live run passed). Fuzz: `audit` and `audit_render` models extended in `fuzz/shared`, `heic-` copies of all 225 `heic_boxes` seeds in `fuzz/seeds/audit` (465 total), three HEIC `audit_render` seeds (32 total), pins and plants in `tests/fuzz_layout.rs`; `just fuzz-smoke audit` and `audit_render` ran 60 s each clean.
+- **Reads-more pins** (ExifTool prints GPS, the audit has no Gps finding; every one is NOT clean, asserted by `the_reads_more_pins_are_exact`; all `gps`): heic-canon-cmt4-only, heic-exif-17-items-gps-last, heic-exif-extent-twice, heic-meta-keys-location-iso6709, heic-moof-traf-meta-keys-location, heic-moov-meta-ilst-xyz, heic-moov-udta-meta-ilst-gps-coordinates, heic-seed-item-v5-17-valid-gps-last, heic-seed-item-v7-exif-extent-twice, heic-seed-item-v8-issue-cap-hides-the-flag. Each has `failed_blocks` of 1 (the 17-items fixtures carry 1 unread item; the meta/ilst and CMT4 ones 1 counted box; `item-v8` the unread count kept outside the capped issue list). A further 19 inputs are in `LOCATES_MORE` (audit has a finding, ExifTool prints none: raw `UserData_xyz` outside any selector, unparsed XMP, unvalidated ICC, and the Exif-reads-more shapes).
+- **Box-type table test output:** `heic_box_categories_row_by_row` passes all 19 rows; `an_unknown_box_type_is_other_segment` passes.
+- **Diff evidence:** `fuzz/Cargo.lock` unchanged; `just oracle-record` run twice leaves `git status` clean.
+- **Gates:** `just lint`, `just lint-fuzz`, `cargo fmt --check`, `cargo +stable clippy --all-targets -- -D warnings`, `just lint-no-allow`, `just forbid-unsafe`, `just doc` all pass; `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: 2292 passed, 0 failed, 34 ignored, 0 SKIP lines; `just mutation-oracle` passes; `just oracle-record` x2 no diff; `just fuzz-smoke audit` and `audit_render` pass.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the subagent has no usage counter; the orchestrator records it from the harness report.
+- **Estimated USD:** null
+- **Duration (minutes):** not measured
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none (DEC-020 amendment of 2026-12-17 clause 6 reworded to match the code).
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - AC8 says a HEIC with only an unread box is `issues`; per AC6 and clause 4 a counted box is a failed block, so the status is `unreadable` (exit 3), as for PNG and WebP. `tests/cli.rs` asserts `unreadable`.
+  - The AC1-AC7 tests live in `tests/audit_heic.rs`, not `src/audit/heic_tests.rs`, because the fixtures are under `tests/support`.
+  - `unreadable(Heic)` is unreachable for a sniffed HEIC (it is at least 8 bytes).
+  - A box inside a `uuid` payload takes the `uuid` box index as segment.
+  - The box-type table maps `mvhd`, `tkhd`, `mdhd` to `Timestamps` unconditionally; the DEC text says "a dated" one. Not distinguished by the code; for the verifier to confirm.
+  - Existing tests that expected `Unsupported(Heic)` were updated (`tests/audit_png_webp.rs`, `tests/strip.rs`, `src/audit/mod.rs`, `tests/cli.rs`, seed-count pins in `tests/audit_model.rs`, `tests/policy_preview.rs`, `tests/fuzz_layout.rs`); `tests/mutation_oracle.rs` mutant text gained `value: None`.
+  - `inventory_corpus.rs` skips `heic-` audit seeds so the pinned inventory records do not move.
+- **Follow-up work identified:** none beyond the verify.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — AC8's `issues` for an unread-box-only HEIC contradicted the failed-block rule; and which tests pin seed counts across the repo.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The list of tests that pin the audit seed count (`audit_model`, `policy_preview`, `fuzz_layout`, inventory corpus) and the mutant text in `mutation_oracle`.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Grep for seed-count pins and mutant source text before adding seeds or struct fields, and run `cargo test --no-fail-fast` once early.
