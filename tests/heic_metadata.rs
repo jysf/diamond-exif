@@ -1887,6 +1887,116 @@ fn counted_table() -> Vec<Counted> {
             h::bare(&[], &[h::container(b"moof", &[h::meta(&[ilst_xyz()])])]),
             vec![(b"meta", 1)],
         ),
+        // Verify round 1: `traf` is entered inside a `moof`, so its `meta` and
+        // `udta` count like those of any other table container.
+        (
+            "G2 moof/traf/meta (plain)",
+            h::bare(
+                &[],
+                &[h::container(
+                    b"moof",
+                    &[h::container(
+                        b"traf",
+                        &[h::plain_meta(&[keys_box(), ilst_xyz()])],
+                    )],
+                )],
+            ),
+            vec![(b"meta", 1)],
+        ),
+        (
+            "G2 moof/traf/meta (full)",
+            h::bare(
+                &[],
+                &[h::container(
+                    b"moof",
+                    &[h::container(b"traf", &[h::meta(&[ilst_xyz()])])],
+                )],
+            ),
+            vec![(b"meta", 1)],
+        ),
+        (
+            "moof/traf/udta/©xyz",
+            h::bare(
+                &[],
+                &[h::container(
+                    b"moof",
+                    &[h::container(b"traf", &[udta(&[qt_gps()])])],
+                )],
+            ),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        // Verify round 1: a `©` atom at the top level or directly in a table
+        // container other than a `udta` is counted, one issue each.
+        (
+            "© top-level ©xyz",
+            h::bare(&[], &[qt_gps()]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/©xyz",
+            h::bare(&[], &[moov(&[qt_gps()])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/©mak",
+            h::bare(&[], &[moov(&[h::bx(b"\xa9mak", b"\0\x04\x15\xc7text")])]),
+            vec![(b"\xa9mak", 0)],
+        ),
+        (
+            "© moov/trak/©xyz",
+            h::bare(&[], &[moov(&[h::container(b"trak", &[qt_gps()])])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/trak/mdia/©xyz",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[h::container(b"mdia", &[qt_gps()])],
+                )])],
+            ),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/trak/mdia/minf/©xyz",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"trak",
+                    &[h::container(b"mdia", &[h::container(b"minf", &[qt_gps()])])],
+                )])],
+            ),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© meco/©xyz",
+            h::bare(&[], &[h::container(b"meco", &[qt_gps()])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moov/meco/©xyz",
+            h::bare(&[], &[moov(&[h::container(b"meco", &[qt_gps()])])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moof/©xyz",
+            h::bare(&[], &[h::container(b"moof", &[qt_gps()])]),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© moof/traf/©xyz",
+            h::bare(
+                &[],
+                &[h::container(b"moof", &[h::container(b"traf", &[qt_gps()])])],
+            ),
+            vec![(b"\xa9xyz", 0)],
+        ),
+        (
+            "© two in one moov",
+            h::bare(&[], &[moov(&[qt_gps(), qt_gps()])]),
+            vec![(b"\xa9xyz", 0), (b"\xa9xyz", 1)],
+        ),
         (
             "G2 two meta boxes",
             h::bare(&[], &[moov(&[h::meta(&[]), udta(&[h::meta(&[])])])]),
@@ -2117,6 +2227,31 @@ fn zero_dates_empty_moov_and_unread_places_are_not_counted() {
         (
             "skip-wrapped meta",
             h::bare(&[], &[h::bx(b"skip", &h::meta(&[ilst_xyz()]))]),
+        ),
+        // `traf` is entered inside a `moof` only: ExifTool reads a `meta` below a
+        // `traf` of a `moov` or a `meco` as nothing (measured, 13.55).
+        (
+            "traf in a moov",
+            h::bare(
+                &[],
+                &[moov(&[h::container(
+                    b"traf",
+                    &[h::plain_meta(&[keys_box(), ilst_xyz()])],
+                )])],
+            ),
+        ),
+        (
+            "traf in a meco",
+            h::bare(
+                &[],
+                &[h::container(
+                    b"meco",
+                    &[h::container(
+                        b"traf",
+                        &[h::plain_meta(&[keys_box(), ilst_xyz()])],
+                    )],
+                )],
+            ),
         ),
         (
             "a trak uuid with another UUID",

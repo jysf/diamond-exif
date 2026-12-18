@@ -244,6 +244,14 @@ fn heic_fixtures_are_deterministic_and_uniquely_named() {
         "heic-moov-udta-at-xyz",
         "heic-moov-udta-loci",
         "heic-moov-trak-uuid-spherical-xmp",
+        "heic-moof-traf-meta-keys-location",
+        "heic-toplevel-xyz",
+        "heic-moov-xyz",
+        "heic-moov-trak-xyz",
+        "heic-moov-trak-mdia-xyz",
+        "heic-meco-xyz",
+        "heic-moof-xyz",
+        "heic-moov-mak",
     ] {
         assert!(names.contains(&shape), "missing fixture {shape}");
     }
@@ -1054,6 +1062,7 @@ fn every_known_divergence_has_a_question_entry() {
         (QT_GPS_OUTSIDE, "heic-moov-meta-ilst-xyz"),
         (QT_GPS_OUTSIDE, "heic-moov-udta-at-xyz"),
         (QT_GPS_OUTSIDE, "heic-moov-udta-loci"),
+        (QT_GPS_OUTSIDE, "heic-moof-traf-meta-keys-location"),
         (IDAT_COLLISION, "heic-exif-iloc-v2-idat-two-boxes"),
         (IDAT_COLLISION, "heic-exif-iloc-v1-idat-two-boxes-23"),
     ] {
@@ -1163,7 +1172,7 @@ fn every_divergence_where_exiftool_reads_more_is_counted_in_unread_items() {
     // meta`, and `loci`, and the latitude alone of `@xyz`), and the new shapes'
     // 21: CMT2 3, CMT4 2, `CMT1` beside both 4 (value conflicts), `MVTG` 10, and
     // the raw `@xyz` 2. SPEC-066's 3 selectors are the only uncounted ones.
-    assert_eq!((less, gap), (60, 3), "reads-less selectors, uncounted");
+    assert_eq!((less, gap), (62, 3), "reads-less selectors, uncounted");
     uncounted_seen.sort_unstable();
     uncounted_seen.dedup();
     let mut named_ones: Vec<&str> = UNCOUNTED.iter().map(|(f, _, _)| *f).collect();
@@ -1670,6 +1679,7 @@ fn quicktime_gps_outside_the_items_is_read_by_exiftool_and_counted_by_us() {
         ("heic-moov-meta-ilst-xyz", "37.4175", "-122.1"),
         ("heic-moov-udta-loci", "37.41750", "-122.09999"),
         ("heic-moov-udta-at-xyz-raw", "37.4175", "-122.1"),
+        ("heic-moof-traf-meta-keys-location", "37.4175", "-122.1"),
     ] {
         assert_eq!(printed(name), vec![lat, lon], "{name}");
         assert_eq!(theirs_fixture(name)[lat].as_deref(), Some(la), "{name}");
@@ -1755,6 +1765,30 @@ fn canon_cmt2_cmt4_and_mvtg_are_read_by_exiftool_and_counted_by_us() {
     let meta = read_with(&bytes, &mut scratch).expect("a HEIC");
     assert_eq!((meta.exif_blocks().len(), meta.unread_boxes()), (1, 0));
     assert_clean(name);
+}
+
+/// Verify round 1: a `©` atom directly in `moov`, `trak`, `mdia`, `meco`, `moof` or
+/// at the top level (not in a `udta`) is printed by ExifTool as a raw `UserData`
+/// value, so none of the 22 selectors is filled on either side. We count the
+/// box, one issue each; there is nothing to pin.
+#[test]
+fn copyright_sign_atoms_outside_a_udta_fill_no_selector_and_are_counted() {
+    for name in [
+        "heic-toplevel-xyz",
+        "heic-moov-xyz",
+        "heic-moov-trak-xyz",
+        "heic-moov-trak-mdia-xyz",
+        "heic-meco-xyz",
+        "heic-moof-xyz",
+        "heic-moov-mak",
+    ] {
+        assert!(printed(name).is_empty(), "{name}: ExifTool fills nothing");
+        assert!(
+            ours_fixture(&fixture(name)).iter().all(Option::is_none),
+            "{name}: ours"
+        );
+        assert_counted_pinned(name, QT_GPS_OUTSIDE, 1, &[]);
+    }
 }
 
 /// The selectors where two readings differ, by name.
@@ -1920,6 +1954,14 @@ const OUTSIDE_SHAPES: &[(&str, usize, usize, usize)] = &[
     ("heic-moov-udta-at-xyz", 0, 0, 1),
     ("heic-moov-udta-at-xyz-raw", 0, 0, 1),
     ("heic-moov-udta-loci", 0, 0, 1),
+    ("heic-moof-traf-meta-keys-location", 0, 0, 1),
+    ("heic-toplevel-xyz", 0, 0, 1),
+    ("heic-moov-xyz", 0, 0, 1),
+    ("heic-moov-trak-xyz", 0, 0, 1),
+    ("heic-moov-trak-mdia-xyz", 0, 0, 1),
+    ("heic-meco-xyz", 0, 0, 1),
+    ("heic-moof-xyz", 0, 0, 1),
+    ("heic-moov-mak", 0, 0, 1),
     ("heic-canon-cmt2-only", 0, 0, 2),
     ("heic-canon-cmt4-only", 0, 0, 2),
     ("heic-canon-cmt1-cmt2-cmt4", 1, 0, 1),

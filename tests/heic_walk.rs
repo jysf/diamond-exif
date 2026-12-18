@@ -2074,6 +2074,43 @@ fn the_outside_walk_records_moov_meco_moof_and_their_metadata_children() {
     assert!(h.is_clean(), "{:?}", h.issues());
 }
 
+/// Verify round 1: `traf` is entered inside a `moof` (ExifTool reads a `meta`
+/// there) and nowhere else.
+#[test]
+fn traf_is_entered_inside_a_moof_and_nowhere_else() {
+    let ilst = s::bx(b"ilst", &s::bx(b"\xa9xyz", b"data"));
+    let traf = |kids: &[Vec<u8>]| s::container(b"traf", kids);
+    let moof = s::container(
+        b"moof",
+        &[traf(&[s::plain_meta(std::slice::from_ref(&ilst))])],
+    );
+    let d = s::bare(&[], &[moof]);
+    let h = walk(&d);
+    let t = |ty: &[u8; 4], depth: u8, parent: Option<&[u8; 4]>| (*ty, depth, parent.copied());
+    assert_eq!(
+        outside_rows(&h),
+        vec![
+            t(b"moof", 0, None),
+            t(b"traf", 1, Some(b"moof")),
+            t(b"meta", 2, Some(b"traf")),
+            t(b"ilst", 3, Some(b"meta")),
+        ]
+    );
+    assert!(h.is_clean(), "{:?}", h.issues());
+    // In a `moov` or a `meco` the `traf` is recorded and not entered.
+    for outer in [b"moov", b"meco"] {
+        let inner = s::container(
+            outer,
+            &[traf(&[s::plain_meta(std::slice::from_ref(&ilst))])],
+        );
+        let d = s::bare(&[], &[inner]);
+        let h = walk(&d);
+        let rows: Vec<[u8; 4]> = outside_rows(&h).iter().map(|r| r.0).collect();
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(rows.get(1), Some(b"traf"));
+    }
+}
+
 #[test]
 fn the_outside_walk_stops_at_depth_six() {
     // moov/trak/mdia/minf/udta/meta/ilst is the deepest chain: the `ilst` is at

@@ -998,6 +998,48 @@ pub fn shapes() -> Vec<(String, Vec<u8>)> {
     let mut cfg = Cfg::new();
     cfg.after_meta = moov_of(&[udta_of(&[bx(b"@xyz", iso6709)])]);
     add("moov-udta-at-xyz-raw", build(&cfg, &[hvc1()]));
+    // Verify round 1 (HANDOFF-182): a plain `meta` with `keys` `location.ISO6709` and
+    // an `ilst` inside `moof/traf` (ExifTool fills the Composite GPS pair), and the
+    // `©` atoms placed outside any `udta` (ExifTool prints them as raw `UserData`
+    // values and fills none of the 22 selectors).
+    let traf_meta = bx(
+        b"meta",
+        &[
+            full(
+                b"hdlr",
+                0,
+                0,
+                &[&[0u8; 4][..], b"mdta", &[0u8; 13]].concat(),
+            ),
+            full(b"keys", 0, 0, &keys_body),
+            bx(b"ilst", &bx(&1u32.to_be_bytes(), &bx(b"data", &data))),
+        ]
+        .concat(),
+    );
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moof", &bx(b"traf", &traf_meta));
+    add("moof-traf-meta-keys-location", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = xyz.clone();
+    add("toplevel-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(std::slice::from_ref(&xyz));
+    add("moov-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[bx(b"trak", &xyz)]);
+    add("moov-trak-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[bx(b"trak", &bx(b"mdia", &xyz))]);
+    add("moov-trak-mdia-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"meco", &xyz);
+    add("meco-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = bx(b"moof", &xyz);
+    add("moof-xyz", build(&cfg, &[hvc1()]));
+    let mut cfg = Cfg::new();
+    cfg.after_meta = moov_of(&[qt(b"\xa9mak", "AcmeMake")]);
+    add("moov-mak", build(&cfg, &[hvc1()]));
     out
 }
 
