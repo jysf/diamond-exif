@@ -23,6 +23,8 @@
 //! the `heic-...` shape names below. What ExifTool and `exif-core` read from them
 //! is measured, never assumed (`tests/oracle-fixtures/exiftool/heic-*.txt`).
 
+#![allow(dead_code)]
+
 use crate::oracle_png;
 use crate::oracle_tiff as t;
 
