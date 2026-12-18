@@ -6,19 +6,19 @@
 task:
   id: SPEC-067
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 67
       recorded_at: 2026-12-17
       notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 327490, duration_ms 3960426 (66.01 min, rounded up to 67). Red 669c54c4, green e667d9d1, handback 1c049c82."
+    - cycle: verify
+      handoff: HANDOFF-182
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 249509
+      estimated_usd: null
+      duration_minutes: 29
+      recorded_at: 2026-12-17
+      notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 249509, duration_ms 1685071 (28.08 min, rounded up to 29). Verdict punch-list (1 M, 2 S) at 3b676fce; handback a66e5f5c."
   totals:
-    tokens_total: 327490
+    tokens_total: 576999
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-067: HEIC metadata outside items: locate XMP and TIFFs outside items in file order, and count every other metadata box ExifTool reads (`moov`, `meco`, `moof`, `uuid`, the HEIC's own `keys`/`ilst`)
@@ -184,10 +194,10 @@ The other options were count-only (about M; the audit could show no values) and 
 
 The walker also descends, bounded by the existing caps (`MAX_HEIC_BOXES`, issue cap, depth) and recording every box as now:
 - top-level `moov`, `meco` and `moof`;
-- inside them, recursively by a fixed table and not by generic recursion: `trak`, `mdia`, `minf`, `meco`, `udta`, and a `meta` (plain or full: if the 4 bytes after the header are zero, they are a full-box header, otherwise the box is plain), then its `ilst`;
+- inside them, recursively by a fixed table and not by generic recursion: `trak`, `mdia`, `minf`, `meco`, `traf` (in a `moof`; added at verify round 1), `udta`, and a `meta` (plain or full: if the 4 bytes after the header are zero, they are a full-box header, otherwise the box is plain), then its `ilst`;
 - inside the top-level HEIC `meta` (already entered): its `keys` and `ilst` children are recorded.
 
-Depth stays at most 6. No `uuid`, `free`, `skip`, `mdat` or unknown box is entered, except as below. A malformed box in the outside walk is the walker's usual per-box issue. It never fails the parse.
+Depth stays at most 6: a table container at depth 6 is not entered and counts once as unread (decided at verify round 1). No `uuid`, `free`, `skip`, `mdat` or unknown box is entered, except as below. A malformed box in the outside walk is the walker's usual per-box issue. It never fails the parse.
 
 ### 2. Located
 
@@ -209,9 +219,10 @@ Each box below that is not located adds 1 to `unread_boxes()` and gives one non-
 - every child of a `udta` in the outside walk except a `meta`, which counts under the next rule (for example `©xyz`, `@xyz`, `loci`, `©mak`, `MVTG`);
 - every `meta` in the outside walk, other than the HEIC's top-level `meta`s, counted once whatever it holds (its `ilst` children are not counted again);
 - an `ilst` inside the HEIC's own top-level `meta`;
-- a `uuid` in the outside walk that is not located: Canon's whole `uuid` counts once when it holds any child other than `CMT1`, and once more if `CMT1` is absent;
+- a `uuid` that is a direct child of `moov` and is not located (a `uuid` under `trak`, `mdia`, `minf`, `meco`, `moof` or `traf` is neither located nor counted, except the spherical one above; ExifTool reads none of them, measured at verify round 1): Canon's whole `uuid` counts once when it holds any child other than `CMT1`, and once more if `CMT1` is absent;
 - an `mvhd`, `tkhd` or `mdhd` whose creation or modification time is non-zero (version 0: 32-bit; version 1: 64-bit; too short to hold them: counted);
-- a top-level `IDIT`.
+- a top-level `IDIT`;
+- a `©`-prefixed box (first byte 0xA9, for example `©xyz`, `©mak`) at the top level or as a direct child of a table container in the outside walk other than `udta` (which the first rule covers). ExifTool prints these as raw `UserData_*` values; they fill none of the 22 selectors. Decided by jysf at verify round 1: count them.
 
 `is_clean()` is false whenever any issue is recorded, as today. `unread_items()` keeps its meaning (items only).
 
@@ -231,6 +242,13 @@ Each box below that is not located adds 1 to `unread_boxes()` and gives one non-
 - SPEC-062's outside-items pins either go away (the shape now agrees) or become counted reads-less pins, by exact selector or the existing `EXIF_UNREAD` wildcard. R2's GPS is a reads-more pin. D1c's ExifIFD and GPS values from `CMT2`/`CMT4` are value-conflict pins on a counted file.
 - A counted box where ExifTool reads nothing (X5, Q1, T2, T4) is not a divergence. The comparator compares values, and the count is asserted per fixture.
 - No existing ExifTool record changes. The 218 seeds and 8 `sips` files read exactly as before, with `unread_boxes() == 0`.
+
+## Changed at verify round 1 (2026-12-17)
+
+The independent verify (HANDOFF-182, at `3b676fce`) returned a punch list:
+- **(M) `moof/traf/meta` GPS.** A plain `meta` with `keys` `location.ISO6709` and `ilst` under `moof/traf` gives ExifTool `Composite:GPSLatitude` 37.4175 and `GPSLongitude` -122.1, while we gave `unread_boxes() == 0`. §1's table had no `traf`. Fixed in the table: `traf` is entered like `minf`.
+- **(S) `©` atoms outside a `udta`.** `©xyz` directly in `moov`, `trak`, `mdia`, `meco`, `moof` or at the top level, and `©mak` in `moov`, are printed by ExifTool as `UserData_xyz` / `UserData_mak`. jysf chose to count them (§3, last rule).
+- **(S) Wording.** The `uuid` rule covers only a direct child of `moov`; a container at depth 6 counts once and is not entered (both builder deviations, accepted by the verifier and now written into §1 and §3); `XMP_` in a `udta` below `mdia`, `minf`, `meco`, `moof` or another `udta` is located by us while ExifTool reads nothing there (a reads-more case for DEC-026's amendment).
 
 ## Goal
 
