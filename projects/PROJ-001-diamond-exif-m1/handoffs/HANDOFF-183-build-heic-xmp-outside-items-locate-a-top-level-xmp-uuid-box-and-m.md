@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-067
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-067-heic-outside-items
+  pr: 109
+  completed_at: 2026-12-17
+  notes: "Token count and duration are not exposed to the implementer: the orchestrator records them from the task-notification usage."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -132,38 +131,58 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-067-heic-outside-items`, PR #109. Red `a56cb5b1`, green `bfac1c3f`.
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes: items 1 to 4 of the handoff are done; the spec's rule text is unchanged.
+- **For `verify`:** not applicable (build fix round).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
+- **Tokens (total):** null. The implementer cannot see its token count; the orchestrator records it from the task-notification usage.
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the implementer
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+### What was done, with evidence
+
+**Red (`a56cb5b1`, tests and records only).** Failures printed on the old source:
+- `heic_metadata`: `metadata_boxes_outside_items_are_counted_with_an_issue_each` panicked at 2161, "G2 moof/traf/meta (plain): the issues", left `[]`, right `[(meta, 315)]`.
+- `heic_oracle` (4): `copyright_sign_atoms_outside_a_udta_fill_no_selector_and_are_counted` (left `(0, 0)`, right `(1, 0)`); `quicktime_gps_outside_the_items_is_read_by_exiftool_and_counted_by_us` (same); `every_divergence_where_exiftool_reads_more_is_counted_in_unread_items` ("heic-moof-traf-meta-keys-location Composite:GPSLatitude: ExifTool reads more, unread_items() is 0" at the `(62, 3)` recount); `outside_items_shapes_agree_or_are_pinned_and_counted` (left `(0, 0, 0, 0)`, right `(0, 0, 1, 1)`).
+- `heic_walk`: `traf_is_entered_inside_a_moof_and_nowhere_else` (rows ended at `traf`, `meta` and `ilst` missing).
+
+**1. (M) `traf`.** `BoxKind::Traf` (`src/heic/mod.rs`), a `Ctx::Moof` and `BoxKind::Traf if ctx == Ctx::Moof` in the outside table (`src/heic/walk.rs`), so a `traf` is entered inside a `moof` only. Measured with ExifTool 13.55 (probes in `/private/tmp/claude-501/spec067-fix1/`): `moof/traf/meta` reads the pair (37.4175, -122.1), `moof/trak/meta` reads it, and `moov/traf/meta`, `meco/traf/meta` read nothing; so `moov/traf` and `meco/traf` stay recorded and not entered (rows "traf in a moov", "traf in a meco" in `zero_dates_empty_moov_and_unread_places_are_not_counted`). New shape `heic-moof-traf-meta-keys-location` recorded; two exact-selector pins (`Composite:GPSLatitude`, `GPSLongitude`) under `heic-quicktime-gps-outside-items`. `counted_table()` rows: moof/traf/meta plain and full, moof/traf/udta/©xyz; walk test records `traf` at depth 1 with parent `moof`. Mirrored in `fuzz/shared/heic_box_invariants.rs` with no call into `src/heic`.
+- **Recount `(less, gap)`:** `(60, 3)` before, `(62, 3)` after (the pair of the new shape; the recount comment now reads 13 in place of 11).
+
+**2. (S) © atoms.** `is_copyright_atom` (first byte 0xA9): counted at the top level (`dispatch`) and as a direct child of `moov`, `trak`, `mdia`, `moof`, `meco`, `minf` and `traf` (the `outside_child` fallback arm, after the `udta` arm). `meta` children are not counted again. Shapes recorded (7): `heic-toplevel-xyz`, `heic-moov-xyz`, `heic-moov-trak-xyz`, `heic-moov-trak-mdia-xyz`, `heic-meco-xyz`, `heic-moof-xyz`, `heic-moov-mak`. Measured live: all print `-` for all 22 selectors, so no pin (asserted with no entries). `counted_table()` rows: top level, moov, moov©mak, trak, mdia, minf, meco, moov/meco, moof, moof/traf, two in one moov. The 218 seeds and 8 sips files still have `unread_boxes() == 0` (`seeds_and_sips_files_have_no_unread_boxes`, passing). Two `heic_boxes` seeds added, `outside-moof-traf-meta` and `outside-copyright-atoms` (builders in `tests/support/heic_shapes.rs`, names in `tests/fuzz_layout.rs`, count 223 to 225, `tests/heic_oracle.rs` 223 to 225, two `heic-seed-*` records). `cargo run --example fuzz_seeds` changed nothing else.
+
+**3. Wording.** DEC-026 (uuid rule for a direct child of `moov`; the `XMP_`-in-deep-`udta` reads-more bullet; the `traf` bullet; the © rule), DEC-025 (`traf`, depth-6 container counted once), `tests/support/oracle.rs` ("item-ID order" now file order, GPS text names `moof/traf/meta`), `tests/heic_oracle.rs` (the `UNCOUNTED` doc and the seeds comment), `guidance/questions.yaml` (`heic-xmp-outside-items` answered, a fix-round-1 paragraph on `heic-quicktime-gps-outside-items`), README, rustdoc of `unread_boxes`, `UnreadMetadataBox` and the module. `decisions/INDEX.md` untouched.
+
+**4. Mutants** (each from a backup of `walk.rs`, restored and compared after):
+- A: `traf` not entered: red in `heic_metadata` (counted table, "G2 moof/traf/meta (plain): the issues"), `heic_walk` (`traf_is_entered...`), `heic_oracle` and `fuzz_layout` (model disagrees on the new seed).
+- B: top-level © not counted: red in `heic_metadata` ("© top-level ©xyz: the issues"), `heic_oracle` (2) and `fuzz_layout` (2).
+- C: © in a container not counted: red in `heic_metadata` ("© moov/©xyz: the issues").
+- D: `traf` entered outside a `moof`: red in `zero_dates_...` ("traf in a moov") and `traf_is_entered...`.
+
+**Diff evidence.** `git diff --name-status origin/main -- tests/oracle-fixtures` shows only `A`. `fuzz/Cargo.lock` unchanged (`cmp` against a copy taken before). `just oracle-record` run twice: no diff after either run.
+
+**Gates (after the last source edit, commit `bfac1c3f`):** `just lint` 0, `just lint-fuzz` 0, `cargo fmt --check` 0, `cargo +stable clippy --all-targets -- -D warnings` 0, `just lint-no-allow` 0, `just forbid-unsafe` 0, `just doc` 0, `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test`: 2189 passed, 0 failed, 31 ignored, 0 `SKIP`; `just fuzz-smoke heic_boxes` 61 s, 37,880 runs, clean; `just validate` and `just cost-audit` run after this edit (see the reply).
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none (the DEC-025 and DEC-026 amendments were edited in place, still proposed).
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `traf` is entered through a new `Ctx::Moof` (a `moof` is no longer `Ctx::Other`), so the spec's "`traf` (in a `moof`)" holds literally: a `traf` under `moov` or `meco` is recorded and not entered (ExifTool reads nothing there, measured). The spec's table text is unchanged and already says "in a `moof`".
+  - The © rule counts directly under `minf` and `traf` too, as they are table containers; the handoff listed the minimum set.
+  - Two fuzz seeds and two records were added beyond the handoff's list (the spec's AC9 asks for a seed per family).
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Seed counts (223) were pinned in three test files, found only when the first test run failed to compile; the handoff did not list them.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — `rustfmt --edition 2021 fuzz/shared/*.rs` (run by `just lint`) lays out differently from `cargo fmt`; run it on the fuzz model after `cargo fmt`.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run `cargo run --example fuzz_seeds` and the record step together in one pass, and run every test binary with `--no-fail-fast` so that all red failures print at once.
