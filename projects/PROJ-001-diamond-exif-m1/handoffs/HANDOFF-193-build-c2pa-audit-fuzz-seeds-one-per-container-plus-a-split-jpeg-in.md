@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-18
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-068
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                   # completed | blocked | rejected
+  agent: claude-sonnet-5-5                    # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                    # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-068-c2pa-audit-seeds
+  pr: 113
+  completed_at: 2026-12-18               # YYYY-MM-DD
+  notes: "tokens_total left null: the orchestrator records it, per the handoff. See Handback for two measured observations (budget_oracle takes 2 names not 4; the inventory replay is set-based)."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -114,38 +114,40 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-068-c2pa-audit-seeds`, PR #113 (opened by the architect)
+- **Completed at:** 2026-12-18
+- **All acceptance criteria met?** yes (AC3 with an observation, below)
+- **Commits:** `7ccb4dd2` red test; `80b932a0` seeds and re-recorded records; `ca49487e` re-pins, header comment, question note.
+- **Red:** `c2pa_audit_seeds_are_the_spec_059_fixtures` failed with `seed .../fuzz/seeds/audit/jpeg-c2pa is missing: No such file or directory (os error 2)`.
+- **AC1:** the four seeds (123, 143, 177, 152 bytes) written from `c2pa_shapes::fixture(..)` by a throw-away test (not committed); the new test passes (bytes equal, region names `c2pa` / `c2pa c2pa` for the split).
+- **AC2:** `just oracle-record` changed only `seed-audit.txt` (+14) and `png-webp.txt` (+24); 0 deletions; sections `jpeg-c2pa`, `jpeg-c2pa-split`, `audit-png-c2pa`, `audit-webp-c2pa`.
+- **AC3:** with the records re-recorded, replay and live pass with no new divergence entry. Red-proof: dropping ONE `JUMDLabel` line (each section holds two identical triples) leaves the replay green (it compares sets). Dropping both `JUMDLabel` lines fails the live tests: `live_inventory_parity_on_the_seed_corpora`: "seed-audit/jpeg-c2pa: the live listing differs from the committed record" and `png_webp_live_parity`: "png-webp/audit-png-c2pa: the live listing differs from the committed record". The replay tests stayed green in both runs.
+- **AC4:** run1 (seeds + records, before re-pin): exactly 13 failed, the 13 named tests. After re-pinning: 2304 passed, 0 failed, 0 `SKIP` (`DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`). No test outside the 13 moved.
+- **AC5:** `just fuzz-smoke audit` 60 s: 140565 runs, exit 0; `fuzz/Cargo.lock` unchanged.
+- **AC6:** `just lint`, `lint-fuzz`, `cargo fmt --check`, stable clippy `--all-targets -D warnings`, `lint-no-allow`, `forbid-unsafe`, `doc`, `mutation-oracle`, `validate`, `cost-audit` all exit 0.
+- **Further pins inside the 13 tests (same tests, not new ones):** `inventory_oracle::distinct_inputs_are_counted_once...` also pins per-corpus counts `[71,41,36,45,94]` -> `96`, distinct 202 -> 204, audit-only canonical shapes 13 -> 15; `class_s...` also `distinct_inputs().len()` 202 -> 204; `mutation_oracle::inventory_probe_control_run...` also `keys.len()` 201 -> 203.
+- **Difference from the table:** `budget_oracle::existing_records_and_seeds_are_byte_identical` adds 2 names (`jpeg-c2pa`, `jpeg-c2pa-split`), not 4, because `check_dir` filters `png-*`/`webp-*` out of the on-disk list (the `fuzz_layout` list takes all 4).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records it
+- **Estimated USD:** null
+- **Duration (minutes):** about 75 (full suite takes ~12 min per run)
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** the budget_oracle name count and the replay-versus-live red-proof, above.
+- **Follow-up work identified:** the inventory replay does not notice one dropped duplicate line; only the live byte comparison does.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The AC3 red-proof wording expects the replay to fail; it is set-based and the live test is what catches it. The table did not list the extra per-corpus pins inside the 13 tests.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That `check_dir` in budget_oracle filters `png-`/`webp-` names.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the suite once in the background while re-pinning, and diff the failure list against the table straight away.
