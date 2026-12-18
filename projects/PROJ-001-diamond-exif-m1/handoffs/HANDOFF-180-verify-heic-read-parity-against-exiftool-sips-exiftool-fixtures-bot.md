@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-062
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-062-heic-read-parity
+  pr: 108
+  completed_at: 2026-12-17           # YYYY-MM-DD
+  notes: "Verify round 4 (narrow). tokens_total and duration are recorded by the orchestrator from the harness agent result; not estimated here. Punch list: 3 S, all wording (DEC-026, one measured-text constant, one doc comment); code, tests, records and parity verified at 12fe93af."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -146,38 +146,131 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `chore/spec-062-heic-read-parity`, PR #108, verified at tip `12fe93af`.
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** Yes, every AC holds at `12fe93af`. The punch list is three S wording items: one is in DEC-026's amendment, which is accepted when this spec merges, and two are in test-layer text. None of them changes code, a test assertion or a record.
+- **For `verify`:** ⚠ PUNCH LIST (3 × S, wording only).
+
+Scratch: a clean clone at `/private/tmp/claude-501/spec062-verify4/repo` (test run, own `CARGO_TARGET_DIR`), and a second clone at `dumprepo/` for fixture dumps, mutants and the other gates. Toolchain 1.90.0. ExifTool 13.55, every call under `alarm 30`, no `-m`.
+
+**1. Fix round 3 is correct.**
+- **The eight shapes, live.** I dumped all 77 fixtures from `oracle_heic::fixtures()` into `spec062-verify4/fx/` and ran ExifTool `-T -n -s3` with the 22 selectors on each. All 77 outputs equal the committed records byte for byte. The one apparent difference, `heic-moov-udta-at-xyz`, is the 0xC7 byte, which the record writes as `\xc7` through `decode_lossless`. `-a -G1` confirms where each value comes from:
+  - `moov-uuid-canon-cmt1` and `moov-udta-rmkn`: all 20 values, equal to `heic-exif-basic`'s.
+  - **Deviation 1 confirmed.** On `moov-uuid-canon-cmt1-beside-exif-item`, ExifTool prints both blocks under `-a` (for example `Make` MakeTwo and MakeOne, `ImageWidth` 200 and 100). Without `-a` it gives ImageWidth 200, ImageHeight 100, Orientation 8 and XResolution 144, which are the item's values. The other 16 equal `heic-exif-basic`'s, the outside values. So there are 16 pins.
+  - `meta-keys-location-iso6709` comes from `[Keys] GPSCoordinates`, and `moov-meta-ilst-xyz` from `[ItemList] GPSCoordinates`. Both give 37.4175 / -122.1.
+  - `moov-udta-loci` comes from `[UserData] LocationInformation` and gives 37.41750 / -122.09999.
+  - **Deviation 2 confirmed.** On `moov-udta-at-xyz`, `[UserData] GPSCoordinates` and `[Composite] GPSLatitude` are both the raw text `..\xc7+37.4175-122.1000/`, and there is no longitude. So there is one pin.
+  - `moov-trak-uuid-spherical-xmp`: `[XMP-xmp] CreatorTool` DiamondTool.
+- **Exact selectors, no new wildcard.** `git diff 8cead98a HEAD -- tests/support/oracle.rs` adds 64 entries: 20 + 16 + 20 + 2 + 2 + 1 + 2 + 1. No added line contains `EXIF_ANY`, `EXIF_UNREAD` or `"*"`.
+- **`UNCOUNTED` is exact.** I deleted each of the 8 new rows in turn with perl and confirmed each deletion took. Every deletion turns `heic_oracle` red with 51 passed and 2 failed. One failure is always `every_divergence_where_exiftool_reads_more_is_counted_in_unread_items`; the other is the shape's own test. An extra row also fails, by `uncounted_seen == named_ones`. The count `(less, gap) = (28, 74)` holds: 10 from before plus 64 new.
+- **The beside test** (`canon_cmt1_beside_an_exif_item_gives_exiftools_outside_values_for_sixteen_selectors`) asserts:
+  - ours is `Some` on all 20;
+  - on the four first-block-wins selectors, ExifTool's value equals ours (the item's);
+  - on the other 16, ExifTool's value equals `heic-exif-basic`'s (the outside one) and differs from ours;
+  - exactly 16 such conflicts, and exactly those 16 as exact-selector entries.
+
+  This matches the live measurement above.
+- **Mutants**, formed with perl, confirmed by `git diff --stat`, then reverted. The control run gives 53 passed. Each mutant gives 52 passed and 1 failed, and the failing test is `oracle_names_the_one_selector_perturbed_in_every_pinned_heic_fixture` in each case:
+  - **F:** `EXIF_ANY` without `&& m.theirs.is_none()`.
+  - **F′:** `EXIF_UNREAD` without `m.ours.is_none() &&`.
+  - **G:** the pin `diff` in `compare_heic` replaced by `let _ = (s, p);`.
+- **The new question and the `idat` wording.**
+  - `heic-quicktime-exif-outside-items` matches the measurement, including the 16/4 split.
+  - The `idat` text is accurate. Live, `heic-exif-iloc-v1-idat-two-boxes` (v1, 17-byte first `idat`) reads all 20 with no warning. `heic-exif-iloc-v2-idat-two-boxes` prints the 10 IFD0 and 2 GPS selectors and warns "ExifIFD pointer references previous EXIF directory".
+  - The renamed test `the_idat_collision_depends_on_the_layout_and_its_v1_17_byte_control_agrees` exists at `tests/heic_oracle.rs:1594`.
+
+**2. Nothing else moved.**
+- `git diff --stat 8cead98a -- tests/oracle-fixtures` lists exactly the 8 new records, 32 insertions, and no changed file.
+- After `git fetch`, `origin/main` is `29ba95c3`. `git diff --stat origin/main -- src fuzz` is empty, and so is the diff from the merge-base. `git diff --stat origin/main -- fuzz/seeds tests/oracle-fixtures/exiftool-heic-items` is also empty.
+- `just oracle-record`, run twice on a clean clone at `12fe93af`, exits 0 both times with 0 changed files. It wrote 295 HEIC records plus the warnings record.
+- No `#[allow]` was added (`git diff 8cead98a HEAD -- src tests examples` has none), and `just lint-no-allow` exits 0. The `#[allow]`s in `src/` were already on `main`.
+
+**3. Parity, live.**
+- **Fixtures:** 77 of 77 live outputs equal their records (see 1). `DIAMOND_EXIF_REQUIRE_ORACLE=1` `live_heic_parity_on_fixtures` and `live_heic_parity_on_the_heic_seeds` pass in the full run.
+- **Seeds:** all 218 `heic_boxes` seeds, copied to `.heic` and run live on the 20 Exif selectors, equal their records with 0 diffs. A scratch test (not committed) compared our `read_ours_heic` reading of each seed with the live output: 210 agree and 8 differ. The 8 are exactly the spec's:
+  - we read more: `item-s10-exif-first`, `item-s10-mime-first`, `item-z4-zero-extent-between`, `item-z6-first-extent-past-eof`, `item-z8-first-extent-length-0`;
+  - ExifTool reads more: `item-v5-17-valid-gps-last`, `item-v7-exif-extent-twice`, `item-v8-issue-cap-hides-the-flag`.
+
+**4. Acceptance criteria as a whole**, with "Changed at the verify" applied:
+- **Replay and live:** green, and headers carry the command, the version and the warnings.
+- **Real encoder files:** the four `sips-*` files agree with no divergence entry, in `real_encoder_files_agree_on_every_selector`. ExifTool prints 21 of 22 there; ICC is absent on both sides.
+- **Several-Exif model:** green.
+- **Container independence:** green.
+- **Divergences pinned:** each has a `questions.yaml` id; there are 9 HEIC question ids.
+- **Reads-less is counted, except the named `UNCOUNTED` (SPEC-066, SPEC-067):** shown red above.
+- **Warning table:** green.
+- **Perturb red-proof:** green.
+- **The record set is exactly the fixtures and the seeds:** 296 = 77 + 218 + `heic-warnings.txt`.
+- **Every named failing test exists.**
+- **Gates:** below.
+
+**5. Gates at `12fe93af`**, on a clean clone:
+
+| Gate | Result |
+|---|---|
+| `just lint` | exit 0 |
+| `just lint-fuzz` | exit 0, tree clean after |
+| `cargo fmt --check` | exit 0 |
+| stable clippy (`cargo 1.100.1`, `--all-targets --all-features -D warnings`) | exit 0 |
+| `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` | exit 0: 2176 passed, 0 failed, 31 ignored, 0 `SKIP` |
+| `just validate` | exit 0: 64 artifacts; 297 parse, which includes this handoff |
+| `just cost-audit` | exit 0 |
+| `just forbid-unsafe` | exit 0 |
+
+`gh pr checks 108`, head `12fe93af`: every check passes except `rust / test (with pinned ExifTool, oracle REQUIRED)`, which was still **pending** when I wrote this. Re-check it before ship.
+
+### Punch list (3 × S, wording only)
+
+1. **(S) DEC-026 contradicts the record on the beside shape and on `@xyz`.**
+   - **Where:** `decisions/DEC-026-heic-item-resolution-metadata-regions-and-split-items.md:205`.
+   - **The problem:** the line says "Beside a real Exif item, ExifTool keeps the outside value." It also lists `moov/udta/@xyz` among the places ExifTool "reads GPS from". This round's records and tests show otherwise:
+     - ExifTool merges per selector with the item first. The four first-block-wins selectors keep the item's value; the other 16 take the outside value.
+     - `@xyz` gives only the raw string as `Composite:GPSLatitude`, with no longitude.
+   - **Why it matters now:** the amendment is accepted when SPEC-062 merges.
+   - **Fix:** reword those two clauses to match the record.
+2. **(S) A measured text names the wrong source for three shapes.**
+   - **Where:** `tests/support/oracle.rs:2455`, `HEIC_QT_GPS_MEASURED`.
+   - **The problem:** it says "(from UserData:GPSCoordinates)" for every place. Live:
+     - the `keys`/`ilst` shape is `Keys:GPSCoordinates`;
+     - plain `moov/meta` is `ItemList:GPSCoordinates`;
+     - `loci` is `UserData:LocationInformation`.
+   - **Fix:** name the source per place, or drop the parenthesis.
+3. **(S) A doc comment lists only the round 1 and 2 exceptions.**
+   - **Where:** `tests/heic_oracle.rs:1121-1127`, on `every_divergence_where_exiftool_reads_more_is_counted_in_unread_items`.
+   - **The problem:** it lists only five places outside the items. The round 3 families (Canon `CMT1`, `RMKN`, `keys`/`ilst`, plain `moov/meta`, `@xyz`, `loci`, `trak/uuid`) are missing.
+   - **Fix:** add them, or say "the named `UNCOUNTED` rows" without listing them.
+
+None of the three needs a code re-verify. A diff check that only these lines changed, plus `just lint` and `cargo fmt --check`, is enough.
+
+### For SPEC-067 (not counted against this spec)
+
+- SPEC-067's frame, in the round 3 table at `projects/PROJ-001-diamond-exif-m1/specs/SPEC-067-heic-xmp-outside-items-locate-a-top-level-xmp-uuid-box-and-m.md:111`, has the same two inaccuracies as item 1:
+  - "Beside a real Exif item, ExifTool keeps the outside value";
+  - `@xyz` filling "GPS".
+
+  Its design should start from this round's measurement.
+- The `@xyz` atom pinned here starts with a 4-byte length and language header. Whether a well-formed `@xyz` gives a proper latitude and longitude pair is for SPEC-067's survey.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records it from the harness agent result; I did not estimate it.
+- **Estimated USD:** null
+- **Duration (minutes):** null. The orchestrator records it.
+- **Source of the number:** harness report, taken by the orchestrator.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none. The two builder deviations are confirmed live as the record.
+- **Follow-up work identified:** none new. The SPEC-067 notes are above.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material. The narrow scope was clear. The fixtures are built in code and not stored, so a live re-measurement needs a throwaway dump test. A committed `just` recipe that dumps them would save the next verifier a step.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That a DEC amendment's wording must match the records before the merge accepts it. The handoff asked for the question and `idat` wording only.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would start the full test run and the `oracle-record` runs in parallel clones from the first minute. They take most of the wall time.
