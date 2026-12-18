@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-067
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: chore/spec-067-heic-outside-items
+  pr: 109
+  completed_at: 2026-12-17
+  notes: "tokens_total is null: a delegated subagent has no token counter of its own; the orchestrator records it from the harness. Red 669c54c4, green e667d9d1."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -186,9 +185,9 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
+- **Branch / PR:** `chore/spec-067-heic-outside-items`, PR #109 (not merged by the build). Red `669c54c4`, green `e667d9d1`.
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes. Every gate green after the last source edit (see the report to the orchestrator); deviations below.
 - **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
 
 ### Cost self-report
@@ -197,27 +196,33 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: a subagent has no token counter; the orchestrator records it from the harness
+- **Estimated USD:** null
+- **Duration (minutes):** null (not estimated)
+- **Source of the number:** none available to the agent (harness report, to be transcribed by the orchestrator)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none (the DEC-025 and DEC-026 amendments of 2026-12-17 were proposed in the design commit and not edited)
 - **Deviations from spec:**
-  - [list]
+  - A `uuid` is counted only as a direct child of `moov`. The literal Section 3 text says "a uuid in the outside walk that is not located", but case C2 needs a `moov/trak/uuid` Canon box to count 0, so a `uuid` under a `trak`, `meco` or `moof` is neither located nor counted (a spherical one in a `trak` is located).
+  - A table container too deep to enter (a non-`meta` box at depth 6) counts once as present but unread: a conservative judgement call, since the spec did not say. A `meta` is counted anyway.
+  - Canon's `uuid` counts `[any child other than CMT1] + [no CMT1]` as a flag each, not per child (D1a/D1b 2, D1c 1, empty 1).
+  - The red test `the_last_xmp_in_file_order_gives_creator_tool` first asserted our reading (presence only) equals the tool; it now reads CreatorTool from the last located region with a plain search in the test, since the library decodes no XMP.
+  - Measured differently from the spec's table (the record wins): `heic-moov-trak-udta-rmkn` is reads-more on the GPS pair (ExifTool prints 18 selectors); `heic-moov-udta-mvtg` prints the ten IFD0 selectors only; the raw-text `@xyz` prints both GPS selectors (the length-and-language form prints a latitude only).
+  - The `Spec.head` slot and `Parts.pre` were added to the test builders for outside boxes before the `meta`; the red walk test's own-meta `keys` depth is 1, not 2.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The architect marks `heic-xmp-outside-items` resolved (no entry remains) and decides whether the narrowed GPS and Exif questions stay open.
+  - Counted-but-unread kinds (CMT2, CMT4, MVTG, QuickTime GPS atoms) are the data SPEC-063 needs for the audit.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The `uuid` counting rule: Section 3 reads as "every uuid not located" but C2 forces direct `moov` children only, and the too-deep container had no rule. I decided both and listed them.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — A rule for how the test builders locate a box by type in a file whose item data holds `xmpmeta` text, and for artists of 3 characters or fewer (a TIFF string of 4 bytes with its NUL is inline, the builder stores it by offset).
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the walker and the comparator in one pass after the red shapes were recorded, and run the heavy `heic_metadata` binary less often (it takes about 160 s); target tests by name.
