@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 147831         # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 23
   branch: chore/spec-063-heic-audit-wiring
   pr: 111
   completed_at: 2026-12-18         # YYYY-MM-DD
-  notes: "tokens_total null: the verifier subagent has no usage counter; the orchestrator records it from the harness report. Approved at 0e8021d9 (the code tip; this handback commit is docs only)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Approved at 0e8021d9. Orchestrator recorded tokens_total 147,831 and duration 23 min (1,326,497 ms rounded up) from the final task-notification usage."
+  synced_at: 2026-12-18
 ---
 
 # HANDOFF-190: HEIC audit wiring, sniffed HEIC becomes a read kind with findings (SPEC-063) (verify, round 2)

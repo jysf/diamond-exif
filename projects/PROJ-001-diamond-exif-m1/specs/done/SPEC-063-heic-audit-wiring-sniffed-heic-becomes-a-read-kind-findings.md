@@ -6,19 +6,19 @@
 task:
   id: SPEC-063
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,31 @@ cost:
       duration_minutes: 21
       recorded_at: 2026-12-18
       notes: "Orchestrator recorded tokens_total 161,203 and duration 21 min (1,231,580 ms rounded up) from the final task-notification usage. P1 red is a text check on the model arm; heic-xmp-cut-to-40 and heic-xmp-garbage reasons worded from live ExifTool (Empty XMP)."
+    - cycle: verify
+      handoff: HANDOFF-190
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 147831
+      estimated_usd: null
+      duration_minutes: 23
+      recorded_at: 2026-12-18
+      notes: "Approved at 0e8021d9. Orchestrator recorded tokens_total 147,831 and duration 23 min (1,326,497 ms rounded up) from the final task-notification usage."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-18
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-020's orchestration cost at its close)."
   totals:
-    tokens_total: 547333
+    tokens_total: 695164
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 5
+shipped_at: 2026-12-18
 ---
 
 # SPEC-063: HEIC audit wiring: `Sniffed::Heic` becomes a read kind; findings, inventory, preview and writer refusal naming M1's read-only rule; renderers, CLI, fuzz seeds, README
@@ -179,8 +200,8 @@ The table is data (an array of `([u8; 4], Category)` rows in `category.rs`, like
 - [ ] **AC5 Counted boxes.** Each `UnreadMetadataBox` is one `Carrier` item and one finding whose category is `heic_box_category(box_type)`; the table matches the "Measured at design" rows (one test per row, plus the default); `heic-moov-udta-strings` gives exactly its 12 findings with the measured categories; `heic-moov-udta-loci` has a `Gps` finding.
 - [ ] **AC6 Never clean when anything is unread.** `failed_blocks` = `unread_items()` + `unread_boxes()` + (1 if the walk halted) + Exif blocks whose TIFF did not parse; `clean` is false whenever that is non-zero. Tested on a counted box, a capped 17th Exif item (`heic-exif-17-items-gps-last`: not clean, preview unreliable), a walker halt, and a clean `heic-exif-basic` (clean when nothing is unread and there are no issues).
 - [ ] **AC7 Read-only.** `strip()` of a HEIC returns `StripError::Unsupported { kind: ContainerKind::Heic }` for every `StripPolicy`, no bytes; `preview()` keeps every finding with `strippable()` false; JPEG, TIFF, PNG and WebP previews unchanged.
-- [ ] **AC8 CLI and renderers.** A HEIC with GPS exits with the findings code; `heic-exif-basic` without GPS is reported by its findings, not `unsupported`; a HEIC with only an unread box is `issues`; GIF is still `unsupported`; text, JSON and CSV golden/shape tests cover the HEIC kind; no new flag.
-- [ ] **AC9 Category presence.** `tests/audit_heic_oracle.rs`: for every HEIC fixture with a committed record, the audit has a GPS / Xmp / Icc finding iff ExifTool printed the GPS / XMP / ICC selector, except a pinned list where ExifTool reads more and the audit is **not clean** (the `meta`/`ilst`/`keys` location shapes, Canon `CMT2`/`CMT4` and the like); each pin names its fixture and selector, and an extra or missing pin fails the test. Every pre-existing HEIC divergence where we read more stays consistent. A perturbed record makes the replay name the fixture (shown red). The live variant is gated like its siblings (skips loudly without ExifTool).
+- [ ] **AC8 CLI and renderers.** A HEIC with GPS exits with the findings code; `heic-exif-basic` without GPS is reported by its findings, not `unsupported`; a HEIC with only an unread box is `unreadable` (exit 3), as a PNG or WebP with only a carrier is, since a counted box is a failed block (AC6); GIF is still `unsupported`; text, JSON and CSV golden/shape tests cover the HEIC kind; no new flag.
+- [ ] **AC9 Category presence.** `tests/audit_heic_oracle.rs`: for every HEIC fixture with a committed record, the audit has a GPS / Xmp / Icc finding iff ExifTool printed the GPS / XMP / ICC selector, except a pinned list where ExifTool reads more and the audit is **not clean** (the `meta`/`ilst`/`keys` location shapes, Canon `CMT2`/`CMT4` and the like); each pin names its fixture and selector, and an extra or missing pin fails the test. A second pinned list (`LOCATES_MORE`) names each input where the audit has the finding and ExifTool prints no selector (a raw `©xyz` outside any selector, unparsed XMP, an unvalidated ICC profile, the Exif shapes already in `KNOWN_DIVERGENCES`), with the same exactness. Every pre-existing HEIC divergence where we read more stays consistent. A perturbed record makes the replay name the fixture (shown red). The live variant is gated like its siblings (skips loudly without ExifTool).
 - [ ] **AC10 No panic.** `audit` and `audit_render` fuzz 60 s clean with the HEIC seeds.
 - [ ] **AC11 Gates.** `just lint`, `just lint-fuzz` (lockfile unchanged), `cargo fmt --check`, stable clippy, `just lint-no-allow`, `just forbid-unsafe`, `just doc`, `DIAMOND_EXIF_REQUIRE_ORACLE=1 just test` (0 `SKIP`), `just mutation-oracle`, `just oracle-record` idempotent (no record changes), `just fuzz-smoke audit`, `just fuzz-smoke audit_render`, `just validate`, `just cost-audit`.
 
@@ -211,31 +232,22 @@ The table is data (an array of `([u8; 4], Category)` rows in `category.rs`, like
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Name a fuzz model's independence as an acceptance criterion, not only a habit. The build's `audit_render` model took the HEIC region items from the audit under test (round 1, P1), which the PNG/WebP precedent never did; the handoff said "fuzz seeds" and the models' independence went unstated. Also write the oracle test's two directions (reads more, locates more) into AC9 at design: the builder needed a second pinned list the spec had not foreseen.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — The DEC-020 HEIC amendment got two wording fixes at ship (clause 6: an Exif item also takes its `meta` box; earlier, the builder's `uuid`-payload and length-0 wording). No template change. Signal for the STAGE-020 close: "a fuzz model must derive from the reader, never from the code under test" (N=1, lesson), and the existing "builder-decided gaps need an oracle check" gains an instance (the `LOCATES_MORE` list, re-derived by the verifier from a live run, N=3).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No fuzz model checks a counted box's payload bytes, only its length and order (round 2, N3); the renderer shows no region value, so this is a model gap, not a user-visible one. Small, recorded for the STAGE-020 close rather than a spec now. HEIC tag-level inventory parity stays a Non-Goal.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, `exif-audit` called every HEIC `unsupported`; now it reports a HEIC's GPS, camera, timestamp, XMP and ICC findings (the 113 committed HEIC fixtures and 225 seeds match ExifTool's category presence except 10 pinned files that are never reported clean), and refuses to strip it as read-only.
+
+## Changed at verify round 1
+
+- AC8 said a HEIC with only an unread box is `issues`; it is `unreadable` (exit 3), as for a PNG or WebP carrier, since a counted box is a failed block. Reworded at ship.
+- AC9 allowed only the reads-more direction; the oracle test also pins 19 inputs where the audit locates metadata ExifTool prints no selector for (`LOCATES_MORE`). Reworded at ship.
+- The `audit_render` fuzz model now derives HEIC region items from the reader, not the audit (fix round 1); three oracle pin reasons corrected against live ExifTool.
