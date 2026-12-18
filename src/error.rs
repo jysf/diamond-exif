@@ -31,6 +31,16 @@ pub enum Error {
         len: usize,
     },
 
+    /// An IFD's entry table ends 0 or 2 bytes before the end of the data, so
+    /// its 4-byte next-IFD word is not whole (SPEC-066, DEC-001). The IFD is
+    /// read and its chain ends there. Non-halting.
+    NextIfdPointerMissing {
+        /// Offset where the 4-byte word should start (the end of the table).
+        at: usize,
+        /// Bytes of the word present before the end of the data (0 or 2).
+        len: usize,
+    },
+
     /// The first two bytes were neither `II` nor `MM`, so this is not a TIFF
     /// container (TIFF 6.0 §2, "Image File Header").
     NotTiff {
@@ -617,6 +627,10 @@ impl fmt::Display for Error {
             Error::Truncated { at, len } => {
                 write!(f, "truncated input: needed {len} byte(s) at offset {at}")
             }
+            Error::NextIfdPointerMissing { at, len } => write!(
+                f,
+                "next-IFD pointer missing: {len} of its 4 byte(s) present at offset {at}, the data ends there"
+            ),
             Error::NotTiff { mark } => {
                 let (a, b) = (mark.first().copied(), mark.last().copied());
                 write!(
@@ -980,3 +994,16 @@ fn fourcc(code: &[u8; 4]) -> String {
 }
 
 impl core::error::Error for Error {}
+
+#[cfg(test)]
+mod tests {
+    use super::Error;
+
+    #[test]
+    fn next_ifd_pointer_missing_names_the_offset_and_the_bytes_present() {
+        let text = Error::NextIfdPointerMissing { at: 26, len: 2 }.to_string();
+        assert!(text.contains("next-IFD pointer"), "{text}");
+        assert!(text.contains("2 of its 4"), "{text}");
+        assert!(text.contains("offset 26"), "{text}");
+    }
+}

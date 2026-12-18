@@ -1158,17 +1158,38 @@ fn linear_time_guard() {
 #[test]
 fn failed_tiff_parses_cost_o1() {
     // PV2-1: 21,800 Exif items (about the most the walker's item records
-    // allow) over one 786 KB TIFF whose IFD0 table ends exactly at the end
-    // of the data. Every parse fails, and a parse that
-    // reads the 65,535 entries before the missing next-IFD pointer costs
-    // seconds (3 to 5 s measured); a failed parse is O(1).
-    let b = late_failing_tiff_items(21_800);
+    // allow) over one 786 KB TIFF whose IFD0 table is followed by 3 bytes of
+    // the next-IFD pointer (SPEC-066: 0 or 2 bytes are now read, 1 or 3 still
+    // fail). Every parse fails, and a parse that reads the 65,535 entries
+    // before the cut pointer costs seconds (3 to 5 s measured); a failed
+    // parse is O(1).
+    let b = pointer_cut_tiff_items(21_800, 3);
     timed("21,800 Exif items over a late-failing TIFF", || {
         let mut scratch = Vec::new();
         let m = read_with(&b.bytes, &mut scratch).expect("reads");
         assert_eq!(m.exif_blocks().len(), 21_800, "failed parses do not count");
         assert!(m.exif_blocks().iter().all(|b| b.container().is_err()));
         assert_eq!(m.unread_items(), 0);
+    });
+}
+
+#[test]
+fn pointerless_tiff_items_are_capped() {
+    // SPEC-066: the same 21,800 items over a TIFF whose IFD0 table ends at
+    // the end of the data (0 bytes of the pointer) now parse, so the cost
+    // bound is the block cap: 16 parsed blocks, the rest refused unread.
+    let b = pointer_cut_tiff_items(21_800, 0);
+    timed("21,800 Exif items over a pointerless TIFF", || {
+        let mut scratch = Vec::new();
+        let m = read_with(&b.bytes, &mut scratch).expect("reads");
+        let parsed = m
+            .exif_blocks()
+            .iter()
+            .filter(|b| b.container().is_ok())
+            .count();
+        assert_eq!(parsed, MAX_HEIC_EXIF_BLOCKS);
+        assert_eq!(m.exif_blocks().len(), MAX_HEIC_EXIF_BLOCKS);
+        assert_eq!(m.unread_items(), 21_800 - MAX_HEIC_EXIF_BLOCKS);
     });
 }
 

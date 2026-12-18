@@ -1127,20 +1127,180 @@ mod tests {
     }
 
     #[test]
-    fn ifd0_with_its_next_word_cut_off_is_still_fatal() {
-        // The entry table is complete; the file ends before the 4-byte next
-        // word. IFD0 is atomic, so this is `Err`, not a partial IFD0.
-        let mut data = Build::new(false, 8)
+    fn ifd0_with_one_or_three_next_word_bytes_is_still_fatal() {
+        // The entry table is complete; the file ends 1 or 3 bytes into the
+        // 4-byte next word. IFD0 is atomic, so this is `Err`, not a partial
+        // IFD0 (SPEC-066: only 0 or 2 trailing bytes are read).
+        for trailing in [1usize, 3] {
+            let mut data = Build::new(false, 8)
+                .ifd(8, &[(tags::IMAGE_WIDTH, TYPE_LONG, 1, 4)], 0)
+                .done();
+            data.truncate(data.len() - 4 + trailing);
+            assert!(matches!(
+                Container::parse(&data),
+                Err(Error::Truncated { .. })
+            ));
+            assert!(matches!(
+                Container::parse_strict(&data),
+                Err(Error::Truncated { .. })
+            ));
+        }
+    }
+
+    /// A TIFF whose last IFD is of `shape` and ends `trailing` bytes (0, 2, 1
+    /// or 3) into its next-IFD word, at the end of the data. Returns the data,
+    /// the index the short IFD has among the recorded ones and its offset.
+    fn ending_at_the_data_end(big: bool, shape: IfdKind, trailing: usize) -> (Vec<u8>, usize, u32) {
+        let entry = (tags::IMAGE_WIDTH, TYPE_LONG, 1, 4);
+        let (b, index) = match shape {
+            IfdKind::Ifd0 => (Build::new(big, 8).ifd(8, &[entry], 0), 0),
+            IfdKind::Exif => (
+                Build::new(big, 8)
+                    .ifd(8, &[(tags::EXIF_IFD, TYPE_LONG, 1, 200)], 0)
+                    .ifd(200, &[entry], 0),
+                1,
+            ),
+            _ => (
+                Build::new(big, 8)
+                    .ifd(8, &[entry], 200)
+                    .ifd(200, &[entry], 0),
+                1,
+            ),
+        };
+        let mut data = b.done();
+        data.truncate(data.len() - 4 + trailing);
+        let offset = if index == 0 { 8 } else { 200 };
+        (data, index, offset)
+    }
+
+    #[test]
+    fn a_table_ending_at_the_data_end_is_read_and_flagged() {
+        for big in [false, true] {
+            for shape in [IfdKind::Ifd0, IfdKind::Exif, IfdKind::Ifd1] {
+                for trailing in [0usize, 2] {
+                    let (data, index, offset) = ending_at_the_data_end(big, shape, trailing);
+                    let c = Container::parse(&data).unwrap();
+                    let ifd = &c.ifds()[index];
+                    assert_eq!(ifd.offset(), offset);
+                    assert_eq!(ifd.entries().len(), 1);
+                    assert_eq!(ifd.next(), 0);
+                    // Ranges: the bytes actually present, no next word.
+                    let start = offset as usize;
+                    assert_eq!(ifd.table_range(), Some(start..data.len()));
+                    assert_eq!(ifd.next_at(), None);
+                    // The one issue, naming the end of the table.
+                    assert_eq!(c.issues().len(), 1, "{big} {shape:?} {trailing}");
+                    let issue = &c.issues()[0];
+                    assert_eq!(
+                        issue.error(),
+                        &Error::NextIfdPointerMissing {
+                            at: start + 2 + 12,
+                            len: trailing
+                        }
+                    );
+                    assert_eq!(issue.link(), Link::Next);
+                    assert_eq!(issue.from_ifd(), index);
+                    assert_eq!(issue.offset(), None);
+                    // Strict and clean.
+                    assert!(!c.is_clean());
+                    assert!(matches!(
+                        Container::parse_strict(&data),
+                        Err(Error::NextIfdPointerMissing { .. })
+                    ));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_normal_ifd_keeps_its_ranges() {
+        let data = Build::new(false, 8)
             .ifd(8, &[(tags::IMAGE_WIDTH, TYPE_LONG, 1, 4)], 0)
             .done();
-        data.truncate(data.len() - 4);
+        let c = Container::parse(&data).unwrap();
+        let ifd = &c.ifds()[0];
+        assert_eq!(ifd.table_range(), Some(8..data.len()));
+        assert_eq!(ifd.next_at(), Some(data.len() - 4));
+        assert!(c.is_clean());
+    }
+
+    #[test]
+    fn one_or_three_trailing_bytes_still_fail() {
+        for big in [false, true] {
+            for trailing in [1usize, 3] {
+                // IFD0: fatal.
+                let (data, _, _) = ending_at_the_data_end(big, IfdKind::Ifd0, trailing);
+                assert!(matches!(
+                    Container::parse(&data),
+                    Err(Error::Truncated { .. })
+                ));
+                // Any other IFD: omitted whole, with a `Truncated` issue.
+                for shape in [IfdKind::Exif, IfdKind::Ifd1] {
+                    let (data, _, offset) = ending_at_the_data_end(big, shape, trailing);
+                    let c = Container::parse(&data).unwrap();
+                    assert_eq!(c.ifds().len(), 1);
+                    assert_eq!(c.issues().len(), 1);
+                    assert!(matches!(c.issues()[0].error(), Error::Truncated { .. }));
+                    assert_eq!(c.issues()[0].offset(), Some(offset));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn four_trailing_bytes_read_the_word_as_before() {
+        let (data, _, _) = ending_at_the_data_end(false, IfdKind::Ifd0, 4);
+        let c = Container::parse(&data).unwrap();
+        assert!(c.is_clean());
+        assert_eq!(c.ifds()[0].next_at(), Some(data.len() - 4));
+    }
+
+    #[test]
+    fn a_missing_next_word_does_not_halt_the_walk() {
+        // IFD0 has an Exif pointer and ends at the data end with 0 bytes of
+        // its next word: the Exif IFD (at 100, before IFD0, so inside the
+        // data) must still be followed.
+        let mut b = Build::new(false, 200)
+            .ifd(100, &[(tags::IMAGE_LENGTH, TYPE_LONG, 1, 2)], 0)
+            .ifd(
+                200,
+                &[
+                    (tags::IMAGE_WIDTH, TYPE_LONG, 1, 4),
+                    (tags::EXIF_IFD, TYPE_LONG, 1, 100),
+                ],
+                0,
+            );
+        b.out.truncate(b.out.len() - 4);
+        let data = b.done();
+        let c = Container::parse(&data).unwrap();
+        assert_eq!(c.ifds().len(), 2);
+        assert_eq!(c.ifds()[1].kind(), IfdKind::Exif);
+        assert_eq!(c.ifds()[1].offset(), 100);
+        assert_eq!(c.issues().len(), 1);
         assert!(matches!(
-            Container::parse(&data),
-            Err(Error::Truncated { .. })
+            c.issues()[0].error(),
+            Error::NextIfdPointerMissing { len: 0, .. }
         ));
+        assert_eq!(c.issues()[0].from_ifd(), 0);
+    }
+
+    #[test]
+    fn a_two_byte_word_is_never_followed() {
+        // The 2 bytes, read as a number, name offset 8 (IFD0 itself, then an
+        // earlier IFD in the general case): they must never be followed.
+        let mut data = Build::new(false, 100)
+            .ifd(8, &[(tags::IMAGE_LENGTH, TYPE_LONG, 1, 2)], 0)
+            .ifd(100, &[(tags::IMAGE_WIDTH, TYPE_LONG, 1, 4)], 0)
+            .done();
+        data.truncate(data.len() - 2);
+        data[100 + 2 + 12..].copy_from_slice(&8u16.to_le_bytes());
+        let c = Container::parse(&data).unwrap();
+        assert_eq!(c.ifds().len(), 1);
+        assert_eq!(c.ifds()[0].next(), 0);
+        assert_eq!(c.issues().len(), 1);
         assert!(matches!(
-            Container::parse_strict(&data),
-            Err(Error::Truncated { .. })
+            c.issues()[0].error(),
+            Error::NextIfdPointerMissing { len: 2, .. }
         ));
     }
 
@@ -1447,17 +1607,20 @@ mod tests {
 
     #[test]
     fn a_bad_subifd_is_omitted_atomically() {
-        // The sub-IFD's entry table is complete but the file ends before its
-        // next-word: the IFD is omitted whole, never partially included.
-        let mut data = Build::new(false, 8)
-            .ifd(8, &[(tags::SUB_IFDS, TYPE_LONG, 1, 200)], 0)
-            .ifd(200, &[(tags::IMAGE_WIDTH, TYPE_LONG, 1, 5)], 0)
-            .done();
-        data.truncate(data.len() - 4);
-        let c = Container::parse(&data).unwrap();
-        assert_eq!(c.ifds().len(), 1);
-        assert_eq!(c.issues().len(), 1);
-        assert!(matches!(c.issues()[0].error(), Error::Truncated { .. }));
+        // The sub-IFD's entry table is complete but the file ends 1 or 3 bytes
+        // into its next-word (0 and 2 are read since SPEC-066): the IFD is
+        // omitted whole, never partially included.
+        for cut in [1usize, 3] {
+            let mut data = Build::new(false, 8)
+                .ifd(8, &[(tags::SUB_IFDS, TYPE_LONG, 1, 200)], 0)
+                .ifd(200, &[(tags::IMAGE_WIDTH, TYPE_LONG, 1, 5)], 0)
+                .done();
+            data.truncate(data.len() - cut);
+            let c = Container::parse(&data).unwrap();
+            assert_eq!(c.ifds().len(), 1);
+            assert_eq!(c.issues().len(), 1);
+            assert!(matches!(c.issues()[0].error(), Error::Truncated { .. }));
+        }
     }
 
     #[test]
@@ -1876,6 +2039,7 @@ mod tests {
                 Error::TooManyExifBlocks { .. } => 67,
                 Error::NonstandardIlocFieldSize { .. } => 68,
                 Error::UnreadMetadataBox { .. } => 69,
+                Error::NextIfdPointerMissing { .. } => 70,
             }
         }
         let indices: Vec<usize> = errors.iter().map(index).collect();
