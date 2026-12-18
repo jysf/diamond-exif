@@ -6,19 +6,19 @@
 task:
   id: SPEC-063
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 71
       recorded_at: 2026-12-17
       notes: "Orchestrator recorded tokens_total 167,748 and duration 71 min (4,250,677 ms rounded up) from the final task-notification usage. Two deviations: AC8 unread-box-only is unreadable not issues; AC1-AC7 tests live in tests/audit_heic.rs"
+    - cycle: verify
+      handoff: HANDOFF-188
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 218382
+      estimated_usd: null
+      duration_minutes: 30
+      recorded_at: 2026-12-18
+      notes: "Verified at 538e71ee. Orchestrator recorded tokens_total 218,382 and duration 30 min (1,742,485 ms rounded up) from the final task-notification usage. Punch list: 3 S."
   totals:
-    tokens_total: 167748
+    tokens_total: 386130
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-063: HEIC audit wiring: `Sniffed::Heic` becomes a read kind; findings, inventory, preview and writer refusal naming M1's read-only rule; renderers, CLI, fuzz seeds, README
