@@ -489,9 +489,12 @@ impl MetaSpec {
     }
 }
 
-/// A whole file: the `meta` boxes, then one `mdat` of the payloads, then `tail`.
+/// A whole file: `head`, the `meta` boxes, then one `mdat` of the payloads, then
+/// `tail`.
 #[derive(Clone, Debug)]
 pub struct Spec {
+    /// Boxes between the `ftyp` and the first `meta` (SPEC-067: a `moov`).
+    pub head: Vec<u8>,
     pub metas: Vec<MetaSpec>,
     pub payloads: Vec<Vec<u8>>,
     pub tail: Vec<u8>,
@@ -665,6 +668,7 @@ impl Spec {
     /// The base file: item 1, a fake `hvc1`.
     pub fn new() -> Spec {
         Spec {
+            head: Vec::new(),
             metas: vec![MetaSpec::base()],
             payloads: vec![hvc1_bytes()],
             tail: Vec::new(),
@@ -719,7 +723,7 @@ impl Spec {
         let ftyp = h::heic_ftyp();
         let zero = |_: &At| 0u64;
         let sized: usize = self.metas.iter().map(|m| meta_box(m, &zero).0.len()).sum();
-        let data_start = ftyp.len() + sized + 8;
+        let data_start = ftyp.len() + self.head.len() + sized + 8;
         let mut payload_at = Vec::new();
         let mut p = data_start;
         for pl in &self.payloads {
@@ -738,6 +742,7 @@ impl Spec {
             }
         };
         let mut bytes = ftyp;
+        bytes.extend_from_slice(&self.head);
         let mut layout = Layout {
             metas: Vec::new(),
             payload_at: payload_at.clone(),

@@ -364,6 +364,8 @@ pub struct Parts {
     pub extra: Vec<Vec<u8>>,
     pub iloc: IlocFn,
     pub meta_after_mdat: bool,
+    /// Boxes between the `ftyp` and the `meta` (SPEC-067: a `moov` before it).
+    pub pre: Vec<u8>,
     pub wrap_meta_in_free: bool,
     pub meta_large: bool,
     /// A size to declare for the `meta` box instead of the real one.
@@ -424,6 +426,7 @@ impl Parts {
             extra: Vec::new(),
             iloc: Box::new(default_iloc),
             meta_after_mdat: false,
+            pre: Vec::new(),
             wrap_meta_in_free: false,
             meta_large: false,
             meta_declared: None,
@@ -495,7 +498,7 @@ impl Parts {
             eof: 0,
         };
         let meta_len = self.meta_box(&zero).len() as u64;
-        let ftyp_len = self.ftyp.len() as u64;
+        let ftyp_len = (self.ftyp.len() + self.pre.len()) as u64;
         let mdat_len = self.mdat_box().len() as u64;
         let mdat_at = if self.meta_after_mdat {
             ftyp_len
@@ -516,6 +519,7 @@ impl Parts {
         let meta = self.meta_box(&o);
         let mdat = self.mdat_box();
         let mut v = self.ftyp.clone();
+        v.extend_from_slice(&self.pre);
         if self.meta_after_mdat {
             v.extend_from_slice(&mdat);
             v.extend_from_slice(&meta);
@@ -1282,6 +1286,154 @@ pub fn iref_child_truncated() -> Vec<u8> {
     p.build()
 }
 
+// ── Metadata outside the items (SPEC-067) ────────────────────────────────
+
+/// The UUID of an XMP packet in a top-level `uuid` box
+/// (BE7ACFCB-97A9-42E8-9C71-999491E3AFAC).
+pub const XMP_UUID: [u8; 16] = [
+    0xBE, 0x7A, 0xCF, 0xCB, 0x97, 0xA9, 0x42, 0xE8, 0x9C, 0x71, 0x99, 0x94, 0x91, 0xE3, 0xAF, 0xAC,
+];
+/// Canon's `CMT1` to `CMT4` container (85C0B687-820F-11E0-8111-F4CE462B6A48).
+pub const CANON_UUID: [u8; 16] = [
+    0x85, 0xC0, 0xB6, 0x87, 0x82, 0x0F, 0x11, 0xE0, 0x81, 0x11, 0xF4, 0xCE, 0x46, 0x2B, 0x6A, 0x48,
+];
+/// The SphericalVideoXML UUID (FFCC8263-F855-4A93-8814-587A02521FDD).
+pub const SPHERICAL_UUID: [u8; 16] = [
+    0xFF, 0xCC, 0x82, 0x63, 0xF8, 0x55, 0x4A, 0x93, 0x88, 0x14, 0x58, 0x7A, 0x02, 0x52, 0x1F, 0xDD,
+];
+
+/// A box over `children` laid end to end.
+pub fn container(ty: &[u8; 4], children: &[Vec<u8>]) -> Vec<u8> {
+    bx(ty, &children.concat())
+}
+
+/// A little-endian TIFF whose IFD0 holds one entry, `Artist` (a string of at
+/// least 4 bytes with its NUL, stored by offset).
+pub fn artist_tiff(artist: &str) -> Vec<u8> {
+    let mut t = b"II*\0".to_vec();
+    t.extend_from_slice(&8u32.to_le_bytes());
+    t.extend_from_slice(&1u16.to_le_bytes());
+    t.extend_from_slice(&0x013Bu16.to_le_bytes());
+    t.extend_from_slice(&2u16.to_le_bytes());
+    t.extend_from_slice(&(artist.len() as u32 + 1).to_le_bytes());
+    t.extend_from_slice(&26u32.to_le_bytes());
+    t.extend_from_slice(&0u32.to_le_bytes());
+    t.extend_from_slice(artist.as_bytes());
+    t.push(0);
+    t
+}
+
+/// An XMP packet with `xmp:CreatorTool` `tool`.
+pub fn xmp_packet(tool: &str) -> Vec<u8> {
+    format!(
+        "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\
+         <x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF \
+         xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
+         <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">\
+         <xmp:CreatorTool>{tool}</xmp:CreatorTool></rdf:Description></rdf:RDF>\
+         </x:xmpmeta><?xpacket end=\"w\"?>"
+    )
+    .into_bytes()
+}
+
+/// A Canon `uuid` over `(type, payload)` children.
+pub fn canon_uuid(children: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let body: Vec<Vec<u8>> = children.iter().map(|(t, p)| bx(t, p)).collect();
+    uuid(&CANON_UUID, &body.concat())
+}
+
+/// An `mvhd`-style header box (`mvhd`, `tkhd` or `mdhd`) of `version` with
+/// these creation and modification times, then 12 bytes of filler.
+pub fn dated(ty: &[u8; 4], version: u8, create: u64, modify: u64) -> Vec<u8> {
+    let mut p = vec![version, 0, 0, 0];
+    if version == 1 {
+        p.extend_from_slice(&create.to_be_bytes());
+        p.extend_from_slice(&modify.to_be_bytes());
+    } else {
+        p.extend_from_slice(&(create as u32).to_be_bytes());
+        p.extend_from_slice(&(modify as u32).to_be_bytes());
+    }
+    p.extend_from_slice(&[0; 12]);
+    bx(ty, &p)
+}
+
+/// A plain (not full) `meta` box over `children`.
+pub fn plain_meta(children: &[Vec<u8>]) -> Vec<u8> {
+    bx(b"meta", &children.concat())
+}
+
+/// A `udta` holding a `©xyz` box: the leaf of the depth-limit shapes.
+pub fn udta_gps_for_depth() -> Vec<u8> {
+    container(b"udta", &[bx(b"\xa9xyz", b"gps")])
+}
+
+/// A file of `ftyp`, `pre`, a `meta` that holds only an `hvc1` item, `mdat`,
+/// then `tail`. `pre` and `tail` are whole boxes (the places a `moov`, a
+/// `uuid` or a `udta` goes).
+pub fn bare(pre: &[Vec<u8>], tail: &[Vec<u8>]) -> Vec<u8> {
+    let mut p = Parts::new();
+    p.iinf = iinf(0, 1, &[infe(2, 1, b"hvc1", "", None)]);
+    p.iref = Vec::new();
+    p.iloc = Box::new(|o| iloc(0, Sizes::new(4, 4, 0, 0), &[loc(1, o.hvc1, HVC1_LEN)]));
+    p.pre = pre.concat();
+    p.tail = tail.concat();
+    p.build()
+}
+
+/// SPEC-067 seed: TIFFs in a `moov/udta/RMKN` and in Canon's `CMT1`.
+pub fn outside_tiff_file() -> Vec<u8> {
+    let udta = container(b"udta", &[bx(b"RMKN", &artist_tiff("InRmkn"))]);
+    let canon = canon_uuid(&[(b"CMT1", artist_tiff("InCmt1"))]);
+    bare(&[], &[container(b"moov", &[udta, canon])])
+}
+
+/// SPEC-067 seed: XMP in a top-level `uuid` and in `moov/udta/XMP_`.
+pub fn outside_xmp_file() -> Vec<u8> {
+    let top = uuid(&XMP_UUID, &xmp_packet("UuidTool"));
+    let udta = container(b"udta", &[bx(b"XMP_", &xmp_packet("UdtaTool"))]);
+    bare(&[top], &[container(b"moov", &[udta])])
+}
+
+/// SPEC-067 seed: `udta` children that are counted, not read (`©mak`, `©mod`).
+pub fn outside_udta_counted_file() -> Vec<u8> {
+    let udta = container(
+        b"udta",
+        &[
+            bx(b"\xa9mak", b"\0\x04\x15\xc7Acme"),
+            bx(b"\xa9mod", b"\0\x05\x15\xc7Model"),
+        ],
+    );
+    bare(&[], &[container(b"moov", &[udta])])
+}
+
+/// SPEC-067 seed: a `keys` and an `ilst` inside the HEIC's own `meta`.
+pub fn outside_keys_ilst_file() -> Vec<u8> {
+    let key = b"com.apple.quicktime.make";
+    let mut keys = 1u32.to_be_bytes().to_vec();
+    keys.extend_from_slice(&((key.len() + 8) as u32).to_be_bytes());
+    keys.extend_from_slice(b"mdta");
+    keys.extend_from_slice(key);
+    let mut data = 1u32.to_be_bytes().to_vec();
+    data.extend_from_slice(&0u32.to_be_bytes());
+    data.extend_from_slice(b"Acme");
+    let ilst = bx(b"ilst", &bx(&1u32.to_be_bytes(), &bx(b"data", &data)));
+    let mut p = Parts::new();
+    p.extra = vec![full_box(b"keys", 0, &keys), ilst];
+    p.build()
+}
+
+/// SPEC-067 seed: a `moov` with a dated `mvhd` and a dated `trak/tkhd`.
+pub fn outside_dated_mvhd_file() -> Vec<u8> {
+    let trak = container(b"trak", &[dated(b"tkhd", 1, 3_700_000_000, 0)]);
+    bare(
+        &[],
+        &[container(
+            b"moov",
+            &[dated(b"mvhd", 0, 3_700_000_000, 3_700_000_000), trak],
+        )],
+    )
+}
+
 /// Every shape with its seed name: the real files, `minimal` and one entry
 /// per row of the SPEC-060 measured table (plus the header edge cases).
 pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
@@ -1358,5 +1510,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("largesize-below-16", largesize_below_16()),
         ("size-zero-in-ipco", size_zero_in_ipco()),
         ("iref-child-truncated", iref_child_truncated()),
+        // SPEC-067: metadata outside the items.
+        ("outside-tiff", outside_tiff_file()),
+        ("outside-xmp", outside_xmp_file()),
+        ("outside-udta-counted", outside_udta_counted_file()),
+        ("outside-keys-ilst", outside_keys_ilst_file()),
+        ("outside-dated-mvhd", outside_dated_mvhd_file()),
     ]
 }

@@ -594,6 +594,19 @@ pub enum Error {
         /// (`heic::metadata::MAX_HEIC_EXIF_BLOCKS`).
         cap: usize,
     },
+
+    /// A box outside the HEIC items that carries metadata this reader counts
+    /// and does not read (SPEC-067, DEC-026): a `udta` child such as `©xyz`,
+    /// a `meta` under `moov`, `meco` or `moof`, a `uuid` of `moov` that is not
+    /// located, an `ilst` in the HEIC's own `meta`, an `mvhd`, `tkhd` or
+    /// `mdhd` with a non-zero date, or a top-level `IDIT`. Non-halting. The
+    /// count is `heic::metadata::HeicMetadata::unread_boxes`.
+    UnreadMetadataBox {
+        /// The box's four type bytes.
+        box_type: [u8; 4],
+        /// Input offset of the box.
+        offset: usize,
+    },
 }
 
 impl fmt::Display for Error {
@@ -941,6 +954,11 @@ impl fmt::Display for Error {
             Error::TooManyExifBlocks { item_id, cap } => write!(
                 f,
                 "Exif item {item_id} was not read: {cap} Exif blocks have already parsed"
+            ),
+            Error::UnreadMetadataBox { box_type, offset } => write!(
+                f,
+                "metadata box {} at offset {offset} is present but not read",
+                fourcc(box_type)
             ),
         }
     }

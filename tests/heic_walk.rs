@@ -1962,3 +1962,236 @@ fn parse_strict_ok_iff_clean() {
     // The set exercises both outcomes.
     assert!(clean >= 5 && dirty >= 20, "{clean} clean, {dirty} dirty");
 }
+
+// ── SPEC-067: the outside walk (DEC-025 amendment of 2026-12-17) ───────────
+
+/// `(type, depth, parent's type)` of every box, in file order.
+type Row = ([u8; 4], u8, Option<[u8; 4]>);
+
+fn out_tree(h: &Heic<'_>) -> Vec<Row> {
+    h.boxes()
+        .iter()
+        .map(|b| {
+            let parent = b.parent().and_then(|p| h.boxes().get(p));
+            (b.box_type(), b.depth(), parent.map(IsoBox::box_type))
+        })
+        .collect()
+}
+
+/// The rows of every box that is not part of the minimal item model, so the
+/// outside boxes can be read on their own.
+fn outside_rows(h: &Heic<'_>) -> Vec<Row> {
+    let mut out = Vec::new();
+    let mut inside_outside = false;
+    for row in out_tree(h) {
+        if row.1 == 0 {
+            inside_outside = matches!(&row.0, b"moov" | b"meco" | b"moof");
+        }
+        if inside_outside {
+            out.push(row);
+        }
+    }
+    out
+}
+
+#[test]
+fn the_outside_walk_records_moov_meco_moof_and_their_metadata_children() {
+    let ilst = s::bx(b"ilst", &s::bx(b"\xa9xyz", b"data"));
+    let full_meta = |kids: &[Vec<u8>]| s::meta(kids);
+    let moov = s::container(
+        b"moov",
+        &[
+            s::dated(b"mvhd", 0, 0, 0),
+            s::container(
+                b"trak",
+                &[
+                    s::dated(b"tkhd", 0, 0, 0),
+                    s::container(
+                        b"mdia",
+                        &[
+                            s::dated(b"mdhd", 0, 0, 0),
+                            s::container(
+                                b"minf",
+                                &[s::container(b"udta", &[s::bx(b"\xa9xyz", b"gps")])],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            s::container(b"udta", &[full_meta(&[ilst.clone()])]),
+            s::plain_meta(&[ilst.clone()]),
+            s::container(b"meco", &[full_meta(&[ilst.clone()])]),
+        ],
+    );
+    let meco = s::container(b"meco", &[full_meta(&[ilst.clone()])]);
+    let moof = s::container(b"moof", &[full_meta(&[ilst])]);
+    let d = s::bare(&[], &[moov, meco, moof]);
+    let h = walk(&d);
+    let t = |ty: &[u8; 4], depth: u8, parent: Option<&[u8; 4]>| (*ty, depth, parent.copied());
+    let want: Vec<Row> = vec![
+        t(b"moov", 0, None),
+        t(b"mvhd", 1, Some(b"moov")),
+        t(b"trak", 1, Some(b"moov")),
+        t(b"tkhd", 2, Some(b"trak")),
+        t(b"mdia", 2, Some(b"trak")),
+        t(b"mdhd", 3, Some(b"mdia")),
+        t(b"minf", 3, Some(b"mdia")),
+        t(b"udta", 4, Some(b"minf")),
+        t(b"\xa9xyz", 5, Some(b"udta")),
+        t(b"udta", 1, Some(b"moov")),
+        t(b"meta", 2, Some(b"udta")),
+        t(b"ilst", 3, Some(b"meta")),
+        // A plain `meta`: its children start right after the header.
+        t(b"meta", 1, Some(b"moov")),
+        t(b"ilst", 2, Some(b"meta")),
+        t(b"meco", 1, Some(b"moov")),
+        t(b"meta", 2, Some(b"meco")),
+        t(b"ilst", 3, Some(b"meta")),
+        t(b"meco", 0, None),
+        t(b"meta", 1, Some(b"meco")),
+        t(b"ilst", 2, Some(b"meta")),
+        t(b"moof", 0, None),
+        t(b"meta", 1, Some(b"moof")),
+        t(b"ilst", 2, Some(b"meta")),
+    ];
+    assert_eq!(outside_rows(&h), want);
+    assert!(h.is_clean(), "{:?}", h.issues());
+    // The kinds, and file order with the nesting the walker reports.
+    let kinds: Vec<BoxKind> = h.boxes().iter().map(IsoBox::kind).collect();
+    assert!(kinds.contains(&BoxKind::Moov) && kinds.contains(&BoxKind::Moof));
+    assert!(kinds.contains(&BoxKind::Meco) && kinds.contains(&BoxKind::Udta));
+    assert!(kinds.contains(&BoxKind::Ilst) && kinds.contains(&BoxKind::Trak));
+    assert!(kinds.contains(&BoxKind::Mdia) && kinds.contains(&BoxKind::Minf));
+    // The HEIC's own `meta` records its `keys` and `ilst` children too.
+    let mut p = s::Parts::new();
+    p.extra = vec![s::full_box(b"keys", 0, &[0; 4]), s::bx(b"ilst", &[])];
+    let d = p.build();
+    let h = walk(&d);
+    let keys = nth(&h, b"keys", 0);
+    let ilst = nth(&h, b"ilst", 0);
+    assert_eq!((keys.depth(), keys.kind()), (2, BoxKind::Keys));
+    assert_eq!((ilst.depth(), ilst.kind()), (2, BoxKind::Ilst));
+    assert!(h.is_clean(), "{:?}", h.issues());
+}
+
+#[test]
+fn the_outside_walk_stops_at_depth_six() {
+    // moov/trak/mdia/minf/udta/meta/ilst is the deepest chain: the `ilst` is at
+    // depth 6. A `meco` chain deeper than that is recorded and not entered.
+    let ilst = s::bx(b"ilst", &[]);
+    let deep = s::container(
+        b"moov",
+        &[s::container(
+            b"trak",
+            &[s::container(
+                b"mdia",
+                &[s::container(
+                    b"minf",
+                    &[s::container(b"udta", &[s::meta(&[ilst])])],
+                )],
+            )],
+        )],
+    );
+    let d = s::bare(&[], &[deep]);
+    let h = walk(&d);
+    assert_eq!(h.boxes().iter().map(IsoBox::depth).max(), Some(6));
+    // moov/meco x7: the sixth `meco` is at depth 6, and the seventh (its child,
+    // at depth 7) is never recorded.
+    let mut chain = s::bx(b"free", b"inner");
+    for _ in 0..7 {
+        chain = s::container(b"meco", &[chain]);
+    }
+    let d = s::bare(&[], &[s::container(b"moov", &[chain])]);
+    let h = walk(&d);
+    let max = h.boxes().iter().map(IsoBox::depth).max();
+    assert_eq!(max, Some(6), "the walk stops at depth 6");
+    assert!(h.is_clean(), "{:?}", h.issues());
+}
+
+#[test]
+fn a_malformed_box_in_the_outside_walk_is_an_issue_and_the_file_is_read() {
+    // A `udta` child that claims more bytes than its parent has: the usual
+    // per-box issue, and the rest of the file (a later `moov` child, the item
+    // model and a later top-level box) is still walked.
+    let bad = s::sized(b"\xa9xyz", 4096, b"short");
+    let udta = s::container(b"udta", &[bad]);
+    let after = s::dated(b"mvhd", 0, 0, 0);
+    let moov = s::container(b"moov", &[udta, after]);
+    let d = s::bare(&[], &[moov, s::bx(b"free", b"tail")]);
+    let h = walk(&d);
+    let moov_at = nth(&h, b"moov", 0).offset();
+    let udta_at = nth(&h, b"udta", 0).offset();
+    let bad_at = udta_at + 8;
+    assert_eq!(
+        errors(&h),
+        [Error::Truncated {
+            at: bad_at,
+            len: 4096
+        }]
+    );
+    assert!(h.issues().iter().all(|i| i.offset() >= moov_at));
+    // The `mvhd` after the broken `udta` and the `free` after the `moov` are
+    // read: the damage ended that container only.
+    assert!(types(&h).contains(b"mvhd"));
+    assert!(types(&h).contains(b"free"));
+    assert_eq!(h.metas().len(), 1, "the item model is read");
+    // A box too small for its own header, in a plain `meta` under `moov`.
+    let small = s::sized(b"ilst", 4, b"");
+    let moov = s::container(b"moov", &[s::plain_meta(&[small, s::bx(b"free", b"x")])]);
+    let d = s::bare(&[], &[moov]);
+    let h = walk(&d);
+    assert!(matches!(
+        errors(&h).as_slice(),
+        [Error::BadBoxSize { box_type, size: 4, .. }] if box_type == b"ilst"
+    ));
+    // Truncated mid-`moov`: no panic, an issue, and the box that was framed.
+    let moov = s::container(b"moov", &[s::dated(b"mvhd", 0, 0, 0)]);
+    let d = s::bare(&[], &[moov]);
+    for cut in 1..d.len() {
+        let _ = Heic::parse(&d[..cut]);
+    }
+}
+
+#[test]
+fn uuid_free_and_unknown_boxes_in_the_outside_walk_are_not_entered() {
+    let inner = s::bx(b"udta", &s::bx(b"\xa9xyz", b"never walked"));
+    let moov = s::container(
+        b"moov",
+        &[
+            // A `uuid` of the Canon kind and one of another kind.
+            s::canon_uuid(&[(b"CMT1", s::artist_tiff("canon"))]),
+            s::uuid(&s::USERTYPE, &inner),
+            s::bx(b"free", &inner),
+            s::bx(b"skip", &inner),
+            s::bx(b"wide", &inner),
+            s::bx(b"mdat", &inner),
+            s::bx(b"gps ", &inner),
+        ],
+    );
+    let top_uuid = s::uuid(&s::XMP_UUID, &inner);
+    let d = s::bare(&[top_uuid], &[moov]);
+    let h = walk(&d);
+    assert!(h.is_clean(), "{:?}", h.issues());
+    let rows = out_tree(&h);
+    // Each of them is recorded under `moov` at depth 1, and nothing is below.
+    for ty in [b"uuid", b"free", b"skip", b"wide", b"gps "] {
+        assert!(
+            rows.iter()
+                .any(|r| &r.0 == ty && r.1 == 1 && r.2 == Some(*b"moov")),
+            "{}",
+            String::from_utf8_lossy(ty) // lossy-ok: not ExifTool output
+        );
+    }
+    assert!(
+        !types(&h).contains(b"CMT1"),
+        "a uuid's payload is read in place, not walked"
+    );
+    assert!(
+        !types(&h).contains(b"udta"),
+        "nothing inside them is entered"
+    );
+    assert!(!types(&h).contains(b"\xa9xyz"));
+    // The box list stays in file order with strictly rising offsets.
+    let offsets: Vec<usize> = h.boxes().iter().map(IsoBox::offset).collect();
+    assert!(offsets.windows(2).all(|w| w[0] < w[1]));
+}

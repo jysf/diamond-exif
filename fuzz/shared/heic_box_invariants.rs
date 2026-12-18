@@ -1097,7 +1097,9 @@ mod heic_box_invariants {
                 ));
             }
             for (b, w) in m.exif_blocks().iter().zip(&want.blocks) {
-                if (b.meta(), b.item_id(), b.tiff(), b.joined()) != (w.0, w.1, &w.2[..], w.3) {
+                if (b.meta(), b.item_id(), b.tiff(), b.joined())
+                    != (Some(w.0), Some(w.1), &w.2[..], w.3)
+                {
                     return Err(format!("block of item {} differs", w.1));
                 }
                 if b.joined() == b.tiff_at().is_some() {

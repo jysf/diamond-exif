@@ -90,6 +90,24 @@ pub enum BoxKind {
     Free,
     /// `uuid`, an extension box with a 16-byte user type.
     Uuid,
+    /// `moov`, the QuickTime movie box (SPEC-067: walked for metadata).
+    Moov,
+    /// `moof`, a movie fragment (SPEC-067).
+    Moof,
+    /// `meco`, an additional metadata container (SPEC-067).
+    Meco,
+    /// `trak`, a track (SPEC-067).
+    Trak,
+    /// `mdia`, a track's media box (SPEC-067).
+    Mdia,
+    /// `minf`, a track's media information box (SPEC-067).
+    Minf,
+    /// `udta`, QuickTime user data (SPEC-067).
+    Udta,
+    /// `ilst`, a metadata item list (SPEC-067).
+    Ilst,
+    /// `keys`, a metadata key table (SPEC-067).
+    Keys,
     /// Any other box.
     Other,
 }
@@ -112,6 +130,15 @@ pub(crate) fn kind_of(ty: [u8; 4]) -> BoxKind {
         b"mdat" => BoxKind::Mdat,
         b"free" | b"skip" => BoxKind::Free,
         b"uuid" => BoxKind::Uuid,
+        b"moov" => BoxKind::Moov,
+        b"moof" => BoxKind::Moof,
+        b"meco" => BoxKind::Meco,
+        b"trak" => BoxKind::Trak,
+        b"mdia" => BoxKind::Mdia,
+        b"minf" => BoxKind::Minf,
+        b"udta" => BoxKind::Udta,
+        b"ilst" => BoxKind::Ilst,
+        b"keys" => BoxKind::Keys,
         _ => BoxKind::Other,
     }
 }
