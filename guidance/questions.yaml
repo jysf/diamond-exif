@@ -2007,3 +2007,210 @@ questions:
       harness model (fuzz/shared/audit_invariants.rs) knows `C2pa`, and tests/c2pa_oracle.rs runs that
       harness over all 15 fixtures. Option A: add the seeds in a follow-up spec that also re-records and
       re-pins. Option B: allow it here.
+
+  - id: heic-icc-profile-not-validated
+    question: "ExifTool 13.55 prints ICC-header tags only for a colr profile it can validate; exif-core locates every non-empty colr prof or rICC and never validates the profile (DEC-026): is locating enough?"
+    priority: low
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-16
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062). Command: exiftool -T -n -s3 <the 20 Exif selectors>
+      -XMP-xmp:CreatorTool -ICC-header:ProfileFileSignature <file>, ExifTool 13.55, files with
+      the .heic extension. Measured on heic-icc-junk (200 bytes of 0x01), heic-icc-stub-132
+      (132 zero bytes) and heic-icc-header-only (a valid 128-byte header, no tag table):
+      ExifTool prints no ICC-header:ProfileFileSignature and warns "Bad length ICC_Profile"
+      (heic-warnings.txt); exif-core locates a non-empty Icc region, so the selector reads
+      present on our side. Controls: heic-icc-valid, heic-icc-rICC, heic-icc-two-profiles (both
+      present); heic-icc-empty (neither: empty regions never count). Right side: neither is
+      wrong; an Icc region means "a colr box with bytes", not "a valid profile" (as WebP,
+      webp-iccp-profile-not-validated). The audit must say "located". Pinned in KNOWN_DIVERGENCES.
+
+  - id: heic-xmp-content-not-parsed
+    question: "ExifTool 13.55 prints XMP-xmp:CreatorTool only for an XMP item that parses and carries it; exif-core locates every non-empty application/rdf+xml item and never parses it (DEC-026): is locating enough?"
+    priority: low
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-16
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062). Command as for heic-icc-profile-not-validated. Measured on
+      heic-xmp-garbage (non-XML bytes), heic-xmp-cut-to-40 (the packet cut so 40 bytes remain,
+      with the warnings "[minor] Empty XMP" and "Truncated 'mdat' data"),
+      heic-file-sips-exif-xmp (a real file whose packet has dc:creator and no CreatorTool) and
+      the two heic-dup-infe-* shapes (Exif bytes listed as XMP too): ExifTool prints no
+      CreatorTool; exif-core locates a non-empty Xmp region, so the selector reads present.
+      Controls: heic-xmp-basic, heic-xmp-deflate (ExifTool inflates, we locate), heic-xmp-in-idat,
+      heic-xmp-past-eof (an extent 200 bytes past the end: both still read it),
+      heic-file-sips-xmp-only (present on both); heic-xmp-empty-item (neither). Right side:
+      neither is wrong; an Xmp region means "an XMP item with bytes", not "a packet that parses".
+      The audit must say "located". Pinned in KNOWN_DIVERGENCES.
+
+  - id: heic-dec026-reads-more
+    question: "DEC-026 recorded differences 1, 7 and 8: exif-core reads an Exif item that ExifTool reads nothing from (a duplicate infe, an empty extent first or between, a first extent past the end). Keep the over-read?"
+    priority: low
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-16
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062). Measured on heic-dup-infe-exif-then-mime, heic-dup-infe-mime-then-exif,
+      heic-exif-zero-extent-first, heic-exif-zero-extent-between, heic-exif-first-extent-past-eof,
+      and the seeds item-s10-exif-first, item-s10-mime-first, item-z4-zero-extent-between,
+      item-z6-first-extent-past-eof, item-z8-first-extent-length-0. ExifTool prints no Exif
+      selector for all but heic-exif-zero-extent-between, where it prints the ten IFD0 selectors
+      that lie before the empty extent (the spec's table said "nothing"; the record wins) and warns
+      "Bad ExifIFD directory". exif-core reads the whole item. unread_items() is 0 on our side.
+      Right side: neither is wrong; we read at least what ExifTool reads, the safe side for an
+      audit. The entries use the exif:* wildcard pinned to heic-exif-basic (the same TIFF read where
+      both agree), so our values cannot change unseen. Pinned in KNOWN_DIVERGENCES.
+
+  - id: heic-dec026-reads-less-counted
+    question: "DEC-026 recorded differences 9 and 10: exif-core does not read an Exif item that ExifTool reads (a 17th item past the 16-block cap, a split item past the join budget). Are the cap and the budget right?"
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-16
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062). Measured on heic-exif-17-items-gps-last (16 decoy blocks, a 17th with
+      only GPS), heic-exif-extent-twice (one extent listed twice, over half the file) and the seeds
+      item-v5-17-valid-gps-last, item-v7-exif-extent-twice, item-v8-issue-cap-hides-the-flag.
+      ExifTool prints values (GPS, or the 17th block's Artist) that exif-core does not read; on
+      every one unread_items() is 1, which the test every_divergence_where_exiftool_reads_more_
+      is_counted_in_unread_items requires. Right side: neither; the cap and the budget are
+      bounded-work policies of ours (as webp-exif-block-cap). SPEC-063's audit must report a
+      non-zero unread_items() as metadata present but unread. Pinned in KNOWN_DIVERGENCES.
+
+  - id: heic-tiff-ifd-without-next-pointer
+    question: "ExifTool 13.55 reads an IFD0 whose entry table ends at the data end with no next-IFD pointer; exif-core's TIFF engine fails such a block. SPEC-066 is to change the engine: confirm the rule."
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-16
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062), first measured at the SPEC-061 verify (HANDOFF-163). Measured on
+      heic-ifd0-without-next-pointer (a little-endian IFD0 of three inline entries: Make, Model,
+      Orientation, and no 4-byte pointer after the table): ExifTool prints all three; exif-core
+      gives a fatal block (Truncated) and reads none, and unread_items() is 0 (the item itself was
+      resolved), so nothing counts it. This is the one reads-less divergence the HEIC test lets
+      through uncounted, by name. Right side: ExifTool. SPEC-066 changes the next-IFD rule and
+      removes these three entries. Pinned in KNOWN_DIVERGENCES.
+
+  - id: heic-xmp-outside-items
+    question: "ExifTool 13.55 reads XMP from a top-level XMP uuid box and from moov/udta/XMP_; exif-core locates XMP only in meta items. SPEC-067 is to locate both: confirm the places."
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-17
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062 fix round 1, found at the verify, HANDOFF-174). Command as for
+      heic-icc-profile-not-validated. Measured on heic-uuid-xmp (a top-level uuid box with the XMP
+      UUID BE7ACFCB-97A9-42E8-9C71-999491E3AFAC, after the meta, holding a packet with
+      xmp:CreatorTool), heic-moov-udta-xmp (moov/udta/XMP_ holding the packet) and, at the SPEC-062
+      verify round 2 (HANDOFF-176), heic-moov-trak-udta-xmp (moov/trak/udta/XMP_): ExifTool prints
+      XMP-xmp:CreatorTool; exif-core locates no region and unread_items() is 0, so nothing counts
+      it. These three are, with heic-ifd0-without-next-pointer and the two QuickTime GPS fixtures
+      of heic-quicktime-gps-outside-items, the reads-less divergences the HEIC test lets through
+      uncounted, by name (UNCOUNTED in tests/heic_oracle.rs, each with the spec that removes it:
+      SPEC-067 here). Right side: ExifTool. SPEC-067 locates all three places and removes the
+      three entries. Pinned in KNOWN_DIVERGENCES.
+
+      Verify round 3 (HANDOFF-178, fix round 3, HANDOFF-179) adds one more place, a family of
+      its own: heic-moov-trak-uuid-spherical-xmp (moov/trak/uuid with the SphericalVideoXML UUID
+      FFCC8263-F855-4A93-8814-587A02521FDD holding the packet): ExifTool prints CreatorTool; we
+      locate nothing and unread_items() is 0. A named uncounted exception, one entry, removed by
+      SPEC-067 (widened to every place outside the items; jysf, 2026-12-17: one pinned shape per
+      family, then stop).
+
+  - id: heic-quicktime-gps-outside-items
+    question: "ExifTool 13.55 reads GPS from the QuickTime atom moov/udta/©xyz and from moov/udta/meta/ilst/©xyz of a HEIC; exif-core locates nothing under moov. SPEC-067 is to locate both: confirm the places."
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-17
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062 fix round 2, found at the verify round 2, HANDOFF-176; DEC-026
+      amendment of 2026-12-17). Command as for heic-icc-profile-not-validated. Measured on
+      heic-moov-udta-gps-coordinates (moov/udta/©xyz holding the ISO 6709 string
+      +37.4175-122.1000/, after the meta) and heic-moov-udta-meta-ilst-gps-coordinates (the same
+      atom inside moov/udta/meta/ilst, with a data box): ExifTool prints Composite:GPSLatitude
+      (37.4175) and Composite:GPSLongitude (-122.1) from UserData:GPSCoordinates and gives no
+      warning; exif-core locates no region and unread_items() is 0, so nothing counts it. The
+      verifier measured the same with the atom before the meta or with no meta at all. The two
+      fixtures are named uncounted exceptions (UNCOUNTED in tests/heic_oracle.rs, each with the
+      spec that removes it: SPEC-067). Right side: ExifTool. jysf chose on 2026-12-17 to widen
+      SPEC-067 to every place under moov (and uuid) where ExifTool reads XMP or GPS, before SPEC-063
+      wires HEIC into the audit. SPEC-067 locates both places and removes the four entries. Pinned
+      in KNOWN_DIVERGENCES.
+
+      Verify round 3 (HANDOFF-178, fix round 3, HANDOFF-179) adds one pinned shape per further
+      family, all named uncounted exceptions removed by SPEC-067: heic-meta-keys-location-iso6709
+      (a keys box naming com.apple.quicktime.location.ISO6709 and an ilst inside the HEIC's own
+      top-level meta), heic-moov-meta-ilst-xyz (a plain, non-full moov/meta with an mdir hdlr and
+      ilst/©xyz) and heic-moov-udta-loci (3GPP loci): ExifTool prints the latitude and longitude
+      (37.4175 and -122.1 for the first two, 37.41750 and -122.09999 for loci, whose position is
+      16.16 fixed point); each has two entries. heic-moov-udta-at-xyz (moov/udta/@xyz) measured
+      DIFFERENTLY from the handoff's table: ExifTool prints only the raw atom text (length and
+      language bytes, then +37.4175-122.1000/) as Composite:GPSLatitude and nothing for the
+      longitude, so it has one entry, on the latitude. The record wins.
+
+  - id: heic-quicktime-exif-outside-items
+    question: "ExifTool 13.55 reads a TIFF from Canon's moov/uuid CMT1 box and from moov/udta/RMKN of a HEIC as the file's Exif; exif-core locates no Exif block under moov. SPEC-067 is to locate them and decide which value an audit reports beside an Exif item: confirm the places and the rule."
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-17
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062 fix round 3, found at the verify round 3, HANDOFF-178; DEC-026
+      amendment of 2026-12-17, "More families outside items"). Command as for
+      heic-icc-profile-not-validated. Measured on heic-moov-uuid-canon-cmt1 (moov/uuid
+      85C0B687-820F-11E0-8111-F4CE462B6A48 holding a CMT1 box that holds tiff_full(1)) and
+      heic-moov-udta-rmkn (moov/udta/RMKN holding the TIFF): ExifTool prints all 20 Exif
+      selectors, equal to the same TIFF in an Exif item (heic-exif-basic); exif-core locates no
+      Exif block and unread_items() is 0, so nothing counts them. Each has 20 exact-selector
+      entries, no wildcard. Both are named uncounted exceptions (UNCOUNTED in
+      tests/heic_oracle.rs, SPEC-067).
+      heic-moov-uuid-canon-cmt1-beside-exif-item is a value conflict, not a reads-less shape: the
+      same CMT1 beside a real Exif item (tiff_full(2)) whose 20 values all differ. MEASURED
+      DIFFERENTLY from the handoff's table, which expected the outside values for all 20:
+      ExifTool merges the two blocks per selector as it does for several Exif items, the item
+      first: ImageWidth, ImageHeight, Orientation and XResolution keep the item's value, the
+      other 16 take the CMT1 box's. Ours is the item's for all 20, so 16 selectors have a value
+      on both sides and the values differ; 16 exact-selector entries, and a test asserts
+      ExifTool's value on each is the outside one. Our reader does nothing different there; the
+      pin is what SPEC-067 must resolve (which Exif block an audit reports). Right side:
+      ExifTool. SPEC-067 locates the boxes and removes all 56 entries. Pinned in
+      KNOWN_DIVERGENCES. jysf chose on 2026-12-17 one pinned shape per family, then stop; the
+      full survey (Canon CMT2 to CMT4, the other udta atoms) belongs to SPEC-067's design.
+
+  - id: heic-exiftool-idat-address-collision
+    question: "ExifTool 13.55 warns 'ExifIFD pointer references previous EXIF directory' and skips the ExifIFD of an Exif item in the second of two idat boxes, at some layouts (iloc v2 with a 17-byte first idat, iloc v1 with 23); exif-core reads it. Keep the over-read?"
+    priority: low
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-17
+    assigned_to: null
+    notes: |
+      DIVERGENCE (SPEC-062 fix round 1, found at the verify, HANDOFF-174; DEC-026 amendment of
+      2026-12-17). Measured on heic-exif-iloc-v2-idat-two-boxes (iloc v2, construction method 1,
+      the Exif item in the second of two idat boxes, the first 17 bytes): ExifTool prints the ten
+      IFD0 selectors and the two GPS ones and no ExifIFD selector, and warns (heic-warnings.txt);
+      exif-core reads all 20. Control: heic-exif-iloc-v1-idat-two-boxes, an iloc v1 file
+      with the same 17-byte first idat, read by both, no warning (a layout control, see below). The warning depends on where the ExifIFD lands in the
+      file, not on the iloc version: with tiff_full(1), whose ExifIFD is at TIFF offset 230, a sweep
+      of the first idat's length (1 to 64 bytes) warned only at 17 bytes for iloc v2 and only at 23
+      for iloc v1 (the 6-byte gap is how much longer v2's iloc is); a sweep of the ExifIFD pointer
+      at 5 bytes warned only at 218 (and 8 and 376). So heic-exif-iloc-v1-idat-two-boxes (v1, 17
+      bytes) is a layout control, not a version control: at 17 bytes the v1 ExifIFD is elsewhere.
+      It looks like an address collision inside ExifTool. Right side: neither is
+      wrong; we read at least what ExifTool reads, the safe side for an audit. The entry uses the
+      exif:* wildcard pinned to heic-exif-basic, and the test
+      the_idat_collision_depends_on_the_layout_and_its_v1_17_byte_control_agrees pins that the
+      record prints exactly the twelve. Pinned in
+      KNOWN_DIVERGENCES.

@@ -68,6 +68,8 @@ mod inventory;
 mod inventory_corpus;
 #[path = "../tests/support/oracle.rs"]
 mod oracle;
+#[path = "../tests/support/oracle_heic.rs"]
+mod oracle_heic;
 #[path = "../tests/support/oracle_jpeg.rs"]
 mod oracle_jpeg;
 #[path = "../tests/support/oracle_png.rs"]
@@ -210,6 +212,7 @@ fn main() {
 
     record_png(&root, &out_dir, &version);
     record_webp(&root, &out_dir, &version);
+    record_heic(&root, &out_dir, &version);
 
     // SPEC-012: the names ExifTool gives the DEC-008 tag ids (one record, one
     // line per named tag). Run on tiny valid one-entry TIFFs, each alone under
@@ -560,6 +563,95 @@ fn record_webp(root: &std::path::Path, out_dir: &std::path::Path, version: &str)
     }
     fs::write(out_dir.join(oracle_webp::WARNINGS_RECORD), text).expect("write warnings record");
     println!("oracle-record: wrote the WebP warnings record");
+}
+
+/// SPEC-062: the HEIC records, shaped like [`record_webp`]. Every shape was
+/// probed alone under a wall-clock limit before it joined the list; the files get
+/// a `.heic` extension (ExifTool chooses its reader partly by extension). The
+/// committed `sips` + ExifTool files are read from `tests/fixtures/heic/`
+/// unchanged; `sips` is never run. Seeds are recorded for the 20 Exif selectors
+/// only, as the PNG and WebP seeds are.
+fn record_heic(root: &std::path::Path, out_dir: &std::path::Path, version: &str) {
+    // Every wrapped fixture names the TIFF fixture it was built from.
+    for (name, _) in oracle_heic::wrapped() {
+        let tiff = oracle_heic::unwrapped_name(&name).expect("a wrapped name");
+        assert!(
+            oracle_tiff::fixtures().iter().any(|(n, _)| *n == tiff),
+            "{name}: no TIFF fixture {tiff}"
+        );
+    }
+    let mut written = 0usize;
+    for (name, bytes) in oracle_heic::fixtures() {
+        let names = oracle::heic_names();
+        let source = format!("fixture {name}");
+        let path = tools::temp_file_with_ext(&name, "heic", &bytes).expect("write temp fixture");
+        let run = tools::run_exiftool_full(&path, &names);
+        let _ = fs::remove_file(&path);
+        let (stdout, stderr) = run.expect("run exiftool");
+        let warnings = oracle::heic_warning_lines(tools::warning_lines(&stderr, &path));
+        let text = tools::record_text_jpeg(&names, version, &source, &warnings, &stdout);
+        fs::write(out_dir.join(format!("{name}.txt")), text).expect("write record");
+        written += 1;
+    }
+    let seed_dir = root.join("fuzz/seeds/heic_boxes");
+    let mut seeds: Vec<PathBuf> = fs::read_dir(&seed_dir)
+        .expect("read heic seeds")
+        .map(|e| e.expect("dir entry").path())
+        .collect();
+    seeds.sort();
+    for path in seeds {
+        let name = path
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        let record = format!("heic-seed-{name}");
+        let names = oracle::names(oracle::SELECTORS);
+        let source = format!("seed heic_boxes/{name}");
+        // The seed is copied to a `.heic` file: the committed file has no
+        // extension, and ExifTool's choice of reader depends on it.
+        let bytes = fs::read(&path).expect("read seed");
+        let tmp = tools::temp_file_with_ext(&record, "heic", &bytes).expect("write temp seed");
+        let run = tools::run_exiftool_full(&tmp, &names);
+        let _ = fs::remove_file(&tmp);
+        let (stdout, stderr) = run.expect("run exiftool");
+        let warnings = oracle::heic_warning_lines(tools::warning_lines(&stderr, &tmp));
+        let text = tools::record_text_jpeg(&names, version, &source, &warnings, &stdout);
+        fs::write(out_dir.join(format!("{record}.txt")), text).expect("write record");
+        written += 1;
+    }
+    println!("oracle-record: wrote {written} HEIC records");
+
+    // The warning record, as for WebP: `-a -G1 -s -n -Warning -Error` per fixture
+    // of the table, one `## name` section each.
+    let fixtures = oracle_heic::fixtures();
+    let mut text = format!(
+        "# command: exiftool -a -G1 -s -n -Warning -Error <file>\n# exiftool-version: {version}\n\
+         # source: fixtures {}\n",
+        oracle_heic::WARNING_FIXTURES.len()
+    );
+    for name in oracle_heic::WARNING_FIXTURES {
+        let bytes = &fixtures
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("no HEIC fixture {name}"))
+            .1;
+        let path = tools::temp_file_with_ext(name, "heic", bytes).expect("write temp fixture");
+        let args: Vec<String> = ["-a", "-G1", "-s", "-n", "-Warning", "-Error"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let run = tools::run_tool("exiftool", &args, &path);
+        let _ = fs::remove_file(&path);
+        let out = run.expect("run exiftool");
+        text.push_str(&format!("## {name}\n"));
+        for line in tools::decode_lossless(&out.stdout).lines() {
+            text.push_str(line.trim_end());
+            text.push('\n');
+        }
+    }
+    fs::write(out_dir.join(oracle_heic::WARNINGS_RECORD), text).expect("write warnings record");
+    println!("oracle-record: wrote the HEIC warnings record");
 }
 
 /// SPEC-022: the same for the TIFF and DNG fixtures, into

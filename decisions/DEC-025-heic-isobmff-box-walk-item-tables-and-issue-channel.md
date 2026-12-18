@@ -82,7 +82,7 @@ Every file exited 0. The findings that set the policy are below; the spec's meas
   - `meta` (full box);
   - inside `meta`: `iinf` (full box, then `infe` children), `iref` (full box, then reference boxes) and `iprp`, then `ipco`.
 
-  Every other box is recorded and not entered: `mdat`, `free`, `skip`, `uuid`, `dinf`, `moov`, and unknown types. A `meta` inside another box is not entered. Measured: ExifTool reads nothing from a `meta` wrapped in `free`.
+  Every other box is recorded and not entered: `mdat`, `free`, `skip`, `uuid`, `dinf`, `moov`, and unknown types. ExifTool reads XMP and QuickTime user data from some of these (DEC-026 amendment of 2026-12-17; SPEC-067). A `meta` inside another box is not entered. Measured: ExifTool reads nothing from a `meta` wrapped in `free`.
 - **`ftyp`:**
   - Records the major brand, minor version and compatible brands (a borrowed slice).
   - The brand is **not judged**: `avif` and `mif1` walk like `heic`. Whether a brand is read is the audit's call (SPEC-063). ExifTool reads Exif and XMP from an `avif`-branded copy.
@@ -191,7 +191,7 @@ These were decided in the build, where the text above was silent. Each has a tes
 
 ## Amendment (2026-12-16, SPEC-064): `iloc` base and index field sizes
 
-**Status: proposed (jysf chose at the SPEC-064 verify, 2026-12-16, to mirror ExifTool for the base; accepted when SPEC-064 merges).** At the design jysf first chose to decode the base; the verify (HANDOFF-168) showed that this reads less than ExifTool on files whose extents are absolute offsets beside a non-zero base, so the rule was changed before merge. It replaces the `iloc` bullet "`offset_size`, `length_size` and `base_offset_size` are each 0, 4 or 8. `index_size` (v1/v2 only) is 0, 4 or 8. Any other value gives `BadIlocField`, and no location is read." for the base and index fields only.
+**Status: accepted (jysf chose at the SPEC-064 verify, 2026-12-16, to mirror ExifTool for the base; accepted when PR #107 merged, 2026-12-16).** At the design jysf first chose to decode the base; the verify (HANDOFF-168) showed that this reads less than ExifTool on files whose extents are absolute offsets beside a non-zero base, so the rule was changed before merge. It replaces the `iloc` bullet "`offset_size`, `length_size` and `base_offset_size` are each 0, 4 or 8. `index_size` (v1/v2 only) is 0, 4 or 8. Any other value gives `BadIlocField`, and no location is read." for the base and index fields only.
 
 1. **Why.** The SPEC-061 verify found that ExifTool 13.55 reads an item whose `iloc` declares an `index_size` of 2, where the walker refused the whole `iloc`. That left the item with `NoItemExtents`, so `HeicMetadata::unread_items()` stayed 0 while ExifTool read the item. The SPEC-064 design (2026-12-16) measured every size from 0 to 15 for each field:
    - **`index_size`** (versions 1 and 2) and **`base_offset_size`**: ExifTool skips a field of any size from 0 to 15 and reads the item, silently. It uses the field's value only at 4 or 8 bytes. At any other size it takes the value as 0. A non-zero base at such a size is therefore ignored and the item's extents are read as absolute offsets. ExifTool finds the item when the writer wrote absolute offsets (the SPEC-064 verify: 111 files, every nonstandard size) and misses it when the writer lowered them by the base (the design's B2 to B4: nothing, or the wrong bytes, "Invalid EXIF header").

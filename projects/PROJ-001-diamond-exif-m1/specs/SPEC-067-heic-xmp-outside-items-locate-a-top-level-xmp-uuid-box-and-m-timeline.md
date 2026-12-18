@@ -1,9 +1,9 @@
-# SPEC-062 timeline
+# SPEC-067 timeline
 
 Architect appends as cycles are designed. Executors update status as
 they go. Status markers: `[ ]` not started · `[~]` in progress · `[x]` complete · `[?]` blocked.
 
-Cycle prompts live in `prompts/SPEC-062-<cycle>.md`.
+Cycle prompts live in `prompts/SPEC-067-<cycle>.md`.
 
 ## Instructions
 
