@@ -355,6 +355,32 @@ mod render_invariants {
                     }
                 }
             }
+            // A HEIC: the tags of every block read from the input carry a
+            // payload; those of a joined item carry none (SPEC-063); then the
+            // region items, of which only a counted box has a payload (taken
+            // from the library's own item: the box payload is not exposed).
+            "Heic" => {
+                let mut scratch = Vec::new();
+                if let Ok(m) = exif_core::heic::metadata::read_with(data, &mut scratch) {
+                    for b in m.exif_blocks() {
+                        let Ok(c) = b.container() else { continue };
+                        if b.tiff_at().is_some() {
+                            walk(c, &mut out);
+                        } else {
+                            for ifd in c.ifds() {
+                                for _ in ifd.entries() {
+                                    out.push(None);
+                                }
+                            }
+                        }
+                    }
+                }
+                for item in exif_core::audit::audit(data).items() {
+                    if matches!(item.kind(), exif_core::audit::ItemKind::Region { .. }) {
+                        out.push(item.value().map(|v| v[..v.len().min(65)].to_vec()));
+                    }
+                }
+            }
             _ => {}
         }
         out.truncate(super::audit_invariants::CAP);

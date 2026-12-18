@@ -24,6 +24,8 @@
 #[allow(dead_code)]
 mod audit_invariants {
     use exif_core::audit::{audit, ContainerKind, FileAudit, ItemKind, Sniffed};
+    use exif_core::heic::metadata::{self as heic_meta, HeicRegion, HeicSource};
+    use exif_core::heic::Heic;
     use exif_core::jpeg::{self, Region, SegmentKind};
     use exif_core::png::{self, PngRegion};
     use exif_core::tiff::Container;
@@ -231,7 +233,7 @@ mod audit_invariants {
 
     pub fn kind_label(d: &[u8]) -> String {
         match magic(d) {
-            m @ ("Jpeg" | "Tiff" | "Png" | "Webp") => m.to_string(),
+            m @ ("Jpeg" | "Tiff" | "Png" | "Webp" | "Heic") => m.to_string(),
             m => format!("Unsupported({m})"),
         }
     }
@@ -898,6 +900,187 @@ mod audit_invariants {
         exif_issues
     }
 
+    /// The box type to category table of a HEIC counted box, typed again from
+    /// SPEC-063 "Measured at design" (ExifTool 13.55).
+    fn heic_box_class(box_type: [u8; 4]) -> &'static str {
+        match &box_type {
+            b"\xa9xyz" | b"@xyz" | b"loci" => "Gps",
+            b"\xa9mak" | b"\xa9mod" | b"manu" | b"modl" => "CameraModel",
+            b"slno" => "DeviceId",
+            b"\xa9day" | b"mvhd" | b"tkhd" | b"mdhd" | b"IDIT" => "Timestamps",
+            b"\xa9too" | b"\xa9swr" => "Software",
+            b"auth" => "Authorship",
+            b"cprt" => "Rights",
+            b"finm" | b"fsid" => "FreeText",
+            _ => "OtherSegment",
+        }
+    }
+
+    /// The index in the box list of the box at `offset`, or of the walked box
+    /// that holds it (a `CMT1` or `CMT2` inside a `uuid` payload), or one past
+    /// the last box.
+    fn heic_segment(heic: &Heic<'_>, by_offset: &HashMap<usize, usize>, offset: usize) -> usize {
+        let boxes = heic.boxes();
+        if let Some(i) = by_offset.get(&offset) {
+            return *i;
+        }
+        let mut at = boxes.partition_point(|b| b.offset() <= offset).checked_sub(1);
+        while let Some(i) = at {
+            let Some(b) = boxes.get(i) else { break };
+            if b.range().contains(&offset) {
+                return i;
+            }
+            at = b.parent();
+        }
+        boxes.len()
+    }
+
+    /// How many counted boxes the public API lists (one `UnreadMetadataBox`
+    /// issue each) against how many it counts: they differ only when the
+    /// issue list was full, which needs more than 1,024 such boxes, an input
+    /// over 8 KB.
+    pub fn heic_counted_boxes_listed(data: &[u8]) -> Option<(usize, usize)> {
+        let mut scratch = Vec::new();
+        let meta = heic_meta::read_with(data, &mut scratch).ok()?;
+        let listed = meta
+            .heic_issues()
+            .iter()
+            .filter(|i| matches!(i.error(), exif_core::Error::UnreadMetadataBox { .. }))
+            .count();
+        Some((listed, meta.unread_boxes()))
+    }
+
+    /// The expected audit of a HEIC (SPEC-063, DEC-020 amendment of
+    /// 2026-12-17): each Exif block, then the located regions and the counted
+    /// boxes in input order. Returns the HEIC-layer and TIFF-layer issue counts.
+    fn derive_heic(acc: &mut Acc, data: &[u8], failed: &mut usize) -> (usize, usize) {
+        let mut scratch = Vec::new();
+        let Ok(meta) = heic_meta::read_with(data, &mut scratch) else {
+            *failed = 1;
+            return (0, 0);
+        };
+        let heic = meta.heic();
+        tick(heic.boxes().len());
+        let by_offset: HashMap<usize, usize> = heic
+            .boxes()
+            .iter()
+            .enumerate()
+            .map(|(i, b)| (b.offset(), i))
+            .collect();
+        let past = heic.boxes().len();
+        // Anything unread is a failed block: refused items, counted boxes, and
+        // a walk that hit a cap (typed again: the two cap errors).
+        *failed += meta.unread_items() + meta.unread_boxes();
+        if meta
+            .heic_issues()
+            .iter()
+            .any(|i| {
+                matches!(
+                    i.error(),
+                    exif_core::Error::TooManyBoxes { .. } | exif_core::Error::TooManyItems { .. }
+                )
+            })
+        {
+            *failed += 1;
+        }
+        let mut exif_issues = 0usize;
+        for (b, block) in meta.exif_blocks().iter().enumerate() {
+            let Ok(c) = block.container() else {
+                *failed += 1;
+                continue;
+            };
+            exif_issues += c.issues().len();
+            let segment = match block.source() {
+                HeicSource::Item { meta: m, .. } => {
+                    heic.metas().get(m).map_or(past, |m| m.box_index())
+                }
+                HeicSource::Box { offset, .. } => heic_segment(heic, &by_offset, offset),
+                _ => past,
+            };
+            walk_container(acc, c, block.tiff(), Some(b), Some(segment), false);
+        }
+        let mut located: Vec<Located> = Vec::new();
+        for r in meta.regions() {
+            tick(1);
+            let (name, category, segment, offset) = match r {
+                HeicRegion::Xmp { meta: m, .. } => {
+                    let at = heic.metas().get(*m).map_or(past, |m| m.box_index());
+                    let offset = heic.boxes().get(at).map_or(0, |b| b.offset());
+                    ("Xmp", "Xmp", at, offset)
+                }
+                HeicRegion::XmpBox { offset, .. } => {
+                    ("Xmp", "Xmp", heic_segment(heic, &by_offset, *offset), *offset)
+                }
+                HeicRegion::Icc { offset, .. } => {
+                    ("Icc", "Icc", heic_segment(heic, &by_offset, *offset), *offset)
+                }
+                _ => panic!("a HeicRegion variant the harness does not know"),
+            };
+            let len = r.data().len();
+            located.push(Located {
+                offset,
+                at: ItemF {
+                    block: None,
+                    segment: Some(segment),
+                    after_scan: false,
+                    what: What::Region {
+                        kind: name.to_string(),
+                        segment,
+                        len,
+                    },
+                },
+                // A length-0 region is an item and no finding.
+                category: if len == 0 { None } else { Some(category) },
+            });
+        }
+        for i in meta.heic_issues() {
+            let exif_core::Error::UnreadMetadataBox { box_type, offset } = i.error() else {
+                continue;
+            };
+            tick(1);
+            let segment = heic_segment(heic, &by_offset, *offset);
+            // The payload length: the walked box's own, or from the header of a
+            // box inside a `uuid` payload.
+            let len = match heic.boxes().get(segment) {
+                Some(b) if b.offset() == *offset => b.payload().len(),
+                _ => {
+                    let at = data.get(*offset..).unwrap_or(&[]);
+                    let size = at.get(..4).map_or(0, |x| {
+                        u32::from_be_bytes([x[0], x[1], x[2], x[3]]) as usize
+                    });
+                    match size {
+                        0 => at.len().saturating_sub(8),
+                        1 => at
+                            .get(8..16)
+                            .map_or(0, |x| {
+                                u64::from_be_bytes([x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7]])
+                                    as usize
+                            })
+                            .min(at.len())
+                            .saturating_sub(16),
+                        n => n.min(at.len()).saturating_sub(8),
+                    }
+                }
+            };
+            located.push(Located {
+                offset: *offset,
+                at: ItemF {
+                    block: None,
+                    segment: Some(segment),
+                    after_scan: false,
+                    what: What::Region {
+                        kind: "Carrier".to_string(),
+                        segment,
+                        len,
+                    },
+                },
+                category: Some(heic_box_class(*box_type)),
+            });
+        }
+        push_located(acc, located, false);
+        (meta.heic_issues().len(), exif_issues)
+    }
+
     /// The expected audit of `data`, from scratch.
     pub fn rederive(data: &[u8]) -> Facts {
         let kind = kind_label(data);
@@ -1011,9 +1194,14 @@ mod audit_invariants {
                     exif_issues = derive_webp(&mut acc, &meta, &mut failed);
                 }
             },
+            "Heic" => {
+                let (h, e) = derive_heic(&mut acc, data, &mut failed);
+                jpeg_issues = h;
+                exif_issues = e;
+            }
             _ => {}
         }
-        let supported = matches!(kind.as_str(), "Tiff" | "Jpeg" | "Png" | "Webp");
+        let supported = matches!(kind.as_str(), "Tiff" | "Jpeg" | "Png" | "Webp" | "Heic");
         let clean =
             supported && jpeg_issues == 0 && exif_issues == 0 && failed == 0 && !acc.truncated;
         Facts {
@@ -1097,7 +1285,8 @@ mod audit_invariants {
             && !(got.kind == "Tiff"
                 || got.kind == "Jpeg"
                 || got.kind == "Png"
-                || got.kind == "Webp")
+                || got.kind == "Webp"
+                || got.kind == "Heic")
         {
             return Err(format!("clean for kind {:?}", got.kind));
         }
@@ -1160,6 +1349,15 @@ mod audit_invariants {
                         "EmbeddedImage" => "EmbeddedImage",
                         "Comment" => "FreeText",
                         "JfifThumbnail" => "Thumbnail",
+                        // A HEIC counted box is a Carrier under its box type's
+                        // category (SPEC-063): any of the table's categories.
+                        "Carrier" if got.kind == "Heic" => match f.category.as_str() {
+                            "Gps" | "CameraModel" | "DeviceId" | "Timestamps" | "Software"
+                            | "Authorship" | "Rights" | "FreeText" | "OtherSegment" => {
+                                f.category.as_str()
+                            }
+                            _ => "OtherSegment",
+                        },
                         "OtherApp" | "Trailer" | "RawProfile" | "Carrier" | "OtherChunk" => {
                             "OtherSegment"
                         }
@@ -1193,7 +1391,9 @@ mod audit_invariants {
                 }
             }
             // Gps iff the item is a tag of a GPS IFD (both directions).
-            if (f.category == "Gps") != is_gps_tag(&f.at.what) {
+            let heic_box = got.kind == "Heic"
+                && matches!(&f.at.what, What::Region { kind, .. } if kind == "Carrier");
+            if (f.category == "Gps") != is_gps_tag(&f.at.what) && !heic_box {
                 return Err(format!(
                     "finding {n}: Gps iff a GPS-IFD tag ({})",
                     f.category
@@ -1222,7 +1422,11 @@ mod audit_invariants {
                 // has no finding (ExifTool shows nothing for it); a length-0
                 // PNG region keeps its finding (ExifTool prints a tag for each,
                 // measured); every other region has exactly one.
-                let no_finding_expected = got.kind == "Webp" && len == 0;
+                // A HEIC XMP or ICC region of length 0 likewise; a HEIC counted
+                // box of length 0 keeps its finding (it is unread, not empty).
+                let carrier = matches!(&item.what, What::Region { kind, .. } if kind == "Carrier");
+                let no_finding_expected = (got.kind == "Webp" && len == 0)
+                    || (got.kind == "Heic" && len == 0 && !carrier);
                 if no_finding_expected && found {
                     return Err(format!("an empty region item {i} has a finding"));
                 }
@@ -1248,7 +1452,11 @@ mod audit_invariants {
             .iter()
             .chain(got.findings.iter().map(|f| &f.at))
             .any(|i| is_gps_tag(&i.what));
-        let gps_finding = got.findings.iter().any(|f| f.category == "Gps");
+        // A HEIC counted box (a Carrier) is a Gps finding without a GPS-IFD tag.
+        let gps_finding = got
+            .findings
+            .iter()
+            .any(|f| f.category == "Gps" && matches!(f.at.what, What::Tag { .. }));
         if gps_item != gps_finding {
             return Err(format!(
                 "a GPS-IFD tag item exists: {gps_item}, a Gps finding exists: {gps_finding}"
@@ -1273,8 +1481,16 @@ mod audit_invariants {
 
     /// The TIFF blob of every Exif block of a JPEG, a PNG or a WebP, from the
     /// format's own reader.
-    fn exif_blobs<'a>(kind: &str, data: &'a [u8]) -> Option<Vec<&'a [u8]>> {
+    fn exif_blobs<'a>(
+        kind: &str,
+        data: &'a [u8],
+        scratch: &'a mut Vec<u8>,
+    ) -> Option<Vec<&'a [u8]>> {
         match kind {
+            // A joined HEIC item lives in `scratch`, which the caller keeps.
+            "Heic" => heic_meta::read_with(data, scratch)
+                .ok()
+                .map(|m| m.exif_blocks().iter().map(|x| x.tiff()).collect()),
             "Jpeg" => jpeg::read(data)
                 .ok()
                 .map(|m| m.exif_blocks().iter().map(|x| x.tiff()).collect()),
@@ -1296,9 +1512,10 @@ mod audit_invariants {
                 && f.thumb.as_ref().is_some_and(|t| t.range.is_some())
                 && f.at.block.is_some()
         });
+        let mut scratch = Vec::new();
         let meta = if needs_jpeg {
             tick(data.len());
-            exif_blobs(&got.kind, data)
+            exif_blobs(&got.kind, data, &mut scratch)
         } else {
             None
         };
@@ -1413,7 +1630,10 @@ mod audit_invariants {
         }
         // `clean` iff readable, no issue of any layer, no failed block, no
         // truncation; restated from `got` alone so it cannot ride on `want`.
-        let supported = matches!(got.kind.as_str(), "Tiff" | "Jpeg" | "Png" | "Webp");
+        let supported = matches!(
+            got.kind.as_str(),
+            "Tiff" | "Jpeg" | "Png" | "Webp" | "Heic"
+        );
         let clean = supported
             && got.health.jpeg_issues == 0
             && got.health.exif_issues == 0
@@ -2035,6 +2255,14 @@ mod audit_invariants {
         let got = facts(&a);
         let again = facts(&audit(data));
         assert!(got == again, "audit is not deterministic");
+        // A HEIC with more counted boxes than its issue list holds (an input
+        // over 8 KB) cannot be re-derived from the public API: the library's
+        // answer is checked for determinism only.
+        if let Some((listed, counted)) = heic_counted_boxes_listed(data) {
+            if listed != counted {
+                return;
+            }
+        }
         let want = rederive(data);
         let bad = violations(data, &got, &want);
         assert!(bad.is_empty(), "audit invariants violated: {bad:?}");

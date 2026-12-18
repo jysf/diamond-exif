@@ -1270,6 +1270,7 @@ fn audit_seeds(
     jpeg: &[(&'static str, Vec<u8>)],
     png: &[(&'static str, Vec<u8>)],
     webp: &[(&'static str, Vec<u8>)],
+    heic: &[(String, Vec<u8>)],
 ) -> Vec<(String, Vec<u8>)> {
     let le = Writer { big: false };
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
@@ -1285,6 +1286,10 @@ fn audit_seeds(
     }
     for (n, b) in webp {
         out.push((format!("webp-{n}"), b.clone()));
+    }
+    // SPEC-063: every `heic_boxes` seed is also an audit input.
+    for (n, b) in heic {
+        out.push((format!("heic-{n}"), b.clone()));
     }
     let exif = |tiff: &[u8]| japp(0xE1, b"Exif\0\0", tiff);
     let gps_thumb = tiff_gps_and_thumbnail(&le);
@@ -1459,7 +1464,7 @@ fn render_seed(opts: u8, label: &[u8], file: &[u8]) -> Vec<u8> {
 }
 
 /// The `audit_render` target's seeds (SPEC-015).
-fn render_seeds() -> Vec<(String, Vec<u8>)> {
+fn render_seeds(heic: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
     // Option bits: low 3 = policy (1 gps, 2 gps_and_device, 3 all_pii, 4 all,
     // 5 everything, 6 custom), 8 inventory, 16 values, 32/64 failure reason.
     const INV: u8 = 8;
@@ -1490,7 +1495,35 @@ fn render_seeds() -> Vec<(String, Vec<u8>)> {
     // A Make whose value holds a semicolon (a spreadsheet in a semicolon
     // locale splits on it).
     let semi = report_inputs::tiff_with_payloads(&[(0x010F, 2, b"x;=1+cmd\0")]);
+    // SPEC-063: a HEIC with GPS and tags (read from the input), one whose Exif
+    // item is split (no values), one with QuickTime user data (counted boxes).
+    let heic_seed = |name: &str| -> Vec<u8> {
+        heic.iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, b)| b.clone())
+            .unwrap_or_else(|| panic!("no heic_boxes seed {name}"))
+    };
     let seeds: Vec<(&str, Vec<u8>)> = vec![
+        (
+            "heic-real-all-pii-inventory-values",
+            render_seed(
+                3 | INV | VAL,
+                b"photos/real.heic",
+                &heic_seed("real-sips-exif-xmp"),
+            ),
+        ),
+        (
+            "heic-split-exif-everything-inventory-values",
+            render_seed(
+                5 | INV | VAL,
+                b"split.heic",
+                &heic_seed("item-v9-issue-cap-split"),
+            ),
+        ),
+        (
+            "heic-outside-udta-gps-inventory",
+            render_seed(1 | INV | 32, b"qt.heic", &heic_seed("outside-udta-counted")),
+        ),
         (
             "full-house-jpeg-all-pii-inventory-values",
             render_seed(3 | INV | VAL, b"photos/full-house.jpg", &house),
@@ -3266,9 +3299,9 @@ fn main() {
     }
     println!("wrote {} seeds to {}", wpseeds.len(), wpdir.display());
 
-    // SPEC-060: the HEIC box walker seeds, the same builders as the tests. They
-    // are NOT copied into the `audit` corpus: that corpus is pinned by the
-    // inventory and budget records, and the audit cannot read HEIC (SPEC-063).
+    // SPEC-060: the HEIC box walker seeds, the same builders as the tests. From
+    // SPEC-063 they are also copied into the `audit` corpus (under `heic-`);
+    // the inventory and budget records skip those names.
     let hdir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fuzz/seeds/heic_boxes");
     fs::create_dir_all(&hdir).expect("create seeds dir");
     // SPEC-061: the item and metadata shapes join them (`item-*`).
@@ -3284,7 +3317,7 @@ fn main() {
 
     let adir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fuzz/seeds/audit");
     fs::create_dir_all(&adir).expect("create seeds dir");
-    let aseeds = audit_seeds(&seeds, &jseeds, &pseeds, &wpseeds);
+    let aseeds = audit_seeds(&seeds, &jseeds, &pseeds, &wpseeds, &hseeds);
     for (name, bytes) in &aseeds {
         fs::write(adir.join(name), bytes).expect("write seed");
     }
@@ -3292,7 +3325,7 @@ fn main() {
 
     let rdir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fuzz/seeds/audit_render");
     fs::create_dir_all(&rdir).expect("create seeds dir");
-    let rseeds = render_seeds();
+    let rseeds = render_seeds(&hseeds);
     for (name, bytes) in &rseeds {
         fs::write(rdir.join(name), bytes).expect("write seed");
     }
