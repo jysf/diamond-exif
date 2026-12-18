@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-020                     # stable, zero-padded, continuous across the repo
-  status: active                    # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: medium                  # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: diamond-exif
 
 created_at: 2026-12-08
-shipped_at: null
+shipped_at: 2026-12-18
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -43,7 +43,16 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 4818422
+      estimated_usd: null
+      recorded_at: 2026-12-18
+      notes: "Measured by the orchestrator from transcript 6543613a (Opus 5.5), every main-loop message from 'Frame M1e/M1f' (2026-12-08T18:09Z) to 2026-12-18T22:08Z (the stage-close cost check): 982 de-duplicated messages, each counted once with its largest output, sidechains excluded; input 2,104 + output 917,863 + cache_creation 3,898,455, cache reads (207,054,260) excluded, as at STAGE-014 to STAGE-017. Covers this stage's frame (which also framed STAGE-021, not separable), eleven spec designs with their probes and scratch-clone measurements, 52 handoffs and their reconciliation, the ship fixes made in place of extra verify rounds (SPEC-062, SPEC-067), eleven ships, nine context compactions, and this close up to the measurement, so it is a floor: the close's last edits are not in it. The STAGE-014 close's tail before the frame (2026-12-08T07:20Z to 18:09Z, 17 messages, 167,018 tokens) is not counted here. The build, fix and verify subagents are in the specs' cost sessions. USD left null: no Opus rate is recorded in the repo."
+    - tokens_total: 141243
+      estimated_usd: null
+      recorded_at: 2026-12-18
+      notes: "The Explore subagent 'Map ICC/IPTC strip test coverage' run at SPEC-058's design (2026-12-08), the one subagent of this stage that belongs to no handoff, so it is in no spec's cost sessions. Figure from the harness task-notification <usage> (subagent_tokens; duration_ms 129,252)."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -123,21 +132,82 @@ Order: the two independent small specs first, then the HEIC chain, one spec at a
 
 ## Stage-Level Reflection
 
-*Filled in when status moves to shipped. Run Prompt 1c (Stage Ship) in
-FIRST_SESSION_PROMPTS.md to draft this.*
+Drafted at the close (2026-12-18, Prompt 1d).
 
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m — only if this stage was
-  framed with `just frame-stage`. Counts outlines whose scope held from frame to
-  ship. A low number means framing ran ahead of what was knowable; a high one
-  means it's paying for itself.>
-- **What changed between starting and shipping?** <one sentence>
+**Success criteria against what shipped:**
+
+| Criterion | Status | Shipped by |
+|---|---|---|
+| `exif-core` reads a HEIC's Exif (IFD0, Exif, GPS, Interop), XMP and ICC, with ExifTool read parity in both byte orders, shown red by replay-and-perturb and mutated-copy red-proofs | Met | SPEC-061, SPEC-064, SPEC-062, SPEC-067, SPEC-065 |
+| `heic_boxes` exists, runs in the 60 s smoke, and its seeds cover every box class the walker names | Met | SPEC-060 |
+| `exif-audit` reports a HEIC's findings and inventory; the preview and `strip` refuse HEIC, naming M1's read-only rule | Met | SPEC-063 |
+| A JUMBF box labelled `c2pa` is reported as C2PA in JPEG, PNG and WebP, and in HEIC if the walker meets one; which presets keep it is unchanged | Met for JPEG, PNG and WebP. HEIC: not done | SPEC-059, SPEC-068 |
+| ICC and IPTC are kept or removed as DEC-009 says in each writable container and preset, checked against ExifTool and shown red | Met: 20 container × preset cells | SPEC-058 |
+
+The HEIC C2PA clause was conditional. `src/heic` has no C2PA or JUMBF case, and no HEIC C2PA fixture was made, so a C2PA store in a HEIC is not named C2PA. See Follow-ups.
+
+**Value contribution:** each `value_link` delivered.
+- `exif-audit` reads HEIC and refuses to strip it.
+- C2PA is named in every writable container.
+- The ICC/IPTC grid is measured and oracle-checked.
+
+Four specs have no user-visible outcome by design: SPEC-058, SPEC-062 and SPEC-065 are test-only checks, and SPEC-068 changes only the test corpus. SPEC-066 was not planned, and it fixed a reading gap in all five containers.
+
+**Summary.**
+- **Built against planned:** 11 specs shipped where the frame named 6. Five were added:
+  - SPEC-064, from SPEC-062's design;
+  - SPEC-065, split from SPEC-062 at its design;
+  - SPEC-066, found at SPEC-061's verify round 3;
+  - SPEC-067, found at SPEC-062's verify rounds;
+  - SPEC-068, from SPEC-059's verify.
+- **Harder than expected:** the HEIC chain was harder than the STAGE-008 shape suggested.
+  - Specs used 9,915,712 subagent tokens against 6,850,000 estimated (1.45×).
+  - Sizes were estimated as 3 S, 4 M and 4 L. They came out as 1 S, 3 M, 5 L and 2 XL.
+  - There were 26 verify rounds across 11 specs. SPEC-061 and SPEC-062 took four each.
+- **Emergent integration behaviour:** ExifTool reads a HEIC as QuickTime, so metadata lives in many places outside items (`moov`, `meco`, `moof`, `uuid`, the HEIC's own `meta`). Each parity round found more of them until SPEC-067 swept the placements. A TIFF-engine gap (an IFD with no next-IFD word) showed up through HEIC but was fixed for every container (SPEC-066).
+
+- **Did we deliver the outcome in "What This Stage Is"?** Yes.
+  - HEIC is a read-only container with ExifTool read parity, its own fuzz target and audit wiring.
+  - C2PA is detected in JPEG, PNG and WebP.
+  - The ICC/IPTC passthrough is pinned.
+  - The one gap is the conditional HEIC C2PA clause.
+- **How many specs did it actually take?** 11 against 6 planned. 52 build, fix and verify subagents ran, plus one design-time Explore.
+- **How many outlines survived unchanged?** 4 of 6 kept their scope (SPEC-058, 059, 060, 061), though SPEC-061 grew from M to XL.
+  - The parity outline was split three ways (SPEC-062, 064, 065) and its survey moved to SPEC-067.
+  - The audit-wiring outline (SPEC-063) gained SPEC-061's unread-item rule.
+- **What changed between starting and shipping?** "HEIC metadata" turned out to mean everywhere ExifTool's QuickTime reader looks, not only the `iinf`/`iloc` items, so a 6-spec frame became 11 specs.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** (Prompt 1d step 7) Every
-  `type: lesson` signal in `/guidance/signals.yaml` owned by this stage close
-  was walked — codified (at its bar), left `watch`, or dropped. No silent carry.
-  - <note what codified / what's still watch + its N>
-- **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items — record below-bar ones as `watch` signals; don't codify yet>
+  - AGENTS.md §15 During design gains one checklist, "Before design is done, check the rules and red-proofs", with four items: one test for every rule and every check within it; a stop gets a valid element after it; the builder measures every gap it fills; mutate and run at design. jysf approved all four at this close.
+  - The toolchain brief should state the lint scope for `tests/` and the exhaustive `Error` index tables. This is recorded in `stage-020-cleanups`, not changed now.
+- **Signals dispositioned at this close?** All six stage-close lessons were walked. New lessons and cleanups were recorded too.
+  - **Codified:**
+    - `a-rule-stated-in-prose-needs-its-own-test` (N=3: SPEC-050, 058, 059);
+    - `stop-condition-needs-a-valid-element-after-it` (new, N=3);
+    - `builder-decided-gaps-need-an-oracle-check` (new, N=3);
+    - `measure-at-design-by-mutating` (new, N=3). SPEC-066's and SPEC-068's reflections counted it at N=3 and N=4, but the record shows three instances. SPEC-068's "run the red-proof at design" is folded in.
+  - **Still watch, no occurrence:**
+    - `equality-guard-plants-must-vary-in-kind` (N=1);
+    - `check-then-open-needs-a-safe-open` (N=2);
+    - `hand-typed-mirrors-of-a-decision-table-drift` (N=1);
+    - `text-guards-over-config-invite-open-ended-mutant-rounds` (N=1);
+    - `design-must-tabulate-the-state-it-introduces` (N=1).
+  - **New watch:**
+    - `measure-every-writer-layout-and-policy` (N=2: SPEC-064, 066);
+    - `survey-where-the-oracle-reads` (N=2: SPEC-062, 067);
+    - `cap-change-needs-its-bound-re-stressed` (N=1: SPEC-061);
+    - `fuzz-model-must-derive-from-the-reader` (N=1: SPEC-063);
+    - `oracle-absence-must-prove-the-read-succeeded` (N=1: SPEC-058).
+  - **New process debt:** `stage-020-cleanups`, owned by the project close.
+- **Should any spec-level reflections be promoted to stage-level lessons?** Yes: the four codified lessons and five new watch signals above. Two last-round punch lists were wording only, and the architect fixed them in the ship commit instead of running another verify (SPEC-062 round 4, SPEC-067 round 2). That worked, and it is not a signal.
+
+**Archive fixes at this close:** SPEC-062's and SPEC-067's reflections were missing questions 4 and 5, so they were added. SPEC-067 also had a second, empty Reflection template, which was removed.
+
+## Follow-ups
+
+- **HEIC C2PA (conditional criterion, not done).** The HEIC reader has no C2PA case. This is a candidate spec for M2 with HEIC writing, or for STAGE-021 if the oracle matrix needs the cell. It is jysf's call; nothing is written.
+- **ExifTool helpers ignore exit status** (`tests/support/tools.rs`, from SPEC-058). This is an S-M spec candidate, offered at SPEC-058's ship. It is recorded in `stage-020-cleanups`.
+- **Small items, also in `stage-020-cleanups`:**
+  - no fuzz model checks a counted HEIC box's payload bytes (SPEC-063 N3);
+  - the bare TIFF `exif-ifd-next-missing` refusal offset moved from 38 to 0 (SPEC-066 N3);
+  - five tooling frictions.
+- **Next stage:** STAGE-021 (M1f release gates). Its inputs now exist: `heic_boxes` for the 24 h run, and HEIC read cells for the oracle matrix.

@@ -406,3 +406,9 @@ Plus two wording fixes, in `questions.yaml` (the `idat` collision) and in DEC-02
 
 3. **Is there a follow-up spec to write now?**
    — SPEC-067's design is next. It starts from HANDOFF-178's survey and HANDOFF-180's corrections: the split beside an Exif item, and `@xyz` as built. After it come SPEC-065, SPEC-063 and SPEC-066.
+
+4. **Where was the worst defect caught?**
+   — verify
+
+5. **What can a user do now that they couldn't before?**
+   — none (test-only: HEIC read parity against ExifTool 13.55 on `sips` + ExifTool files in both byte orders, hand-built fixtures and every `heic_boxes` seed, with each difference pinned to a question id and shown red by replay-and-perturb). (Questions 4 and 5 added at the STAGE-020 close; the ship left them out.)
