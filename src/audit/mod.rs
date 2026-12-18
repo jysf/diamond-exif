@@ -1,12 +1,12 @@
 //! The audit model (SPEC-012, DEC-008): a pure function from bytes to a
 //! [`FileAudit`].
 //!
-//! [`audit`] sniffs the container ([`sniff`]), reads a TIFF, a JPEG, a PNG or a
-//! WebP with the existing tolerant readers, and returns
+//! [`audit`] sniffs the container ([`sniff`]), reads a TIFF, a JPEG, a PNG, a
+//! WebP or a HEIC with the existing tolerant readers, and returns
 //!
 //! * an **inventory** ([`FileAudit::items`]): every IFD entry the reader found
 //!   (counts and types only, no value bytes) and every located region (JPEG
-//!   segments, PNG and WebP chunks);
+//!   segments, PNG and WebP chunks, HEIC metadata regions and counted boxes);
 //! * **findings** ([`FileAudit::findings`]): the DEC-008 categories, each
 //!   pointing at the inventory item it is about;
 //! * a **health** summary ([`FileAudit::health`]): was the file readable at
@@ -15,18 +15,20 @@
 //! # Three things a caller must not conflate
 //!
 //! "No findings", "clean" and "safe" are different. An unsupported container
-//! (HEIC, GIF, BigTIFF, ...), an empty file and a recognised container
+//! (GIF, BigTIFF, ...), an empty file and a recognised container
 //! whose metadata could not be read all have **no findings**, and none of them
 //! is [`Health::clean`]. A caller that wants to say "nothing personal was
 //! found" must check [`FileAudit::kind`] and [`FileAudit::health`] as well.
 //!
 //! # Several Exif blocks
 //!
-//! Findings come from **every** parsed Exif block of a JPEG, a PNG (`eXIf`) or
-//! a WebP (`EXIF`), each tagged with its block index ([`Origin::block`]) and
+//! Findings come from **every** parsed Exif block of a JPEG, a PNG (`eXIf`), a
+//! WebP (`EXIF`) or a HEIC (an `Exif` item, or a plain TIFF in a box outside
+//! the items), each tagged with its block index ([`Origin::block`]) and
 //! whether it lies after the scan ([`Origin::after_scan`]; for a PNG or WebP,
-//! after the image data). Nothing is merged or deduplicated: a privacy report
-//! must show every copy (DEC-020).
+//! after the image data; always false for a HEIC, whose items have no scan
+//! order). Nothing is merged or deduplicated: a privacy report must show every
+//! copy (DEC-020).
 //!
 //! # PNG and WebP are readable and strippable
 //!
@@ -36,6 +38,20 @@
 //! [`Preview::strippable`] is true. That flag is
 //! [`ContainerKind::strippable`], true for JPEG, TIFF, PNG and WebP. A strip
 //! can still refuse a file whose preview shows removals, with a typed reason.
+//!
+//! # HEIC is readable and read-only
+//!
+//! The audit reads a HEIC with [`crate::heic::metadata::read_with`] and a
+//! scratch buffer local to [`audit`] (DEC-020 amendment of 2026-12-17,
+//! SPEC-063). An Exif item split over several extents is joined into that
+//! buffer to be parsed; its tags and categories are inventoried but, as the
+//! buffer does not outlive the call, **with no value** ([`Item::value`] is
+//! `None`). A box the reader counts but does not decode (QuickTime location,
+//! make, dates, `meta`, `uuid`, ...) is a [`RegionKind::Carrier`] item whose
+//! category comes from its box type ([`heic_box_category`]); it, each unread
+//! item and a walker halt count as a failed block, so a HEIC with anything
+//! unread is never clean. [`crate::write::strip`] refuses a HEIC (M1 is
+//! read-only for it) and [`preview`] keeps every finding.
 //!
 //! A non-empty PNG raw profile (ImageMagick `Raw profile type exif`, ...) can
 //! hold Exif with GPS that this library does not decode, so it counts as a
@@ -60,16 +76,20 @@ mod preview;
 mod sniff;
 
 pub use c2pa::{is_c2pa_store, C2PA_STORE_UUID};
-pub use category::{categorize, region_category, text_keyword_category, Category, Severity};
+pub use category::{
+    categorize, heic_box_category, region_category, text_keyword_category, Category, Severity,
+};
 pub use preview::{preview, Counts, Disposition, Preview};
 pub use sniff::{sniff, Sniffed};
 
 use std::collections::BTreeMap;
 
+use crate::heic::metadata::{self as heic_metadata, HeicRegion, HeicSource};
+use crate::heic::{Heic, Outside};
 use crate::jpeg::{self, Region};
 use crate::png::{self, ChunkClass, PngRegion};
 use crate::policy::{png_chunk_rule, ChunkRule, StripSpec};
-use crate::tiff::{Container, Ifd, IfdKind};
+use crate::tiff::{Container, Entry, Ifd, IfdKind};
 use crate::webp::{self, WebpRegion};
 
 /// The most items (and, separately, the most findings) an audit keeps.
@@ -101,6 +121,10 @@ pub enum ContainerKind {
     Png,
     /// WebP, read with [`webp::read`] (DEC-020).
     Webp,
+    /// HEIC (any ISO base media file the walker reads), read with
+    /// [`heic_metadata::read_with`] (DEC-020 amendment of 2026-12-17). Audited,
+    /// not strippable.
+    Heic,
     /// A container this library does not read (the sniffed kind is kept).
     Unsupported(Sniffed),
 }
@@ -109,7 +133,8 @@ impl ContainerKind {
     /// Whether the writer can strip this container: true for JPEG, TIFF, PNG
     /// and WebP (DEC-020, amendment of 2026-11-24, resting on DEC-023). It is
     /// the single definition the preview, the report summary and the fuzz
-    /// harness use; GIF, HEIC, BigTIFF and an empty or unknown file are false.
+    /// harness use; HEIC (read-only in M1), GIF, BigTIFF and an empty or
+    /// unknown file are false.
     /// It is per container kind: a strip may still refuse one file, typed.
     pub fn strippable(self) -> bool {
         matches!(
@@ -181,11 +206,13 @@ pub struct Origin {
     /// The Exif block (index into [`jpeg::JpegMetadata::exif_blocks`]) for an
     /// entry of a JPEG's Exif; `None` for a bare TIFF and for regions.
     pub block: Option<usize>,
-    /// The JPEG segment index (a PNG or WebP: the chunk index) the block or
-    /// region came from; `None` for a bare TIFF.
+    /// The JPEG segment index (a PNG or WebP: the chunk index; a HEIC: the
+    /// index into [`crate::heic::Heic::boxes`] of the item's `meta` box, or of
+    /// the box itself for a block, region or counted box outside the items) the
+    /// block or region came from; `None` for a bare TIFF.
     pub segment: Option<usize>,
     /// Whether that segment lies after the first scan (a PNG or WebP: after the
-    /// image data).
+    /// image data; a HEIC: always false, its items have no scan order).
     pub after_scan: bool,
 }
 
@@ -328,7 +355,7 @@ pub struct Health {
     /// personal data": see the module docs.
     pub clean: bool,
     /// Container-layer issues for every format (the walker's and the
-    /// extraction's): the JPEG, PNG or WebP layer. The name is kept for report
+    /// extraction's): the JPEG, PNG, WebP or HEIC layer. The name is kept for report
     /// schema stability (DEC-010, DEC-020).
     pub jpeg_issues: usize,
     /// TIFF-layer issues summed over every readable TIFF (every Exif block).
@@ -336,7 +363,9 @@ pub struct Health {
     /// Exif blocks (or the bare TIFF) whose IFD0 or header was unreadable. A
     /// JPEG the walker rejected outright counts as one failed block, and so
     /// does each non-empty PNG raw profile (`Raw profile type ...`), which may
-    /// hold Exif this library does not decode (DEC-020 clause 5).
+    /// hold Exif this library does not decode (DEC-020 clause 5). For a HEIC it
+    /// is also each Exif or XMP item the reader refused, each counted box
+    /// outside the items, and one for a walker halt.
     pub failed_blocks: usize,
     /// Whether the inventory or the findings hit [`MAX_INVENTORY_ITEMS`].
     pub inventory_truncated: bool,
@@ -425,6 +454,7 @@ pub fn audit(data: &[u8]) -> FileAudit<'_> {
         Sniffed::Jpeg => audit_jpeg(data, true),
         Sniffed::Png => audit_png(data),
         Sniffed::Webp => audit_webp(data),
+        Sniffed::Heic => audit_heic(data),
         other => FileAudit {
             kind: ContainerKind::Unsupported(other),
             items: Vec::new(),
@@ -638,7 +668,7 @@ fn c2pa_regions(regions: &[Region<'_>]) -> Vec<bool> {
 }
 
 /// One located PNG or WebP region, before it becomes an item.
-struct ChunkRegion {
+struct ChunkRegion<'a> {
     /// Input offset of the chunk (orders the inventory).
     offset: usize,
     kind: RegionKind,
@@ -648,6 +678,9 @@ struct ChunkRegion {
     /// `None`: inventoried, no finding (a length-0 region, DEC-020).
     category: Option<Category>,
     after_scan: bool,
+    /// The raw payload the item carries (a HEIC counted box); `None` for every
+    /// other region.
+    value: Option<&'a [u8]>,
 }
 
 /// The index of the chunk starting at `offset`, by binary search (chunks are
@@ -658,7 +691,7 @@ fn chunk_index(offsets: &[usize], offset: usize, not_found: usize) -> usize {
 }
 
 /// Push the regions as items and findings, in input order.
-fn push_regions(b: &mut Builder<'_>, mut regions: Vec<ChunkRegion>) {
+fn push_regions<'a>(b: &mut Builder<'a>, mut regions: Vec<ChunkRegion<'a>>) {
     // Stable: equal offsets keep their discovery order.
     regions.sort_by_key(|r| r.offset);
     for r in regions {
@@ -674,7 +707,8 @@ fn push_regions(b: &mut Builder<'_>, mut regions: Vec<ChunkRegion>) {
                 segment: r.segment,
                 len: r.len,
             },
-        );
+        )
+        .with_value(r.value);
         b.push(item, r.category, None);
     }
 }
@@ -768,6 +802,7 @@ fn audit_png(data: &[u8]) -> FileAudit<'_> {
             // clause 3).
             category: Some(category),
             after_scan: region.after_idat() || region.after_iend(),
+            value: None,
         });
     }
     let trailer = meta.png().trailer();
@@ -781,6 +816,7 @@ fn audit_png(data: &[u8]) -> FileAudit<'_> {
             len: trailer.len(),
             category: Some(region_category(RegionKind::Trailer)),
             after_scan: true,
+            value: None,
         });
     }
     push_regions(&mut b, regions);
@@ -886,12 +922,182 @@ fn audit_webp(data: &[u8]) -> FileAudit<'_> {
             len,
             category: nonempty(len, category),
             after_scan: after_scan(segment),
+            value: None,
         });
     }
     push_regions(&mut b, regions);
     b.finish(
         ContainerKind::Webp,
         meta.webp_issues().len(),
+        exif_issues,
+        failed,
+    )
+}
+
+/// The index in [`Heic::boxes`] of the box at input `offset` (boxes are in
+/// ascending offset order). A box the walker did not record on its own, such as
+/// Canon's `CMT1` inside a `uuid` payload, is placed at the walked box that
+/// holds it; one past the last box when there is none.
+fn box_index(heic: &Heic<'_>, offset: usize) -> usize {
+    let boxes = heic.boxes();
+    if let Ok(index) = boxes.binary_search_by_key(&offset, crate::heic::IsoBox::offset) {
+        return index;
+    }
+    // The last box that starts before `offset`, or the nearest of its
+    // ancestors that holds it (boxes are in pre-order).
+    let mut at = boxes
+        .partition_point(|b| b.offset() <= offset)
+        .checked_sub(1);
+    while let Some(index) = at {
+        let Some(b) = boxes.get(index) else { break };
+        if b.range().contains(&offset) {
+            return index;
+        }
+        at = b.parent();
+    }
+    boxes.len()
+}
+
+/// The payload of the box at input `offset`, read from its own header (8
+/// bytes, or 16 with a `largesize`; a size of 0 runs to the end of the input),
+/// clamped to the input. For a counted box the walker did not record on its own
+/// (inside a `uuid` payload). `None` when the header does not fit.
+fn payload_at(data: &[u8], offset: usize) -> Option<&[u8]> {
+    let head = data.get(offset..)?;
+    let size = u32::from_be_bytes(head.get(..4)?.try_into().ok()?);
+    let (header, declared) = match size {
+        0 => (8usize, head.len()),
+        1 => {
+            let large = u64::from_be_bytes(head.get(8..16)?.try_into().ok()?);
+            (16usize, usize::try_from(large).unwrap_or(usize::MAX))
+        }
+        n => (8usize, usize::try_from(n).unwrap_or(usize::MAX)),
+    };
+    head.get(header..declared.min(head.len()))
+}
+
+/// The audit of a HEIC (DEC-020 amendment of 2026-12-17, SPEC-063): every Exif
+/// block (an item or a plain TIFF outside the items), the located XMP and ICC
+/// regions, then every box the reader counts but does not decode, as a carrier
+/// categorised by its box type.
+///
+/// The reader joins a split Exif item into a scratch buffer that lives only
+/// here, so a joined block is inventoried without values (it cannot be
+/// borrowed past this call). A block that sits in the input is parsed again
+/// from the input, so its items borrow it as every other format's do.
+fn audit_heic(data: &[u8]) -> FileAudit<'_> {
+    let mut scratch = Vec::new();
+    let Ok(meta) = heic_metadata::read_with(data, &mut scratch) else {
+        return unreadable(ContainerKind::Heic);
+    };
+    let heic = meta.heic();
+    let mut b = Builder::default();
+    let mut exif_issues = 0usize;
+    // Every refused item, every counted box, and one for a halted walk: each is
+    // metadata ExifTool may read and this audit did not (DEC-020 clause 5).
+    let mut failed = meta.unread_items().saturating_add(meta.unread_boxes());
+    if meta.heic_issues().iter().any(|i| {
+        matches!(
+            i.error(),
+            crate::Error::TooManyBoxes { .. } | crate::Error::TooManyItems { .. }
+        )
+    }) {
+        failed = failed.saturating_add(1);
+    }
+    for (index, block) in meta.exif_blocks().iter().enumerate() {
+        let Ok(container) = block.container() else {
+            failed = failed.saturating_add(1);
+            continue;
+        };
+        exif_issues = container.issues().len().saturating_add(exif_issues);
+        let segment = match block.source() {
+            HeicSource::Item { meta, .. } => heic
+                .metas()
+                .get(meta)
+                .map_or(heic.boxes().len(), crate::heic::Meta::box_index),
+            HeicSource::Box { offset, .. } => box_index(heic, offset),
+        };
+        let origin = Origin {
+            block: Some(index),
+            segment: Some(segment),
+            after_scan: false,
+        };
+        match block.tiff_at() {
+            Some(at) => {
+                let input = at
+                    .checked_add(block.tiff().len())
+                    .and_then(|end| data.get(at..end));
+                match input.map(|tiff| (tiff, Container::parse(tiff))) {
+                    Some((tiff, Ok(again))) => b.add_container(&again, tiff, origin),
+                    _ => failed = failed.saturating_add(1),
+                }
+            }
+            None => b.add_container_without_values(container, block.tiff(), origin),
+        }
+    }
+    let mut regions = Vec::new();
+    for region in meta.regions() {
+        let (kind, category, segment, offset) = match *region {
+            HeicRegion::Xmp { meta, .. } => {
+                let at = heic.metas().get(meta).map(crate::heic::Meta::box_index);
+                let segment = at.unwrap_or(heic.boxes().len());
+                let offset = heic
+                    .boxes()
+                    .get(segment)
+                    .map_or(0, crate::heic::IsoBox::offset);
+                (RegionKind::Xmp, Category::Xmp, segment, offset)
+            }
+            HeicRegion::XmpBox { offset, .. } => (
+                RegionKind::Xmp,
+                Category::Xmp,
+                box_index(heic, offset),
+                offset,
+            ),
+            HeicRegion::Icc { offset, .. } => (
+                RegionKind::Icc,
+                Category::Icc,
+                box_index(heic, offset),
+                offset,
+            ),
+        };
+        let len = region.data().len();
+        regions.push(ChunkRegion {
+            offset,
+            kind,
+            segment,
+            len,
+            category: nonempty(len, category),
+            after_scan: false,
+            value: None,
+        });
+    }
+    for outside in heic.outside() {
+        let Outside::Unread { box_type, offset } = *outside else {
+            continue;
+        };
+        let segment = box_index(heic, offset);
+        // The box payload: the walked box's own, or read from its header.
+        let value = match heic.boxes().get(segment) {
+            Some(bx) if bx.offset() == offset => {
+                let start = bx.offset().checked_add(bx.header_len());
+                start.and_then(|start| data.get(start..bx.range().end))
+            }
+            _ => payload_at(data, offset),
+        };
+        regions.push(ChunkRegion {
+            offset,
+            kind: RegionKind::Carrier,
+            segment,
+            len: value.map_or(0, <[u8]>::len),
+            category: Some(heic_box_category(box_type)),
+            after_scan: false,
+            value,
+        });
+    }
+    push_regions(&mut b, regions);
+    b.finish(
+        ContainerKind::Heic,
+        meta.heic_issues().len(),
         exif_issues,
         failed,
     )
@@ -961,6 +1167,29 @@ impl<'a> Builder<'a> {
     /// `blob` is the byte string the container was parsed from (its offsets
     /// are relative to it).
     fn add_container(&mut self, container: &Container<'a>, blob: &[u8], origin: Origin) {
+        self.add_entries(container, blob, origin, |c, entry| c.payload(entry).ok());
+    }
+
+    /// [`Builder::add_container`] for a container that borrows a buffer the
+    /// audit does not keep (a joined HEIC Exif item): every tag and its
+    /// category, no value.
+    fn add_container_without_values(
+        &mut self,
+        container: &Container<'_>,
+        blob: &[u8],
+        origin: Origin,
+    ) {
+        self.add_entries(container, blob, origin, |_, _| None);
+    }
+
+    /// The shared walk: `value` decides what an item carries.
+    fn add_entries<'c>(
+        &mut self,
+        container: &Container<'c>,
+        blob: &[u8],
+        origin: Origin,
+        value: impl Fn(&Container<'c>, &Entry) -> Option<&'a [u8]>,
+    ) {
         for (ifd_index, ifd) in container.ifds().iter().enumerate() {
             // Per-IFD context, computed once (never per entry: a hostile IFD
             // can hold 65,535 entries, and a per-entry scan would be quadratic).
@@ -994,7 +1223,7 @@ impl<'a> Builder<'a> {
                         count: entry.count(),
                     },
                 )
-                .with_value(container.payload(entry).ok());
+                .with_value(value(container, entry));
                 // Only the 0x0201 entry carries a range; a strips thumbnail
                 // has none.
                 let range = match (category, thumb) {
@@ -1303,7 +1532,6 @@ mod tests {
             (Sniffed::Empty, vec![]),
             (Sniffed::BigTiff, b"II\x2B\x00\x08\x00\x08\x00".to_vec()),
             (Sniffed::BigTiff, b"MM\x00\x2B\x00\x08\x00\x00".to_vec()),
-            (Sniffed::Heic, b"\x00\x00\x00\x18ftypheic".to_vec()),
             (Sniffed::Gif, b"GIF89a\x01\x00\x01\x00".to_vec()),
             (Sniffed::Unknown, b"this is not an image".to_vec()),
             (Sniffed::Unknown, vec![0xFF]),

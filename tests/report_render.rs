@@ -8,6 +8,12 @@
 //! * a truncated audit previews conservatively end to end (carried F2);
 //! * the largest output at the audit caps is measured.
 
+#[path = "support/oracle_heic.rs"]
+mod oracle_heic;
+#[path = "support/oracle_png.rs"]
+mod oracle_png;
+#[path = "support/oracle_tiff.rs"]
+mod oracle_tiff;
 #[path = "support/png_shapes.rs"]
 mod png_shapes;
 #[path = "support/report_inputs.rs"]
@@ -241,6 +247,66 @@ fn golden_png_and_webp_report_in_all_three_formats() {
         "preview (all_pii): removed 1, kept 1, kept_unread 1; residual findings 2, residual severity medium"
     ));
     assert!(json.contains("\"reliable_files\":2,\"unreliable_files\":0"));
+}
+
+/// SPEC-063 / DEC-020 amendment of 2026-12-17: a HEIC in all three formats.
+/// It is audited and read-only: JSON `preview.strippable` is false and the
+/// container is `heic`; the text says the writer refuses it and keeps every
+/// finding; the CSV disposition cell is `not_strippable`; a counted box is a
+/// `carrier` region under its box type's category, a split Exif item has its
+/// tags and no value.
+#[test]
+fn a_heic_report_in_all_three_formats() {
+    let fixture = |name: &str| {
+        oracle_heic::fixtures()
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, b)| b)
+            .unwrap_or_else(|| panic!("no HEIC fixture {name}"))
+    };
+    let (split, strings) = (
+        fixture("heic-exif-split-two-extents"),
+        fixture("heic-moov-udta-strings"),
+    );
+    let files = vec![
+        FileEntry {
+            label: b"photos/split.heic",
+            result: FileResult::Audited(audit(&split)),
+        },
+        FileEntry {
+            label: b"photos/strings.heic",
+            result: FileResult::Audited(audit(&strings)),
+        },
+    ];
+    let opts = RenderOptions {
+        policy: Some(StripPolicy::AllPii),
+        inventory: true,
+        values: true,
+    };
+    let json = render(Format::Json, &files, &opts);
+    assert_eq!(json.matches("\"container\":\"heic\"").count(), 2);
+    assert_eq!(json.matches("\"strippable\":false").count(), 2);
+    assert!(!json.contains("\"strippable\":true"));
+    assert!(json.contains("\"region\":\"carrier\""));
+    assert!(!json.contains("\"container\":\"unsupported\""));
+    assert!(
+        json.contains("\"status\":\"ok\""),
+        "the split file is clean"
+    );
+    assert!(
+        json.contains("\"status\":\"unreadable\""),
+        "twelve counted boxes"
+    );
+    let text = render(Format::Text, &files, &opts);
+    assert!(text.contains("not strippable"), "{text}");
+    assert!(text.contains("the writer refuses this container"));
+    assert!(!text.contains("preview (all_pii): removed"));
+    let csv = render(Format::Csv, &files, &opts);
+    assert!(csv.contains("not_strippable"));
+    assert!(csv.contains("heic"));
+    // The split item's tags are listed (its values are not asserted here:
+    // `a_joined_exif_block_has_its_tags_and_no_values` in `audit_heic.rs`).
+    assert!(csv.contains("camera_model") && csv.contains("gps"), "{csv}");
 }
 
 // ── the cross product ───────────────────────────────────────────────────────

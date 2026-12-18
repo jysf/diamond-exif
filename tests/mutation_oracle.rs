@@ -1947,7 +1947,7 @@ fn inventory_mutant_p1_text_region_counted_twice_is_named() {
     let n = png_regions_of(key, exif_core::audit::RegionKind::Text);
     assert!(n > 10, "the keywords fixture has many text chunks ({n})");
     let needle = "        let len = region.data().len();\n        regions.push(ChunkRegion {\n            offset: region.offset(),\n            kind,\n            segment: chunk_index(&offsets, region.offset(), chunks.len()),\n            len,\n            // A length-0 PNG region still has its finding:";
-    let replacement = "        let len = region.data().len();\n        if kind == RegionKind::Text { regions.push(ChunkRegion { offset: region.offset(), kind, segment: chunk_index(&offsets, region.offset(), chunks.len()), len, category: Some(category), after_scan: false }); }\n        regions.push(ChunkRegion {\n            offset: region.offset(),\n            kind,\n            segment: chunk_index(&offsets, region.offset(), chunks.len()),\n            len,\n            // A length-0 PNG region still has its finding:";
+    let replacement = "        let len = region.data().len();\n        if kind == RegionKind::Text { regions.push(ChunkRegion { offset: region.offset(), kind, segment: chunk_index(&offsets, region.offset(), chunks.len()), len, category: Some(category), after_scan: false, value: None }); }\n        regions.push(ChunkRegion {\n            offset: region.offset(),\n            kind,\n            segment: chunk_index(&offsets, region.offset(), chunks.len()),\n            len,\n            // A length-0 PNG region still has its finding:";
     let inject = |src: &Path| {
         probe::inject_replace(&src.join("audit/mod.rs"), needle, &marked(replacement));
     };

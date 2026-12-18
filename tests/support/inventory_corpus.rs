@@ -132,11 +132,12 @@ fn read_seeds(root: &Path, corpus: &'static str, dir: &str) -> Vec<Input> {
             if name.as_deref() == Some("audit-png-magic") {
                 return true;
             }
-            // The copies of the walker seeds (some are not even a PNG or a WebP).
+            // The copies of the walker seeds (some are not even a PNG or a WebP);
+            // SPEC-063: and the HEIC ones, which the inventory does not cover.
             if dir == "audit"
-                && name
-                    .as_deref()
-                    .is_some_and(|n| n.starts_with("png-") || n.starts_with("webp-"))
+                && name.as_deref().is_some_and(|n| {
+                    n.starts_with("png-") || n.starts_with("webp-") || n.starts_with("heic-")
+                })
             {
                 return false;
             }

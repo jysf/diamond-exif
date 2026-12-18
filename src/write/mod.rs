@@ -406,7 +406,14 @@ pub fn strip(data: &[u8], policy: StripPolicy) -> Result<Stripped, StripError> {
     match sniffed {
         Sniffed::Jpeg | Sniffed::Tiff | Sniffed::Png | Sniffed::Webp => {}
         Sniffed::Empty | Sniffed::Unknown => return Err(StripError::NotJpeg),
-        // Audited (DEC-020) but not strippable: refuse, with the real kind.
+        // Audited (DEC-020 amendment of 2026-12-17) and read-only in M1: the
+        // refusal names the audit's own kind.
+        Sniffed::Heic => {
+            return Err(StripError::Unsupported {
+                kind: ContainerKind::Heic,
+            })
+        }
+        // Not read at all: refuse, with the real kind.
         other => {
             return Err(StripError::Unsupported {
                 kind: ContainerKind::Unsupported(other),
@@ -520,6 +527,29 @@ mod tests {
         v.extend_from_slice(&u16::try_from(payload.len() + 2).unwrap().to_be_bytes());
         v.extend_from_slice(payload);
         v
+    }
+
+    /// SPEC-063 (DEC-020 amendment of 2026-12-17): a HEIC is audited and
+    /// read-only in M1. `strip` refuses it for every policy, naming the
+    /// audit's own kind, and returns no bytes.
+    #[test]
+    fn strip_refuses_heic_for_every_policy() {
+        let mut heic = vec![0, 0, 0, 0x18];
+        heic.extend_from_slice(b"ftypheic");
+        heic.extend_from_slice(&[0; 16]);
+        let mut policies: Vec<StripPolicy> = StripPolicy::PRESETS.to_vec();
+        policies.push(StripPolicy::Custom(StripSpec::none()));
+        policies.push(StripPolicy::Custom(StripSpec::all()));
+        for category in Category::ALL {
+            policies.push(StripPolicy::Custom(StripSpec::none().include(category)));
+        }
+        for policy in policies {
+            let want = StripError::Unsupported {
+                kind: ContainerKind::Heic,
+            };
+            assert_eq!(strip(&heic, policy).unwrap_err(), want, "{policy:?}");
+            assert_eq!(sanitize(&heic, policy).unwrap_err(), want, "{policy:?}");
+        }
     }
 
     /// v06: the self-check is not skipped for an empty plan. DEC-013 part 7 and

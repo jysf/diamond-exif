@@ -70,13 +70,16 @@ fn kind_dispatch_and_clean_minimal_files() {
     let a = audit(&w);
     assert_eq!(a.kind(), ContainerKind::Webp);
     assert!(a.health().clean && a.findings().is_empty());
-    // Every other sniffed kind is unchanged.
-    for (bytes, want) in [
-        (b"GIF89a\x01\x00\x01\x00".to_vec(), Sniffed::Gif),
-        (b"\x00\x00\x00\x18ftypheic".to_vec(), Sniffed::Heic),
-    ] {
-        assert_eq!(audit(&bytes).kind(), ContainerKind::Unsupported(want));
-    }
+    // Every other sniffed kind is unchanged. (A HEIC is read since SPEC-063,
+    // DEC-020 amendment of 2026-12-17: `tests/audit_heic.rs`.)
+    assert_eq!(
+        audit(b"GIF89a\x01\x00\x01\x00").kind(),
+        ContainerKind::Unsupported(Sniffed::Gif)
+    );
+    assert_eq!(
+        audit(b"\x00\x00\x00\x18ftypheic").kind(),
+        ContainerKind::Heic
+    );
 }
 
 #[test]
@@ -657,13 +660,13 @@ fn png_and_webp_strip_and_are_strippable_and_heic_and_gif_still_refuse() {
             webp_shapes::minimal().as_slice()
         );
         assert!(strip(&p::minimal(), policy).is_ok());
-        // HEIC and GIF still refuse, naming the container.
+        // HEIC (read-only, SPEC-063) and GIF still refuse, naming the container.
         let mut heic = vec![0, 0, 0, 0x18];
         heic.extend_from_slice(b"ftypheic");
         heic.extend_from_slice(&[0; 16]);
         match strip(&heic, policy) {
             Err(StripError::Unsupported { kind }) => {
-                assert_eq!(kind, ContainerKind::Unsupported(Sniffed::Heic));
+                assert_eq!(kind, ContainerKind::Heic);
             }
             other => panic!("heic under {}: {other:?}", policy.name()),
         }

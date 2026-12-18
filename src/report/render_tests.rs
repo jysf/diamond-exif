@@ -26,6 +26,7 @@ fn report_names_are_pinned() {
         ContainerKind::Jpeg,
         ContainerKind::Unsupported(Sniffed::Png),
         ContainerKind::Unsupported(Sniffed::Webp),
+        ContainerKind::Heic,
         ContainerKind::Unsupported(Sniffed::Heic),
         ContainerKind::Unsupported(Sniffed::Gif),
         ContainerKind::Unsupported(Sniffed::BigTiff),
@@ -37,7 +38,7 @@ fn report_names_are_pinned() {
     .collect();
     assert_eq!(
         containers,
-        ["tiff", "jpeg", "png", "webp", "heic", "gif", "bigtiff", "unknown", "empty"]
+        ["tiff", "jpeg", "png", "webp", "heic", "heic", "gif", "bigtiff", "unknown", "empty"]
     );
     let ifds: Vec<&str> = [
         IfdKind::Ifd0,

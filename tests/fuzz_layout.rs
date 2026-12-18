@@ -1481,6 +1481,14 @@ fn audit_seeds_are_committed_and_have_the_shapes_they_claim() {
             want.push(format!("{prefix}-{n}"));
         }
     }
+    // SPEC-063: every `heic_boxes` seed, copied under a prefix.
+    let seeds = root().join("fuzz/seeds/heic_boxes");
+    for e in fs::read_dir(&seeds).unwrap_or_else(|e| panic!("{}: {e}", seeds.display())) {
+        let n = e.expect("entry").file_name().to_string_lossy().into_owned();
+        let old = fs::read(seeds.join(&n)).expect("old seed");
+        assert_eq!(audit_seed(&format!("heic-{n}")), old, "heic-{n} is a copy");
+        want.push(format!("heic-{n}"));
+    }
     want.sort();
     assert_eq!(
         names, want,
@@ -1669,8 +1677,8 @@ fn audit_harness_holds_on_every_seed_and_degenerate_inputs() {
     }
     assert_eq!(
         seen,
-        87 + 8 + 17 + 72 + 56,
-        "32 TIFF + 37 JPEG + 8 SPEC-040 JFIF + 18 new + 17 SPEC-019 shapes + 72 PNG + 56 WebP"
+        87 + 8 + 17 + 72 + 56 + 225,
+        "32 TIFF + 37 JPEG + 8 SPEC-040 JFIF + 18 new + 17 SPEC-019 shapes + 72 PNG + 56 WebP + 225 HEIC"
     );
     for data in audit_degenerate_inputs() {
         audit_invariants::check(&data);
@@ -2788,7 +2796,7 @@ fn tiff_harness_entry_budget_invariants_hold_on_every_seed() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 32 + 87 + 8 + 17 + 72 + 56);
+    assert_eq!(seen, 32 + 87 + 8 + 17 + 72 + 56 + 225);
     // The degenerate inputs too, and the generated big inventory.
     for data in audit_degenerate_inputs() {
         entry_budget_invariants::check_input(&data);
@@ -3267,7 +3275,7 @@ fn preview_guards_hold_on_every_seed_and_degenerate_inputs() {
             inputs.push((path.display().to_string(), data));
         }
     }
-    assert_eq!(inputs.len(), 32 + 37 + 8 + 87 + 8 + 17 + 17 + 72 + 56);
+    assert_eq!(inputs.len(), 32 + 37 + 8 + 87 + 8 + 17 + 17 + 72 + 56 + 225);
     for (i, d) in audit_degenerate_inputs().into_iter().enumerate() {
         inputs.push((format!("degenerate {i}"), d));
     }
@@ -3580,7 +3588,7 @@ fn render_ctx(seed: &str) -> Ctx {
 
 const SEMICOLON: &str = "render-label-semicolon-formula";
 
-const AUDIT_RENDER_SEEDS: [&str; 29] = [
+const AUDIT_RENDER_SEEDS: [&str; 32] = [
     "render-ascii-payload-300-bytes",
     "render-empty-file",
     "render-full-house-jpeg-all-pii-inventory-values",
@@ -3589,6 +3597,9 @@ const AUDIT_RENDER_SEEDS: [&str; 29] = [
     "render-full-house-jpeg-no-policy",
     "render-full-house-tiff-gps-values",
     "render-gif-all-pii-values",
+    "render-heic-outside-udta-gps-inventory",
+    "render-heic-real-all-pii-inventory-values",
+    "render-heic-split-exif-everything-inventory-values",
     "render-label-255-bytes",
     "render-label-control-characters",
     "render-label-cr-lf",
@@ -9896,11 +9907,11 @@ fn heic_seeds_are_at_least_forty_and_include_the_real_files() {
         let real = fs::read(root().join("tests/fixtures/heic").join(fixture)).expect("fixture");
         assert_eq!(seed, real, "{name} is the committed fixture");
     }
-    // The audit corpus is pinned by the inventory and budget records and the
-    // audit cannot read HEIC yet (SPEC-063): no HEIC seed went into it.
-    for e in fs::read_dir(root().join("fuzz/seeds/audit")).expect("audit seeds") {
-        let name = e.expect("entry").file_name().to_string_lossy().into_owned();
-        assert!(!name.contains("heic"), "{name} is in the audit corpus");
+    // SPEC-063: the audit reads HEIC, so every seed is also in the audit corpus
+    // (under `heic-`), byte for byte; the inventory and budget records skip them.
+    for name in HEIC_SEEDS {
+        let old = fs::read(dir.join(name)).expect("seed");
+        assert_eq!(audit_seed(&format!("heic-{name}")), old, "heic-{name} copy");
     }
 }
 
@@ -10173,4 +10184,140 @@ fn heic_item_model_agrees_and_its_faults_are_caught() {
             "{name}: fault {fault} went unnoticed"
         );
     }
+}
+
+// ── SPEC-063: the audit harness reads HEIC ──────────────────────────────────
+
+fn heic_audit_seed(name: &str) -> Vec<u8> {
+    audit_seed(&format!("heic-{name}"))
+}
+
+#[test]
+fn audit_harness_holds_on_heic_prefixes_and_flips() {
+    for name in HEIC_SEEDS {
+        let d = heic_audit_seed(name);
+        let step = (d.len() / 40).max(1);
+        let mut i = 0;
+        while i <= d.len() {
+            audit_invariants::check(&d[..i]);
+            if i < d.len() {
+                let mut m = d.clone();
+                m[i] ^= 0xFF;
+                audit_invariants::check(&m);
+            }
+            i += step;
+        }
+    }
+}
+
+#[test]
+fn heic_audit_seeds_have_the_shapes_they_claim() {
+    use exif_core::audit::{audit, Category};
+    let has = |name: &str, c: Category| {
+        let d = heic_audit_seed(name);
+        audit(&d).findings().iter().any(|f| f.category == c)
+    };
+    // A counted box is a finding under its box type's category and a failed block.
+    let d = heic_audit_seed("outside-udta-counted");
+    let a = audit(&d);
+    assert!(a.health().failed_blocks > 0 && !a.health().clean);
+    // The real file has an XMP region.
+    assert!(has("real-sips-exif-xmp", Category::Xmp));
+}
+
+#[test]
+fn heic_model_goes_red_when_the_audit_is_planted() {
+    use exif_core::audit::audit;
+    // A HEIC with a counted box and one with Exif tags: the model agrees with
+    // the audit (control) and rejects each planted answer.
+    for name in ["outside-udta-counted", "real-sips-exif-xmp"] {
+        let data = heic_audit_seed(name);
+        let got = audit_invariants::facts(&audit(&data));
+        let want = audit_invariants::rederive(&data);
+        assert!(
+            audit_invariants::violations(&data, &got, &want).is_empty(),
+            "control {name}"
+        );
+        assert!(!got.items.is_empty(), "{name} has items");
+        let mut bad = got.clone();
+        bad.health.failed_blocks += 1;
+        assert!(
+            !audit_invariants::violations(&data, &bad, &want).is_empty(),
+            "{name}: a wrong failed-block count is caught"
+        );
+        let mut bad = got.clone();
+        bad.items.pop();
+        assert!(
+            !audit_invariants::violations(&data, &bad, &want).is_empty(),
+            "{name}: a missing item is caught"
+        );
+        let mut bad = got.clone();
+        bad.health.clean = !bad.health.clean;
+        assert!(
+            !audit_invariants::violations(&data, &bad, &want).is_empty(),
+            "{name}: a wrong clean flag is caught"
+        );
+    }
+}
+
+/// SPEC-063 verify round 1, P1: the `audit_render` model's HEIC branch derives
+/// its region entries and the carrier payloads from the model (`rederive` and
+/// the reader's data), never from the audit it checks. Three parts: the arm's
+/// text names no call into `exif_core::audit` (red against the arm that read
+/// the audit under test); on every HEIC seed the model's region entries are
+/// the audit's, item for item (a carrier's payload prefix of at most 65 bytes,
+/// `None` for an XMP or ICC region); and a carrier value shifted by one byte,
+/// or a missing region entry, is not equal to the model's, so the comparison
+/// has teeth.
+#[test]
+fn render_model_heic_regions_come_from_the_model_not_the_audit() {
+    use exif_core::audit::{audit, ItemKind};
+    let src = read("fuzz/shared/render_invariants.rs");
+    let start = src.find("\"Heic\" => {").expect("the Heic arm");
+    let arm = &src[start..];
+    let arm = &arm[..arm.find("_ => {}").expect("the arm's end")];
+    assert!(
+        !arm.contains("audit::audit(") && !arm.contains("audit(data)"),
+        "the HEIC arm of `payloads` calls the audit it is the model of"
+    );
+    let (mut carriers, mut none_regions) = (0, 0);
+    for name in HEIC_SEEDS {
+        let d = heic_audit_seed(name);
+        let got = render_invariants::payloads(&d);
+        let a = audit(&d);
+        let want: Vec<Option<Vec<u8>>> = a
+            .items()
+            .iter()
+            .filter(|i| matches!(i.kind(), ItemKind::Region { .. }))
+            .map(|i| i.value().map(|v| v[..v.len().min(65)].to_vec()))
+            .collect();
+        let model_regions = audit_invariants::rederive(&d)
+            .items
+            .iter()
+            .filter(|i| matches!(i.what, audit_invariants::What::Region { .. }))
+            .count();
+        assert_eq!(want.len(), model_regions, "{name}: region count");
+        let tail = &got[got.len().saturating_sub(want.len())..];
+        // The audit lists at most CAP items: the model truncates the same way.
+        if got.len() < audit_invariants::CAP {
+            assert_eq!(tail, &want[..], "{name}: region entries");
+        }
+        carriers += want.iter().filter(|v| v.is_some()).count();
+        none_regions += want.iter().filter(|v| v.is_none()).count();
+        // A carrier value shifted by one byte, and a missing entry, differ.
+        if got.len() < audit_invariants::CAP {
+            for (k, v) in want.iter().enumerate() {
+                if let Some(v) = v.as_ref().filter(|v| v.len() > 1) {
+                    let mut bad = want.clone();
+                    bad[k] = Some(v[1..].to_vec());
+                    assert_ne!(tail, &bad[..], "{name}: a shifted payload is caught");
+                }
+            }
+            if !want.is_empty() {
+                assert_ne!(tail, &want[1..], "{name}: a missing entry is caught");
+            }
+        }
+    }
+    assert!(carriers > 0, "some HEIC seed has a carrier with a payload");
+    assert!(none_regions > 0, "some HEIC seed has an XMP or ICC region");
 }

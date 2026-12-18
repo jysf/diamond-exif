@@ -301,6 +301,30 @@ mod render_invariants {
         }
     }
 
+    /// The payload of the box whose header is at `offset` of `data`, read as
+    /// `derive_heic` reads its length: a 32-bit size (0 runs to the end of the
+    /// data, 1 means a 64-bit size after the type), clipped to the data.
+    fn heic_payload_at(data: &[u8], offset: usize) -> &[u8] {
+        let at = data.get(offset..).unwrap_or(&[]);
+        let size = at
+            .get(..4)
+            .map_or(0, |x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]) as usize);
+        let (header, end) = match size {
+            0 => (8, at.len()),
+            1 => (
+                16,
+                at.get(8..16)
+                    .map_or(0, |x| {
+                        u64::from_be_bytes([x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7]])
+                            as usize
+                    })
+                    .min(at.len()),
+            ),
+            n => (8, n.min(at.len())),
+        };
+        at.get(header..end).unwrap_or(&[])
+    }
+
     /// The payload prefix (at most 65 bytes: one more than the excerpt cap)
     /// of every tag entry in audit order, `None` for a region or an
     /// unreadable payload, read with the container's own `payload`.
@@ -352,6 +376,55 @@ mod render_invariants {
                 for item in rederive(data).items {
                     if matches!(item.what, What::Region { .. }) {
                         out.push(None);
+                    }
+                }
+            }
+            // A HEIC: the tags of every block read from the input carry a
+            // payload; those of a joined item carry none (SPEC-063); then the
+            // region items, from the model's own list (`rederive`, not the
+            // audit under test): `None` for an XMP or ICC region, the box
+            // payload prefix for a counted box (a carrier).
+            "Heic" => {
+                let mut scratch = Vec::new();
+                let mut carriers: Vec<(usize, Vec<u8>)> = Vec::new();
+                if let Ok(m) = exif_core::heic::metadata::read_with(data, &mut scratch) {
+                    for b in m.exif_blocks() {
+                        let Ok(c) = b.container() else { continue };
+                        if b.tiff_at().is_some() {
+                            walk(c, &mut out);
+                        } else {
+                            for ifd in c.ifds() {
+                                for _ in ifd.entries() {
+                                    out.push(None);
+                                }
+                            }
+                        }
+                    }
+                    // The payload of each counted box, found as `derive_heic`
+                    // finds its length: the walked box's own, or read from the
+                    // box header at the issue's offset (a box inside a `uuid`).
+                    for i in m.heic_issues() {
+                        let exif_core::Error::UnreadMetadataBox { offset, .. } = i.error() else {
+                            continue;
+                        };
+                        let walked = m.heic().boxes().iter().find(|b| b.offset() == *offset);
+                        let payload = match walked {
+                            Some(b) => b.payload(),
+                            None => heic_payload_at(data, *offset),
+                        };
+                        carriers.push((*offset, payload[..payload.len().min(65)].to_vec()));
+                    }
+                }
+                // The region items sit in offset order, ties in issue order.
+                carriers.sort_by_key(|c| c.0);
+                let mut carriers = carriers.into_iter();
+                for item in rederive(data).items {
+                    if let What::Region { kind, .. } = &item.what {
+                        out.push(if kind == "Carrier" {
+                            carriers.next().map(|c| c.1)
+                        } else {
+                            None
+                        });
                     }
                 }
             }

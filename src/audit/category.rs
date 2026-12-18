@@ -290,6 +290,48 @@ pub fn text_keyword_category(keyword: &[u8]) -> Category {
     Category::FreeText
 }
 
+/// The box types a HEIC audit counts but does not decode, and the category each
+/// one's ExifTool tag falls under (SPEC-063, DEC-020 amendment of 2026-12-17):
+/// one row per type, as data like [`TEXT_KEYWORDS`]. Measured with ExifTool
+/// 13.55 (`-a -G1 -s`) over the committed HEIC fixtures: `\xa9xyz`, `@xyz` and
+/// `loci` print a GPS position (`UserData:GPSCoordinates`,
+/// `LocationInformation`, Composite GPS); `\xa9mak`, `\xa9mod`, `manu` and `modl`
+/// the make and model; `slno` a serial number; `\xa9day`, a dated
+/// `mvhd`/`tkhd`/`mdhd` and a top-level `IDIT` a date; `\xa9too` and `\xa9swr` the
+/// software; `auth` the author; `cprt` the copyright; `finm` and `fsid` a file
+/// name and path. A type in no row (`meta`, `ilst`, `keys`, `uuid`, `MVTG`)
+/// holds whatever its contents say, so it is [`Category::OtherSegment`].
+const HEIC_BOX_CATEGORIES: [([u8; 4], Category); 19] = [
+    (*b"\xa9xyz", Category::Gps),
+    (*b"@xyz", Category::Gps),
+    (*b"loci", Category::Gps),
+    (*b"\xa9mak", Category::CameraModel),
+    (*b"\xa9mod", Category::CameraModel),
+    (*b"manu", Category::CameraModel),
+    (*b"modl", Category::CameraModel),
+    (*b"slno", Category::DeviceId),
+    (*b"\xa9day", Category::Timestamps),
+    (*b"mvhd", Category::Timestamps),
+    (*b"tkhd", Category::Timestamps),
+    (*b"mdhd", Category::Timestamps),
+    (*b"IDIT", Category::Timestamps),
+    (*b"\xa9too", Category::Software),
+    (*b"\xa9swr", Category::Software),
+    (*b"auth", Category::Authorship),
+    (*b"cprt", Category::Rights),
+    (*b"finm", Category::FreeText),
+    (*b"fsid", Category::FreeText),
+];
+
+/// The category of a box a HEIC audit counts but does not decode, by its type
+/// (SPEC-063): the table above, [`Category::OtherSegment`] for any other type.
+pub fn heic_box_category(box_type: [u8; 4]) -> Category {
+    HEIC_BOX_CATEGORIES
+        .iter()
+        .find(|(ty, _)| *ty == box_type)
+        .map_or(Category::OtherSegment, |&(_, category)| category)
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -750,6 +792,72 @@ mod tests {
                 want,
                 "{}",
                 String::from_utf8_lossy(keyword)
+            );
+        }
+    }
+    /// SPEC-063: the box-type table, typed out again row by row from the
+    /// "Measured at design" table (ExifTool 13.55): a wrong row in the code
+    /// fails here, naming the box type.
+    #[test]
+    fn heic_box_categories_row_by_row() {
+        use Category::*;
+        let rows: [(&[u8; 4], Category); 19] = [
+            (b"\xa9xyz", Gps),
+            (b"@xyz", Gps),
+            (b"loci", Gps),
+            (b"\xa9mak", CameraModel),
+            (b"\xa9mod", CameraModel),
+            (b"manu", CameraModel),
+            (b"modl", CameraModel),
+            (b"slno", DeviceId),
+            (b"\xa9day", Timestamps),
+            (b"mvhd", Timestamps),
+            (b"tkhd", Timestamps),
+            (b"mdhd", Timestamps),
+            (b"IDIT", Timestamps),
+            (b"\xa9too", Software),
+            (b"\xa9swr", Software),
+            (b"auth", Authorship),
+            (b"cprt", Rights),
+            (b"finm", FreeText),
+            (b"fsid", FreeText),
+        ];
+        for (ty, want) in rows {
+            assert_eq!(
+                heic_box_category(*ty),
+                want,
+                "{}",
+                String::from_utf8_lossy(ty)
+            );
+        }
+    }
+
+    /// SPEC-063: a type in no row is `OtherSegment` (the `meta`, `ilst`,
+    /// `keys`, `uuid` and `MVTG` rows of the measured table, and anything
+    /// else), and the match is exact: a case change or a neighbour is no row.
+    #[test]
+    fn an_unknown_box_type_is_other_segment() {
+        for ty in [
+            *b"meta",
+            *b"ilst",
+            *b"keys",
+            *b"uuid",
+            *b"MVTG",
+            *b"zzzz",
+            *b"\0\0\0\0",
+            *b"LOCI",
+            *b"\xa9XYZ",
+            *b"xyz ",
+            *b"@mak",
+            *b"idit",
+            *b"MVHD",
+            *b"\xa9xy\0",
+        ] {
+            assert_eq!(
+                heic_box_category(ty),
+                Category::OtherSegment,
+                "{}",
+                String::from_utf8_lossy(&ty)
             );
         }
     }

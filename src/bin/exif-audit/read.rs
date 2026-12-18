@@ -8,7 +8,7 @@
 //! Sniff first: the first 12 bytes are read and sniffed with the library's
 //! `sniff`. A container the library does not read is answered from those bytes
 //! alone and the rest of the file is never read. A TIFF, a JPEG, a PNG or a
-//! WebP is read whole, bounded by `--max-size`.
+//! WebP or HEIC is read whole, bounded by `--max-size`.
 //!
 //! Every failure text is one of the closed list below, chosen by
 //! `io::ErrorKind` or by the condition, never from the operating system's own
@@ -65,7 +65,7 @@ impl Failure {
 /// What reading a regular file gave.
 #[derive(Debug)]
 pub enum Loaded {
-    /// A TIFF, a JPEG, a PNG or a WebP, whole: audit it.
+    /// A TIFF, a JPEG, a PNG, a WebP or a HEIC, whole: audit it.
     Whole(Vec<u8>),
     /// A container the library does not read (or an empty or unknown file):
     /// the first bytes only; `audit` of them is the `unsupported` entry.
@@ -218,7 +218,7 @@ pub fn read_open(mut file: File, max_size: u64) -> Loaded {
     }
     if !matches!(
         sniff(&head),
-        Sniffed::Tiff | Sniffed::Jpeg | Sniffed::Png | Sniffed::Webp
+        Sniffed::Tiff | Sniffed::Jpeg | Sniffed::Png | Sniffed::Webp | Sniffed::Heic
     ) {
         return Loaded::Head(head);
     }

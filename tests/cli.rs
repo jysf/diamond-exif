@@ -12,6 +12,10 @@
 
 #[path = "support/cli_tree.rs"]
 mod cli_tree;
+#[path = "support/oracle_heic.rs"]
+mod oracle_heic;
+#[path = "support/oracle_png.rs"]
+mod oracle_png;
 #[path = "support/oracle_tiff.rs"]
 mod oracle_tiff;
 #[path = "support/png_shapes.rs"]
@@ -1968,16 +1972,75 @@ fn strippable_is_false_in_json_for_every_kind_but_jpeg_tiff_png_and_webp() {
     }
 }
 
+/// A named HEIC oracle fixture (`tests/support/oracle_heic.rs`).
+fn heic_fixture(name: &str) -> Vec<u8> {
+    oracle_heic::fixtures()
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, b)| b)
+        .unwrap_or_else(|| panic!("no HEIC fixture named {name}"))
+}
+
+/// SPEC-063 (DEC-020 amendment of 2026-12-17): a HEIC is audited, not
+/// `unsupported`; read-only, so its preview is never strippable; a HEIC with
+/// GPS exits with the findings code; one with an unread box is not clean (a
+/// counted box is a failed block, so its status is `unreadable`, as for a WebP
+/// carrier); GIF is still `unsupported`.
 #[test]
-fn heic_is_still_unsupported_and_png_obeys_the_size_cap() {
+fn a_heic_is_audited_and_read_only_and_gif_is_still_unsupported() {
     let t = Tree::new("heic");
-    t.write("a.heic", b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00");
-    let r = one_file(&t, "a.heic");
+    t.write("gps.heic", &heic_fixture("heic-exif-basic"));
+    let r = one_file(&t, "gps.heic");
+    assert_eq!(exit_of(&r.out), 1, "{}", r.out.text());
+    assert_eq!((r.status.as_str(), r.container.as_str()), ("ok", "heic"));
+    assert!(
+        r.categories.iter().any(|c| c == "gps"),
+        "{:?}",
+        r.categories
+    );
+    assert_eq!(r.strippable, Some(false));
+    let text = Cmd::new().args(["gps.heic"]).cwd(&t.root).run();
+    assert!(text.text().contains("not strippable"), "{}", text.text());
+
+    // No GPS: reported by its findings, exit 0 (the default threshold is
+    // `high`: a make is low).
+    t.write("make.heic", &heic_fixture("heic-exif-basic-be"));
+    let r = one_file(&t, "make.heic");
+    assert_eq!((r.status.as_str(), r.container.as_str()), ("ok", "heic"));
+    assert!(!r.categories.is_empty());
+    assert!(!r.categories.iter().any(|c| c == "gps"));
+    assert_eq!(exit_of(&r.out), 0, "{}", r.out.text());
+
+    // A box the audit counts but does not decode: never clean, and the exit
+    // code says the run was incomplete.
+    t.write("mak.heic", &heic_fixture("heic-moov-mak"));
+    let r = one_file(&t, "mak.heic");
+    assert_eq!(
+        (r.status.as_str(), r.container.as_str()),
+        ("unreadable", "heic")
+    );
+    assert_eq!(r.categories, ["camera_model"]);
+    assert_eq!(exit_of(&r.out), 3, "{}", r.out.text());
+
+    // GPS in a box outside the items: a finding, and the file is not clean.
+    t.write("xyz.heic", &heic_fixture("heic-moov-xyz"));
+    let r = one_file(&t, "xyz.heic");
+    assert_eq!(r.categories, ["gps"]);
+    assert_eq!(r.status, "unreadable");
+
+    // GIF is still not read.
+    t.write("a.gif", b"GIF89a\x01\0\x01\0\0\0\0;");
+    let r = one_file(&t, "a.gif");
     assert_eq!(exit_of(&r.out), 0);
     assert_eq!(
         (r.status.as_str(), r.container.as_str(), r.categories.len()),
-        ("unsupported", "heic", 0)
+        ("unsupported", "gif", 0)
     );
+}
+
+#[test]
+fn png_obeys_the_size_cap() {
+    let t = Tree::new("png-cap");
     // A PNG over --max-size is a failure like a TIFF or a JPEG.
     let png = png_shapes::minimal();
     t.write("big.png", &png);
