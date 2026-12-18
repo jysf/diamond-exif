@@ -10259,3 +10259,65 @@ fn heic_model_goes_red_when_the_audit_is_planted() {
         );
     }
 }
+
+/// SPEC-063 verify round 1, P1: the `audit_render` model's HEIC branch derives
+/// its region entries and the carrier payloads from the model (`rederive` and
+/// the reader's data), never from the audit it checks. Three parts: the arm's
+/// text names no call into `exif_core::audit` (red against the arm that read
+/// the audit under test); on every HEIC seed the model's region entries are
+/// the audit's, item for item (a carrier's payload prefix of at most 65 bytes,
+/// `None` for an XMP or ICC region); and a carrier value shifted by one byte,
+/// or a missing region entry, is not equal to the model's, so the comparison
+/// has teeth.
+#[test]
+fn render_model_heic_regions_come_from_the_model_not_the_audit() {
+    use exif_core::audit::{audit, ItemKind};
+    let src = read("fuzz/shared/render_invariants.rs");
+    let start = src.find("\"Heic\" => {").expect("the Heic arm");
+    let arm = &src[start..];
+    let arm = &arm[..arm.find("_ => {}").expect("the arm's end")];
+    assert!(
+        !arm.contains("audit::audit(") && !arm.contains("audit(data)"),
+        "the HEIC arm of `payloads` calls the audit it is the model of"
+    );
+    let (mut carriers, mut none_regions) = (0, 0);
+    for name in HEIC_SEEDS {
+        let d = heic_audit_seed(name);
+        let got = render_invariants::payloads(&d);
+        let a = audit(&d);
+        let want: Vec<Option<Vec<u8>>> = a
+            .items()
+            .iter()
+            .filter(|i| matches!(i.kind(), ItemKind::Region { .. }))
+            .map(|i| i.value().map(|v| v[..v.len().min(65)].to_vec()))
+            .collect();
+        let model_regions = audit_invariants::rederive(&d)
+            .items
+            .iter()
+            .filter(|i| matches!(i.what, audit_invariants::What::Region { .. }))
+            .count();
+        assert_eq!(want.len(), model_regions, "{name}: region count");
+        let tail = &got[got.len().saturating_sub(want.len())..];
+        // The audit lists at most CAP items: the model truncates the same way.
+        if got.len() < audit_invariants::CAP {
+            assert_eq!(tail, &want[..], "{name}: region entries");
+        }
+        carriers += want.iter().filter(|v| v.is_some()).count();
+        none_regions += want.iter().filter(|v| v.is_none()).count();
+        // A carrier value shifted by one byte, and a missing entry, differ.
+        if got.len() < audit_invariants::CAP {
+            for (k, v) in want.iter().enumerate() {
+                if let Some(v) = v.as_ref().filter(|v| v.len() > 1) {
+                    let mut bad = want.clone();
+                    bad[k] = Some(v[1..].to_vec());
+                    assert_ne!(tail, &bad[..], "{name}: a shifted payload is caught");
+                }
+            }
+            if !want.is_empty() {
+                assert_ne!(tail, &want[1..], "{name}: a missing entry is caught");
+            }
+        }
+    }
+    assert!(carriers > 0, "some HEIC seed has a carrier with a payload");
+    assert!(none_regions > 0, "some HEIC seed has an XMP or ICC region");
+}
