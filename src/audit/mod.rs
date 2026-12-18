@@ -454,6 +454,7 @@ pub fn audit(data: &[u8]) -> FileAudit<'_> {
         Sniffed::Jpeg => audit_jpeg(data, true),
         Sniffed::Png => audit_png(data),
         Sniffed::Webp => audit_webp(data),
+        Sniffed::Heic => audit_heic(data),
         other => FileAudit {
             kind: ContainerKind::Unsupported(other),
             items: Vec::new(),

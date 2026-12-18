@@ -326,8 +326,10 @@ const HEIC_BOX_CATEGORIES: [([u8; 4], Category); 19] = [
 /// The category of a box a HEIC audit counts but does not decode, by its type
 /// (SPEC-063): the table above, [`Category::OtherSegment`] for any other type.
 pub fn heic_box_category(box_type: [u8; 4]) -> Category {
-    let _ = (box_type, &HEIC_BOX_CATEGORIES);
-    Category::OtherSegment
+    HEIC_BOX_CATEGORIES
+        .iter()
+        .find(|(ty, _)| *ty == box_type)
+        .map_or(Category::OtherSegment, |&(_, category)| category)
 }
 
 #[cfg(test)]

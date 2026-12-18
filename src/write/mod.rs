@@ -408,6 +408,11 @@ pub fn strip(data: &[u8], policy: StripPolicy) -> Result<Stripped, StripError> {
         Sniffed::Empty | Sniffed::Unknown => return Err(StripError::NotJpeg),
         // Audited (DEC-020 amendment of 2026-12-17) and read-only in M1: the
         // refusal names the audit's own kind.
+        Sniffed::Heic => {
+            return Err(StripError::Unsupported {
+                kind: ContainerKind::Heic,
+            })
+        }
         // Not read at all: refuse, with the real kind.
         other => {
             return Err(StripError::Unsupported {
