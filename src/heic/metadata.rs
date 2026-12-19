@@ -138,9 +138,11 @@ pub enum HeicRegion<'a> {
     /// which must be exactly `manifest` (ExifTool reads no other), and 8 bytes
     /// of offset (not checked); the JUMBF is every byte after that, to the end
     /// of the box, and may be empty. A box of that user type anywhere else, or
-    /// with another purpose or a payload that is too short, is not located and
-    /// is neither counted nor an issue. Located, not decoded: nothing inside
-    /// the JUMBF is walked.
+    /// with another purpose or a payload that is too short, is not located by
+    /// this rule. A top-level one is neither counted nor an issue; one directly
+    /// under `moov` stays counted as an unread `moov/uuid` (SPEC-067), with its
+    /// `UnreadMetadataBox` issue. Located, not decoded: nothing inside the
+    /// JUMBF is walked.
     Jumbf {
         /// Input offset of the `uuid` box.
         offset: usize,
