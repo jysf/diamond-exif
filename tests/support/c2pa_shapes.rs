@@ -616,6 +616,24 @@ pub fn fixtures() -> Vec<(&'static str, Vec<u8>)> {
     FIXTURES.iter().map(|r| (r.name, fixture(r.name))).collect()
 }
 
+/// The `fuzz/seeds/heic_boxes` seeds of SPEC-069, `(seed name, fixture name)`:
+/// the C2PA box with the `manifest` purpose and a store, with a `json`-type box,
+/// and with the `merkle` purpose, which is not located. The writer
+/// (`examples/fuzz_seeds.rs`) writes them byte for byte as the fixtures.
+pub const HEIC_SEEDS: [(&str, &str); 3] = [
+    ("c2pa-manifest", "heic-c2pa"),
+    ("c2pa-other", "heic-other"),
+    ("c2pa-merkle", "heic-purpose-merkle"),
+];
+
+/// The seeds of [`HEIC_SEEDS`] with their bytes.
+pub fn heic_seeds() -> Vec<(String, Vec<u8>)> {
+    HEIC_SEEDS
+        .iter()
+        .map(|(seed, fixture_name)| ((*seed).to_string(), fixture(fixture_name)))
+        .collect()
+}
+
 // ── our names ───────────────────────────────────────────────────────────────
 
 /// The audit's region names for `bytes`, one per finding in inventory order, as

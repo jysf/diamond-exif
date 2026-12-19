@@ -35,6 +35,17 @@ mod webp_shapes;
 mod heic_item_shapes;
 #[path = "../tests/support/heic_shapes.rs"]
 mod heic_shapes;
+// SPEC-069: the C2PA box fixtures become three `heic_boxes` seeds.
+#[path = "../tests/support/c2pa_shapes.rs"]
+mod c2pa_shapes;
+#[path = "../tests/support/oracle_jpeg.rs"]
+mod oracle_jpeg;
+#[path = "../tests/support/oracle_png.rs"]
+mod oracle_png;
+#[path = "../tests/support/oracle_webp.rs"]
+mod oracle_webp;
+#[path = "../tests/support/tools.rs"]
+mod tools;
 // SPEC-038: the measured carrier rows become the `rewrite_webp` shapes.
 #[path = "../tests/support/webp_carriers.rs"]
 mod webp_carriers;
@@ -3366,6 +3377,8 @@ fn main() {
         .map(|(n, b)| (n.to_string(), b))
         .collect();
     hseeds.extend(heic_item_shapes::seeds());
+    // SPEC-069: after the item seeds, so no other seed's name or place moves.
+    hseeds.extend(c2pa_shapes::heic_seeds());
     for (name, bytes) in &hseeds {
         fs::write(hdir.join(name), bytes).expect("write seed");
     }

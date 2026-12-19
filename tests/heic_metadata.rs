@@ -2493,7 +2493,10 @@ fn c2pa_payload_rule_each_check() {
     let ok = |purpose: &[u8]| payload(&vf, purpose, &zero8, JUMBF);
     // (name, the payload after the user type, the JUMBF located: `None` is
     // "not located")
-    let cases: Vec<(&str, Vec<u8>, Option<&[u8]>)> = vec![
+    let with_trailing = [JUMBF, &[0xFF, 0xFF][..]].concat();
+    // (name, the payload after the user type, the JUMBF located)
+    type Case<'a> = (&'a str, Vec<u8>, Option<&'a [u8]>);
+    let cases: Vec<Case> = vec![
         // AD: version/flags short. AI: exactly 4 bytes, so no NUL.
         ("AD: 2 bytes", vec![0, 0], None),
         ("AD: empty", vec![], None),
@@ -2556,7 +2559,7 @@ fn c2pa_payload_rule_each_check() {
         (
             "trailing bytes are kept",
             [ok(b"manifest\0"), vec![0xFF, 0xFF]].concat(),
-            Some(&[JUMBF, &[0xFF, 0xFF][..]].concat()[..]),
+            Some(&with_trailing[..]),
         ),
     ];
     for (name, body, want) in &cases {
@@ -2579,7 +2582,8 @@ fn c2pa_payload_rule_each_check() {
     }
     // A user type that is not the C2PA one: never located.
     for user in [[0u8; 16], h::XMP_UUID] {
-        let m = read(&after(&uuid(&user, &ok(b"manifest\0")))).expect("reads");
+        let bytes = after(&uuid(&user, &ok(b"manifest\0")));
+        let m = read(&bytes).expect("reads");
         assert_eq!(jumbf_regions(&m), vec![], "user type {user:?}");
     }
 }

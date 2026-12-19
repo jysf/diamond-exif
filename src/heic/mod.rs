@@ -494,8 +494,8 @@ pub struct Heic<'a> {
     outside: Vec<Outside<'a>>,
 }
 
-/// What the outside walk found (SPEC-067), in file order: XMP packets and plain
-/// TIFFs located as bytes, and metadata boxes that are present and not read.
+/// What the outside walk found (SPEC-067), in file order: XMP packets, plain
+/// TIFFs and C2PA JUMBF boxes located as bytes, and metadata boxes that are present and not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Outside<'a> {
     /// An XMP packet: a `uuid` payload after its user type, or an `XMP_` box.
@@ -512,6 +512,9 @@ pub(crate) enum Outside<'a> {
         data_at: usize,
         data: &'a [u8],
     },
+    /// The JUMBF of a top-level C2PA `uuid` box (SPEC-069): `data` is every
+    /// byte after the purpose and the offset, and may be empty.
+    Jumbf { offset: usize, data: &'a [u8] },
     /// A box that holds metadata ExifTool reads and we do not decode.
     Unread { box_type: [u8; 4], offset: usize },
 }

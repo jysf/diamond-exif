@@ -73,3 +73,70 @@
 ## jpeg-split-z-out-of-order
 [JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
 [JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-c2pa
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-other
+[JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-before-meta
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-two-boxes
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-version-flags
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-offset-nonzero
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-largesize
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-two-stores
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-other-then-store
+[JUMBF]         JUMDType                        : (json)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-trailing-bytes
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+[ExifTool]      Warning                         : Truncated JPEG 2000 box
+## heic-no-offset
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-lbox0
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71
+## heic-truncated
+[ExifTool]      Warning                         : Truncated JPEG 2000 box
+## heic-purpose-no-nul
+[ExifTool]      Warning                         : Truncated JPEG 2000 box
+## heic-gap-before-jumb
+## heic-purpose-merkle
+## heic-purpose-update
+## heic-purpose-foo
+## heic-purpose-case
+## heic-purpose-longer
+## heic-purpose-suffix
+## heic-purpose-at-end
+## heic-offset-short
+## heic-empty-jumbf
+## heic-version-flags-short
+## heic-uuid-only
+## heic-wrong-uuid
+## heic-in-moov
+## heic-in-meta
+## heic-bare-jumb
+## heic-version-flags-only
+## heic-merkle-then-manifest
+[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71
+[JUMBF]         JUMDType                        : (c2ma)-0011-0010-800000aa00389b71

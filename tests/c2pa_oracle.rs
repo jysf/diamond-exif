@@ -14,6 +14,8 @@
 //! ExifTool is run, never read or linked. The `red_*` tests edit the committed
 //! record's text in memory and require the judge to fail naming the check.
 
+#![allow(dead_code)]
+
 #[path = "support/c2pa_shapes.rs"]
 mod c2pa_shapes;
 #[path = "support/oracle_jpeg.rs"]
@@ -32,6 +34,11 @@ mod tools;
 // `audit` seed directory too; SPEC-059 could not, as the inventory and budget
 // records pin that directory.
 include!("../fuzz/shared/audit_invariants.rs");
+// SPEC-069: and the HEIC box walker's independent model, which locates the C2PA
+// box again from the bytes. The test below uses `check` and `compare_with`; the
+// model's other entry points belong to `tests/fuzz_layout.rs`, hence the
+// `dead_code` allowance at the top of this file.
+include!("../fuzz/shared/heic_box_invariants.rs");
 
 use std::sync::OnceLock;
 
@@ -604,6 +611,35 @@ fn the_audit_fuzz_harness_agrees_on_every_fixture() {
         audit_invariants::check(&bytes);
         println!("{name}: harness agrees");
     }
+}
+
+/// SPEC-069: the `heic_boxes` model computes the C2PA rule from the bytes and
+/// is compared with the walker and the reader on every HEIC fixture: it finds
+/// the same regions, at the same offsets, with the same bytes.
+#[test]
+fn the_heic_box_fuzz_model_agrees_on_every_heic_fixture() {
+    let mut located = 0;
+    for (name, bytes) in c2pa_shapes::fixtures() {
+        if !name.starts_with("heic-") {
+            continue;
+        }
+        heic_box_invariants::check(&bytes);
+        assert!(
+            heic_box_invariants::compare_with(&bytes, |_| {}, false),
+            "{name}: the model and the walker disagree"
+        );
+        let m = exif_core::heic::metadata::read(&bytes).expect("reads");
+        located += m
+            .regions()
+            .iter()
+            .filter(|r| matches!(r, exif_core::heic::metadata::HeicRegion::Jumbf { .. }))
+            .count();
+        println!("{name}: the model agrees");
+    }
+    // 18 located boxes in all: 16 in the 15 rows ExifTool reads or warns on
+    // (`heic-two-boxes` holds two), `heic-gap-before-jumb` (ours only) and
+    // `heic-empty-jumbf` (an empty region, which has no finding).
+    assert_eq!(located, 18, "located boxes over the HEIC fixtures");
 }
 
 /// SPEC-068: four of the fixtures are also `audit` fuzz seeds, byte for byte,

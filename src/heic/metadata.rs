@@ -130,6 +130,23 @@ pub enum HeicRegion<'a> {
         /// The packet bytes, as stored: the box payload after any UUID.
         data: &'a [u8],
     },
+    /// The JUMBF of a C2PA manifest box (SPEC-069, DEC-026 amendment of
+    /// 2026-12-18): a `uuid` box at the top level of the file, wherever it is
+    /// among the other top-level boxes, whose user type is the C2PA BMFF UUID
+    /// `D8FEC3D6-1B0E-483C-9297-5828877EC481`. After the user type come 4
+    /// bytes of version and flags (not checked), the purpose up to its NUL,
+    /// which must be exactly `manifest` (ExifTool reads no other), and 8 bytes
+    /// of offset (not checked); the JUMBF is every byte after that, to the end
+    /// of the box, and may be empty. A box of that user type anywhere else, or
+    /// with another purpose or a payload that is too short, is not located and
+    /// is neither counted nor an issue. Located, not decoded: nothing inside
+    /// the JUMBF is walked.
+    Jumbf {
+        /// Input offset of the `uuid` box.
+        offset: usize,
+        /// The JUMBF bytes, as stored.
+        data: &'a [u8],
+    },
     /// A `colr` property of colour type `prof` or `rICC`: an ICC profile.
     Icc {
         /// Index into [`Heic::metas`].
@@ -149,7 +166,7 @@ impl<'a> HeicRegion<'a> {
     pub fn meta(&self) -> Option<usize> {
         match *self {
             HeicRegion::Xmp { meta, .. } | HeicRegion::Icc { meta, .. } => Some(meta),
-            HeicRegion::XmpBox { .. } => None,
+            HeicRegion::XmpBox { .. } | HeicRegion::Jumbf { .. } => None,
         }
     }
 
@@ -158,6 +175,7 @@ impl<'a> HeicRegion<'a> {
         match *self {
             HeicRegion::Xmp { data, .. }
             | HeicRegion::XmpBox { data, .. }
+            | HeicRegion::Jumbf { data, .. }
             | HeicRegion::Icc { data, .. } => data,
         }
     }
@@ -340,6 +358,11 @@ enum Pending<'a> {
         box_type: [u8; 4],
         data: &'a [u8],
     },
+    /// The JUMBF of a top-level C2PA box (SPEC-069).
+    BoxJumbf {
+        offset: usize,
+        data: &'a [u8],
+    },
 }
 
 impl Pending<'_> {
@@ -355,7 +378,9 @@ impl Pending<'_> {
         match self {
             Pending::Exif { meta, .. } | Pending::Xmp { meta, .. } => of_meta(*meta),
             Pending::Icc(r) => r.meta().map_or(0, of_meta),
-            Pending::BoxExif { offset, .. } | Pending::BoxXmp { offset, .. } => *offset,
+            Pending::BoxExif { offset, .. }
+            | Pending::BoxXmp { offset, .. }
+            | Pending::BoxJumbf { offset, .. } => *offset,
         }
     }
 }
@@ -584,6 +609,9 @@ impl<'a> Plan<'a> {
                     box_type,
                     data,
                 }),
+                Outside::Jumbf { offset, data } => {
+                    self.pending.push(Pending::BoxJumbf { offset, data });
+                }
                 Outside::Unread { box_type, offset } => {
                     // Counted whether or not the issue is recorded.
                     self.unread_boxes = self.unread_boxes.saturating_add(1);
@@ -932,6 +960,9 @@ impl<'a> Plan<'a> {
                     box_type,
                     data,
                 }),
+                Pending::BoxJumbf { offset, data } => {
+                    regions.push(HeicRegion::Jumbf { offset, data });
+                }
             }
         }
         HeicMetadata {

@@ -100,6 +100,7 @@ The JPEG layer now also locates `EmbeddedImage` (Multi-Picture Format), `Comment
    - Every segment of the run is named `c2pa`. Every other segment is `jumbf`. (Chosen by jysf at the SPEC-059 verify, 2026-12-08: the code follows this wording.)
    - **PNG:** a `caBX` chunk whose data starts with such a box.
    - **WebP:** a `C2PA` chunk whose data starts with such a box.
+   - **HEIC (SPEC-069, proposed, accepted on merge):** the JUMBF of a top-level C2PA `uuid` box with the purpose `manifest`, located as `HeicRegion::Jumbf` by DEC-026's amendment of 2026-12-18, which has the rule; such a region is named `c2pa` or `jumbf` by this rule 1, as in the other three containers. A box ExifTool does not read (another purpose, or not at the top level) is neither located nor named.
 3. **What changes.**
    - The audit names the region `c2pa` (`RegionKind::C2pa`) instead of `jumbf`.
    - Its category stays `Jumbf`. Severity, the may-hold relation, every preset's keep-or-remove decision (kept by all but `Everything`, as design §6 says), the writer and the preview are unchanged.
