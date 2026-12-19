@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-19
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-070
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 35
+  branch: spec/heic-udta
+  pr: 117
+  completed_at: 2026-12-19         # YYYY-MM-DD
+  notes: "Verify round 2 ran as a subagent; its harness reports no token count to the agent, so tokens_total is null and the orchestrator records it from the task notification. Duration is the agent's estimate."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -171,38 +171,70 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/heic-udta`, PR #117 (https://github.com/jysf/diamond-exif/pull/117), verified at `c94ddd80` (code at `3696d006`; `c94ddd80` adds only spec and handoff bookkeeping).
+- **Completed at:** 2026-12-19
+- **All acceptance criteria met?** Yes. All four round-1 items are fixed, nothing else changed, and every gate passes at the tip.
+- **For `verify`:** ✅ APPROVED at `c94ddd80211197e43ae7cb43ff6e3de550605436`.
+
+**Scratch:** two clean clones of `spec/heic-udta`: `/private/tmp/claude-501/spec070-verify2/repo` for the gates and `scratch` for the mutant. Each had its own `CARGO_TARGET_DIR`, with `RUSTUP_TOOLCHAIN=1.90.0` except for the `+stable` runs. I used ExifTool 13.55 under `alarm 30`, never with `-m`. I changed no code on the branch. I restored the mutant with `git checkout`, and `git status` was empty in both clones afterwards.
+
+### Evidence per check
+
+1. **P1, stable clippy.**
+   - `cargo +stable clippy --all-targets -- -D warnings` (cargo 1.100.1) exits 0, and so does the same command with `--all-features`, which is CI's form.
+   - `type_of_name` (`tests/support/heic_udta_shapes.rs:653`) only changed shape: `else if let Some(s) = strip_prefix("Unknown_") {…} else { return None }` became `else { let s = strip_prefix("Unknown_")?; … }`. Both forms return `None` early for a name with neither prefix, and the decoding body is byte-for-byte the same.
+   - `the_name_of_a_type` passes (full suite), and its `type_of_name("Make") == None` case still covers a name with neither prefix.
+   - CI `rust / clippy -D warnings` passes at `c94ddd80`.
+2. **P2, D2 no longer lists an empty payload.**
+   - `src/heic/walk.rs:734` lists "(too short, raw text, a length past the payload)". These are AH, AI and AJ.
+   - The DEC-026 amendment, clause 5 D2, lists "(two bytes, a zero length, raw text with no header, or a length past the payload)". These are AH, AG, AI and AJ, the same four rows the spec's table and `heic_udta_shapes.rs:469-495` mark `Difference("D2")`.
+   - Row U (`©xyz` of size 8) is `[] / []`, an Agree row. Rule 2 (`!raw.payload.is_empty()` in `count_top_udta_child`) never counts it. Both texts now agree with that.
+   - The other clauses, D1, D3 and D4, still match rows AE/AF, AK and AL.
+   - The CHANGELOG, README, `metadata.rs`, `mod.rs` and `error.rs` additions since `0ecc8efa` never say an empty `©` atom is counted. Each says that an empty child is not counted.
+   - The `walk.rs` list leaves out AG ("a zero length"). It reads as examples, not a full list, and it is not wrong. Not a finding.
+3. **P3, the pin text.** `exiftool -a -G1 -s -u fuzz/seeds/heic_boxes/udta-xyz` prints `[FLIR] UserData_xyz : +40.0000-074.0000/`. It prints no QuickTime `UserData_xyz`, and `-G0:1` gives the same `[FLIR]`. The pin at `tests/audit_heic_oracle.rs:372` now says `FLIR:UserData_xyz` and keeps the rest of its text. The other `LOCATES_MORE` pins still say `QuickTime:`, which is right: they are `moov` or outside-`udta` cases that this spec did not touch.
+4. **P4, `red_u2_difference_closed`** (`tests/heic_udta_oracle.rs:247-284`).
+   - **Control first.** The test first asserts `judge(row, &ours, unedited section) == Ok(())`.
+   - **The test row.** It then judges `Row { exiftool: row.ours, ..*row }`, which is AE with both sides `[©mak]`, against the record with the `Unknown_abcd` line removed.
+   - **Assertions.** It requires a line starting `heic-udta-empty-abcd-then-mak: U2 difference D1 closed`, and no `moved` text.
+   - **Run.** It passes and prints only `… U2 difference D1 closed: both sides are ["©mak"] …`.
+   - **Mutant.** In the scratch clone I changed `judge` to `if false && their_types == *ours_types` at the closed check. The test then FAILS: "the judge accepted a closed difference: ()" (`heic_udta_oracle.rs:273`). Restored afterwards.
+   - **`#[derive(Clone, Copy)]` on `Row`.** Every field is `&'static` or `Relation`, which is already `Copy`. No code moves a `Row` in a way that depends on it not being `Copy`. The suite, `just lint`, stable clippy (no `clone_on_copy`) and the three including binaries (`heic_udta_oracle`, `fuzz_seeds`, `oracle_record`) all build clean.
+5. **Nothing else changed.** `git diff 30a030ac HEAD --name-only` lists 8 files:
+   - the fix commit's 6 files (DEC-026, the spec, `walk.rs`, `audit_heic_oracle.rs`, `heic_udta_oracle.rs`, `heic_udta_shapes.rs`);
+   - HANDOFF-201, whose front matter changed only in `tokens_total`, `duration_minutes`, `notes` and `synced_at`;
+   - this handoff (new).
+
+   The spec's other changes are the cycle (verify → build → verify), `verify_verdict`, `verify_rounds`, the HANDOFF-201 cost session and totals, and the "Changed at verify round 1" note. `decisions/INDEX.md` and `fuzz/Cargo.lock` are untouched.
+6. **Gates at `c94ddd80`.**
+   - **Exit 0:** `just lint`, `just lint-fuzz` (stable clippy 0.1.100, `--locked`, lockfile unchanged), `cargo fmt --check`, `just lint-no-allow`, `just forbid-unsafe`, `just doc`, `just validate` (71 artifacts), `just cost-audit`.
+   - **Stable clippy:** exits 0 (check 1).
+   - **`DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`:** exit 0, 63 result blocks, **2351 passed, 0 failed, 35 ignored, 0 `SKIP`**. This matches round 1's 2351.
+   - **`just fuzz-smoke heic_boxes`:** 73,885 runs in 61 s, exit 0.
+   - **`gh pr checks 117`:** 28 pass and 1 still running, `rust / test (with pinned ExifTool, oracle REQUIRED)`. `rust / clippy -D warnings` passes; it was red in round 1. I did not wait for the pending job.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. This verify ran as a subagent, and its harness gives the agent no token count. The orchestrator records it from the task notification.
+- **Estimated USD:** null
+- **Duration (minutes):** about 35 (the agent's estimate)
+- **Source of the number:** none available to the agent (harness report, via the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Optional, not blocking: `src/heic/walk.rs:734`'s D2 example list could add "a zero length" (AG) to match DEC-026.
+  - Bookkeeping, for the orchestrator: HANDOFF-201's front matter now says 18 minutes, while its body's Cost self-report still says "about 60 (the agent's estimate)".
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The handoff named each check and its file.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The stable-clippy gate that round 1 asked for was listed, and it passes.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material. I started the 12-minute suite first and ran the cheap checks and the mutant beside it, which worked well.
