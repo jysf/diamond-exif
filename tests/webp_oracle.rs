@@ -68,7 +68,7 @@ fn read_record(name: &str) -> tools::Record {
 }
 
 /// SPEC-071: parse a record's text and prove ExifTool read the file it was
-/// recorded from (`oracle::check_read`: read-succeeded as this family, or
+/// recorded from (`read_check::check_read`: read-succeeded as this family, or
 /// exactly its `READ_FAILS` row). Every replay in this file loads through it.
 fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
     let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
@@ -78,7 +78,7 @@ fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
 
 /// SPEC-071: the live half of the same check: run the evidence command on
 /// `path` (the input of the live reading of record `name`), apply
-/// `oracle::check_read`'s rule to it, and require it to equal the record's.
+/// `read_check::check_read`'s rule to it, and require it to equal the record's.
 fn live_check(name: &str, path: &std::path::Path) -> Result<(), String> {
     read_check::check_live_read(
         name,
@@ -758,6 +758,7 @@ fn live_webp_skip_is_loud_and_required_mode_fails() {
         "live_webp_parity_on_the_webp_seeds",
         "red_live_plain_text_under_the_family_type",
         "red_live_random_bytes_read_as_an_error",
+        "red_live_evidence_must_equal_the_record",
     ] {
         let out = run_self_without_exiftool(test, false);
         // lossy-ok: not ExifTool output (the test binary re-running itself)
@@ -1658,6 +1659,35 @@ fn red_exempt_record_must_match_its_row() {
     let no_filetype = tools::set_header_line(&text, "filetype", None);
     let err = load_record(name, &no_filetype).expect_err("a deleted # filetype: must fail");
     assert!(err.contains("check_read") && err.contains(name), "{err}");
+}
+
+/// A readable file whose committed record carries other evidence: the live
+/// reading is read-succeeded, so only the "live evidence equals the record's"
+/// half of the live check can fail it (verify round 1, P1).
+#[test]
+fn red_live_evidence_must_equal_the_record() {
+    let test = "red_live_evidence_must_equal_the_record";
+    if !live_gate(test) {
+        return;
+    }
+    let name = "webp-exif-basic";
+    let bytes = oracle_webp::fixtures()
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, b)| b)
+        .expect("the webp-exif-basic fixture");
+    let path = tools::temp_file_with_ext("spec071-stale", "webp", &bytes).expect("temp file");
+    let mut rec = read_record(name);
+    read_check::check_live_read(name, &path, &rec, oracle::Family::Webp)
+        .expect("the unedited record matches its live evidence");
+    rec.error = Some("File format error".to_string());
+    let got = read_check::check_live_read(name, &path, &rec, oracle::Family::Webp);
+    let _ = std::fs::remove_file(&path);
+    let err = got.expect_err("a record whose evidence differs from the live reading must fail");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("stale"),
+        "{err}"
+    );
 }
 
 /// Random bytes under the family's extension: ExifTool exits 1 with `Error:

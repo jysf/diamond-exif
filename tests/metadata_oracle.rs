@@ -49,7 +49,7 @@ fn read_record(name: &str) -> tools::Record {
 }
 
 /// SPEC-071: parse a record's text and prove ExifTool read the file it was
-/// recorded from (`oracle::check_read`: read-succeeded as TIFF, or exactly its
+/// recorded from (`read_check::check_read`: read-succeeded as TIFF, or exactly its
 /// `READ_FAILS` row). Every replay in this file loads through it.
 fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
     let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
@@ -59,7 +59,7 @@ fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
 
 /// SPEC-071: the live half of the same check: run the evidence command on
 /// `path` (the input of the live reading of record `name`), apply
-/// `oracle::check_read`'s rule to it, and require it to equal the record's.
+/// `read_check::check_read`'s rule to it, and require it to equal the record's.
 fn live_check(name: &str, path: &std::path::Path) -> Result<(), String> {
     read_check::check_live_read(name, path, &read_record(name), oracle::Family::Tiff)
 }

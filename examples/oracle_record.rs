@@ -26,7 +26,7 @@
 //! HEIC) also carries `# filetype:` and `# error:`, ExifTool's
 //! `FileTypeExtension` and `Error` for the same file, from one extra run of
 //! `exiftool -T -FileTypeExtension -Error <file>`. The parity judges use them to
-//! prove ExifTool read the file (`oracle::check_read`).
+//! prove ExifTool read the file (`read_check::check_read`).
 //!
 //! SPEC-013 adds the inventory records, one per corpus, in
 //! `tests/oracle-fixtures/exiftool-inventory/`: `exiftool -a -u -G1 -H -s` over
