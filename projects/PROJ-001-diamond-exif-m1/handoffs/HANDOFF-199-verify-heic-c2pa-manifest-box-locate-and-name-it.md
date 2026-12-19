@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-18
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-069
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 30
+  branch: spec/heic-c2pa
+  pr: 116
+  completed_at: 2026-12-18         # YYYY-MM-DD
+  notes: "tokens_total is null: the orchestrator records it from the task-notification usage. Approved at 4c1a38b8."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -166,38 +166,110 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/heic-c2pa`, PR #116, verified at `4c1a38b8`.
+- **Completed at:** 2026-12-18
+- **All acceptance criteria met?** Yes.
+- **For `verify`:** ✅ APPROVED at `4c1a38b8834cea7098c21a23abe17841e3d28285`.
+
+### Evidence
+
+1. **Scope of `fda93c0a`.** `git diff a6d480ad fda93c0a` touches only:
+   - `CHANGELOG.md:13` and `README.md:23`;
+   - `src/audit/mod.rs:59-61` and `src/heic/metadata.rs:141-145`, doc
+     comments only;
+   - the SPEC-069 spec: the "Mirror ExifTool's placement" bullet, the new
+     "Changed at verify round 3" note, and the expected cycle bookkeeping
+     (`cycle`, a third `punch-list` in `verify_rounds`, the HANDOFF-198 cost
+     session and totals);
+   - HANDOFF-198's cost fields;
+   - `tests/heic_metadata.rs`: only `c2pa_uuid_not_top_level_is_not_located`
+     (one new case, `cases[5]`; the no-count loop now covers `cases[1..4]`
+     and `cases[5..]`).
+
+   `git diff --stat a6d480ad 4c1a38b8 -- src fuzz tests records` shows only
+   the two doc-comment files and the one test file. `fda93c0a..4c1a38b8`
+   adds this handoff and sets `cycle: verify`. No library code, record, seed
+   or fuzz file changed. The remote tip and PR head are `4c1a38b8`.
+
+2. **Every sentence of the five texts, against `src/heic/walk.rs`.**
+   - A top-level C2PA `uuid` with purpose `manifest` and a long enough
+     payload is located: `(Ctx::Top, BoxKind::Uuid)` (`walk.rs:662-676`)
+     pushes `Outside::Jumbf` only when `c2pa_jumbf` (`walk.rs:49-57`) returns
+     `Some`. True.
+   - Any other C2PA `uuid` is not located: no other arm checks
+     `C2PA_BMFF_UUID`. True.
+   - A top-level one that is not located is neither counted nor an issue:
+     that arm pushes nothing else and records no issue. True.
+   - A nested one is counted, or not, by SPEC-067's outside walk, unchanged:
+     the walker code did not change, so this is true by construction. The
+     outside walk starts only at a top-level `moov`, `meco` or `moof`
+     (`walk.rs:653-661`). There is no `(Ctx::Top, udta)` arm, so a top-level
+     `udta` is never entered.
+   - The spec bullet's "(F under `moov` is counted)": a non-Canon
+     `(Ctx::Moov, b"uuid")` calls `unread` (`walk.rs:771-774`). True.
+   - Re-checked with the tip's release `exif-audit --json` and ExifTool
+     13.55 (`-a -G1 -s -u -JUMBF:JUMDType`, `alarm 30`, no `-m`) on the
+     round-3 probes in `/private/tmp/claude-501/spec069-verify3/probes/`:
+     - top-level `manifest`: `ok` with a `jumbf` finding; ExifTool prints
+       `(c2pa)` and `(c2ma)`;
+     - top-level, other purpose: `ok`; nothing on either side;
+     - `moov`, `moov/udta`, `meco/udta` and the 7-deep `udta`: `unreadable`
+       with one `other_segment` carrier; ExifTool prints nothing;
+     - **top-level `udta/uuid`: `ok`, no finding; ExifTool prints nothing.**
+
+     All of these agree with the texts.
+   - No sentence is false. One wording note, not blocking:
+     - README's "whether a nested one is counted is SPEC-067's outside walk,
+       unchanged, any other is neither located nor counted" lacks a verb
+       ("is decided by") and leaves "any other" to mean "a top-level one".
+       Every box is either nested or top-level, so the meaning is still
+       determinate, and the CHANGELOG states it outright.
+     - `src/audit/mod.rs:59`'s "(another purpose, or nested)" omits "a
+       payload too short". That parenthetical predates this round and is
+       not wrong.
+
+3. **The test, red-proof.** In a separate scratch clone
+   (`/private/tmp/claude-501/spec069-verify4/mut`, own target dir) I added
+   `(Ctx::Top, BoxKind::Udta) => { self.enter_outside(Ctx::Udta, index, raw,
+   child_depth, stack); }` to `dispatch`. Then
+   `cargo test --test heic_metadata c2pa_uuid_not_top_level_is_not_located`
+   failed at `tests/heic_metadata.rs:2638`: "in a top-level udta: not
+   counted", left 1, right 0. I restored the file with `git checkout`. The
+   test then passed, and the clone was left clean.
+
+4. **Gates at `4c1a38b8`** (fresh clones, `RUSTUP_TOOLCHAIN=1.90.0`):
+   - `cargo fmt --check`, `just lint`, `just doc` and
+     `cargo +stable clippy --all-targets -- -D warnings`: all exit 0.
+   - `just validate` ✓ (70 artifacts) and `just cost-audit` ✓.
+   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: exit 0;
+     2318 passed, 0 failed, 34 ignored over 62 test binaries; 0 `SKIP`.
+   - `gh pr checks 116`: 29 pass, 0 fail, 0 pending.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records it from the
+  task-notification usage.
+- **Estimated USD:** null
+- **Duration (minutes):** about 30, mostly the suite and CI.
+- **Source of the number:** harness report, recorded by the orchestrator.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - None new. The round-3 top-level `udta/©xyz` follow-up stays out of
+    scope.
+  - Optional polish: the README wording note in Evidence 2.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The handoff named the exact red-proof to make.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material. Starting the 12-minute suite first and doing the rest
+   in a second clone kept the wait short.
