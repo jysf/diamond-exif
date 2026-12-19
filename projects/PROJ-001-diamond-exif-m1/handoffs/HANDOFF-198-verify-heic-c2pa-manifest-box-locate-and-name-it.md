@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-18
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-069
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 40
+  branch: spec/heic-c2pa
+  pr: 116
+  completed_at: 2026-12-18         # YYYY-MM-DD
+  notes: "tokens_total is null: the orchestrator records it from the task-notification usage. Verified at d3025ec1; one punch item, P3 (S), documentation plus one test case."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -158,38 +158,155 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/heic-c2pa`, PR #116, verified at `d3025ec1`.
+- **Completed at:** 2026-12-18
+- **All acceptance criteria met?** No. The P2 fix is right for every `udta`
+  the walk enters. It still claims too much for a `udta` the walk does not
+  enter, such as a top-level one (P3 below).
+- **For `verify`:** ⚠ PUNCH LIST: one item, P3 (S). It is documentation plus
+  one test case.
+
+### Evidence
+
+1. **Scope of `5fc0baff`.** `git diff 19dd440b 5fc0baff` touches only these
+   files:
+   - `CHANGELOG.md:13` and `README.md:23`;
+   - `src/audit/mod.rs:60-62` and `src/heic/metadata.rs:142-144`, both doc
+     comments only;
+   - the SPEC-069 spec: its bullet, the "Changed at verify round 2" note, the
+     HANDOFF-197 cost session, the totals, `verify_rounds` and `cycle`;
+   - HANDOFF-197's cost fields;
+   - `tests/heic_metadata.rs`, where only `c2pa_uuid_not_top_level_is_not_located`
+     changed (+15 lines).
+
+   `5fc0baff..d3025ec1` adds HANDOFF-198 and sets `cycle: verify`.
+   `git diff --stat 19dd440b d3025ec1 -- src fuzz tests/fixtures tests/oracle-fixtures decisions Cargo.toml Cargo.lock`
+   shows only the two doc-comment hunks. No library code, record, seed or
+   fuzz file changed. The remote branch tip is `d3025ec1`.
+
+2. **Every placement, against `src/heic/walk.rs` and probes.**
+   - **How the walk works.** The outside walk enters `moov`, `meco` and
+     `moof` from the top level only (`walk.rs:653-661`). At the top level
+     there is no arm for `udta`: `(Ctx::Top, _)` acts only on `uuid`, `IDIT`
+     and `©` atoms (`walk.rs:662-679`). `outside_child` (`walk.rs:739-748`)
+     enters `trak`, `mdia`, `minf`/`meco`, `traf` (only inside a `moof`),
+     `udta` and `meta`. It counts the `meta` once (`walk.rs:751-755`), and
+     it enters nothing beyond `MAX_OUTSIDE_DEPTH` = 6.
+   - **What happens to a `uuid`.** `Ctx::OutMeta` is not in the arm at
+     `walk.rs:680`, so a child of an outside `meta` falls to `_ => {}`. A
+     `uuid` is counted only in two places: as a non-Canon `(Ctx::Moov, uuid)`
+     (`walk.rs:771-774`) and through `(Ctx::Udta, _)` (`walk.rs:782`).
+   - **The probes.** Each probe is `tests/fixtures/heic/sips-bare.heic` with
+     one more box appended. That box is a C2PA `uuid` with purpose
+     `manifest` whose JUMBF is a real store (`jumb` → `jumd` c2pa → `jumb`
+     c2ma → `json`, built as in `tests/support/c2pa_shapes.rs`), so ExifTool
+     can read the top-level one. I used the tip's release `exif-audit --json`
+     and ExifTool 13.55 with `-a -G1 -s -u -JUMBF:JUMDType -Warning` under
+     `alarm 30`. The probe files are scratch files outside the repository.
+
+     | placement | audit | ExifTool | text says | agrees |
+     |---|---|---|---|---|
+     | top level, `manifest` | `ok`, `jumbf`/`c2pa` region | `(c2pa)`, `(c2ma)` JUMDType | located | yes |
+     | top level, other purpose | `ok`, nothing | nothing | not located, nothing | yes |
+     | `moov/uuid` | `unreadable`, 1 `carrier` (len 116, the `uuid`) | nothing | counted | yes |
+     | `moov/udta/uuid` | `unreadable`, 1 `carrier` (the `uuid`) | nothing | counted | yes |
+     | `moov/trak/udta/uuid` | `unreadable`, 1 `carrier` | nothing | counted | yes |
+     | `meco/udta/uuid`, `moof/udta/uuid` | `unreadable`, 1 `carrier` each | nothing | counted | yes |
+     | `moov/trak`, `trak/mdia`, `trak/mdia/minf` | `ok`, nothing | nothing | nothing | yes |
+     | `meco`, `moof`, `moof/traf` | `ok`, nothing | nothing | nothing | yes |
+     | last child of the top-level `meta` | `ok`, nothing | nothing | nothing | yes |
+     | `moov/meta/uuid`, `moov/udta/meta/uuid` | `unreadable`, 1 `carrier` of len 144: the `meta`, not the `uuid` (an empty `moov/meta` gives the same finding) | nothing | `uuid` not counted | yes, for the `uuid` |
+     | `moov` + 7 nested `udta` + `uuid` | `unreadable`, 1 `carrier` of len 148: the `udta` too deep to enter, not the `uuid` | nothing | "in a `udta`": counted | in effect (the file is not clean) |
+     | **top-level `udta/uuid`** | **`ok`, no finding** | nothing | **"in a `udta`": counted** | **no (P3)** |
+
+     ExifTool printed no C2PA for any nested placement.
+
+3. **The test.** The new `moov/udta` case is `cases[4]`. It asserts
+   `unread + 1` and `issues + 1`, and the loop over `cases[1..4]` (`meta`,
+   bare `jumb`, `trak`) asserts that neither the count nor the issues change.
+   - **Red-proof**, in a separate scratch clone with its own target dir: I
+     added `(Ctx::Udta, b"uuid") => {}` before `walk.rs:782`. Then
+     `cargo test --test heic_metadata c2pa_uuid_not_top_level_is_not_located`
+     failed at `tests/heic_metadata.rs:2631` with
+     `udta: the uuid is counted`, left 0, right 1.
+   - I restored the file with `git checkout`. The test then passed, and the
+     clone was left clean.
+
+4. **Gates at `d3025ec1`** (scratch clone, `RUSTUP_TOOLCHAIN=1.90.0`):
+   - `cargo fmt --check`, `just lint`, `just doc` and
+     `cargo +stable clippy --all-targets -- -D warnings`: all exit 0.
+   - `just validate` ✓ (70 artifacts) and `just cost-audit` ✓.
+   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: exit 0, with
+     2318 passed, 0 failed, 34 ignored and 0 `SKIP` lines.
+   - `gh pr checks 116`: 27 pass and 2 pending ("MSRV (1.90.0)" and "test
+     (with pinned ExifTool, oracle REQUIRED)", both queued at 0 s when
+     checked). None failed.
+
+### Punch list
+
+- **P3 (S): "in a `udta`" claims too much. A C2PA `uuid` in a `udta` the
+  walk does not enter is not counted.**
+  - **The text.** All five texts say: "one directly under `moov` or in a
+    `udta` stays counted as an unread box".
+  - **The measurement.** A top-level `udta` holding the C2PA `uuid` reads
+    `ok` with no finding, and ExifTool prints no C2PA. The walk never enters
+    a top-level `udta` (`walk.rs:653-679`), nor a `udta` inside any `meta`.
+  - **Where.** `CHANGELOG.md:13`, `README.md:23`, `src/audit/mod.rs:60-62`,
+    `src/heic/metadata.rs:142-144`, and the spec's "Mirror ExifTool's
+    placement" bullet (spec lines 252-255).
+  - **Fix: the wording.** Say "in a `udta` the outside walk enters (under
+    `moov`, `meco` or `moof`)", or name the top-level `udta` among the "any
+    other" cases.
+  - **Fix: the test.** In `c2pa_uuid_not_top_level_is_not_located`, add a
+    case `after(&bx(b"udta", &a_box()))` that asserts it is not located, with
+    no count and no issue. This pins the boundary the way the `moov/udta`
+    case pins the counted side.
+  - **While there.** Rewrap `src/heic/metadata.rs:144`. It is 110 columns,
+    while the doc comment around it wraps at 80. `fmt` passes; this is
+    cosmetic.
+  - **Optional.** A clause such as "(one in an outside `meta` is not counted,
+    though the `meta` is)" would keep a reader from taking "neither located
+    nor counted" to mean the file reads clean.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records it from the
+  task-notification usage.
+- **Estimated USD:** null
+- **Duration (minutes):** about 40, my estimate (the suite alone took about
+  12).
+- **Source of the number:** harness report, recorded by the orchestrator.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none. No code change; only this file is
+  committed.
+- **Follow-up work identified:** this is outside SPEC-069, a SPEC-067/063
+  gap.
+  - **What I measured.** A top-level `udta` holding `©xyz`
+    (`+40.0000-074.0000/`) after the `mdat` reads `ok` with no finding in
+    `exif-audit`. ExifTool 13.55 prints `[FLIR] UserData_xyz :
+    +40.0000-074.0000/`, because `-v2` shows it reading the top-level `udta`
+    as FLIRData.
+  - **What the records say.** HANDOFF-176 recorded "Neither tool reads:
+    top-level `udta/©xyz`". That may depend on where the box sits, or on how
+    it was built.
+  - **Why it matters.** ExifTool prints a raw location that the audit calls
+    clean, so it is worth a measured look.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing much. "In a `udta` at any depth the walk enters" was the right
+   question. Answering it meant listing the places where the walk does not
+   enter a `udta`.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The handoff could have said that only `moov`, `meco` and `moof` start
+   the outside walk. That fact decides every "in a X" claim.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would build the probes with a real C2PA store from the start. Dummy
+   JUMBF bytes make ExifTool print nothing even for the top-level box, so
+   the "ExifTool prints no C2PA" check needs a positive control.
