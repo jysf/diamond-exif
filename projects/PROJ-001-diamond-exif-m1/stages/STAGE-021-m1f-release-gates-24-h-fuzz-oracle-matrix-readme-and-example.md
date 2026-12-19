@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-021                     # stable, zero-padded, continuous across the repo
-  status: proposed                  # proposed | active | shipped | cancelled | on_hold
+  status: active                    # proposed | active | shipped | cancelled | on_hold
   priority: medium                  # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -21,13 +21,18 @@ shipped_at: null
 # If you can't articulate value_contribution, the stage may be
 # infrastructure-only — acceptable but flag it.
 value_contribution:
-  advances: "M1's promise is met and published: a panic-free reader, writer and stripper whose parity with ExifTool is stated in the README and backed by a complete oracle matrix and a clean 24 h fuzz run, released to crates.io outside the alpha line."
+  advances: "M1's read and strip surface is ready to leave the alpha line: the public API reviewed and guarded, CI on every platform design section 11 names, the README stating the parity claim with its evidence and a runnable example, every fuzz target 24 h clean, and STAGE-020's two gaps closed."
   delivers:
-    - "A crates.io release of exif-core that leaves the alpha line, published by DEC-024's path"
-    - "A README with the container × operation matrix, the parity claim and its evidence, and a server-side upload example"
+    - "exif-audit names a C2PA manifest in a HEIC instead of calling the file clean"
+    - "Every ExifTool judge that reads an empty reading as 'removed' first proves the reading succeeded"
+    - "A reviewed, documented and guarded public API for exif-core"
+    - "CI that tests on Linux, macOS and Windows, checks for -sys crates and runs the README's example"
+    - "A README and USAGE with the parity claim, its evidence and a server-side example"
     - "Every fuzz target 24 h clean, with the procedure written down so it can be repeated"
   explicitly_does_not:
-    - "add library features (HEIC write, set operations) unless jysf puts them in M1f's scope at refinement"
+    - "the oracle matrix test or the JPEG/TIFF write differential (jysf, 2026-12-18: out of this stage)"
+    - "the release that leaves the alpha line (jysf, 2026-12-18: out of this stage)"
+    - "add library features (HEIC write, set operations)"
     - "start M2 (exif-pro, the site, the workspace)"
 
 # Orchestration cost — the spend that has no spec to attach to (roadmap:
@@ -47,81 +52,100 @@ orchestration_cost:
                                     #   notes: "framing + spec breakdown"
 ---
 
-# STAGE-021: M1f release gates: 24 h fuzz, oracle matrix, README and examples, CI, crates.io publish
+# STAGE-021: M1f release gates: API review, CI, README and examples, 24 h fuzz, and STAGE-020's two gaps
 
 ## What This Stage Is
 
-Milestone M1f of the design (§12), the M1 close: the release gates and the publish. Every fuzz target runs 24 h clean. The oracle matrix (design §8) is enumerated and every cell has a test. CI covers what design §11 lists. The README states the parity claim with its evidence, and `exif-core` is published to crates.io outside the alpha line. The backlog is sketched at frame (2026-12-08) and refined when STAGE-020 ships, since its HEIC target and oracle rows feed two of these gates.
+The part of milestone M1f (design §12) that jysf scoped on 2026-12-18. The public API is reviewed and guarded. CI covers what design §11 lists. The README states the parity claim with its evidence. Every fuzz target runs 24 h clean. Two gaps from the STAGE-020 close are fixed first: HEIC C2PA, and ExifTool judges that read absence as removal. The oracle matrix and the release out of alpha are not in this stage. They need a later stage, so M1 does not close here. (The file name keeps the slug from the 2026-12-08 sketch.)
 
 ## Why Now
 
-Framed 2026-12-08 with STAGE-020 (jysf chose two stages, both framed now). It runs after STAGE-020. jysf kept the alpha line until the M1 close and the 24 h fuzz gate (STAGE-017, 2026-12-06), so this stage is where 0.2.0-alpha.2's successor comes from. Items carried here by earlier closes:
-- the 24 h fuzz run (never run; STAGE-004, STAGE-008, STAGE-010);
-- a JPEG/TIFF write differential against ExifTool (STAGE-010: I3 covers PNG and WebP only);
-- "a stable API" and a real-camera corpus (STAGE-015's list for the M1f publish).
+Sketched 2026-12-08 with STAGE-020 and scoped by jysf at its close (2026-12-18). From the sketch's six outlines, jysf kept four: the API review, CI, README and the 24 h fuzz gate. jysf added two items from the STAGE-020 close and left out the oracle matrix and the release.
 
-**Measured at frame (`8151e01`):**
-- 12 fuzz targets, all in the 60 s CI smoke. STAGE-020 adds `heic_boxes`.
-- CI has fmt, clippy (both graphs), the oracle-required test and re-record jobs, cargo-deny (both graphs), the fuzz smoke, the `exif-audit` release smoke on Linux and macOS, MSRV 1.90.0, the red-proofs, the panic-free and unsafe re-checks, and docs.
-- Against design §11, three things are missing: Windows, a `cargo tree | grep -- -sys` zero check, and an example smoke.
-- `tests/metadata_oracle.rs` is the TIFF read-parity oracle (14 tests). No test enumerates the matrix.
-- The library has no set operations (orientation, XMP edit), so design §8's write-orientation and write-xmp cells have nothing to test.
+**Measured at frame (2026-12-18, `f96ed73d`, ExifTool 13.55):**
+- **HEIC C2PA is a reads-less gap, not only a naming gap.**
+  - The probe added a top-level C2PA `uuid` box (UUID `d8fec3d6-1b0e-483c-9297-5828877ec481`, purpose `manifest`, then the `png-c2pa` seed's JUMBF) to the 429-byte `heic-brand-avif` seed.
+  - `exif-audit --json` reports the file `ok` and `clean`, with `jumbf: 0` and the same findings as without the box.
+  - ExifTool prints `[JUMBF] JUMDLabel: c2pa` and `c2pa.manifest`.
+  - SPEC-067's rule that nothing ExifTool reads goes uncounted does not hold here.
+  - `src/heic` has no C2PA or JUMBF case. The probe used an AVIF-brand seed; a `heic`-brand file is to be measured at design.
+- **ExifTool helpers.**
+  - `tests/support/tools.rs` ignores ExifTool's exit status, and says so in its header. Hostile seeds exit 1 and their stdout is still used, so ignoring it is deliberate.
+  - 16 test and example files call `run_exiftool`, `run_exiftool_raw` or `run_exiftool_full`.
+  - SPEC-058 fixed its own judge with a file-type check. Which of the others read absence as "removed" is to be measured at design.
+- **Public API.**
+  - `src/lib.rs` has 11 public modules and 7 re-exports.
+  - Outside `src/bin`, a text count gives 330 `pub fn`, 59 `pub struct`, 45 `pub enum`, 66 `pub const`, 22 `pub use`, 15 `pub mod` and 1 `pub type`. This is an upper bound: it includes items in private modules and methods.
+  - No test guards the public API.
+- **CI against design §11.**
+  - `cargo test --all-features` runs on `ubuntu-latest` only (two jobs).
+  - macOS runs only the `exif-audit` release smoke, and nothing runs on Windows. `release.yml` builds no Windows binary either.
+  - `cargo tree -e normal,build` lists 0 `-sys` crates (the library has no dependencies), but no job checks this.
+  - `examples/` holds three developer tools (`fuzz_seeds`, `oracle_record`, `strip_corpus`) and no user example, so there is nothing to smoke-test yet.
+  - On non-Unix targets the CLI's walk has no file identity (`walk.rs` `identity()` returns `None`), and opens get no `O_NONBLOCK`. So SPEC-047's protection against a directory being swapped mid-walk does not hold on Windows.
+- **README.** 221 lines: install, using `exif-audit`, the Exif block for another TIFF writer, build and test, process, layout and licence. It has no parity claim or evidence section and no library example. `docs/USAGE.md` exists.
+- **Fuzz.** There are 13 targets (`heic_boxes` included), all in the 60 s smoke. No recipe and no record exists for a 24 h run.
 
 ## Success Criteria
 
-- Every fuzz target (13 with `heic_boxes`) has a recorded 24 h clean run on the release commit's code, with the procedure in the repo. Any crash found is fixed, with its seed committed, before the release.
-- A matrix test enumerates container × operation × condition (with ICC, with C2PA, with thumbnail) and fails on any cell with no test. Every cell M1 claims is green.
-- CI runs what design §11 lists, or the stage records why an item is dropped (jysf).
-- The README carries the matrix, the parity claim with its evidence, and a server-side example that CI runs.
-- `exif-core` is on crates.io at the version jysf chooses, cut from one tag by DEC-024's path.
+- A HEIC carrying a C2PA manifest is reported as C2PA (`jumbf`, labelled `c2pa`), never clean. This is checked against ExifTool and shown red. Which presets keep it does not change.
+- Every ExifTool judge that reads an empty or missing reading as "removed" first proves that ExifTool read the file. Each such judge is listed at design and shown red on an unreadable output.
+- The public API is listed, named and documented as DEC-recorded stability. A test fails on an accidental change to it.
+- CI runs `cargo test` on Linux, macOS and Windows, checks that `cargo tree` lists no `-sys` crates, and runs the README's example. Anything jysf drops is recorded with the reason.
+- The README carries the parity claim with its evidence and a server-side example that CI runs. USAGE matches the CLI.
+- Every fuzz target has a recorded 24 h clean run on the stage's final code, with the procedure in the repo. Any crash found is fixed, with its seed committed.
 
 ## Scope
 
 ### In scope
-- The 24 h fuzz procedure and run, and fixes for what it finds.
-- The matrix test, and the JPEG/TIFF write differential carried from STAGE-010.
+- HEIC C2PA: locate or count a C2PA `uuid` box, and wherever else ExifTool reads JUMBF in a HEIC (measured at design). Name it C2PA under DEC-006.
+- The ExifTool read-succeeded check for absence-reading judges.
+- A public API review, a stability DEC and an API guard.
 - CI completion against design §11.
-- README, USAGE and examples.
-- A public-API review before leaving the alpha line.
-- The release spec.
+- README, USAGE and a user-facing example.
+- The 24 h fuzz procedure and run, and fixes for what it finds.
 
 ### Explicitly out of scope
-- M2 (exif-pro, the site, the workspace promotion, HEIC write).
-- New library features, unless refinement adds them (see open questions).
+- The oracle matrix test and the JPEG/TIFF write differential (jysf, 2026-12-18).
+- The release out of alpha and the version choice (jysf, 2026-12-18).
+- M2: exif-pro, the site, the workspace promotion and HEIC write.
+- New library features, such as set operations.
 
 ## Spec Backlog
 
-Sketch, ordered; refined at STAGE-020's close.
+Order: the two STAGE-020 gaps first, then the API (which README and examples document), CI (which runs the example), README, and the 24 h run last, on code that no longer changes.
 
-- [ ] (not yet written) — [M] Public API review before leaving alpha: list the public items, settle names and visibility, document stability (DEC), add a guard that catches an accidental public-API change
-- [ ] (not yet written) — [M] CI against design §11: Windows (and macOS) test jobs, the `-sys` zero check, an example smoke; measure each gap first
-- [ ] (not yet written) — [L] Oracle matrix: a matrix test over container × operation × condition that fails on a missing cell, plus the JPEG/TIFF write differential against ExifTool. **L: split at design** (the matrix guard, then the differential)
-- [ ] (not yet written) — [M] README, USAGE and examples: the matrix, the parity claim and its evidence, a server-side upload example run in CI
-- [ ] (not yet written) — [M] 24 h fuzz gate: the procedure (a recipe), the run of every target on the release candidate, the record; crashes become their own fix specs
-- [ ] (not yet written) — [S] Release: exif-core and exif-audit leave the alpha line by DEC-024's path
+- [ ] (not yet written) — [M] HEIC C2PA: a top-level C2PA `uuid` box (measured: we report the file clean, ExifTool reads its JUMBF) and any other place ExifTool reads JUMBF in a HEIC, located or counted, named `c2pa` by the DEC-006 label rule; fixtures, records, red-proof; a DEC-025/026 amendment
+- [ ] (not yet written) — [S] ExifTool absence judges: list every judge that reads an empty reading as "removed" (16 caller files to sweep) and give each SPEC-058's read-succeeded check (file type ExifTool reports), each shown red on an unreadable output
+- [ ] (not yet written) — [M] Public API review: list the reachable public items, settle names and visibility, a stability DEC, and a guard test that fails on an accidental public-API change (std only; tooling measured at design)
+- [ ] (not yet written) — [M] CI against design §11: `cargo test` on macOS and Windows (the walk's non-Unix path measured first), a `-sys` zero check, an example smoke; MSRV and stable as today
+- [ ] (not yet written) — [M] README, USAGE and examples: the parity claim and its evidence (the oracle tests that back it), a server-side example (dependency choice at design), USAGE checked against the CLI
+- [ ] (not yet written) — [M] 24 h fuzz gate: a recipe, a 24 h run of all 13 targets on the stage's final code, the record; a crash becomes its own fix spec and a fresh run
 
 **Count:** 0 shipped / 0 active / 6 pending
 
 ## Design Notes
 
-**Open questions for jysf at refinement** (none blocks STAGE-020):
-- **Version.** 0.2.0, 0.3.0 or 1.0.0 for the first release outside the alpha line?
-- **Set operations.** Design §8's matrix has write-orientation and write-xmp cells, and the library has no set operations. Should M1f add them, or should the matrix mark them as not claimed in M1?
-- **The Axum example.** Design §11 names `examples/axum_upload.rs`, which adds `axum` and `tokio` as dev-dependencies, under cargo-deny. Should it be that, or a dependency-free example?
-- **Real-camera corpus.** Design §8 commits none. Is a local, uncommitted real-camera run a gate, or a note?
-- **Windows.** Is it a required CI job, or is the binary smoke enough?
+**Open questions, answered at each spec's design:**
+- **Windows** (CI spec). Should it be a required job? The non-Unix walk has no identity checks, so SPEC-047's protection against a swap mid-walk does not hold there. Three choices:
+  - document it as a known limit;
+  - add a Windows identity check (std gives none without `unsafe` or a dependency);
+  - test the library only on Windows, not the CLI.
+- **The example** (README spec). Design §11 names `examples/axum_upload.rs`, which adds `axum` and `tokio` as dev-dependencies under cargo-deny. The alternative is a dependency-free example, such as a `std::net` upload handler.
+- **Real-camera corpus.** Design §8 commits none. Should a local, uncommitted run be a note in the README's evidence?
 
-Ordering: the 24 h run goes last before the release, on code that no longer changes. A crash it finds sends the stage back to a fix spec, then a fresh run.
+**Settled by this scope** (jysf, 2026-12-18): the version question and the set-operations question go with the release and the matrix to a later stage.
+
+Ordering: the 24 h run comes last, on code that no longer changes. If it finds a crash, the stage goes back to a fix spec, then a fresh run.
 
 ## Dependencies
 
 ### Depends on
-- STAGE-020 (M1e) — `heic_boxes` and HEIC read cells
-- DEC-024 — the publish path and guard
+- STAGE-020 (M1e): `heic_boxes`, the HEIC reader and its outside-items walk (DEC-025, DEC-026), and the C2PA rule (DEC-006)
 
 ### Enables
-- M2 (exif-pro, the site), on a published, stable `exif-core`
-- monorail-000 moving from an exact alpha pin to a normal version requirement
+- A later stage with the oracle matrix and the release out of alpha (DEC-024's path), which closes M1
+- M2 (exif-pro, the site), after that release
 
 ## Stage-Level Reflection
 
