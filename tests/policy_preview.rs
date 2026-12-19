@@ -477,7 +477,8 @@ fn nesting_holds_on_every_committed_seed_for_every_preset() {
     // SPEC-040: eight JFIF seeds each in `jpeg_segments` and in `audit`.
     // SPEC-068: and the four C2PA seeds (`jpeg-c2pa`, `jpeg-c2pa-split`, `png-c2pa`, `webp-c2pa`).
     // SPEC-069: and the three HEIC C2PA box copies (228 HEIC in all).
-    assert_eq!(seen, [36, 37 + 8 + 17, 91 + 8 + 17 + 72 + 56 + 228 + 4]);
+    // SPEC-070: and the two top-level `udta` copies (230 HEIC in all).
+    assert_eq!(seen, [36, 37 + 8 + 17, 91 + 8 + 17 + 72 + 56 + 230 + 4]);
     let mut with_findings = 0usize;
     for (name, data) in &seeds {
         let a = audit(data);

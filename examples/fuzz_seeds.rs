@@ -38,6 +38,9 @@ mod heic_shapes;
 // SPEC-069: the C2PA box fixtures become three `heic_boxes` seeds.
 #[path = "../tests/support/c2pa_shapes.rs"]
 mod c2pa_shapes;
+// SPEC-070: and two top-level `udta` fixtures (rows A and V).
+#[path = "../tests/support/heic_udta_shapes.rs"]
+mod heic_udta_shapes;
 #[path = "../tests/support/oracle_jpeg.rs"]
 mod oracle_jpeg;
 #[path = "../tests/support/oracle_png.rs"]
@@ -3379,6 +3382,8 @@ fn main() {
     hseeds.extend(heic_item_shapes::seeds());
     // SPEC-069: after the item seeds, so no other seed's name or place moves.
     hseeds.extend(c2pa_shapes::heic_seeds());
+    // SPEC-070: after SPEC-069's, for the same reason.
+    hseeds.extend(heic_udta_shapes::heic_seeds());
     for (name, bytes) in &hseeds {
         fs::write(hdir.join(name), bytes).expect("write seed");
     }

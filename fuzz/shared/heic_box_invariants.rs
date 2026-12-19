@@ -21,6 +21,10 @@
 // `moof`, to depth 6) and says what the library must locate (XMP packets, plain
 // TIFFs, in file order beside the items) and count (`unread_boxes()`, one
 // issue each), again from the decision text and without a call into `src/heic`.
+//
+// SPEC-070: and a `udta` at the top level, entered wherever it is among the other
+// boxes, whose direct children it counts by type and emptiness alone (not a
+// `uuid`, not empty), again from the decision text.
 
 mod heic_box_invariants {
     use exif_core::heic::{
@@ -142,6 +146,8 @@ mod heic_box_invariants {
         Trak,
         Mdia,
         Udta,
+        /// SPEC-070: a `udta` at the top level of the file.
+        TopUdta,
         /// `moof`: the one place a `traf` is entered.
         Moof,
         /// `meco`, `minf`, `traf`: only their table containers are entered.
@@ -305,6 +311,17 @@ mod heic_box_invariants {
                         self.container(Ctx::Other, inner, next, depth + 1, ms);
                     }
                     (Ctx::Top, b"moof") => self.container(Ctx::Moof, inner, next, depth + 1, ms),
+                    // SPEC-070, rule 2: every top-level `udta` is entered, and each
+                    // direct child is counted unless its type is `uuid` or its
+                    // payload is empty. None is entered, decoded or located.
+                    (Ctx::Top, b"udta") => {
+                        self.container(Ctx::TopUdta, inner, next, depth + 1, ms);
+                    }
+                    (Ctx::TopUdta, t) => {
+                        if t != b"uuid" && !payload.is_empty() {
+                            self.outs.push(Out::Unread(ty, p));
+                        }
+                    }
                     (Ctx::Top, b"uuid") => {
                         if user == Some(XMP_UUID) {
                             self.outs.push(Out::Xmp(p, ty, inner, next));
@@ -1503,6 +1520,8 @@ mod heic_box_invariants {
 
     /// SPEC-070: the box types the model counts as unread, in file order, with
     /// the offset of each. The model computes them from the bytes alone.
+    // Used by `tests/heic_udta_oracle.rs` only; the other includers do not call it.
+    #[allow(dead_code)]
     pub(super) fn counted(data: &[u8]) -> Vec<([u8; 4], usize)> {
         model_full(data, false)
             .2

@@ -570,10 +570,7 @@ pub fn ours(bytes: &[u8]) -> Ours {
             }
             e => {
                 let dbg = format!("{e:?}");
-                let name = dbg
-                    .split(|c: char| c == ' ' || c == '{' || c == '(')
-                    .next()
-                    .unwrap_or_default();
+                let name = dbg.split([' ', '{', '(']).next().unwrap_or_default();
                 out.other.push(name.to_string());
             }
         }
@@ -729,6 +726,9 @@ pub fn read_file(path: &std::path::Path) -> Result<Reading, String> {
     Ok(Reading {
         lines: text
             .lines()
+            // An empty value prints as `Name :` plus a space; the record keeps no
+            // trailing whitespace.
+            .map(str::trim_end)
             .filter(|l| !l.is_empty())
             .map(str::to_string)
             .collect(),
@@ -795,7 +795,8 @@ pub fn record_path() -> std::path::PathBuf {
 fn show(types: &[[u8; 4]]) -> String {
     let names: Vec<String> = types
         .iter()
-        .map(|t| String::from_utf8_lossy(t).replace('\u{FFFD}', "\u{A9}"))
+        // Each byte as the Latin-1 character it is: 0xA9 shows as `\u{A9}`.
+        .map(|t| t.iter().map(|&b| char::from(b)).collect::<String>())
         .collect();
     format!("{names:?}")
 }
@@ -906,7 +907,7 @@ pub fn judge(row: &Row, ours: &Ours, got: &Reading) -> Result<(), String> {
     }
     // U4
     let warnings = got.warnings();
-    if warnings.is_empty() == !ours.other.is_empty() {
+    if warnings.is_empty() != ours.other.is_empty() {
         bad.push(format!(
             "{name}: U4 warning: ExifTool's warnings {warnings:?} but ours has other issues {:?}",
             ours.other

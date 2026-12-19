@@ -133,7 +133,8 @@ fn audit_never_panics_on_every_committed_seed() {
     // SPEC-063: and the 225 HEIC copies.
     // SPEC-068: and the four C2PA seeds (`jpeg-c2pa`, `jpeg-c2pa-split`, `png-c2pa`, `webp-c2pa`).
     // SPEC-069: and the three HEIC C2PA box copies (228 HEIC in all).
-    assert_eq!(seen, [36, 37 + 8 + 17, 91 + 8 + 17 + 72 + 56 + 228 + 4]);
+    // SPEC-070: and the two top-level `udta` copies (230 HEIC in all).
+    assert_eq!(seen, [36, 37 + 8 + 17, 91 + 8 + 17 + 72 + 56 + 230 + 4]);
 }
 
 // ── SPEC-013, carried from the SPEC-012 verify (HANDOFF-024 F2/F3/F4) ───────
