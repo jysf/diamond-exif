@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 900000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-195
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 292040
+      estimated_usd: null
+      duration_minutes: 47
+      recorded_at: 2026-12-18
+      notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 292040, duration_ms 2819491 (46.99 min, rounded up to 47)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 292040
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-069: HEIC C2PA manifest box: locate and name it

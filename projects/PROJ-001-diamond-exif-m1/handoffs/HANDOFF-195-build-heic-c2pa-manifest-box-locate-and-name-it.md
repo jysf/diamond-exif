@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 292040             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 47
   branch: spec/heic-c2pa
   pr: null
   completed_at: 2026-12-18         # YYYY-MM-DD
-  notes: "tokens_total is null: the build ran as a sub-agent whose harness exposes no token count to it; the orchestrator records it from the agent result."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 292040, duration_ms 2819491 (46.99 min, rounded up to 47)."
+  synced_at: 2026-12-18
 ---
 
 # HANDOFF-195: HEIC C2PA manifest box: locate and name it (SPEC-069) (build)
