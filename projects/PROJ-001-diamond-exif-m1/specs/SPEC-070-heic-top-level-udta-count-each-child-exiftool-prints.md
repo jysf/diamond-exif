@@ -222,6 +222,18 @@ lines in `walk.rs`): see "Mutation at design" below for what moved.
   see any of this. The new judge compares ExifTool's `[FLIR]` values with our
   counted types, child for child.
 
+## Changed at build (2026-12-19)
+
+- **U1's red example.** `Unknown_0x0001` is not unmappable under U1 as
+  written: `0`, `x00` (a NUL), `0` and `1` are four bytes. The red test uses
+  `Unknown_0x00001` (five bytes) instead; U1 is unchanged. No fixture has a
+  type that ExifTool names in the `0x…` form, so the mapping is never asked to
+  read one (ExifTool prints the type `00 00 00 01` as `Unknown_0x0001`, which
+  U1 would map to other bytes).
+- **Empty values.** ExifTool prints an empty value with a trailing space (rows
+  O, AE, AF). The record and the judge trim it, so the record has no trailing
+  whitespace.
+
 ## Goal
 
 `heic::metadata::read` and `exif-audit` count each child of a top-level `udta`
