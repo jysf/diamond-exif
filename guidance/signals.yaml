@@ -493,11 +493,11 @@ signals:
   - id: a-red-test-must-trip-only-its-own-check
     type: lesson
     summary: "A red test that edits the input and asserts only that the failure names a check can pass on another check's message; it must assert the target check's own line (and that no other check fired), and be shown red with that check disabled."
-    evidence: "SPEC-070 verify round 1 P4: the design prescribed deleting row AE's Unknown_abcd line to prove U2's 'difference closed' check, but the edit also tripped U2's 'ExifTool side moved' message, so the test passed with the closed check disabled. Fixed by judging a copy of the row whose two sides agree and requiring the closed line. N=1."
+    evidence: "SPEC-070 verify round 1 P4: the design prescribed deleting row AE's Unknown_abcd line to prove U2's 'difference closed' check, but the edit also tripped U2's 'ExifTool side moved' message, so the test passed with the closed check disabled. Fixed by judging a copy of the row whose two sides agree and requiring the closed line. SPEC-071 verify round 1 P1: the live check's second half (live evidence equals the record's) had no red test, so disabling it left all five judges green. N=2."
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-19
     last_touched: 2026-12-19
     raised_by: claude
-    notes: "New at SPEC-070 ship; watch at N=1. A design-time habit: for each red test, name the check it proves and run it with that check disabled before handing it to the build."
+    notes: "New at SPEC-070 ship; watch at N=1. A design-time habit: for each red test, name the check it proves and run it with that check disabled before handing it to the build. SPEC-071 (N=2): list every half of every check at design and name its red test; when disabling a compound condition, wrap all of it (if false && (a || b)), or a live || b hides the result."

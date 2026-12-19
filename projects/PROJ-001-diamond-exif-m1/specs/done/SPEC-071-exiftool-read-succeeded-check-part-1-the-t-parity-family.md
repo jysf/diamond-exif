@@ -6,19 +6,19 @@
 task:
   id: SPEC-071
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,31 @@ cost:
       duration_minutes: 14
       recorded_at: 2026-12-19
       notes: "From the final task-notification usage: 160,122 subagent tokens, 831,299 ms (13.9 min, rounded up to 14); the agent wrote 45 before the orchestrator recorded it."
+    - cycle: verify
+      handoff: HANDOFF-205
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 106093
+      estimated_usd: null
+      duration_minutes: 14
+      recorded_at: 2026-12-19
+      notes: "From the final task-notification usage: 106,093 subagent tokens, 785,586 ms (13.1 min, rounded up to 14)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-19
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 387374
+    tokens_total: 493467
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 4
+shipped_at: 2026-12-19
 ---
 
 # SPEC-071: ExifTool read-succeeded check, part 1: the -T parity family
@@ -273,20 +294,20 @@ on an unreadable output in each of the five judges.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, evidence:** every `-T` record of the five families has exactly
+- [x] **AC1, evidence:** every `-T` record of the five families has exactly
   one `# filetype:` line and one `# error:` line, and the re-record diff is
   additions of those lines only. The 790 read-succeeded records show the
   family type and `-`.
-- [ ] **AC2, exemptions:** `READ_FAILS` holds exactly the 14 records in the
+- [x] **AC2, exemptions:** `READ_FAILS` holds exactly the 14 records in the
   table, with the `filetype` and `error` measured above.
   `read_fails_is_exactly_the_failed_readings` sweeps every record of the
   five families and requires the set of readings that are not read-succeeded
   to equal the table's names, with the fields matching.
-- [ ] **AC3, replay:** every judge's replay path calls `check_read` on every
+- [x] **AC3, replay:** every judge's replay path calls `check_read` on every
   record it loads. A record edited in memory to `# filetype: txt` (one that
   is not exempt) makes that judge fail, naming the record. There is one red
   test per judge.
-- [ ] **AC4, live:**
+- [x] **AC4, live:**
   - Every live test checks its input's live evidence, and requires it to
     equal the record's.
   - A plain-text file written under the family's type makes each judge's
@@ -294,13 +315,13 @@ on an unreadable output in each of the five judges.
     ExifTool and fail under `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
   - One more red test: random bytes (`Error: File format error`) for one
     family.
-- [ ] **AC5, an exempt record stays pinned:** editing `webp-header-rifx`'s
+- [x] **AC5, an exempt record stays pinned:** editing `webp-header-rifx`'s
   `# error:` to `Error: x` fails, naming it. So does deleting its
   `# filetype:` line.
-- [ ] **AC6, nothing else moves:** no comparison result, pin or warning
+- [x] **AC6, nothing else moves:** no comparison result, pin or warning
   table changes, and the full suite passes with the same count plus the new
   tests.
-- [ ] **AC7, gates:**
+- [x] **AC7, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes, with
     0 failed and 0 SKIP;
   - `just lint` passes, **and** `cargo +stable clippy --all-targets -- -D
@@ -359,6 +380,12 @@ Verify round 1 (HANDOFF-204) returned a punch list of two items. Both were fixed
 - **P1:** the "live evidence equals the record's" half of `check_live_read` had no red test. `red_live_evidence_must_equal_the_record` was added to `tests/webp_oracle.rs` and to its skip-is-loud list. It runs the real `webp-exif-basic` fixture against that record, first unedited (it passes), then with `error` edited to `File format error`. It asserts `check_read`, the name and `stale`. Shown red with the whole equality condition disabled (`if false && (...)`), and green restored.
 - **P2:** `CHANGELOG.md` and the doc comments in the five judges and `examples/oracle_record.rs` named `oracle::check_read`; they now name `read_check::check_read` and `read_check::check_live_read`.
 
+
+## Changed at ship
+
+- The STAGE-021 backlog line now describes the rule as built (the type and the `Error` line, checked in `read_check.rs`), not the design-time approach (exit status and stderr, in `tools.rs`), per verify round 1.
+- Verify round 2's non-blocking note: the new red test edits only `error`, so the `filetype` half of the equality has no red test of its own. A stale non-family `filetype` on a non-exempt record is still caught by the replay `check_read`. Left as is.
+
 ---
 
 ## Reflection
@@ -366,22 +393,19 @@ Verify round 1 (HANDOFF-204) returned a punch list of two items. Both were fixed
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — List every half of every check at design and name the red test for each. The live check has two halves (read-succeeded, and live evidence equals the record's); the spec gave the first five red tests and the second none, and round 1 caught it. Also: when disabling a compound condition to prove a test red, wrap the whole condition (`if false && (a || b)`); my first attempt left `|| b` live and the test looked broken.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Recorded in `guidance/signals.yaml`: `a-red-test-must-trip-only-its-own-check` goes to N=2 (a check half with no red test at all is the same failure: nothing shows that check red). No template or decision change.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Already in the backlog: part 2 (the strip-side judges) and part 3 (audit presence and the mutation cut rows). The build also found that `budget_oracle`, the `audit_*_oracle` files and the `*_mutation_oracle` files call `tools::parse_record` on these records without checking them; part 3's scope must include them.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -393,4 +417,4 @@ Verify round 1 (HANDOFF-204) returned a punch list of two items. Both were fixed
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only). For the project: before, a `-T` parity judge passed whenever both sides were absent, including on the 14 readings where ExifTool read nothing or read another type; after, every one of the 802 records and every live run must show ExifTool read the file as its family, or be one of 14 pinned exemptions.
