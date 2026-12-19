@@ -6,7 +6,7 @@
 task:
   id: SPEC-069
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,20 @@ cost:
       duration_minutes: 13
       recorded_at: 2026-12-18
       notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 123489, duration_ms 765925 (12.77 min, rounded up to 13); the verifier's estimate of 30 minutes is superseded."
+    - cycle: verify
+      handoff: HANDOFF-198
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 134286
+      estimated_usd: null
+      duration_minutes: 14
+      recorded_at: 2026-12-18
+      notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 134286, duration_ms 802677 (13.38 min, rounded up to 14)."
   totals:
-    tokens_total: 603203
+    tokens_total: 737489
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
 ---
 
 # SPEC-069: HEIC C2PA manifest box: locate and name it
@@ -249,10 +259,10 @@ by the same function.
   containers give. jysf approves the DEC-026 and DEC-006 amendments by merging,
   as with SPEC-067.
 - **Mirror ExifTool's placement.** A C2PA `uuid` that ExifTool does not read,
-  either nested or with another purpose, is not located by this rule. One
-  directly under `moov` or in a `udta` stays counted as an unread box, as
-  SPEC-067 counts any `uuid` there (measured F; the `udta` case at verify
-  round 2); any other is neither located nor counted. The
+  either nested or with another purpose, is not located by this rule. A
+  top-level one is not counted either. Whether a nested one is counted is
+  decided by SPEC-067's outside walk, unchanged (F under `moov` is counted; see
+  the verify rounds). The
   `merkle` and `update` purposes hold hashes and update manifests, which carry
   no PII by the C2PA specification. ExifTool prints nothing for them. jysf
   chose "mirror ExifTool" for format behaviour earlier in M1.
@@ -277,6 +287,18 @@ by the same function.
   must be counted with one issue. It also asserts that the `meta`, bare-`jumb`
   and `trak` cases add neither a count nor an issue. The documented claim now
   has a test.
+
+## Changed at verify round 3 (2026-12-18)
+
+- P3 (S): "in a `udta`" was still too broad. The walker never enters a
+  top-level `udta`: the outside walk starts only at `moov`, `meco` and `moof`.
+  A C2PA `uuid` in a top-level `udta` is neither located nor counted, and
+  ExifTool reads no C2PA from it. Three rounds of listing placements in prose
+  each missed one. So the five texts no longer list them: they say that a
+  nested C2PA `uuid` is not located by this rule, and that SPEC-067's outside
+  walk, unchanged, decides whether it is counted.
+- `c2pa_uuid_not_top_level_is_not_located` gains a top-level `udta` case,
+  which is not located, not counted and adds no issue.
 
 ## Goal
 

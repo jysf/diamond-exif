@@ -57,9 +57,8 @@
 //! amendment of 2026-12-18): [`RegionKind::C2pa`] when it is a C2PA manifest
 //! store ([`is_c2pa_store`]), [`RegionKind::Jumbf`] otherwise, as in the other
 //! containers. A C2PA box ExifTool does not read (another purpose, or nested)
-//! is not located by this rule; one directly under `moov` or in a `udta`
-//! stays a counted `carrier` (SPEC-067 counts any `uuid` there), and any other
-//! is neither located nor counted.
+//! is not located by this rule. A top-level one is not counted either; a
+//! nested one is counted, or not, by SPEC-067's outside walk, unchanged.
 //!
 //! A non-empty PNG raw profile (ImageMagick `Raw profile type exif`, ...) can
 //! hold Exif with GPS that this library does not decode, so it counts as a

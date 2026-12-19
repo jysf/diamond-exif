@@ -139,10 +139,10 @@ pub enum HeicRegion<'a> {
     /// of offset (not checked); the JUMBF is every byte after that, to the end
     /// of the box, and may be empty. A box of that user type anywhere else, or
     /// with another purpose or a payload that is too short, is not located by
-    /// this rule. A top-level one is neither counted nor an issue; one directly
-    /// under `moov` or in a `udta` stays counted as an unread box (SPEC-067),
-    /// with its `UnreadMetadataBox` issue, and any other is neither. Located, not decoded: nothing inside the
-    /// JUMBF is walked.
+    /// this rule. A top-level one is neither counted nor an issue; a nested one
+    /// is counted, or not, by the outside walk of SPEC-067, unchanged (see
+    /// [`HeicMetadata::unread_boxes`]). Located, not decoded: nothing inside
+    /// the JUMBF is walked.
     Jumbf {
         /// Input offset of the `uuid` box.
         offset: usize,

@@ -2613,6 +2613,7 @@ fn c2pa_uuid_not_top_level_is_not_located() {
             "in a moov/udta",
             after(&bx(b"moov", &bx(b"udta", &a_box()))),
         ),
+        ("in a top-level udta", after(&bx(b"udta", &a_box()))),
     ];
     for (name, bytes) in &cases {
         let m = read(bytes).expect("reads");
@@ -2624,13 +2625,15 @@ fn c2pa_uuid_not_top_level_is_not_located() {
     let (issues, unread, _, _) = c2pa_base_shape();
     assert_eq!(m.unread_boxes(), unread + 1, "F: the moov/uuid is counted");
     assert_eq!(m.heic_issues().len(), issues + 1, "F: its issue");
-    // A `udta` child is counted too, whatever it is (SPEC-067), so one in a
-    // `moov/udta` is as well (verify round 2). U, G and the `trak` case add
-    // nothing: neither a count nor an issue.
+    // A `udta` child the outside walk enters is counted too, whatever it is
+    // (SPEC-067), so one in a `moov/udta` is as well (verify round 2). U, G,
+    // the `trak` case and a top-level `udta` add neither a count nor an issue.
     let m = read(&cases[4].1).expect("reads");
     assert_eq!(m.unread_boxes(), unread + 1, "udta: the uuid is counted");
     assert_eq!(m.heic_issues().len(), issues + 1, "udta: its issue");
-    for (name, bytes) in &cases[1..4] {
+    // The outside walk enters no top-level `udta` (verify round 3), so a
+    // `uuid` there adds nothing either.
+    for (name, bytes) in cases[1..4].iter().chain(&cases[5..]) {
         let m = read(bytes).expect("reads");
         assert_eq!(m.unread_boxes(), unread, "{name}: not counted");
         assert_eq!(m.heic_issues().len(), issues, "{name}: no issue");
