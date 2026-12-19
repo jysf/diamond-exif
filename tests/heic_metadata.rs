@@ -2316,3 +2316,324 @@ fn zero_dates_empty_moov_and_unread_places_are_not_counted() {
     let m = read(&located).expect("reads");
     assert_eq!((m.exif_blocks().len(), m.unread_boxes()), (1, 0));
 }
+
+// ── SPEC-069: the C2PA manifest box ─────────────────────────────────────────
+//
+// DEC-026 amendment of 2026-12-18. The builders here are typed from the spec's
+// rule, over `sips-bare` (a real `heic` file whose last box is its `mdat`); the
+// ExifTool side of each shape is in `tests/c2pa_oracle.rs`.
+
+mod c2pa_box {
+    /// The C2PA BMFF user type, typed again from the C2PA specification.
+    pub const USER_TYPE: [u8; 16] = [
+        0xD8, 0xFE, 0xC3, 0xD6, 0x1B, 0x0E, 0x48, 0x3C, 0x92, 0x97, 0x58, 0x28, 0x87, 0x7E, 0xC4,
+        0x81,
+    ];
+    pub const SIPS: &[u8] = include_bytes!("fixtures/heic/sips-bare.heic");
+    /// Bytes the reader does not look inside: not a real store, so the test
+    /// shows the region is located by the box and not by what it holds.
+    pub const JUMBF: &[u8] = b"JUMBF-bytes-not-looked-at-0123456789";
+
+    pub fn bx(ty: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut v = u32::try_from(payload.len() + 8)
+            .expect("short")
+            .to_be_bytes()
+            .to_vec();
+        v.extend_from_slice(ty);
+        v.extend_from_slice(payload);
+        v
+    }
+
+    /// The box of the measured shape with `payload` after the user type.
+    pub fn uuid(user: &[u8; 16], payload: &[u8]) -> Vec<u8> {
+        bx(b"uuid", &[&user[..], payload].concat())
+    }
+
+    /// The payload of rule 2: version/flags, `purpose` (with its NUL), the
+    /// offset, the JUMBF.
+    pub fn payload(vf: &[u8], purpose: &[u8], offset: &[u8], jumbf: &[u8]) -> Vec<u8> {
+        [vf, purpose, offset, jumbf].concat()
+    }
+
+    /// Bytes of the payload before the JUMBF in the common shape.
+    pub const PREFIX: usize = 4 + 9 + 8;
+
+    pub fn a_box() -> Vec<u8> {
+        uuid(&USER_TYPE, &payload(&[0; 4], b"manifest\0", &[0; 8], JUMBF))
+    }
+
+    pub fn after(extra: &[u8]) -> Vec<u8> {
+        [SIPS, extra].concat()
+    }
+
+    /// The length of the box at `at` in `SIPS`.
+    pub fn len_at(at: usize) -> usize {
+        u32::from_be_bytes([SIPS[at], SIPS[at + 1], SIPS[at + 2], SIPS[at + 3]]) as usize
+    }
+}
+
+/// What the base file reads as: its issue count, counted boxes, Exif blocks and
+/// regions. A C2PA box changes none of them but the regions.
+fn c2pa_base_shape() -> (usize, usize, usize, usize) {
+    let m = read(c2pa_box::SIPS).expect("the base reads");
+    (
+        m.heic_issues().len(),
+        m.unread_boxes(),
+        m.exif_blocks().len(),
+        m.regions().len(),
+    )
+}
+
+/// The `Jumbf` regions of a read, `(offset, data)`.
+fn jumbf_regions<'a>(m: &HeicMetadata<'a>) -> Vec<(usize, &'a [u8])> {
+    m.regions()
+        .iter()
+        .filter_map(|r| match r {
+            HeicRegion::Jumbf { offset, data } => Some((*offset, *data)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Every HEIC result other than the located box is the base file's.
+fn c2pa_rest_is_the_bases(name: &str, m: &HeicMetadata<'_>) {
+    let (issues, unread, exif, regions) = c2pa_base_shape();
+    assert_eq!(m.heic_issues().len(), issues, "{name}: issues");
+    assert_eq!(m.unread_boxes(), unread, "{name}: unread_boxes");
+    assert_eq!(m.exif_blocks().len(), exif, "{name}: Exif blocks");
+    let others = m
+        .regions()
+        .iter()
+        .filter(|r| !matches!(r, HeicRegion::Jumbf { .. }))
+        .count();
+    assert_eq!(others, regions, "{name}: the other regions");
+}
+
+#[test]
+fn c2pa_box_is_located_at_its_offset() {
+    use c2pa_box::*;
+    let ftyp = len_at(0);
+    // Y's box: `size` 1, `uuid`, a 64-bit `largesize`, then the payload.
+    let inner = payload(&[0; 4], b"manifest\0", &[0; 8], JUMBF);
+    let mut large = 1u32.to_be_bytes().to_vec();
+    large.extend_from_slice(b"uuid");
+    large.extend_from_slice(&((16 + 16 + inner.len()) as u64).to_be_bytes());
+    large.extend_from_slice(&USER_TYPE);
+    large.extend_from_slice(&inner);
+    // (name, file, the box's offset, the header's length)
+    let cases: Vec<(&str, Vec<u8>, usize, usize)> = vec![
+        ("A: after the last box", after(&a_box()), SIPS.len(), 8),
+        (
+            "H: between ftyp and meta",
+            [&SIPS[..ftyp], &a_box()[..], &SIPS[ftyp..]].concat(),
+            ftyp,
+            8,
+        ),
+        ("Y: a 64-bit largesize", after(&large), SIPS.len(), 16),
+    ];
+    for (name, bytes, offset, header) in &cases {
+        let m = read(bytes).expect("reads");
+        let found = jumbf_regions(&m);
+        let [(at, data)] = found[..] else {
+            panic!("{name}: one Jumbf region, got {found:?}")
+        };
+        assert_eq!(at, *offset, "{name}: offset");
+        assert_eq!(data, JUMBF, "{name}: the JUMBF bytes");
+        // The pointer is the input offset the builder's own arithmetic gives.
+        let want = offset + header + 16 + PREFIX;
+        assert_eq!(offset_in(bytes, data), want, "{name}: data pointer");
+        assert!(inside(bytes, data), "{name}: borrowed from the input");
+        let r = &m.regions()[0];
+        assert_eq!((r.meta(), r.data()), (None, JUMBF), "{name}");
+        // Not counted, no issue, and the base file's other results.
+        assert_eq!(m.unread_boxes(), 0, "{name}");
+        c2pa_rest_is_the_bases(name, &m);
+        assert_eq!(m.regions().len(), 1, "{name}: only the box");
+    }
+}
+
+#[test]
+fn c2pa_boxes_in_file_order_with_xmp() {
+    use c2pa_box::*;
+    let pkt = h::xmp_packet("OrderTool");
+    let xmp = h::uuid(&h::XMP_UUID, &pkt);
+    let first = a_box();
+    let second = uuid(
+        &USER_TYPE,
+        &payload(&[0; 4], b"manifest\0", &[0; 8], b"second-jumbf"),
+    );
+    let bytes = after(&[xmp.clone(), first.clone(), second].concat());
+    let m = read(&bytes).expect("reads");
+    let at_xmp = SIPS.len();
+    let at_first = at_xmp + xmp.len();
+    let at_second = at_first + first.len();
+    let [x, a, b] = m.regions() else {
+        panic!("three regions, got {:?}", m.regions())
+    };
+    assert!(
+        matches!(x, HeicRegion::XmpBox { offset, .. } if *offset == at_xmp),
+        "{x:?}"
+    );
+    assert!(
+        matches!(a, HeicRegion::Jumbf { offset, data } if *offset == at_first && *data == JUMBF),
+        "{a:?}"
+    );
+    assert!(
+        matches!(b, HeicRegion::Jumbf { offset, data } if *offset == at_second && *data == b"second-jumbf"),
+        "{b:?}"
+    );
+    assert_eq!(m.unread_boxes(), 0);
+}
+
+#[test]
+fn c2pa_payload_rule_each_check() {
+    use c2pa_box::*;
+    let vf = [0u8; 4];
+    let zero8 = [0u8; 8];
+    let ok = |purpose: &[u8]| payload(&vf, purpose, &zero8, JUMBF);
+    // (name, the payload after the user type, the JUMBF located: `None` is
+    // "not located")
+    let cases: Vec<(&str, Vec<u8>, Option<&[u8]>)> = vec![
+        // AD: version/flags short. AI: exactly 4 bytes, so no NUL.
+        ("AD: 2 bytes", vec![0, 0], None),
+        ("AD: empty", vec![], None),
+        ("AI: version/flags only", vec![0; 4], None),
+        // AB: no NUL after the purpose.
+        (
+            "AB: purpose to the end",
+            [&vf[..], b"manifest"].concat(),
+            None,
+        ),
+        // C, L, D, Z, R: the purpose is not exactly `manifest`.
+        ("C: merkle", ok(b"merkle\0"), None),
+        ("L: update", ok(b"update\0"), None),
+        ("D: foo", ok(b"foo\0"), None),
+        ("Z: Manifest", ok(b"Manifest\0"), None),
+        ("R: manifesto", ok(b"manifesto\0"), None),
+        ("empty purpose", ok(b"\0"), None),
+        // Q: the offset's first byte ends `manifestX`.
+        ("Q: manifestX", ok(b"manifestX"), None),
+        // AA: a short offset. AC: exactly 8 offset bytes and an empty JUMBF.
+        (
+            "AA: 4 offset bytes",
+            [&vf[..], b"manifest\0", &[0; 4]].concat(),
+            None,
+        ),
+        (
+            "AA: 7 offset bytes",
+            [&vf[..], b"manifest\0", &[0; 7]].concat(),
+            None,
+        ),
+        (
+            "AC: 8 offset bytes, empty JUMBF",
+            [&vf[..], b"manifest\0", &zero8[..]].concat(),
+            Some(&[][..]),
+        ),
+        // S: a non-zero offset. J: non-zero version/flags.
+        (
+            "S: offset 1234",
+            payload(&vf, b"manifest\0", &1234u64.to_be_bytes(), JUMBF),
+            Some(JUMBF),
+        ),
+        (
+            "J: version/flags 01 00 00 00",
+            payload(&[1, 0, 0, 0], b"manifest\0", &zero8, JUMBF),
+            Some(JUMBF),
+        ),
+        (
+            "J: version/flags FF FF FF FF",
+            payload(&[0xFF; 4], b"manifest\0", &zero8, JUMBF),
+            Some(JUMBF),
+        ),
+        // P: `manifest` has no NUL of its own, the offset's first byte is it,
+        // so the JUMBF starts one byte into what the builder wrote after it.
+        (
+            "P: no purpose NUL",
+            [&vf[..], b"manifest", &zero8[..], JUMBF].concat(),
+            Some(&JUMBF[1..]),
+        ),
+        // The JUMBF is every byte to the end, whatever they are.
+        (
+            "trailing bytes are kept",
+            [ok(b"manifest\0"), vec![0xFF, 0xFF]].concat(),
+            Some(&[JUMBF, &[0xFF, 0xFF][..]].concat()[..]),
+        ),
+    ];
+    for (name, body, want) in &cases {
+        let bytes = after(&uuid(&USER_TYPE, body));
+        let m = read(&bytes).expect("reads");
+        let found = jumbf_regions(&m);
+        match want {
+            None => assert_eq!(found, vec![], "{name}: not located"),
+            Some(jumbf) => {
+                let [(at, data)] = found[..] else {
+                    panic!("{name}: one region, got {found:?}")
+                };
+                assert_eq!(at, SIPS.len(), "{name}: offset");
+                assert_eq!(data, *jumbf, "{name}: data");
+                assert!(inside(&bytes, data), "{name}: borrowed from the input");
+            }
+        }
+        assert_eq!(m.unread_boxes(), 0, "{name}");
+        c2pa_rest_is_the_bases(name, &m);
+    }
+    // A user type that is not the C2PA one: never located.
+    for user in [[0u8; 16], h::XMP_UUID] {
+        let m = read(&after(&uuid(&user, &ok(b"manifest\0")))).expect("reads");
+        assert_eq!(jumbf_regions(&m), vec![], "user type {user:?}");
+    }
+}
+
+#[test]
+fn c2pa_uuid_not_top_level_is_not_located() {
+    use c2pa_box::*;
+    let ftyp = len_at(0);
+    let meta = len_at(ftyp);
+    let grown = u32::try_from(meta + a_box().len()).expect("short");
+    // F: in a `moov`. U: the last child of the top-level `meta`. G: the bare
+    // JUMBF as a top-level box.
+    let in_meta = [
+        &SIPS[..ftyp],
+        &grown.to_be_bytes()[..],
+        &SIPS[ftyp + 4..ftyp + meta],
+        &a_box()[..],
+        &SIPS[ftyp + meta..],
+    ]
+    .concat();
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        ("F: in a moov", after(&bx(b"moov", &a_box()))),
+        ("U: in the top-level meta", in_meta),
+        ("G: the bare JUMBF", after(&bx(b"jumb", JUMBF))),
+        ("in a trak", after(&bx(b"moov", &bx(b"trak", &a_box())))),
+    ];
+    for (name, bytes) in &cases {
+        let m = read(bytes).expect("reads");
+        assert_eq!(jumbf_regions(&m), vec![], "{name}: not located");
+    }
+    // F still counts its `moov/uuid` (SPEC-067): one box, one issue, and
+    // nothing else changed against the base file.
+    let m = read(&cases[0].1).expect("reads");
+    let (issues, unread, _, _) = c2pa_base_shape();
+    assert_eq!(m.unread_boxes(), unread + 1, "F: the moov/uuid is counted");
+    assert_eq!(m.heic_issues().len(), issues + 1, "F: its issue");
+}
+
+#[test]
+fn a_not_located_c2pa_box_does_not_stop_the_walk() {
+    use c2pa_box::*;
+    // AH: a `merkle` box, then a `manifest` box. The first is not located and
+    // does not end the walk over the top-level boxes.
+    let merkle = uuid(
+        &USER_TYPE,
+        &payload(&[0; 4], b"merkle\0", &[0; 8], b"merkle-jumbf"),
+    );
+    let bytes = after(&[merkle.clone(), a_box()].concat());
+    let m = read(&bytes).expect("reads");
+    let found = jumbf_regions(&m);
+    assert_eq!(found, vec![(SIPS.len() + merkle.len(), JUMBF)]);
+    assert_eq!(
+        offset_in(&bytes, found[0].1),
+        SIPS.len() + merkle.len() + 8 + 16 + PREFIX
+    );
+    c2pa_rest_is_the_bases("AH", &m);
+}
