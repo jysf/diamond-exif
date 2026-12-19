@@ -1710,8 +1710,8 @@ fn audit_harness_holds_on_every_seed_and_degenerate_inputs() {
     }
     assert_eq!(
         seen,
-        91 + 8 + 17 + 72 + 56 + 228 + 4,
-        "36 TIFF + 37 JPEG + 8 SPEC-040 JFIF + 18 new + 17 SPEC-019 shapes + 72 PNG + 56 WebP + 228 HEIC (SPEC-069: + 3 C2PA box) + 4 SPEC-068 C2PA"
+        91 + 8 + 17 + 72 + 56 + 230 + 4,
+        "36 TIFF + 37 JPEG + 8 SPEC-040 JFIF + 18 new + 17 SPEC-019 shapes + 72 PNG + 56 WebP + 230 HEIC (SPEC-069: + 3 C2PA box; SPEC-070: + 2 udta) + 4 SPEC-068 C2PA"
     );
     for data in audit_degenerate_inputs() {
         audit_invariants::check(&data);
@@ -2868,8 +2868,8 @@ fn tiff_harness_entry_budget_invariants_hold_on_every_seed() {
         }
     }
     // SPEC-068: + the four C2PA audit seeds. SPEC-069: + three HEIC C2PA box
-    // seeds (228 HEIC in all).
-    assert_eq!(seen, 36 + 91 + 8 + 17 + 72 + 56 + 228 + 4);
+    // seeds (228 HEIC in all). SPEC-070: + two top-level `udta` seeds (230).
+    assert_eq!(seen, 36 + 91 + 8 + 17 + 72 + 56 + 230 + 4);
     // The degenerate inputs too, and the generated big inventory.
     for data in audit_degenerate_inputs() {
         entry_budget_invariants::check_input(&data);
@@ -3349,10 +3349,10 @@ fn preview_guards_hold_on_every_seed_and_degenerate_inputs() {
         }
     }
     // SPEC-068: + the four C2PA audit seeds. SPEC-069: + three HEIC C2PA box
-    // seeds (228 HEIC in all).
+    // seeds (228 HEIC in all). SPEC-070: + two top-level `udta` seeds (230).
     assert_eq!(
         inputs.len(),
-        36 + 37 + 8 + 91 + 8 + 17 + 17 + 72 + 56 + 228 + 4
+        36 + 37 + 8 + 91 + 8 + 17 + 17 + 72 + 56 + 230 + 4
     );
     for (i, d) in audit_degenerate_inputs().into_iter().enumerate() {
         inputs.push((format!("degenerate {i}"), d));
@@ -9705,7 +9705,7 @@ mod heic_shapes;
 include!("../fuzz/shared/heic_box_invariants.rs");
 
 /// The committed `heic_boxes` seed names, pinned (sorted).
-const HEIC_SEEDS: [&str; 228] = [
+const HEIC_SEEDS: [&str; 230] = [
     "brand-avif",
     // SPEC-069: the C2PA box fixtures, which `tests/c2pa_oracle.rs` pins byte for
     // byte against `tests/support/c2pa_shapes.rs`.
@@ -9934,6 +9934,10 @@ const HEIC_SEEDS: [&str; 228] = [
     "trailing-size4",
     "two-metas-first-bad",
     "two-metas-second-bad",
+    // SPEC-070: fixtures A and V of `tests/support/heic_udta_shapes.rs`, which
+    // `tests/heic_udta_oracle.rs` pins byte for byte.
+    "udta-mak-uuid-too",
+    "udta-xyz",
     "uuid-box",
     "uuid-size-16-before-meta",
 ];
@@ -9973,7 +9977,9 @@ fn heic_boxes_seeds_are_the_builders_byte_for_byte() {
     built.extend(heic_item_shapes::seeds());
     // SPEC-069's three `c2pa-*` seeds are built by `c2pa_shapes`, which
     // `tests/c2pa_oracle.rs` compares byte for byte.
-    assert_eq!(built.len() + 3, HEIC_SEEDS.len());
+    // SPEC-070's two `udta-*` seeds are built by `heic_udta_shapes`, which
+    // `tests/heic_udta_oracle.rs` compares byte for byte.
+    assert_eq!(built.len() + 3 + 2, HEIC_SEEDS.len());
     for (name, bytes) in built {
         let on_disk = fs::read(dir.join(&name)).expect("seed");
         assert_eq!(on_disk, bytes, "seed {name} differs from its builder");

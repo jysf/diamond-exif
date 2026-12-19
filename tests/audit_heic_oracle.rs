@@ -366,6 +366,12 @@ const LOCATES_MORE: &[Pin] = &[
         why: "ExifTool prints the position as QuickTime:UserData_xyz, a raw value that no Composite:GPS selector holds; the audit has a Gps finding for the (c)xyz atom (box-type table) and the file is not clean. A selector gap, not a divergence in what is read.",
     },
     Pin {
+        // SPEC-070: the `udta-xyz` seed (fixture A), a top-level `udta` holding `(c)xyz`.
+        input: "heic-seed-udta-xyz",
+        categories: "gps",
+        why: "ExifTool prints the position as FLIR:UserData_xyz (a top-level udta is read through its FLIR table), a raw value that no Composite:GPS selector holds; the audit has a Gps finding for the (c)xyz atom (box-type table) and the file is not clean. A selector gap, not a divergence in what is read.",
+    },
+    Pin {
         input: "heic-toplevel-xyz",
         categories: "gps",
         why: "ExifTool prints the position as QuickTime:UserData_xyz, a raw value that no Composite:GPS selector holds; the audit has a Gps finding for the (c)xyz atom (box-type table) and the file is not clean. A selector gap, not a divergence in what is read.",

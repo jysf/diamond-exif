@@ -1,0 +1,79 @@
+# command: exiftool -a -G1 -s -u -FLIR:all -EXIF:all -XMP:all -Composite:GPSLatitude -Composite:GPSLongitude -Warning <file>
+# exiftool-version: 13.55
+## heic-udta-xyz
+[FLIR]          UserData_xyz                    : +40.0000-074.0000/
+## heic-udta-mak
+[FLIR]          UserData_mak                    : ProbeMake
+## heic-udta-day
+[FLIR]          UserData_day                    : 2020-01-02T03:04:05
+## heic-udta-too
+[FLIR]          UserData_too                    : ProbeSoftware
+## heic-udta-at-xyz
+[FLIR]          Unknown_x40xyz                  : +40.0000-074.0000/
+## heic-udta-cprt
+[FLIR]          Unknown_cprt                    : (Binary data 22 bytes, use -b option to extract)
+## heic-udta-auth
+[FLIR]          Unknown_auth                    : (Binary data 19 bytes, use -b option to extract)
+## heic-udta-xmp
+[FLIR]          Unknown_XMP_                    : <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Probe</dc:creator></rdf:Description></rdf:RDF></x:xmpmeta>
+## heic-udta-meta
+[FLIR]          Unknown_meta                    : (Binary data 79 bytes, use -b option to extract)
+## heic-udta-nested-udta
+[FLIR]          Unknown_udta                    : (Binary data 30 bytes, use -b option to extract)
+## heic-udta-rmkn
+[FLIR]          Unknown_RMKN                    : (Binary data 100 bytes, use -b option to extract)
+## heic-udta-sigm
+[FLIR]          Unknown_SIGM                    : (Binary data 100 bytes, use -b option to extract)
+## heic-udta-mvtg
+[FLIR]          Unknown_MVTG                    : (Binary data 100 bytes, use -b option to extract)
+## heic-udta-free
+[FLIR]          Unknown_free                    : hello
+## heic-udta-one-nul
+[FLIR]          Unknown_abcd                    :
+## heic-udta-uuid-xmp
+## heic-udta-uuid-c2pa
+## heic-udta-uuid-short
+## heic-udta-empty
+## heic-udta-stray
+## heic-udta-xyz-empty
+## heic-udta-mak-uuid-too
+[FLIR]          UserData_mak                    : ProbeMake
+[FLIR]          UserData_too                    : SW
+## heic-udta-dup-mak
+[FLIR]          UserData_mak                    : ProbeMake
+[FLIR]          UserData_mak                    : Second
+## heic-udta-two-udtas
+[FLIR]          UserData_mak                    : ProbeMake
+[FLIR]          UserData_too                    : SW
+## heic-udta-before-meta
+[FLIR]          UserData_xyz                    : +40.0000-074.0000/
+## heic-udta-bad-size
+[ExifTool]      Warning                         : Invalid atom size
+## heic-udta-overrun
+[FLIR]          UserData_mak                    : ProbeMake
+[ExifTool]      Warning                         : Truncated '\\xa9xyz' data (missing 188 bytes)
+## heic-udta-largesize
+[FLIR]          UserData_mak                    : ProbeMake
+## heic-udta-past-eof
+[ExifTool]      Warning                         : Truncated 'udta' data (missing 471 bytes)
+## heic-udta-mak-stray
+[FLIR]          UserData_mak                    : ProbeMake
+## heic-udta-empty-abcd-then-mak
+[FLIR]          Unknown_abcd                    :
+[FLIR]          UserData_mak                    : ProbeMake
+## heic-udta-empty-meta
+[FLIR]          Unknown_meta                    :
+## heic-udta-xyz-zero-string
+## heic-udta-xyz-two-bytes
+## heic-udta-xyz-no-header
+## heic-udta-xyz-length-past
+## heic-udta-size0-child
+[FLIR]          UserData_mak                    : ProbeMake
+## heic-udta-size0
+## heic-udta-control-moov-rmkn
+[IFD0]          Make                            : ProbeMk
+[GPS]           GPSLatitudeRef                  : North
+[GPS]           GPSLatitude                     : 40 deg 0' 0.00"
+[Composite]     GPSLatitude                     : 40 deg 0' 0.00" N
+## heic-udta-control-moov-xmp
+[XMP-dc]        Creator                         : Probe

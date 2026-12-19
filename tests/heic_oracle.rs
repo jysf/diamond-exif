@@ -348,8 +348,8 @@ fn replay_heic_records_are_clean_on_an_unmodified_reading() {
         seeds += 1;
     }
     assert_eq!(fixtures, oracle_heic::fixtures().len());
-    // SPEC-069: 225 + the three C2PA box seeds.
-    assert_eq!(seeds, 228, "the committed heic_boxes seeds");
+    // SPEC-069: 225 + the three C2PA box seeds. SPEC-070: + the two `udta` seeds.
+    assert_eq!(seeds, 230, "the committed heic_boxes seeds");
 }
 
 #[test]
@@ -2135,7 +2135,9 @@ fn the_last_xmp_in_file_order_gives_creator_tool() {
 }
 
 /// AC7: no seed of the 218 originals and none of the real encoder files has a
-/// metadata box we count; the seven `outside-` SPEC-067 seeds exist to exercise the walk.
+/// metadata box we count; the seven `outside-` SPEC-067 seeds exist to exercise the walk,
+/// and so do SPEC-070's two `udta-` seeds (a top-level `udta` counts its children:
+/// `udta-xyz` one, `udta-mak-uuid-too` two).
 #[test]
 fn seeds_and_sips_files_have_no_unread_boxes() {
     let mut originals = 0usize;
@@ -2147,6 +2149,13 @@ fn seeds_and_sips_files_have_no_unread_boxes() {
         if seed.starts_with("outside-") {
             let counted = !matches!(seed.as_str(), "outside-tiff" | "outside-xmp");
             assert_eq!(m.unread_boxes() > 0, counted, "seed {seed}");
+        } else if seed.starts_with("udta-") {
+            let counted = match seed.as_str() {
+                "udta-xyz" => 1,
+                "udta-mak-uuid-too" => 2,
+                other => panic!("seed {other}: not a SPEC-070 seed"),
+            };
+            assert_eq!(m.unread_boxes(), counted, "seed {seed}");
         } else {
             assert_eq!(m.unread_boxes(), 0, "seed {seed}");
             originals += 1;

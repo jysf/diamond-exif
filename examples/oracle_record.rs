@@ -56,6 +56,8 @@ mod heic_item_judge;
 mod heic_item_shapes;
 #[path = "../tests/support/heic_shapes.rs"]
 mod heic_shapes;
+#[path = "../tests/support/heic_udta_shapes.rs"]
+mod heic_udta_shapes;
 #[path = "../tests/support/hostile.rs"]
 mod hostile;
 #[path = "../tests/support/i3_records.rs"]
@@ -257,7 +259,21 @@ fn main() {
     record_exif_block(&root, &version);
     record_passthrough(&root, &version);
     record_c2pa(&root, &version);
+    record_heic_udta(&root, &version);
     record_heic_items(&root, &version);
+}
+
+/// SPEC-070: what ExifTool prints for each top-level `udta` fixture
+/// (`tests/support/heic_udta_shapes.rs`), one `## <fixture>` section each, in
+/// `tests/oracle-fixtures/exiftool-heic-udta/records.txt` (`-a -G1 -s -u
+/// -FLIR:all -EXIF:all -XMP:all -Composite:GPSLatitude -Composite:GPSLongitude
+/// -Warning`; `-m` is never passed).
+fn record_heic_udta(root: &std::path::Path, version: &str) {
+    let dir = root.join("tests/oracle-fixtures/exiftool-heic-udta");
+    fs::create_dir_all(&dir).expect("create heic-udta record dir");
+    let text = heic_udta_shapes::record_text(version).unwrap_or_else(|e| panic!("heic-udta: {e}"));
+    fs::write(dir.join("records.txt"), text).expect("write heic-udta record");
+    println!("oracle-record: wrote the heic-udta record");
 }
 
 /// SPEC-059: ExifTool's first `JUMDType` for each of the C2PA fixtures

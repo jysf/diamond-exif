@@ -343,6 +343,10 @@ enum Ctx {
     Mdia,
     /// A `udta`, whose children are located or counted by type.
     Udta,
+    /// SPEC-070: a `udta` at the top level of the file. Its children are counted
+    /// (not located, not entered) by what ExifTool prints; see
+    /// [`Walk::count_top_udta_child`].
+    TopUdta,
     /// A `moof`: like `Other`, and the only place a `traf` is entered.
     Moof,
     /// A `meco`, `minf` or `traf`: only the table containers inside are entered.
@@ -583,6 +587,7 @@ impl<'a> Walk<'a> {
             | Ctx::Trak
             | Ctx::Mdia
             | Ctx::Udta
+            | Ctx::TopUdta
             | Ctx::Moof
             | Ctx::Other
             | Ctx::OutMeta => {}
@@ -659,6 +664,12 @@ impl<'a> Walk<'a> {
             (Ctx::Top, BoxKind::Moof) => {
                 self.enter_outside(Ctx::Moof, index, raw, child_depth, stack);
             }
+            // SPEC-070: every top-level `udta`, wherever it is among the other
+            // boxes.
+            (Ctx::Top, BoxKind::Udta) => {
+                self.enter_outside(Ctx::TopUdta, index, raw, child_depth, stack);
+            }
+            (Ctx::TopUdta, _) => self.count_top_udta_child(raw),
             (Ctx::Top, BoxKind::Uuid) => {
                 if raw.usertype == Some(&XMP_UUID) {
                     self.locate_xmp(raw);
@@ -706,6 +717,31 @@ impl<'a> Walk<'a> {
             data_at: raw.payload_start(),
             data: raw.payload,
         });
+    }
+
+    /// SPEC-070 (DEC-026 amendment of 2026-12-19): one child of a top-level
+    /// `udta`. ExifTool 13.55 reads a top-level `udta` through its FLIR table and
+    /// prints each child as at most one raw value, decoding nothing inside it, so
+    /// each child is counted and none is entered or located (`XMP_`, `RMKN`,
+    /// `SIGM`, a nested `meta` or `udta`, and every other type alike). It is
+    /// counted unless its type is `uuid` (ExifTool prints nothing for one, with any
+    /// user type) or its payload is empty (an empty payload holds no metadata).
+    ///
+    /// Four differences from what ExifTool prints, each on the safe side for an
+    /// audit but the first:
+    /// - D1: an empty child that is not a `©` atom is an empty value in ExifTool
+    ///   and is not counted here.
+    /// - D2: a `©` atom whose payload is not a well-formed QuickTime string
+    ///   (too short, a zero length, raw text, a length past the payload) is not printed by
+    ///   ExifTool and is counted here, as it may hold a raw location.
+    /// - D3: a size-0 child (it runs to the `udta`'s end, the walker's size-0
+    ///   rule) is not printed by ExifTool and is counted here when it is not empty.
+    /// - D4: the children of a size-0 `udta` (it runs to the file's end) are not
+    ///   printed by ExifTool and are counted here.
+    fn count_top_udta_child(&mut self, raw: &RawBox<'a>) {
+        if raw.ty != *b"uuid" && !raw.payload.is_empty() {
+            self.unread(raw.ty, raw.offset);
+        }
     }
 
     /// Push the frame of an outside container, whose children are at `depth`.

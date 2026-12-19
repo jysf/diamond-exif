@@ -246,14 +246,14 @@ signals:
   - id: builder-gates-must-run-on-the-pinned-toolchain
     type: lesson
     summary: "A build handback said every gate was green while `just lint` failed on the pinned 1.90.0 toolchain (clippy 0.1.90 flagged nonminimal_bool that CI's newer stable does not), so a local gate can be red while CI is green."
-    evidence: "SPEC-032 verify H1 (fuzz/shared/audit_invariants.rs:967). N=1."
+    evidence: "SPEC-032 verify H1 (fuzz/shared/audit_invariants.rs:967). SPEC-070 verify round 1 P1, the other direction: stable clippy 1.100.1 flagged question_mark in tests/support/heic_udta_shapes.rs and turned PR #117's clippy job red, while `just lint` on the pinned 1.90.0 passed and the build handback called every gate green. N=2."
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: project-close
     first_flagged: 2026-11-22
-    last_touched: 2026-11-22
+    last_touched: 2026-12-19
     raised_by: claude
-    notes: "At N=1. Handoffs already name the pinned toolchain; the verify re-ran on it and caught this."
+    notes: "At N=2, in both directions: the local gate and CI run different clippy versions, so each can be red alone. Handoffs already name the pinned toolchain; verify handoffs also list `cargo +stable clippy --all-targets -- -D warnings`, and the round-1 verify caught SPEC-070's. A build handoff that lists both would close it."
 
   - id: design-must-measure-hostile-edges-not-only-the-happy-keys
     type: lesson
@@ -482,11 +482,22 @@ signals:
   - id: state-placement-claims-by-reference-or-check-every-branch
     type: lesson
     summary: "A prose claim about where a walker does or does not count a box, written case by case, misses a case unless it is checked against every branch of the walk; state it by reference to the code that decides it, or test each case."
-    evidence: "SPEC-069 verify rounds 1-3: the docs said a nested C2PA uuid is 'neither located nor counted' (one under moov is counted); the fix added moov and missed udta; the next fix said 'in a udta' and missed that a top-level udta is never entered. Code and tests were right throughout; three punch lists were one sentence. Round 4 approved the by-reference wording, with a reader test for each case. N=1."
+    evidence: "SPEC-070 verify round 1 P2 (N=2, see notes). SPEC-069 verify rounds 1-3: the docs said a nested C2PA uuid is 'neither located nor counted' (one under moov is counted); the fix added moov and missed udta; the next fix said 'in a udta' and missed that a top-level udta is never entered. Code and tests were right throughout; three punch lists were one sentence. Round 4 approved the by-reference wording, with a reader test for each case. N=1."
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-18
-    last_touched: 2026-12-18
+    last_touched: 2026-12-19
     raised_by: claude
-    notes: "New at SPEC-069 ship; watch at N=1. Related: a-rule-stated-in-prose-needs-its-own-test (codified), which asks for the test; this one is about the prose itself."
+    notes: "New at SPEC-069 ship; watch at N=1. SPEC-070 verify round 1 P2 is a second instance (N=2): the D2 case list in walk.rs and DEC-026 named an empty (c) payload as counted, which rule 2 never counts (row U agrees); the code and tests were right. Related: a-rule-stated-in-prose-needs-its-own-test (codified), which asks for the test; this one is about the prose itself."
+  - id: a-red-test-must-trip-only-its-own-check
+    type: lesson
+    summary: "A red test that edits the input and asserts only that the failure names a check can pass on another check's message; it must assert the target check's own line (and that no other check fired), and be shown red with that check disabled."
+    evidence: "SPEC-070 verify round 1 P4: the design prescribed deleting row AE's Unknown_abcd line to prove U2's 'difference closed' check, but the edit also tripped U2's 'ExifTool side moved' message, so the test passed with the closed check disabled. Fixed by judging a copy of the row whose two sides agree and requiring the closed line. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-19
+    last_touched: 2026-12-19
+    raised_by: claude
+    notes: "New at SPEC-070 ship; watch at N=1. A design-time habit: for each red test, name the check it proves and run it with that check disabled before handing it to the build."
