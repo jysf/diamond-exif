@@ -479,3 +479,14 @@ signals:
     last_touched: 2026-12-18
     raised_by: claude
     notes: "Recorded at STAGE-020 close, in the form of stage-016-cleanups. Done when each item is fixed or dropped with a reason."
+  - id: state-placement-claims-by-reference-or-check-every-branch
+    type: lesson
+    summary: "A prose claim about where a walker does or does not count a box, written case by case, misses a case unless it is checked against every branch of the walk; state it by reference to the code that decides it, or test each case."
+    evidence: "SPEC-069 verify rounds 1-3: the docs said a nested C2PA uuid is 'neither located nor counted' (one under moov is counted); the fix added moov and missed udta; the next fix said 'in a udta' and missed that a top-level udta is never entered. Code and tests were right throughout; three punch lists were one sentence. Round 4 approved the by-reference wording, with a reader test for each case. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-18
+    last_touched: 2026-12-18
+    raised_by: claude
+    notes: "New at SPEC-069 ship; watch at N=1. Related: a-rule-stated-in-prose-needs-its-own-test (codified), which asks for the test; this one is about the prose itself."

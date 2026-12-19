@@ -232,3 +232,23 @@ jysf chose the hybrid rule on 2026-12-17. SPEC-067's "The rule" has the full tab
    - A `meta` with `keys` `location.ISO6709` inside `moof/traf` gives ExifTool a GPS pair (and one inside `moov/traf` or `meco/traf` gives nothing); we count every `meta` the walk enters, a `traf` of a `moof` included (verify round 1).
 
    The pairs are pinned in SPEC-062's records. The earlier "uncounted today" bullets of the 2026-12-17 amendment are resolved by this one.
+
+## Amendment (2026-12-18, SPEC-069; proposed, accepted on merge): C2PA manifest box
+
+jysf chose "mirror ExifTool" for format behaviour earlier in M1, and SPEC-069 locates the one C2PA box ExifTool 13.55 reads in a HEIC. SPEC-069's "Measured at design" table has the measurements behind each clause (shapes A to AI, 13.55).
+
+1. **Where.** Only a `uuid` box at the top level of the file, wherever it is among the other top-level boxes, whose user type is the C2PA BMFF UUID `D8FEC3D6-1B0E-483C-9297-5828877EC481`. That UUID is the walker's own constant, not `C2PA_STORE_UUID`, which types a `jumd` inside the JUMBF. A `uuid` of that type anywhere else (under `moov`, `meta`, `trak` or any other box) is not located by this rule; a `moov/uuid` stays counted as the SPEC-067 amendment says.
+2. **The payload.** Let `p` be the box payload after the 16-byte user type.
+   - Skip 4 bytes of version and flags, which are not checked. If `p` has fewer than 4 bytes, or exactly 4 (so there is no NUL), the box is not located.
+   - The purpose is the bytes up to the first NUL after them. If there is no NUL, the box is not located.
+   - If the purpose is not exactly the 8 bytes `manifest`, the box is not located. ExifTool prints nothing for `merkle`, `update`, any other word, `Manifest`, `manifesto` or `manifestX`.
+   - Skip the NUL and 8 offset bytes, whose value is not checked. If fewer than 8 bytes follow the NUL, the box is not located.
+   - The JUMBF is every byte after that, to the end of the payload, and may be empty.
+3. **Located, not decoded.** Each located box becomes one `HeicRegion::Jumbf { offset, data }`: `offset` is the `uuid` box's input offset and `data` is the JUMBF, borrowed from the input. Regions are reported in file order with the other regions and Exif blocks, at the `uuid`'s own offset (clause 3 of the SPEC-067 amendment). A located box is not counted in `unread_boxes()` and adds no issue; a box that is not located is neither counted nor an issue, and does not end the walk. No JUMBF box inside it is walked.
+4. **Named.** The audit names the region `c2pa` (`RegionKind::C2pa`) when `is_c2pa_store(data)` holds and `jumbf` (`RegionKind::Jumbf`) otherwise, by DEC-006's amendment of 2026-12-08. Its category is `Jumbf`, or none when `data` is empty. Severity, the presets, the preview and the may-hold relation are unchanged: a HEIC is read-only and `strip` still refuses it. The segment is the index of the `uuid` box. The report schema stays at version 2, with no new region value.
+5. **Recorded differences** (added to clause 4 of the SPEC-067 amendment):
+   - A box with no 8-byte offset field: ExifTool skips 8 bytes of the store and reads its `jumd`, so it prints the C2PA type; ours is `jumbf`.
+   - A store whose `LBox` is 0: ExifTool reads to the end; ours is `jumbf`, as DEC-006 rule 4 says for every container.
+   - Bytes before the store's first box (for example 4 zero bytes): we locate the region and name it `jumbf`, where ExifTool reads nothing. This is the safe side for an audit.
+
+Not covered: parsing or validating a manifest; C2PA in an `Exif` or `mime` item, in `idat` or in a nested `uuid` (ExifTool reads none of them); the `merkle` and `update` purposes, which hold hashes and update manifests; a JUMBF in an Exif `0xCD41` tag (DEC-006 rule 4).

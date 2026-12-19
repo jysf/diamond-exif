@@ -461,3 +461,125 @@ fn a_heic_preview_keeps_everything_and_is_not_strippable() {
         }
     }
 }
+
+// ── SPEC-069: the C2PA manifest box ─────────────────────────────────────────
+
+/// The `jumb`, `jumd` and `uuid` boxes of SPEC-069's fixtures, typed again from
+/// `tests/support/c2pa_shapes.rs` so this file builds on nothing in it.
+mod c2pa {
+    pub const SIPS: &[u8] = include_bytes!("fixtures/heic/sips-bare.heic");
+    const C2PA: [u8; 16] = [
+        0x63, 0x32, 0x70, 0x61, 0x00, 0x11, 0x00, 0x10, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B,
+        0x71,
+    ];
+    const C2MA: [u8; 16] = [
+        0x63, 0x32, 0x6D, 0x61, 0x00, 0x11, 0x00, 0x10, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B,
+        0x71,
+    ];
+    const JSON: [u8; 16] = [
+        0x6A, 0x73, 0x6F, 0x6E, 0x00, 0x11, 0x00, 0x10, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B,
+        0x71,
+    ];
+    pub const BMFF: [u8; 16] = [
+        0xD8, 0xFE, 0xC3, 0xD6, 0x1B, 0x0E, 0x48, 0x3C, 0x92, 0x97, 0x58, 0x28, 0x87, 0x7E, 0xC4,
+        0x81,
+    ];
+
+    pub fn bx(ty: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut v = u32::try_from(payload.len() + 8)
+            .expect("short")
+            .to_be_bytes()
+            .to_vec();
+        v.extend_from_slice(ty);
+        v.extend_from_slice(payload);
+        v
+    }
+
+    fn jumd(uuid: &[u8; 16], label: &str) -> Vec<u8> {
+        let mut p = uuid.to_vec();
+        p.push(3);
+        p.extend_from_slice(label.as_bytes());
+        p.push(0);
+        bx(b"jumd", &p)
+    }
+
+    fn manifest() -> Vec<u8> {
+        bx(
+            b"jumb",
+            &[jumd(&C2MA, "c2pa.manifest"), bx(b"json", b"{}")].concat(),
+        )
+    }
+
+    fn store_of(uuid: &[u8; 16], label: &str) -> Vec<u8> {
+        bx(b"jumb", &[jumd(uuid, label), manifest()].concat())
+    }
+
+    /// A C2PA manifest store.
+    pub fn store() -> Vec<u8> {
+        store_of(&C2PA, "c2pa")
+    }
+
+    /// A `jumb` with a `json`-type description box.
+    pub fn other() -> Vec<u8> {
+        store_of(&JSON, "json")
+    }
+
+    /// A top-level box of the measured shape holding `jumbf`.
+    pub fn uuid(jumbf: &[u8]) -> Vec<u8> {
+        let payload = [&BMFF[..], &[0; 4], b"manifest\0", &[0; 8], jumbf].concat();
+        bx(b"uuid", &payload)
+    }
+
+    pub fn after(extra: &[u8]) -> Vec<u8> {
+        [SIPS, extra].concat()
+    }
+}
+
+#[test]
+fn c2pa_box_is_one_jumbf_finding_and_the_file_stays_clean() {
+    use c2pa::*;
+    // A: one finding, region `c2pa`, at the `uuid`'s own segment.
+    let a_bytes = after(&uuid(&store()));
+    let a = audit(&a_bytes);
+    assert_eq!(a.kind(), ContainerKind::Heic);
+    assert_eq!(categories(&a), vec![Category::Jumbf]);
+    let [f] = a.findings() else {
+        panic!("one finding, got {:?}", a.findings())
+    };
+    assert_eq!(region_kind(&f.at), Some(RegionKind::C2pa));
+    let heic = Heic::parse(&a_bytes).expect("parse");
+    let at = heic
+        .boxes()
+        .iter()
+        .position(|b| b.offset() == SIPS.len())
+        .expect("the uuid box is walked");
+    assert_eq!(f.at.origin().segment, Some(at), "the uuid's segment");
+    // The file stays clean: nothing was unread.
+    let h = a.health();
+    assert!(h.clean, "{h:?}");
+    assert_eq!(h.failed_blocks, 0, "{h:?}");
+
+    // B: the `json`-type box is region `jumbf`.
+    let b_bytes = after(&uuid(&other()));
+    let b = audit(&b_bytes);
+    let [f] = b.findings() else {
+        panic!("one finding, got {:?}", b.findings())
+    };
+    assert_eq!(region_kind(&f.at), Some(RegionKind::Jumbf));
+    assert_eq!(f.category, Category::Jumbf);
+    assert!(b.health().clean);
+
+    // AC: an empty JUMBF is an empty region, which has no finding.
+    let c_bytes = after(&uuid(&[]));
+    let c = audit(&c_bytes);
+    assert!(c.findings().is_empty(), "{:?}", c.findings());
+    assert!(c.health().clean);
+
+    // F: in a `moov` nothing is located; the SPEC-067 carrier stands.
+    let f_bytes = after(&bx(b"moov", &uuid(&store())));
+    let f = audit(&f_bytes);
+    let kinds: Vec<_> = f.findings().iter().map(|i| region_kind(&i.at)).collect();
+    assert_eq!(kinds, vec![Some(RegionKind::Carrier)]);
+    assert!(!f.health().clean);
+    assert_eq!(f.health().failed_blocks, 1, "the counted moov/uuid");
+}

@@ -53,6 +53,14 @@
 //! unread is never clean. [`crate::write::strip`] refuses a HEIC (M1 is
 //! read-only for it) and [`preview`] keeps every finding.
 //!
+//! The JUMBF of a top-level C2PA `uuid` box is a region too (SPEC-069, DEC-026
+//! amendment of 2026-12-18): [`RegionKind::C2pa`] when it is a C2PA manifest
+//! store ([`is_c2pa_store`]), [`RegionKind::Jumbf`] otherwise, as in the other
+//! containers. A C2PA box ExifTool does not read (another purpose, a payload
+//! too short, or nested) is not located by this rule. A top-level one is not
+//! counted either; a nested one is counted, or not, by SPEC-067's outside
+//! walk, unchanged.
+//!
 //! A non-empty PNG raw profile (ImageMagick `Raw profile type exif`, ...) can
 //! hold Exif with GPS that this library does not decode, so it counts as a
 //! failed block: the file is never clean and its report status is
@@ -156,8 +164,8 @@ pub enum RegionKind {
     Iptc,
     /// One ICC profile chunk.
     Icc,
-    /// A JUMBF box (a JPEG APP11 segment, a PNG `caBX` or a WebP `C2PA`
-    /// chunk) that is not a C2PA manifest store by the DEC-006 amendment of
+    /// A JUMBF box (a JPEG APP11 segment, a PNG `caBX`, a WebP `C2PA` chunk or
+    /// the JUMBF of a top-level C2PA `uuid` box in a HEIC, SPEC-069) that is not a C2PA manifest store by the DEC-006 amendment of
     /// 2026-12-08 ([`is_c2pa_store`]).
     Jumbf,
     /// A JUMBF box that is a C2PA manifest store by the rule of the DEC-006
@@ -166,7 +174,8 @@ pub enum RegionKind {
     /// `c2pa`. Its category is [`Category::Jumbf`] and every preset treats it
     /// as it treats [`RegionKind::Jumbf`]; no manifest is parsed. A JPEG store
     /// split over several APP11 segments is `C2pa` in every segment of the
-    /// store's run (rule 2).
+    /// store's run (rule 2). A HEIC's C2PA box is located by DEC-026's
+    /// amendment of 2026-12-18 and named by the same function.
     C2pa,
     /// A Multi-Picture Format image other than the primary (DEC-012).
     EmbeddedImage,
@@ -1050,6 +1059,17 @@ fn audit_heic(data: &[u8]) -> FileAudit<'_> {
             HeicRegion::XmpBox { offset, .. } => (
                 RegionKind::Xmp,
                 Category::Xmp,
+                box_index(heic, offset),
+                offset,
+            ),
+            // SPEC-069: named by the same rule as the other containers.
+            HeicRegion::Jumbf { offset, data } => (
+                if is_c2pa_store(data) {
+                    RegionKind::C2pa
+                } else {
+                    RegionKind::Jumbf
+                },
+                Category::Jumbf,
                 box_index(heic, offset),
                 offset,
             ),

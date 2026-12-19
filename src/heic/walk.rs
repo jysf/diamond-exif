@@ -29,6 +29,33 @@ const XMP_UUID: [u8; 16] = [
     0xBE, 0x7A, 0xCF, 0xCB, 0x97, 0xA9, 0x42, 0xE8, 0x9C, 0x71, 0x99, 0x94, 0x91, 0xE3, 0xAF, 0xAC,
 ];
 
+/// The `uuid` user type of a C2PA manifest box (D8FEC3D6-1B0E-483C-9297-
+/// 5828877EC481), SPEC-069. Not `C2PA_STORE_UUID`, which types a `jumd` inside
+/// the JUMBF.
+const C2PA_BMFF_UUID: [u8; 16] = [
+    0xD8, 0xFE, 0xC3, 0xD6, 0x1B, 0x0E, 0x48, 0x3C, 0x92, 0x97, 0x58, 0x28, 0x87, 0x7E, 0xC4, 0x81,
+];
+
+/// The purpose a C2PA box must name for its JUMBF to be located: ExifTool reads
+/// no other (SPEC-069, measured 13.55).
+const C2PA_PURPOSE: &[u8] = b"manifest";
+
+/// The JUMBF of a C2PA `uuid` box, from its payload after the user type
+/// (DEC-026 amendment of 2026-12-18, rule 2), or `None` when the box is not
+/// located. Skip 4 bytes of version and flags, which are not checked; the
+/// purpose runs to the first NUL after them and must be exactly `manifest`;
+/// skip the NUL and 8 offset bytes, whose value is not checked; the JUMBF is
+/// every byte after that, and may be empty.
+fn c2pa_jumbf(payload: &[u8]) -> Option<&[u8]> {
+    let rest = payload.get(4..)?;
+    let nul = rest.iter().position(|&b| b == 0)?;
+    if rest.get(..nul)? != C2PA_PURPOSE {
+        return None;
+    }
+    let after_offset = nul.checked_add(1)?.checked_add(8)?;
+    rest.get(after_offset..)
+}
+
 /// The `uuid` user type of Canon's `CMT1` to `CMT4` box (85C0B687-820F-11E0-
 /// 8111-F4CE462B6A48).
 const CANON_UUID: [u8; 16] = [
@@ -635,6 +662,16 @@ impl<'a> Walk<'a> {
             (Ctx::Top, BoxKind::Uuid) => {
                 if raw.usertype == Some(&XMP_UUID) {
                     self.locate_xmp(raw);
+                } else if raw.usertype == Some(&C2PA_BMFF_UUID) {
+                    // SPEC-069: only at the top level, and only the purpose
+                    // ExifTool reads. A box that is not located is neither
+                    // counted nor an issue, and does not end the walk.
+                    if let Some(data) = c2pa_jumbf(raw.payload) {
+                        self.outside.push(Outside::Jumbf {
+                            offset: raw.offset,
+                            data,
+                        });
+                    }
                 }
             }
             (Ctx::Top, _) if &raw.ty == b"IDIT" || is_copyright_atom(raw.ty) => {

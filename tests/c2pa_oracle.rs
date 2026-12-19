@@ -2,15 +2,19 @@
 //! `c2pa` when it is a C2PA manifest store, in JPEG, PNG and WebP, and `jumbf`
 //! otherwise; judged against ExifTool.
 //!
-//! Twenty-three fixtures (`tests/support/c2pa_shapes.rs`) are read by ExifTool
+//! Fifty-five fixtures (`tests/support/c2pa_shapes.rs`: twenty-three in JPEG, PNG
+//! and WebP, then the thirty-two HEIC fixtures of SPEC-069) are read by ExifTool
 //! (`-a -G1 -s -u -JUMBF:JUMDType -Warning`) and by the audit. The judge checks
 //! J1 (our names), J2 (the class of ExifTool's first `JUMDType`), J3 (agreement),
-//! J4 (the recorded differences) and J5 (the warnings) against a hand-typed table. The record
+//! J4 (the recorded differences), J5 (the warnings), J6 (a HEIC box neither side
+//! reads) and J7 (a HEIC box only we locate) against a hand-typed table. The record
 //! (`tests/oracle-fixtures/exiftool-c2pa/records.txt`) is replayed by default and
 //! re-recorded by `just oracle-record`; the live tests re-run ExifTool and print
 //! `SKIP` without it (`DIAMOND_EXIF_REQUIRE_ORACLE=1` makes that a failure).
 //! ExifTool is run, never read or linked. The `red_*` tests edit the committed
 //! record's text in memory and require the judge to fail naming the check.
+
+#![allow(dead_code)]
 
 #[path = "support/c2pa_shapes.rs"]
 mod c2pa_shapes;
@@ -30,10 +34,15 @@ mod tools;
 // `audit` seed directory too; SPEC-059 could not, as the inventory and budget
 // records pin that directory.
 include!("../fuzz/shared/audit_invariants.rs");
+// SPEC-069: and the HEIC box walker's independent model, which locates the C2PA
+// box again from the bytes. The test below uses `check` and `compare_with`; the
+// model's other entry points belong to `tests/fuzz_layout.rs`, hence the
+// `dead_code` allowance at the top of this file.
+include!("../fuzz/shared/heic_box_invariants.rs");
 
 use std::sync::OnceLock;
 
-use c2pa_shapes::{judge, judge_record, row_of, Class, Reading, FIXTURES};
+use c2pa_shapes::{judge, judge_control, judge_record, row_of, Class, Reading, Relation, FIXTURES};
 use exif_core::audit::{audit, preview, Category};
 use exif_core::policy::StripPolicy;
 use exif_core::write::RemovalKind;
@@ -388,6 +397,139 @@ fn the_class_of_a_reading() {
     assert_eq!(two.class(), Class::Other);
 }
 
+// ── SPEC-069: J5 for a HEIC, J6, J7 ─────────────────────────────────────────
+
+/// A `JUMDType` line of class `c2pa`, as the record prints it.
+const C2PA_LINE: &str =
+    "[JUMBF]         JUMDType                        : (c2pa)-0011-0010-800000aa00389b71";
+
+#[test]
+fn red_j5_the_heic_container_warning() {
+    // ExifTool's HEIC reader gave up on the file (`Truncated 'meta' data`, a
+    // file cut at 200 bytes, measured at design): the box was never reached.
+    red("heic-c2pa", "J5", |text| {
+        edit(text, "heic-c2pa", |mut lines| {
+            lines.push(
+                "[ExifTool]      Warning                         : Truncated 'meta' data (missing 1 bytes)"
+                    .to_string(),
+            );
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_j6_ours_names_a_region_on_an_unread_row() {
+    let text = committed();
+    let row = row_of("heic-purpose-merkle").expect("row");
+    let got = section_reading(&text, "heic-purpose-merkle");
+    // Control: no region.
+    assert_eq!(judge(row, &[], &got), Ok(()));
+    for name in ["jumbf", "c2pa"] {
+        let err = judge(row, &strings(&[name]), &got).expect_err("J6 must fail");
+        println!("{err}");
+        assert!(
+            err.lines()
+                .any(|l| l.starts_with("heic-purpose-merkle: J6")),
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn red_j6_a_jumd_type_on_an_unread_row() {
+    red("heic-purpose-merkle", "J6", |text| {
+        edit(text, "heic-purpose-merkle", |mut lines| {
+            lines.insert(0, C2PA_LINE.to_string());
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_j6_a_jumbf_warning_on_an_unread_row() {
+    red("heic-in-meta", "J6", |text| {
+        edit(text, "heic-in-meta", |mut lines| {
+            lines.push(
+                "[ExifTool]      Warning                         : Truncated JPEG 2000 box"
+                    .to_string(),
+            );
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_j6_the_control_does_not_read() {
+    let text = committed();
+    let good = c2pa_shapes::parse_record(&text).expect("parse");
+    let bad_text = edit(&text, "heic-c2pa", |lines| {
+        lines
+            .into_iter()
+            .filter(|l| !l.contains("JUMDType"))
+            .collect()
+    });
+    assert_ne!(bad_text, text, "the edit changed nothing");
+    let bad = c2pa_shapes::parse_record(&bad_text).expect("parse");
+    let mut unread = 0;
+    for row in &FIXTURES {
+        let Relation::Unread { control } = row.relation else {
+            continue;
+        };
+        unread += 1;
+        assert_eq!(control, "heic-c2pa", "{}: the control", row.name);
+        // Control: the committed record's control reads.
+        assert_eq!(judge_control(row, &good), Ok(()), "{}", row.name);
+        let err = judge_control(row, &bad).expect_err("J6's control must fail");
+        println!("{err}");
+        assert!(
+            err.starts_with(&format!("{}: J6 control", row.name)),
+            "{err}"
+        );
+    }
+    assert_eq!(unread, 16, "the Unread rows");
+    // The control row itself no longer reads as c2pa: J2.
+    let row = row_of("heic-c2pa").expect("row");
+    let err = judge(
+        row,
+        &strings(row.ours),
+        &section_reading(&bad_text, "heic-c2pa"),
+    )
+    .expect_err("J2 must fail");
+    println!("{err}");
+    assert!(err.lines().any(|l| l.starts_with("heic-c2pa: J2")), "{err}");
+}
+
+#[test]
+fn red_j7_exiftool_reads_an_ours_only_row() {
+    red("heic-gap-before-jumb", "J7", |text| {
+        edit(text, "heic-gap-before-jumb", |mut lines| {
+            lines.insert(0, C2PA_LINE.to_string());
+            lines
+        })
+    });
+}
+
+#[test]
+fn red_j7_ours_names_nothing() {
+    let text = committed();
+    let row = row_of("heic-gap-before-jumb").expect("row");
+    let got = section_reading(&text, "heic-gap-before-jumb");
+    assert_eq!(judge(row, &strings(&["jumbf"]), &got), Ok(()));
+    let err = judge(row, &[], &got).expect_err("J7 must fail");
+    println!("{err}");
+    assert!(
+        err.lines()
+            .any(|l| l.starts_with("heic-gap-before-jumb: J7")),
+        "{err}"
+    );
+    assert!(
+        err.lines()
+            .any(|l| l.starts_with("heic-gap-before-jumb: J1")),
+        "{err}"
+    );
+}
+
 // ── AC3: nothing else changes ───────────────────────────────────────────────
 
 /// Each C2PA fixture and the `json`-type fixture of the same container.
@@ -471,29 +613,66 @@ fn the_audit_fuzz_harness_agrees_on_every_fixture() {
     }
 }
 
+/// SPEC-069: the `heic_boxes` model computes the C2PA rule from the bytes and
+/// is compared with the walker and the reader on every HEIC fixture: it finds
+/// the same regions, at the same offsets, with the same bytes.
+#[test]
+fn the_heic_box_fuzz_model_agrees_on_every_heic_fixture() {
+    let mut located = 0;
+    for (name, bytes) in c2pa_shapes::fixtures() {
+        if !name.starts_with("heic-") {
+            continue;
+        }
+        heic_box_invariants::check(&bytes);
+        assert!(
+            heic_box_invariants::compare_with(&bytes, |_| {}, false),
+            "{name}: the model and the walker disagree"
+        );
+        let m = exif_core::heic::metadata::read(&bytes).expect("reads");
+        located += m
+            .regions()
+            .iter()
+            .filter(|r| matches!(r, exif_core::heic::metadata::HeicRegion::Jumbf { .. }))
+            .count();
+        println!("{name}: the model agrees");
+    }
+    // 18 located boxes in all: 16 in the 15 rows ExifTool reads or warns on
+    // (`heic-two-boxes` holds two), `heic-gap-before-jumb` (ours only) and
+    // `heic-empty-jumbf` (an empty region, which has no finding).
+    assert_eq!(located, 18, "located boxes over the HEIC fixtures");
+}
+
 /// SPEC-068: four of the fixtures are also `audit` fuzz seeds, byte for byte,
 /// so the `audit` target starts from a C2PA store in each container and from
 /// a split JPEG store. The inventory oracle covers the same four inputs.
+/// SPEC-069 adds three HEIC seeds: the `heic_boxes` seeds `c2pa-manifest`,
+/// `c2pa-other` and `c2pa-merkle`, and their `heic-` copies in `audit`.
 #[test]
 fn c2pa_audit_seeds_are_the_spec_059_fixtures() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fuzz/seeds/audit");
-    // (seed file, fixture it copies, the region names the audit gives it)
-    let seeds: [(&str, &str, &[&str]); 4] = [
-        ("jpeg-c2pa", "jpeg-c2pa", &["c2pa"]),
-        ("jpeg-c2pa-split", "jpeg-split", &["c2pa", "c2pa"]),
-        ("png-c2pa", "png-c2pa", &["c2pa"]),
-        ("webp-c2pa", "webp-c2pa", &["c2pa"]),
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fuzz/seeds");
+    // (directory, seed file, fixture it copies, the region names the audit gives it)
+    let seeds: [(&str, &str, &str, &[&str]); 10] = [
+        ("audit", "jpeg-c2pa", "jpeg-c2pa", &["c2pa"]),
+        ("audit", "jpeg-c2pa-split", "jpeg-split", &["c2pa", "c2pa"]),
+        ("audit", "png-c2pa", "png-c2pa", &["c2pa"]),
+        ("audit", "webp-c2pa", "webp-c2pa", &["c2pa"]),
+        ("heic_boxes", "c2pa-manifest", "heic-c2pa", &["c2pa"]),
+        ("heic_boxes", "c2pa-other", "heic-other", &["jumbf"]),
+        ("heic_boxes", "c2pa-merkle", "heic-purpose-merkle", &[]),
+        ("audit", "heic-c2pa-manifest", "heic-c2pa", &["c2pa"]),
+        ("audit", "heic-c2pa-other", "heic-other", &["jumbf"]),
+        ("audit", "heic-c2pa-merkle", "heic-purpose-merkle", &[]),
     ];
-    for (seed, fixture, names) in seeds {
-        let path = dir.join(seed);
+    for (dir, seed, fixture, names) in seeds {
+        let path = root.join(dir).join(seed);
         let got = std::fs::read(&path)
             .unwrap_or_else(|e| panic!("seed {} is missing: {e}", path.display()));
         assert_eq!(
             got,
             c2pa_shapes::fixture(fixture),
-            "{seed}: not byte-identical to fixture {fixture}"
+            "{dir}/{seed}: not byte-identical to fixture {fixture}"
         );
         let ours = c2pa_shapes::our_names(&got);
-        assert_eq!(ours, names, "{seed}: the audit's region names");
+        assert_eq!(ours, names, "{dir}/{seed}: the audit's region names");
     }
 }

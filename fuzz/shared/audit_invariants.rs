@@ -1012,6 +1012,13 @@ mod audit_invariants {
                     heic_segment(heic, &by_offset, *offset),
                     *offset,
                 ),
+                // SPEC-069: named by the same rule as the other containers.
+                HeicRegion::Jumbf { offset, data } => (
+                    if model_is_c2pa(data) { "C2pa" } else { "Jumbf" },
+                    "Jumbf",
+                    heic_segment(heic, &by_offset, *offset),
+                    *offset,
+                ),
                 HeicRegion::Icc { offset, .. } => (
                     "Icc",
                     "Icc",

@@ -99,6 +99,7 @@ Sketched 2026-12-08 with STAGE-020 and scoped by jysf at its close (2026-12-18).
 
 ### In scope
 - HEIC C2PA: locate or count a C2PA `uuid` box, and wherever else ExifTool reads JUMBF in a HEIC (measured at design). Name it C2PA under DEC-006.
+- A top-level `udta` in a HEIC: what ExifTool reads there and we do not (jysf added it on 2026-12-18, after SPEC-069's verify round 3 found a raw location in `udta/©xyz` reported `ok` with no finding).
 - The ExifTool read-succeeded check for absence-reading judges.
 - A public API review, a stability DEC and an API guard.
 - CI completion against design §11.
@@ -115,7 +116,8 @@ Sketched 2026-12-08 with STAGE-020 and scoped by jysf at its close (2026-12-18).
 
 Order: the two STAGE-020 gaps first, then the API (which README and examples document), CI (which runs the example), README, and the 24 h run last, on code that no longer changes.
 
-- [ ] (not yet written) — [M] HEIC C2PA: a top-level C2PA `uuid` box (measured: we report the file clean, ExifTool reads its JUMBF) and any other place ExifTool reads JUMBF in a HEIC, located or counted, named `c2pa` by the DEC-006 label rule; fixtures, records, red-proof; a DEC-025/026 amendment
+- [x] SPEC-069 (shipped) — [M] HEIC C2PA: a top-level C2PA `uuid` box (measured: we report the file clean, ExifTool reads its JUMBF) and any other place ExifTool reads JUMBF in a HEIC, located or counted, named `c2pa` by the DEC-006 label rule; fixtures, records, red-proof; a DEC-025/026 amendment
+- [ ] (not yet written) — [M] HEIC top-level `udta`: ExifTool 13.55 prints a `udta/©xyz` location there (as `[FLIR] UserData_xyz`) while `exif-audit` reports the file `ok` with no finding, because SPEC-067's outside walk starts only at `moov`, `meco` and `moof`; measure every child ExifTool reads in a top-level `udta` (and why it says FLIR), then locate or count them under DEC-026, with oracle fixtures and red-proofs. Added by jysf on 2026-12-18; next after SPEC-069
 - [ ] (not yet written) — [S] ExifTool absence judges: list every judge that reads an empty reading as "removed" (16 caller files to sweep) and give each SPEC-058's read-succeeded check (file type ExifTool reports), each shown red on an unreadable output
 - [ ] (not yet written) — [M] Public API review: list the reachable public items, settle names and visibility, a stability DEC, and a guard test that fails on an accidental public-API change (std only; tooling measured at design)
 - [ ] (not yet written) — [M] CI against design §11: `cargo test` on macOS and Windows (the walk's non-Unix path measured first), a `-sys` zero check, an example smoke; MSRV and stable as today

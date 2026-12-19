@@ -348,7 +348,8 @@ fn replay_heic_records_are_clean_on_an_unmodified_reading() {
         seeds += 1;
     }
     assert_eq!(fixtures, oracle_heic::fixtures().len());
-    assert_eq!(seeds, 225, "the committed heic_boxes seeds");
+    // SPEC-069: 225 + the three C2PA box seeds.
+    assert_eq!(seeds, 228, "the committed heic_boxes seeds");
 }
 
 #[test]

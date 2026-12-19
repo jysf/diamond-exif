@@ -154,6 +154,12 @@ mod heic_box_invariants {
         0xBE, 0x7A, 0xCF, 0xCB, 0x97, 0xA9, 0x42, 0xE8, 0x9C, 0x71, 0x99, 0x94, 0x91, 0xE3, 0xAF,
         0xAC,
     ];
+    /// SPEC-069: the C2PA BMFF user type, typed again from the C2PA
+    /// specification.
+    const C2PA_BMFF_USER_TYPE: [u8; 16] = [
+        0xD8, 0xFE, 0xC3, 0xD6, 0x1B, 0x0E, 0x48, 0x3C, 0x92, 0x97, 0x58, 0x28, 0x87, 0x7E, 0xC4,
+        0x81,
+    ];
     const CANON_UUID: [u8; 16] = [
         0x85, 0xC0, 0xB6, 0x87, 0x82, 0x0F, 0x11, 0xE0, 0x81, 0x11, 0xF4, 0xCE, 0x46, 0x2B, 0x6A,
         0x48,
@@ -172,6 +178,26 @@ mod heic_box_invariants {
         Tiff(usize, [u8; 4], usize, usize),
         /// `(type, offset)` of a box present and not read.
         Unread([u8; 4], usize),
+        /// `(box offset, JUMBF start, JUMBF end)` of a top-level C2PA box.
+        Jumbf(usize, usize, usize),
+    }
+
+    /// SPEC-069, rule 2, from the bytes: where the JUMBF of a C2PA `uuid` box
+    /// starts, given its payload `d[from..to]` after the user type. `None` when
+    /// the box is not located. 4 bytes of version and flags are skipped; the
+    /// purpose is the bytes to the first NUL after them and must be `manifest`;
+    /// 8 offset bytes follow that NUL; the JUMBF is the rest and may be empty.
+    fn c2pa_jumbf_start(d: &[u8], from: usize, to: usize) -> Option<usize> {
+        let purpose_at = from + 4;
+        if purpose_at > to {
+            return None;
+        }
+        let nul = d[purpose_at..to].iter().position(|&b| b == 0)? + purpose_at;
+        if &d[purpose_at..nul] != b"manifest" {
+            return None;
+        }
+        let start = nul + 1 + 8;
+        (start <= to).then_some(start)
     }
 
     /// A header that has a creation or modification time, written without a
@@ -282,6 +308,12 @@ mod heic_box_invariants {
                     (Ctx::Top, b"uuid") => {
                         if user == Some(XMP_UUID) {
                             self.outs.push(Out::Xmp(p, ty, inner, next));
+                        } else if user == Some(C2PA_BMFF_USER_TYPE) {
+                            // SPEC-069: top level only; a box not located is
+                            // not counted and the walk goes on.
+                            if let Some(start) = c2pa_jumbf_start(self.d, inner, next) {
+                                self.outs.push(Out::Jumbf(p, start, next));
+                            }
                         }
                     }
                     (Ctx::Top, b"IDIT") => self.outs.push(Out::Unread(ty, p)),
@@ -1126,6 +1158,18 @@ mod heic_box_invariants {
                         (Src::Boxed(*at, *ty, *a), d[*a..*b].to_vec(), false, None),
                     ),
                 )),
+                Out::Jumbf(at, a, b) => placed_xmps.push((
+                    *at,
+                    (
+                        4,
+                        (
+                            Src::Boxed(*at, *b"uuid", *a),
+                            d[*a..*b].to_vec(),
+                            false,
+                            None,
+                        ),
+                    ),
+                )),
                 Out::Unread(ty, at) => {
                     out.unread_boxes += 1;
                     note(
@@ -1431,6 +1475,18 @@ mod heic_box_invariants {
                         Src::Boxed(at, ty, data_at),
                     ) => {
                         (*offset, *box_type, *bytes) == (*at, *ty, &w.1[..])
+                            && inside(data, bytes)
+                            && std::ptr::eq(bytes.as_ptr(), data[*data_at..].as_ptr())
+                    }
+                    (
+                        HeicRegion::Jumbf {
+                            offset,
+                            data: bytes,
+                        },
+                        4,
+                        Src::Boxed(at, _, data_at),
+                    ) => {
+                        (*offset, *bytes) == (*at, &w.1[..])
                             && inside(data, bytes)
                             && std::ptr::eq(bytes.as_ptr(), data[*data_at..].as_ptr())
                     }
