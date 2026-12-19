@@ -251,8 +251,11 @@ impl<'a> HeicMetadata<'a> {
     /// read (SPEC-067, DEC-026): `udta` children other than the located ones,
     /// `meta` boxes under `moov`, `meco` and `moof`, `uuid` boxes of `moov`
     /// that are not located, an `ilst` in the HEIC's own `meta`, a dated
-    /// `mvhd`, `tkhd` or `mdhd`, a top-level `IDIT`, and a `©` atom outside a `udta`.
-    /// Each also gives one
+    /// `mvhd`, `tkhd` or `mdhd`, a top-level `IDIT`, a `©` atom outside a `udta`,
+    /// and (SPEC-070) each child of a `udta` at the top level of the file that is
+    /// not a `uuid` and not empty, whatever it is: none is entered, decoded or
+    /// located, as ExifTool prints each as one raw value and decodes nothing in
+    /// it. Each also gives one
     /// [`Error::UnreadMetadataBox`] issue. No QuickTime atom is decoded. Like
     /// [`HeicMetadata::unread_items`], the count is kept outside the capped
     /// issue list.

@@ -611,7 +611,7 @@ pub enum Error {
     /// a `meta` under `moov`, `meco` or `moof`, a `uuid` of `moov` that is not
     /// located, an `ilst` in the HEIC's own `meta`, an `mvhd`, `tkhd` or
     /// `mdhd` with a non-zero date, a top-level `IDIT`, or a `©` atom outside a
-    /// `udta`. Non-halting. The
+    /// `udta`, or a child of a top-level `udta` (SPEC-070). Non-halting. The
     /// count is `heic::metadata::HeicMetadata::unread_boxes`.
     UnreadMetadataBox {
         /// The box's four type bytes.

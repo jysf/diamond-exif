@@ -2632,8 +2632,9 @@ fn c2pa_uuid_not_top_level_is_not_located() {
     let m = read(&cases[4].1).expect("reads");
     assert_eq!(m.unread_boxes(), unread + 1, "udta: the uuid is counted");
     assert_eq!(m.heic_issues().len(), issues + 1, "udta: its issue");
-    // The outside walk enters no top-level `udta` (verify round 3), so a
-    // `uuid` there adds nothing either.
+    // The outside walk enters a top-level `udta` since SPEC-070, but it counts
+    // no `uuid` child there (ExifTool prints nothing for one; row Q of
+    // `tests/heic_udta_oracle.rs`), so a C2PA `uuid` there adds nothing either.
     for (name, bytes) in cases[1..4].iter().chain(&cases[5..]) {
         let m = read(bytes).expect("reads");
         assert_eq!(m.unread_boxes(), unread, "{name}: not counted");

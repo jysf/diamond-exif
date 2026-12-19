@@ -6,7 +6,8 @@
 //! `iinf`, `iref`, `iprp` and `ipco`), and, from SPEC-067, the QuickTime
 //! containers where metadata also lives (`moov`, `meco`, `moof` and the `trak`,
 //! `mdia`, `minf`, `traf` (in a `moof`), `udta` and `meta` boxes inside them, to
-//! depth 6). It
+//! depth 6), and a `udta` at the top level, whose children are only counted
+//! (SPEC-070). It
 //! returns the ordered box list, the
 //! `ftyp`, per `meta` its handler, primary item, item infos, item locations
 //! (with checked extents) and item references, and a list of per-box
