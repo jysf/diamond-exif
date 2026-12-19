@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 750000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-200
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 310166
+      estimated_usd: null
+      duration_minutes: 52
+      recorded_at: 2026-12-19
+      notes: "Recorded by the orchestrator from the final task notification: subagent_tokens 310,166; duration_ms 3,080,863 (51.3 min, rounded up to 52)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 310166
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-070: HEIC top-level udta: count each child ExifTool prints

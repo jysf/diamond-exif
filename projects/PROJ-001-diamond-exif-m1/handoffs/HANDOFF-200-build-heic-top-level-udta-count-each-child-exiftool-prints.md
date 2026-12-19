@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 310166             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 52
   branch: spec/heic-udta
   pr: null
   completed_at: 2026-12-19         # YYYY-MM-DD
-  notes: "The build ran as a subagent of the orchestrator session, which records tokens_total and duration from its own harness; this agent had no token counter."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Recorded by the orchestrator from the final task notification: subagent_tokens 310,166; duration_ms 3,080,863 (51.3 min, rounded up to 52)."
+  synced_at: 2026-12-19
 ---
 
 # HANDOFF-200: HEIC top-level udta: count each child ExifTool prints (SPEC-070) (build)
