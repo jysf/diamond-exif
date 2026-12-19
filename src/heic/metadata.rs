@@ -140,8 +140,8 @@ pub enum HeicRegion<'a> {
     /// of the box, and may be empty. A box of that user type anywhere else, or
     /// with another purpose or a payload that is too short, is not located by
     /// this rule. A top-level one is neither counted nor an issue; one directly
-    /// under `moov` stays counted as an unread `moov/uuid` (SPEC-067), with its
-    /// `UnreadMetadataBox` issue. Located, not decoded: nothing inside the
+    /// under `moov` or in a `udta` stays counted as an unread box (SPEC-067),
+    /// with its `UnreadMetadataBox` issue, and any other is neither. Located, not decoded: nothing inside the
     /// JUMBF is walked.
     Jumbf {
         /// Input offset of the `uuid` box.

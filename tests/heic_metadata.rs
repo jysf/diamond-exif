@@ -2609,6 +2609,10 @@ fn c2pa_uuid_not_top_level_is_not_located() {
         ("U: in the top-level meta", in_meta),
         ("G: the bare JUMBF", after(&bx(b"jumb", JUMBF))),
         ("in a trak", after(&bx(b"moov", &bx(b"trak", &a_box())))),
+        (
+            "in a moov/udta",
+            after(&bx(b"moov", &bx(b"udta", &a_box()))),
+        ),
     ];
     for (name, bytes) in &cases {
         let m = read(bytes).expect("reads");
@@ -2620,6 +2624,17 @@ fn c2pa_uuid_not_top_level_is_not_located() {
     let (issues, unread, _, _) = c2pa_base_shape();
     assert_eq!(m.unread_boxes(), unread + 1, "F: the moov/uuid is counted");
     assert_eq!(m.heic_issues().len(), issues + 1, "F: its issue");
+    // A `udta` child is counted too, whatever it is (SPEC-067), so one in a
+    // `moov/udta` is as well (verify round 2). U, G and the `trak` case add
+    // nothing: neither a count nor an issue.
+    let m = read(&cases[4].1).expect("reads");
+    assert_eq!(m.unread_boxes(), unread + 1, "udta: the uuid is counted");
+    assert_eq!(m.heic_issues().len(), issues + 1, "udta: its issue");
+    for (name, bytes) in &cases[1..4] {
+        let m = read(bytes).expect("reads");
+        assert_eq!(m.unread_boxes(), unread, "{name}: not counted");
+        assert_eq!(m.heic_issues().len(), issues, "{name}: no issue");
+    }
 }
 
 #[test]
