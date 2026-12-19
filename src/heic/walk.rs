@@ -732,7 +732,7 @@ impl<'a> Walk<'a> {
     /// - D1: an empty child that is not a `©` atom is an empty value in ExifTool
     ///   and is not counted here.
     /// - D2: a `©` atom whose payload is not a well-formed QuickTime string
-    ///   (too short, raw text, a length past the payload) is not printed by
+    ///   (too short, a zero length, raw text, a length past the payload) is not printed by
     ///   ExifTool and is counted here, as it may hold a raw location.
     /// - D3: a size-0 child (it runs to the `udta`'s end, the walker's size-0
     ///   rule) is not printed by ExifTool and is counted here when it is not empty.

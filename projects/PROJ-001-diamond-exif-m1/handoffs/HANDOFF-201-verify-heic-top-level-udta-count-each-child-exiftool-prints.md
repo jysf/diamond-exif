@@ -334,7 +334,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 - **Tokens (total):** null. This verify ran as a subagent, and its harness gives the agent no token count. The orchestrator records it from the task notification.
 - **Estimated USD:** null
-- **Duration (minutes):** about 60 (the agent's estimate)
+- **Duration (minutes):** about 60 (the agent's estimate; the orchestrator recorded 18 in the front matter, from the task notification's duration_ms 1,022,173)
 - **Source of the number:** none available to the agent (harness report, via the orchestrator)
 
 ### Drift and new artifacts

@@ -6,19 +6,19 @@
 task:
   id: SPEC-070
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,31 @@ cost:
       duration_minutes: 18
       recorded_at: 2026-12-19
       notes: "Recorded by the orchestrator from the final task notification: subagent_tokens 204,126; duration_ms 1,022,173 (17.04 min, rounded up to 18)."
+    - cycle: verify
+      handoff: HANDOFF-202
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 126387
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-19
+      notes: "Recorded by the orchestrator from the final task notification: subagent_tokens 126,387; duration_ms 749,223 (12.5 min, rounded up to 13)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-19
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 514292
+    tokens_total: 640679
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 4
+shipped_at: 2026-12-19
 ---
 
 # SPEC-070: HEIC top-level udta: count each child ExifTool prints
@@ -459,7 +480,7 @@ was then run with `DIAMOND_EXIF_REQUIRE_ORACLE=1`: 62 binaries, 2317 passed,
 
 ## Acceptance Criteria
 
-- [ ] **AC1, reader:** for every fixture, `heic::metadata::read_with` gives
+- [x] **AC1, reader:** for every fixture, `heic::metadata::read_with` gives
   exactly the row's ours list as `UnreadMetadataBox` issues, in order.
   - Each issue's `offset` is the child's input offset, which the test computes
     from how the fixture was built.
@@ -467,28 +488,28 @@ was then run with `DIAMOND_EXIF_REQUIRE_ORACLE=1`: 62 binaries, 2317 passed,
   - No region and no Exif block is located (in K, L and M as well).
   - For Z, AA and AC, the named issue is present, and the walk records every
     top-level box after the `udta`.
-- [ ] **AC2, oracle:** `tests/heic_udta_oracle.rs` judges all 40 rows with
+- [x] **AC2, oracle:** `tests/heic_udta_oracle.rs` judges all 40 rows with
   U1–U4, both live and from the committed record. The record has exactly one
   section per fixture, and the live run equals the record.
-- [ ] **AC3, red-proofs:** every check of the judge has its own red test. Each
+- [x] **AC3, red-proofs:** every check of the judge has its own red test. Each
   edits the committed record (or `ours`) in memory and requires the judge to
   fail, naming the check and the fixture. The tests are listed under Failing
   Tests.
-- [ ] **AC4, audit:**
+- [x] **AC4, audit:**
   - A's audit has one finding, category `gps`, whose segment is the `©xyz`
     box's index. Its status is `unreadable`, `clean` is false, and
     `failed_blocks` is 1.
   - V gives `camera_model` and `software`, with `failed_blocks` 2.
   - S, P and Q give no finding, `clean: true` and status `ok`.
   - H, K and I each give one `other_segment` finding.
-- [ ] **AC5, fuzz model:** `heic_box_invariants` computes rule 2 from the
+- [x] **AC5, fuzz model:** `heic_box_invariants` computes rule 2 from the
   bytes itself and agrees with the reader on every fixture and every seed. A
   mutant that drops the empty-payload check from the model makes a named test
   fail, and the builder shows that red run.
-- [ ] **AC6, seeds:** the two seeds exist, byte for byte A and V, in
+- [x] **AC6, seeds:** the two seeds exist, byte for byte A and V, in
   `fuzz/seeds/heic_boxes` and as their `heic-` copies in `fuzz/seeds/audit`.
   The inventory and budget records change by additions only.
-- [ ] **AC7, gates:** `just test` (with `DIAMOND_EXIF_REQUIRE_ORACLE=1`), `just
+- [x] **AC7, gates:** `just test` (with `DIAMOND_EXIF_REQUIRE_ORACLE=1`), `just
   lint`, `just fuzz-smoke` and `just validate` all pass.
   `#![forbid(unsafe_code)]` and the five-lint deny set hold. Nothing panics.
 
@@ -533,27 +554,41 @@ was then run with `DIAMOND_EXIF_REQUIRE_ORACLE=1`: 62 binaries, 2317 passed,
 
 ---
 
+## Changed at ship (2026-12-19)
+
+- Round 2's two non-blocking notes: the D2 list in `walk.rs` now names "a zero
+  length" (row AG), as DEC-026 does. HANDOFF-201's body estimate ("about 60"
+  minutes) is annotated with the 18 recorded from the task notification.
+
 ## Reflection
 
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Run each prescribed red test with its target check disabled at design.
+   P4's edit tripped a second check, so the test I specified could not prove
+   its own check. Also run stable clippy in the design's scratch build, not
+   only the pinned one; P1 turned CI red while `just lint` passed.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Yes, recorded in `guidance/signals.yaml`. The new lesson
+   `a-red-test-must-trip-only-its-own-check` is at N=1.
+   `builder-gates-must-run-on-the-pinned-toolchain` is now at N=2, in the
+   other direction: stable failed where the pinned toolchain passed.
+   `state-placement-claims-by-reference-or-check-every-branch` is at N=2, from
+   P2's case list. DEC-026 gains the SPEC-070 amendment on merge.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. One small optional item from verify round 1:
+   `tests/audit_heic_oracle.rs`'s `LOCATES_MORE` doc names only XMP and ICC,
+   while the list also holds the `gps` selector-gap pins. That predates this
+   spec, and it can go with the next touch of that file.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -565,4 +600,8 @@ was then run with `DIAMOND_EXIF_REQUIRE_ORACLE=1`: 62 binaries, 2317 passed,
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — Before: a HEIC with a location (or make, date, XMP packet, TIFF) in a
+   top-level `udta` was reported `ok` with no finding. After: each child
+   ExifTool prints there is a finding (`©xyz` is `gps`), and the file reads
+   `unreadable`. The new judge agrees with ExifTool on all 40 fixtures, child
+   for child, with four recorded differences on the safe side or empty.
