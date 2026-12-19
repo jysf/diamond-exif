@@ -6,19 +6,19 @@
 task:
   id: SPEC-071
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 40
       recorded_at: 2026-12-19
       notes: "From the final task-notification usage: 227,252 subagent tokens, 2,356,208 ms (39.3 min, rounded up to 40)."
+    - cycle: verify
+      handoff: HANDOFF-204
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 160122
+      estimated_usd: null
+      duration_minutes: 14
+      recorded_at: 2026-12-19
+      notes: "From the final task-notification usage: 160,122 subagent tokens, 831,299 ms (13.9 min, rounded up to 14); the agent wrote 45 before the orchestrator recorded it."
   totals:
-    tokens_total: 227252
+    tokens_total: 387374
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-071: ExifTool read-succeeded check, part 1: the -T parity family
@@ -333,6 +343,21 @@ shows each red test failing with `check_read` disabled.
   `/private/tmp/claude-501/absence/rec.log`, and the scratch worktree is
   `/private/tmp/claude-501/mutabs`. They are for comparison only; do not
   copy them.
+
+
+## Changed at build
+
+- `check_read` and `check_live_read` live in `tests/support/read_check.rs`, not `tools.rs`: the mutation probe crates copy `oracle.rs` and have no `tools`. `Family`, `READ_FAILS` and `check_evidence` stay in `oracle.rs`.
+- The three `*-warnings.txt` loads (`png_oracle.rs`, `webp_oracle.rs`, `heic_oracle.rs`) are not checked: those records are `-a -G1 ... -Warning -Error` runs, not `-T` readings, and carry no evidence lines.
+- The family is chosen from the record name's prefix, because the container-independence tests read bare TIFF records from the four container judges.
+- Three whole-record hash tests (`jpeg_oracle`, `budget_oracle`, `inventory_oracle`) hash records through `tools::without_evidence`; no hash value changed.
+- **The count:** the design's 804 readings include 2 records outside `tests/oracle-fixtures/exiftool/` (`canon-style-note` and `canon-style-note-moved`, in `exiftool-inventory/`, out of scope). 802 records carry the evidence lines: 788 read-succeeded plus the 14 in the table.
+
+## Changed at verify round 1
+
+Verify round 1 (HANDOFF-204) returned a punch list of two items. Both were fixed by the architect:
+- **P1:** the "live evidence equals the record's" half of `check_live_read` had no red test. `red_live_evidence_must_equal_the_record` was added to `tests/webp_oracle.rs` and to its skip-is-loud list. It runs the real `webp-exif-basic` fixture against that record, first unedited (it passes), then with `error` edited to `File format error`. It asserts `check_read`, the name and `stale`. Shown red with the whole equality condition disabled (`if false && (...)`), and green restored.
+- **P2:** `CHANGELOG.md` and the doc comments in the five judges and `examples/oracle_record.rs` named `oracle::check_read`; they now name `read_check::check_read` and `read_check::check_live_read`.
 
 ---
 
