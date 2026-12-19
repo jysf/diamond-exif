@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-19
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-071
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 45
+  branch: spec/exiftool-absence-judges
+  pr: 118
+  completed_at: 2026-12-19         # YYYY-MM-DD
+  notes: "tokens_total is null: a subagent cannot read its own count; the orchestrator records it from the Agent result." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -74,132 +74,98 @@ spec, not against the builder's account of it. Return exactly one verdict:
 
 - **Branch:** `spec/exiftool-absence-judges`, PR jysf/diamond-exif#118.
   Commits from `911da381` (red) through the build handback and the cost
-  commit. Do not commit to it. Write only this handoff's `## Handback` and
-  its front matter, then commit and push that alone.
-- **Read first, in order:**
-  1. `AGENTS.md`;
-  2. the spec,
-     `projects/PROJ-001-diamond-exif-m1/specs/SPEC-071-exiftool-read-succeeded-check-part-1-the-t-parity-family.md`;
-  3. HANDOFF-203's `## Handback`, the builder's claims and deviations;
-  4. `git diff origin/main...HEAD -- src tests examples CHANGELOG.md`, the
-     records excepted.
-
-## What to check
-
-1. **The rule holds at every reading.**
-   - Every place in the five judges (`jpeg_oracle`, `png_oracle`,
-     `webp_oracle`, `heic_oracle`, `metadata_oracle`) that loads a `-T`
-     record, or runs ExifTool `-T` live, goes through `check_read` or
-     `check_live_read`.
-   - Find any that does not, by grep, not by the handback.
-   - The live path must also require the live evidence to equal the
-     record's evidence.
-2. **The deviations.** Rule on each of the builder's deviations: right,
-   wrong, or needs a spec note.
-   - **The check's location:** `read_check.rs`, because the mutation probe
-     crates copy `oracle.rs`.
-   - **The three unwired `*-warnings.txt` call sites:** confirm that they
-     really are non-`-T` records.
-   - **The counts:** 802 or 803 records, against the spec's 804 readings.
-     Find where the difference comes from; a fixture run twice is likely.
-   - **The family chosen by name prefix:** can a record be checked against
-     the wrong family, and pass?
-   - **`without_evidence` in three hash tests:** do those tests still prove
-     that nothing else in the record moved?
-3. **`READ_FAILS` is exact and pinned.**
-   - The sweep compares the whole set and every field.
-   - An extra row fails, a missing row fails, and a field edit fails. Show
-     each by a temporary in-memory or scratch edit, then restore it.
-4. **The red tests are honest.**
-   - With `check_read`/`check_live_read` forced to return `Ok`, each red
-     test fails.
-   - With them restored, each passes.
-   - Each asserts the check's own message, so it trips only its own check
-     (signal `a-red-test-must-trip-only-its-own-check`).
-   - Do this in a scratch worktree (`git worktree add
-     /private/tmp/claude-501/verify071 HEAD`), never on the branch.
-5. **The records.**
-   - `git diff origin/main...HEAD -- tests/oracle-fixtures | grep '^[-+][^-+]' | grep -v '^+# \(filetype\|error\): '`
-     prints nothing.
-   - Count the records whose evidence is not the family type with `-`: it
-     must be 14, matching the spec table.
-   - Spot-check five evidence lines against live ExifTool 13.55. Put an
-     alarm on every call, and never pass `-m`.
-6. **Gates.**
-   - Run `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` in the
-     background (about 12 minutes): 0 failed and 0 SKIP.
-   - Run `just lint`, `cargo +stable clippy --all-targets -- -D warnings`,
-     `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate`.
-7. **Scope.** There must be no change to `src/`, `oracle::diff`, any pin,
-   or any warning table. The CHANGELOG line must be accurate.
-
-## Toolchain and housekeeping
-
-- `export RUSTUP_TOOLCHAIN=1.90.0`, with `~/.cargo/bin` first in PATH.
-  macOS has no `timeout`: use `perl -e 'alarm N; exec @ARGV' --`.
-- ExifTool: run it, never read its source.
-- Work in the worktree
-  `/Users/jyashinsky/PSeven/experiments/crustimg_redo_plus/diamond-exif/.claude/worktrees/exciting-williams-fc4ccd`,
-  using absolute paths. Put your mutations only in the scratch worktree,
-  and remove it when you are done (`git worktree remove --force`).
-- Never run a bare `git stash`. Never commit `decisions/INDEX.md`. Leave
-  `fuzz/Cargo.lock` unmodified. Never kill a process you did not start.
-  Never merge or enable auto-merge. Leave no background processes.
-- Commit messages end
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-
-## Return Criteria — how to hand back
-
-1. Fill the `handback:` front matter:
-   - `status: completed`, `agent`, `basis: agent-result`, `branch`,
-     `pr: 118` and `completed_at`;
-   - `tokens_total: null`, with a note that the orchestrator records it.
-2. Fill `## Handback` with the verdict first, then the evidence for each of
-   the seven checks, then the punch list (if any), each item with file:line.
-3. Set both statuses to `completed`. Commit and push only the handoff file.
-4. Reply with the verdict and a short summary.
-
----
-
-## Handback
-
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+  commit. Do not commit to it. Write only this handoff's `## Handback
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges`, jysf/diamond-exif#118, verified at `43decee5`.
+- **Completed at:** 2026-12-19
+- **All acceptance criteria met?** All except one part. AC4's "requires it to equal the record's" is in the code, but no test shows it red (punch item 1). The CHANGELOG names the wrong module (punch item 2).
+- **For `verify`:** ⚠ PUNCH LIST (2 items, both small)
+
+**Check 1, the rule holds at every reading.** I grepped the five judges for `parse_record`, `run_exiftool*`, `run_tool`, `read_to_string(record_path` and `fs::read(`.
+- Every `-T` record load goes through `load_record` → `read_check::check_read`.
+- Every live `-T` run is followed by `live_check` → `check_live_read` before its output is used: each file's `live_run`, the bare TIFF in each container-independence test, and the committed-seed loops in jpeg, png and metadata. The webp and heic seed loops go through `live_run`.
+- Two raw `parse_record` calls remain, and both are correct:
+  - the three `*-warnings.txt` header reads;
+  - the sweep itself (`heic_oracle.rs:2276`).
+- `metadata_oracle::live_demo_a_mutated_payload_is_caught` (`metadata_oracle.rs:643`) is unchecked. That is acceptable: it asserts exactly one diff with theirs = `Some("XiamondCam")`, so it cannot pass on an unread file.
+- `check_live_read` does require live evidence == record evidence (`read_check.rs:38-46`), but see punch item 1.
+
+**Check 2, the deviations.**
+- **`read_check.rs` location:** right. `oracle.rs` must stay free of `tools` for the probe crates. The rule data stays in `oracle.rs`.
+- **The three `*-warnings.txt` sites:** right. All three headers are `# command: exiftool -a -G1 -s -n -Warning -Error <file>`, not `-T`.
+- **802 vs 804:** right, and it needs a spec note. The cause is not a fixture run twice. I mapped the design log (`/private/tmp/claude-501/absence/rec.log`, 804 lines, no duplicate readings) to record names. The two extra readings are `canon-style-note` and `canon-style-note-moved`, the `-T` records in `tests/oracle-fixtures/exiftool-inventory/real-shapes-canon-style-note{,-moved}-values.txt`, which are outside this spec's directory (Non-Goals). The other 802 log entries match the committed `# filetype:`/`# error:` lines exactly (`comm` shows only those 2). The directory has 808 files = 802 + `two-hop-cycle` (`# outcome:`) + 3 warning records + `audit-tag-names` + `png-text-keywords` (both non-`-T`).
+- **Family by name prefix:** right. A record checked against the wrong family can only fail, never pass wrongly. To pass, ExifTool must have read the file as the type the name implies, and then that reading is genuinely read-succeeded. Names that are not prefixed default to TIFF and are swept, so a mislabelled record goes red. `metadata_oracle` hard-codes `Family::Tiff`, which is also right.
+- **`without_evidence` in the hash tests:** right. It strips only `# filetype: ` / `# error: ` lines inside the `# ` header. No pre-SPEC-071 record had either line, and the fixtures diff is additions only. I made a scratch edit of one non-evidence header byte (`# source:` in `exif-basic-le.txt`): all three hash tests (`jpeg_oracle`, `budget_oracle`, `inventory_oracle`) went red. Duplicate or edited evidence lines are caught by the sweep instead (B7 below).
+
+**Check 3, `READ_FAILS` is exact and pinned** (scratch worktree, `heic_oracle::read_fails_is_exactly_the_failed_readings`):
+- B1, an extra row (`chain`): red (`the 14 measured at design`, left 15).
+- B2, a missing row (`webp-seed-form-avi`): red (left 13).
+- B5, a swapped row (count kept at 14): red on the set equality, which names `chain` versus `webp-seed-form-avi`.
+- B3, a filetype edit (`webp-header-wave` `wav`→`avi`): red, with `check_read: webp-header-wave: ... READ_FAILS pins it to filetype "avi"`.
+- B4, an error edit (`webp-seed-short-11`): red the same way.
+- B6, a record edited to `# filetype: txt` (`chain.txt`, not exempt): red on the set equality.
+- B7, a duplicated `# error:` line: red (`needs exactly one`).
+- Everything was restored afterwards.
+
+**Check 4, the red tests are honest.**
+- At baseline, all pass under `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
+- With both `check_read` and `check_live_read` forced to `return Ok(())`, all 12 go red, each at its own `expect_err` line: in each of the five files, `red_replay_a_record_read_as_txt` and `red_live_plain_text_under_the_family_type`; in webp, also `red_exempt_record_must_match_its_row` and `red_live_random_bytes_read_as_an_error`. The sweep stays green, which is right: it does not use the check.
+- With only the row match disabled (`Some(_row) if true => Ok`), only `red_exempt_record_must_match_its_row` goes red (`webp_oracle.rs:1656`). Every test asserts a `check_read:` message.
+- With the live equality half disabled (`if false && ...`), all five judge files pass in full under required mode (57+51+37+46+52 passed). Nothing pins that half: punch item 1.
+
+**Check 5, the records.**
+- The spec's diff `grep` prints nothing. `--stat` shows 802 files, 1604 insertions, 0 deletions. No file outside `tests/oracle-fixtures/exiftool/` changed.
+- Records whose evidence is not (family type, `-`): exactly 14, the spec table's names and fields.
+- Live ExifTool 13.55 (alarm 30, no `-m`) on six inputs matched their records: `jpeg_segments/soi-only` (`-`, Unknown file type), `png_chunks/truncated-signature` (`txt`, `-`), `tiff_ifd/chain` (`tif`, `-`), `webp_riff/form-avi` as `.webp` (`avi`, `-`), `heic_boxes/brand-avif` as `.heic` (`avif`, `-`), `webp_riff/minimal` as `.webp` (`webp`, `-`).
+
+**Check 6, the gates.**
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` (1.90.0) exited 0: 2364 passed, 0 failed, 35 ignored across 63 binaries, and 0 `SKIP` lines. This matches the builder's count.
+- `just lint`: 0.
+- `cargo +stable clippy --all-targets -- -D warnings` (cargo 1.100.1): 0.
+- `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check`: 0.
+- `just validate`: 0.
+
+**Check 7, scope.**
+- There is no change to `src/`, `fuzz/`, `Cargo.*` or `decisions/`.
+- The only removed lines in `tests/*.rs` are the five `parse_record` loaders and the restructured hash assertion. No hash value, pin, warning table or `oracle::diff` line changed. The `oracle.rs` diff is additions only, after the `tests` module.
+- The CHANGELOG line is accurate in substance (802 records, 14 rows, no `src/` change), but it names the wrong module: punch item 2.
+
+### Punch list
+
+1. **The live-evidence-equals-record half has no red test.** The code is `tests/support/read_check.rs:38-46`. Disabling it leaves all five judges green, so AC4's first bullet is unproven, contrary to oracle-must-be-shown-red. **Fix:**
+   - Add `red_live_evidence_must_equal_the_record` to `tests/webp_oracle.rs` (after line ~1690).
+   - In it, write the real `webp-exif-basic` fixture bytes to a `.webp` temp file and take `read_record("webp-exif-basic")`. Set `rec.error = Some("File format error".into())`, leaving `rec.filetype` as `webp`, so the read-succeeded rule passes on the live run and only the equality can trip.
+   - Call `check_live_read`, then assert that `err` contains `check_read`, `webp-exif-basic` and `stale`.
+   - Gate it with `live_gate`, and add its name to the list at `tests/webp_oracle.rs:760`.
+   - Show it red with the equality removed.
+2. **Wrong module name.** `CHANGELOG.md:23` says `oracle::check_read` and `oracle::check_live_read`; they are `read_check::check_read` / `read_check::check_live_read` (`tests/support/read_check.rs`). The same stale name appears in doc comments at `tests/jpeg_oracle.rs:64,74`, `tests/png_oracle.rs:64,74`, `tests/webp_oracle.rs:71,81`, `tests/heic_oracle.rs:67,77`, `tests/metadata_oracle.rs:52,62` and `examples/oracle_record.rs:29`. **Fix:** say `read_check::` (and add "the rule is `oracle::check_evidence`" in the CHANGELOG if wanted).
+
+**For ship, not the builder:**
+- The STAGE-021 backlog line for SPEC-071 still describes the pre-design approach ("exit status, stderr ... in `tests/support/tools.rs`"). Rewrite it to the decided rule.
+- Add a spec note that the 804 design readings include the 2 `exiftool-inventory` canon `-T` readings, which this spec leaves out of scope, so 802 is correct.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. A subagent cannot read its own count; the orchestrator records it from the Agent result.
+- **Estimated USD:** null
+- **Duration (minutes):** about 45
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** I rule all five builder deviations right (see check 2). Only the 802/804 count needs a spec note.
+- **Follow-up work identified:** none beyond the punch list. `budget_oracle`, `inventory_oracle` (including the canon `-T` records), `audit_*` and `*_mutation_oracle` still load these records unchecked; that is parts 2 and 3.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing much. "804 readings" without saying they span two directories cost a log-to-record mapping.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The spec should list a red test for every half of a check, not only the headline rule. The equality half of `check_live_read` had none.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Disable each branch of the check separately from the start, not only the whole function. The per-branch run is what found item 1.
