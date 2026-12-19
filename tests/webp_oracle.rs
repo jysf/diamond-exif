@@ -62,7 +62,28 @@ fn read_record(name: &str) -> tools::Record {
             path.display()
         )
     });
-    tools::parse_record(&text).unwrap_or_else(|| panic!("{}: bad record header", path.display()))
+    load_record(name, &text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// SPEC-071: parse a record's text and prove ExifTool read the file it was
+/// recorded from (`oracle::check_read`: read-succeeded as this family, or
+/// exactly its `READ_FAILS` row). Every replay in this file loads through it.
+fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    oracle::check_read(name, &rec, oracle::family_of_record(name))?;
+    Ok(rec)
+}
+
+/// SPEC-071: the live half of the same check: run the evidence command on
+/// `path` (the input of the live reading of record `name`), apply
+/// `oracle::check_read`'s rule to it, and require it to equal the record's.
+fn live_check(name: &str, path: &std::path::Path) -> Result<(), String> {
+    oracle::check_live_read(
+        name,
+        path,
+        &read_record(name),
+        oracle::family_of_record(name),
+    )
 }
 
 /// The committed `webp_riff` seeds, sorted by name.
@@ -593,7 +614,12 @@ fn live_run(
 ) -> (Vec<Option<String>>, String, Vec<String>) {
     let path = tools::temp_file_with_ext(name, "webp", bytes).expect("temp file");
     let run = tools::run_exiftool_full(&path, selectors);
+    // SPEC-071: ExifTool must have read this input as the family's type.
+    let read = live_check(name, &path);
     let _ = std::fs::remove_file(&path);
+    if let Err(e) = read {
+        panic!("{e}");
+    }
     let (stdout, stderr) = run.unwrap_or_else(|e| panic!("{name}: {e}"));
     let fields = tools::parse_fields(selectors, &stdout).unwrap_or_else(|e| panic!("{name}: {e}"));
     (
@@ -615,7 +641,11 @@ fn live_container_independence_against_exiftool() {
     for (tiff_name, tiff) in oracle_tiff::fixtures() {
         let bare_path = tools::temp_file_for(tiff_name, &tiff).expect("temp file");
         let bare = tools::run_exiftool(&bare_path, &names);
+        let read = live_check(tiff_name, &bare_path);
         let _ = std::fs::remove_file(&bare_path);
+        if let Err(e) = read {
+            panic!("{e}");
+        }
         let bare = bare.unwrap_or_else(|e| panic!("{tiff_name}: {e}"));
 
         let name = format!("webp-{tiff_name}");
@@ -724,6 +754,8 @@ fn live_webp_skip_is_loud_and_required_mode_fails() {
         "live_container_independence_against_exiftool",
         "live_webp_parity_on_fixtures",
         "live_webp_parity_on_the_webp_seeds",
+        "red_live_plain_text_under_the_family_type",
+        "red_live_random_bytes_read_as_an_error",
     ] {
         let out = run_self_without_exiftool(test, false);
         // lossy-ok: not ExifTool output (the test binary re-running itself)
@@ -1565,4 +1597,84 @@ fn located_regions_equal_the_independent_table_for_every_region_fixture() {
     let distinct = located_regions(&fixture("webp-xmp-two-distinct"));
     assert_eq!(distinct.len(), 2);
     assert_ne!(distinct[0].bytes, distinct[1].bytes);
+}
+
+// ── SPEC-071: the read-succeeded check is red on an unreadable output ───────
+
+/// The replay path refuses a record whose reading is not read-succeeded: one
+/// non-exempt WebP record, edited in memory to `# filetype: txt`, fails the
+/// loader every replay in this file uses, naming the record and `txt`.
+#[test]
+fn red_replay_a_record_read_as_txt() {
+    let name = "webp-exif-basic";
+    let text = std::fs::read_to_string(record_path(name)).expect("the committed record");
+    load_record(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = load_record(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
+}
+
+/// The live path refuses a plain-text file named with the family's extension:
+/// ExifTool reads it as `txt`, and the live check says so.
+#[test]
+fn red_live_plain_text_under_the_family_type() {
+    let test = "red_live_plain_text_under_the_family_type";
+    if !live_gate(test) {
+        return;
+    }
+    let path = tools::temp_file_with_ext(
+        "spec071-plain-text",
+        "webp",
+        b"just some plain text, not a WebP file\n",
+    )
+    .expect("temp file");
+    let got = live_check("webp-exif-basic", &path);
+    let _ = std::fs::remove_file(&path);
+    let err = got.expect_err("plain text under the family type must fail the live check");
+    assert!(err.contains("check_read") && err.contains("txt"), "{err}");
+}
+
+/// AC5: an exempt record stays pinned to its `READ_FAILS` row. `webp-header-rifx`
+/// reads as no type and no error; a different `# error:`, or no `# filetype:`
+/// line at all, fails the loader, naming the record.
+#[test]
+fn red_exempt_record_must_match_its_row() {
+    let name = "webp-header-rifx";
+    let text = std::fs::read_to_string(record_path(name)).expect("the committed record");
+    load_record(name, &text).expect("control: the committed record matches its row");
+    let other_error = tools::set_header_line(&text, "error", Some("Error: x"));
+    let err = load_record(name, &other_error).expect_err("a changed # error: must fail");
+    assert!(err.contains("check_read") && err.contains(name), "{err}");
+    let no_filetype = tools::set_header_line(&text, "filetype", None);
+    let err = load_record(name, &no_filetype).expect_err("a deleted # filetype: must fail");
+    assert!(err.contains("check_read") && err.contains(name), "{err}");
+}
+
+/// Random bytes under the family's extension: ExifTool exits 1 with `Error:
+/// File format error`, and the live check fails on the error, not on the type.
+#[test]
+fn red_live_random_bytes_read_as_an_error() {
+    let test = "red_live_random_bytes_read_as_an_error";
+    if !live_gate(test) {
+        return;
+    }
+    // A fixed pseudo-random stream (an LCG): no signature ExifTool knows.
+    let mut x: u32 = 0x1234_5678;
+    let bytes: Vec<u8> = (0..256)
+        .map(|_| {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (x >> 24) as u8
+        })
+        .collect();
+    let path = tools::temp_file_with_ext("spec071-random", "webp", &bytes).expect("temp file");
+    let got = live_check("webp-exif-basic", &path);
+    let _ = std::fs::remove_file(&path);
+    let err = got.expect_err("random bytes must fail the live check");
+    assert!(
+        err.contains("check_read") && err.contains("File format error"),
+        "{err}"
+    );
 }

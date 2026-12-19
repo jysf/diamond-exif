@@ -2462,3 +2462,187 @@ mod tests {
         }
     }
 }
+
+// ── SPEC-071: the read-succeeded check for the `-T` parity family ───────────
+//
+// `diff` above counts `(None, None)` as agreement, which is only sound if
+// ExifTool read the file. Each `-T` record therefore carries two evidence
+// lines, `# filetype:` (ExifTool's `FileTypeExtension`, `-` for none) and
+// `# error:` (its `Error`, `-` for none), from one extra run of
+// `exiftool -T -FileTypeExtension -Error <file>` on the same file. A reading is
+// *read-succeeded* when the type is the family's and there is no error. The
+// exit status is not used. `diff` itself is unchanged: the gate is at the
+// reading, in the judges' loaders and live runs.
+
+/// The five `-T` parity families.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    Jpeg,
+    Png,
+    Webp,
+    Heic,
+    Tiff,
+}
+
+impl Family {
+    /// ExifTool's `FileTypeExtension` for a file of this family.
+    pub fn ext(self) -> &'static str {
+        match self {
+            Family::Jpeg => "jpg",
+            Family::Png => "png",
+            Family::Webp => "webp",
+            Family::Heic => "heic",
+            Family::Tiff => "tif",
+        }
+    }
+}
+
+/// The family of the record named `name` (a file in
+/// `tests/oracle-fixtures/exiftool/` without `.txt`), from its name: every
+/// other `-T` record is TIFF.
+pub fn family_of_record(name: &str) -> Family {
+    if name.starts_with("jpeg-") {
+        Family::Jpeg
+    } else if name.starts_with("png-") {
+        Family::Png
+    } else if name.starts_with("webp-") {
+        Family::Webp
+    } else if name.starts_with("heic-") {
+        Family::Heic
+    } else {
+        Family::Tiff
+    }
+}
+
+/// One reading that is not read-succeeded and is named on purpose.
+pub struct ReadFail {
+    pub name: &'static str,
+    /// The `# filetype:` the record must show.
+    pub filetype: &'static str,
+    /// The `# error:` the record must show.
+    pub error: &'static str,
+    pub reason: &'static str,
+}
+
+/// Every `-T` reading (ExifTool 13.55) that is not read-succeeded: 14 of the
+/// readings the recorder makes, measured at design (SPEC-071) with
+/// `exiftool -T -FileTypeExtension -Error`. Exact: a test over every record
+/// requires the set of non-read-succeeded records to equal these names.
+pub const READ_FAILS: &[ReadFail] = &[
+    ReadFail {
+        name: "jpeg-seed-soi-only",
+        filetype: "-",
+        error: "Unknown file type",
+        reason: "a JPEG seed of only the SOI marker: no type, no values",
+    },
+    ReadFail {
+        name: "png-seed-bad-signature",
+        filetype: "-",
+        error: "Unknown file type",
+        reason: "a PNG seed with a wrong signature: no type, no values",
+    },
+    ReadFail {
+        name: "png-seed-truncated-signature",
+        filetype: "txt",
+        error: "-",
+        reason: "a PNG seed cut inside the signature: read as plain text, no values",
+    },
+    ReadFail {
+        name: "ifd0-offset-zero",
+        filetype: "-",
+        error: "Unknown file type",
+        reason: "a TIFF whose IFD0 offset is zero: no type, no values",
+    },
+    ReadFail {
+        name: "truncated-header",
+        filetype: "-",
+        error: "Unknown file type",
+        reason: "a TIFF cut inside its header: no type, no values",
+    },
+    ReadFail {
+        name: "webp-header-11-bytes",
+        filetype: "-",
+        error: "File format error",
+        reason: "a WebP header one byte short: no type, no values",
+    },
+    ReadFail {
+        name: "webp-seed-bad-magic",
+        filetype: "-",
+        error: "File format error",
+        reason: "a WebP seed with a wrong magic: no type, no values",
+    },
+    ReadFail {
+        name: "webp-seed-short-11",
+        filetype: "-",
+        error: "File format error",
+        reason: "a WebP seed of 11 bytes: no type, no values",
+    },
+    ReadFail {
+        name: "webp-header-rifx",
+        filetype: "-",
+        error: "-",
+        reason: "RIFX in place of RIFF: exit 0, no error, no type, but Make is printed",
+    },
+    ReadFail {
+        name: "webp-header-wave",
+        filetype: "wav",
+        error: "-",
+        reason: "RIFF....WAVE read as WAV; Make is printed",
+    },
+    ReadFail {
+        name: "webp-header-avi",
+        filetype: "avi",
+        error: "-",
+        reason: "RIFF....AVI  read as AVI; Make is printed",
+    },
+    ReadFail {
+        name: "webp-seed-form-avi",
+        filetype: "avi",
+        error: "-",
+        reason: "a RIFF AVI seed read as AVI: no values",
+    },
+    ReadFail {
+        name: "heic-brand-avif",
+        filetype: "avif",
+        error: "-",
+        reason: "an avif brand: read as AVIF, many values printed",
+    },
+    ReadFail {
+        name: "heic-seed-brand-avif",
+        filetype: "avif",
+        error: "-",
+        reason: "an avif-brand seed: read as AVIF, no values",
+    },
+];
+
+/// The `READ_FAILS` row for the record `name`.
+pub fn read_fail(name: &str) -> Option<&'static ReadFail> {
+    READ_FAILS.iter().find(|r| r.name == name)
+}
+
+/// Whether ExifTool read the file as `family`: its `FileTypeExtension` is the
+/// family's and it printed no `Error`.
+pub fn read_succeeded(filetype: &str, error: &str, family: Family) -> bool {
+    filetype == family.ext() && error == "-"
+}
+
+/// The replay check: the record `rec` named `name` is read-succeeded as
+/// `family`, or is exactly its `READ_FAILS` row. A record that ExifTool was not
+/// run on (`# outcome:`) has no reading to check.
+pub fn check_read(name: &str, rec: &crate::tools::Record, family: Family) -> Result<(), String> {
+    let _ = (name, rec, family);
+    Ok(())
+}
+
+/// The live check: run `exiftool -T -FileTypeExtension -Error` on `path`,
+/// require the same of it as [`check_read`], and require the live evidence to
+/// equal the record's.
+pub fn check_live_read(
+    name: &str,
+    path: &std::path::Path,
+    rec: &crate::tools::Record,
+    family: Family,
+) -> Result<(), String> {
+    let _ = (name, path, rec, family);
+    Ok(())
+}

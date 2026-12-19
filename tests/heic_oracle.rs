@@ -58,7 +58,28 @@ fn read_record(name: &str) -> tools::Record {
             path.display()
         )
     });
-    tools::parse_record(&text).unwrap_or_else(|| panic!("{}: bad record header", path.display()))
+    load_record(name, &text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// SPEC-071: parse a record's text and prove ExifTool read the file it was
+/// recorded from (`oracle::check_read`: read-succeeded as this family, or
+/// exactly its `READ_FAILS` row). Every replay in this file loads through it.
+fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    oracle::check_read(name, &rec, oracle::family_of_record(name))?;
+    Ok(rec)
+}
+
+/// SPEC-071: the live half of the same check: run the evidence command on
+/// `path` (the input of the live reading of record `name`), apply
+/// `oracle::check_read`'s rule to it, and require it to equal the record's.
+fn live_check(name: &str, path: &std::path::Path) -> Result<(), String> {
+    oracle::check_live_read(
+        name,
+        path,
+        &read_record(name),
+        oracle::family_of_record(name),
+    )
 }
 
 /// The committed `heic_boxes` seeds, sorted by name.
@@ -480,7 +501,12 @@ fn live_run(
 ) -> (Vec<Option<String>>, String, Vec<String>) {
     let path = tools::temp_file_with_ext(name, "heic", bytes).expect("temp file");
     let run = tools::run_exiftool_full(&path, selectors);
+    // SPEC-071: ExifTool must have read this input as the family's type.
+    let read = live_check(name, &path);
     let _ = std::fs::remove_file(&path);
+    if let Err(e) = read {
+        panic!("{e}");
+    }
     let (stdout, stderr) = run.unwrap_or_else(|e| panic!("{name}: {e}"));
     let fields = tools::parse_fields(selectors, &stdout).unwrap_or_else(|e| panic!("{name}: {e}"));
     (
@@ -502,7 +528,11 @@ fn live_container_independence_against_exiftool() {
     for (tiff_name, tiff) in oracle_tiff::fixtures() {
         let bare_path = tools::temp_file_for(tiff_name, &tiff).expect("temp file");
         let bare = tools::run_exiftool(&bare_path, &names);
+        let read = live_check(tiff_name, &bare_path);
         let _ = std::fs::remove_file(&bare_path);
+        if let Err(e) = read {
+            panic!("{e}");
+        }
         let bare = bare.unwrap_or_else(|e| panic!("{tiff_name}: {e}"));
 
         let name = format!("heic-{tiff_name}");
@@ -613,6 +643,7 @@ fn live_heic_skip_is_loud_and_required_mode_fails() {
         "live_container_independence_against_exiftool",
         "live_heic_parity_on_fixtures",
         "live_heic_parity_on_the_heic_seeds",
+        "red_live_plain_text_under_the_family_type",
     ] {
         let out = run_self_without_exiftool(test, false);
         // lossy-ok: not ExifTool output (the test binary re-running itself)
@@ -2169,4 +2200,127 @@ fn seeds_and_sips_files_have_no_unread_boxes() {
             assert_eq!(m.unread_boxes(), 0, "{name}");
         }
     }
+}
+
+// ── SPEC-071: the read-succeeded check is red on an unreadable output ───────
+
+/// The replay path refuses a record whose reading is not read-succeeded: one
+/// non-exempt HEIC record, edited in memory to `# filetype: txt`, fails the
+/// loader every replay in this file uses, naming the record and `txt`.
+#[test]
+fn red_replay_a_record_read_as_txt() {
+    let name = "heic-exif-basic";
+    let text = std::fs::read_to_string(record_path(name)).expect("the committed record");
+    load_record(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = load_record(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
+}
+
+/// The live path refuses a plain-text file named with the family's extension:
+/// ExifTool reads it as `txt`, and the live check says so.
+#[test]
+fn red_live_plain_text_under_the_family_type() {
+    let test = "red_live_plain_text_under_the_family_type";
+    if !live_gate(test) {
+        return;
+    }
+    let path = tools::temp_file_with_ext(
+        "spec071-plain-text",
+        "heic",
+        b"just some plain text, not a HEIC file\n",
+    )
+    .expect("temp file");
+    let got = live_check("heic-exif-basic", &path);
+    let _ = std::fs::remove_file(&path);
+    let err = got.expect_err("plain text under the family type must fail the live check");
+    assert!(err.contains("check_read") && err.contains("txt"), "{err}");
+}
+
+/// AC1 and AC2 of SPEC-071, over every `-T` record of the five families (the
+/// whole directory: JPEG, PNG, WebP, HEIC and TIFF, including
+/// `hostile-subifds-overlap`; the `-a -G1 ...` warning records and
+/// `audit-tag-names.txt` are not `-T` records). Each carries exactly one
+/// `# filetype:` and one `# error:` line (a record ExifTool was not run on, with
+/// an `# outcome:` line, has none), and the set of readings that are not
+/// read-succeeded is exactly `READ_FAILS`, each matching its row.
+#[test]
+fn read_fails_is_exactly_the_failed_readings() {
+    let dir = root().join("tests/oracle-fixtures/exiftool");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("read records")
+        .map(|e| {
+            e.expect("dir entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter_map(|n| n.strip_suffix(".txt").map(str::to_string))
+        .collect();
+    names.sort();
+    let (mut checked, mut not_run) = (0usize, 0usize);
+    let mut failed: Vec<String> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
+    for name in &names {
+        let text = std::fs::read_to_string(record_path(name)).expect("read a record");
+        let rec = tools::parse_record(&text).unwrap_or_else(|| panic!("{name}: bad header"));
+        if !rec.command.starts_with("exiftool -T ") {
+            continue;
+        }
+        let header: Vec<&str> = text.lines().take_while(|l| l.starts_with("# ")).collect();
+        let count = |key: &str| header.iter().filter(|l| l.starts_with(key)).count();
+        if rec.outcome.is_some() {
+            if count("# filetype: ") + count("# error: ") != 0 {
+                problems.push(format!("{name}: a not-run record has evidence lines"));
+            }
+            not_run += 1;
+            continue;
+        }
+        if count("# filetype: ") != 1 || count("# error: ") != 1 {
+            problems.push(format!(
+                "{name}: needs exactly one `# filetype:` and one `# error:` line"
+            ));
+            continue;
+        }
+        let family = oracle::family_of_record(name);
+        let (Some(filetype), Some(error)) = (rec.filetype.as_deref(), rec.error.as_deref()) else {
+            problems.push(format!("{name}: the evidence lines did not parse"));
+            continue;
+        };
+        if !oracle::read_succeeded(filetype, error, family) {
+            failed.push(name.clone());
+        }
+        checked += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let mut want: Vec<String> = oracle::READ_FAILS
+        .iter()
+        .map(|r| r.name.to_string())
+        .collect();
+    want.sort();
+    want.dedup();
+    assert_eq!(
+        want.len(),
+        oracle::READ_FAILS.len(),
+        "READ_FAILS names are unique"
+    );
+    assert_eq!(oracle::READ_FAILS.len(), 14, "the 14 measured at design");
+    assert_eq!(
+        failed, want,
+        "the readings that are not read-succeeded must be exactly READ_FAILS"
+    );
+    for row in oracle::READ_FAILS {
+        let rec = read_record(row.name);
+        assert_eq!(rec.filetype.as_deref(), Some(row.filetype), "{}", row.name);
+        assert_eq!(rec.error.as_deref(), Some(row.error), "{}", row.name);
+        assert!(!row.reason.is_empty(), "{}: a reason", row.name);
+    }
+    println!(
+        "read_fails_is_exactly_the_failed_readings: {checked} readings checked, {} not \
+         read-succeeded, {not_run} not run",
+        failed.len()
+    );
 }
