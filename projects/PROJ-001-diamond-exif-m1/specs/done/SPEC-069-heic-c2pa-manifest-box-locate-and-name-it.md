@@ -6,19 +6,19 @@
 task:
   id: SPEC-069
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -109,10 +109,31 @@ cost:
       duration_minutes: 14
       recorded_at: 2026-12-18
       notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 134286, duration_ms 802677 (13.38 min, rounded up to 14)."
+    - cycle: verify
+      handoff: HANDOFF-199
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 114527
+      estimated_usd: null
+      duration_minutes: 17
+      recorded_at: 2026-12-18
+      notes: "Recorded by the orchestrator from the final task-notification usage: subagent_tokens 114527, duration_ms 985553 (16.43 min, rounded up to 17); an interim notice (101234) is superseded, and so is the verifier's estimate of 30 minutes."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-18
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 737489
+    tokens_total: 852016
     estimated_usd: 0.00
-    session_count: 4
+    session_count: 6
+shipped_at: 2026-12-18
 ---
 
 # SPEC-069: HEIC C2PA manifest box: locate and name it
@@ -393,13 +414,13 @@ unreported.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, reader:** `heic::metadata::read` returns one `HeicRegion::Jumbf`
+- [x] **AC1, reader:** `heic::metadata::read` returns one `HeicRegion::Jumbf`
   per located box. Its `offset` is the `uuid`'s input offset and its `data` is
   the input slice the rule names. Pointer equality holds against an offset the
   test computes from how the fixture was built. No other HEIC result changes:
   the issues, `unread_boxes()`, Exif blocks and other regions are those of the
   base file. Nothing is located for each not-located shape in the table.
-- [ ] **AC2, oracle:** `tests/c2pa_oracle.rs` judges the 23 existing fixtures
+- [x] **AC2, oracle:** `tests/c2pa_oracle.rs` judges the 23 existing fixtures
   and 32 HEIC fixtures (every lettered row of the table but AE), with J1–J7, live and from the
   committed record.
   - The HEIC rows' relations are as the table says:
@@ -409,7 +430,7 @@ unreported.
     - `Unread { control: "heic-c2pa" }`: C, L, D, Z, R, Q, AB, AA, AC, AD, N,
       M, F, U, G, AI.
   - The 23 existing sections of the record are unchanged, byte for byte.
-- [ ] **AC3, judge:** J6 (`Unread`) fails unless all three of these hold. J7
+- [x] **AC3, judge:** J6 (`Unread`) fails unless all three of these hold. J7
   (`OursOnly`) fails unless both of its checks hold.
   - J6: ours names no `c2pa` or `jumbf` region; ExifTool shows no `JUMDType`
     and no JUMBF warning; and the control row's section in the same record has
@@ -417,7 +438,7 @@ unreported.
   - J7: `ours[0]` is `jumbf`, and ExifTool shows no `JUMDType`.
   - Each check has its own red test, which edits the committed record (or
     `ours`) in memory and requires the judge to fail naming the check.
-- [ ] **AC4, audit:**
+- [x] **AC4, audit:**
   - A's audit has exactly one finding: category `jumbf`, region `c2pa`, at
     the `uuid`'s segment.
   - The file's health stays `clean: true`, with `failed_blocks` 0 and status
@@ -425,7 +446,7 @@ unreported.
   - B's one finding is region `jumbf`.
   - AC's audit has no finding.
   - F's audit is unchanged from today (one `carrier`, status `unreadable`).
-- [ ] **AC5, fuzz models:**
+- [x] **AC5, fuzz models:**
   - `heic_box_invariants` and `audit_invariants` agree with the reader over
     every fixture and every seed (the harness-over-fixtures test in
     `tests/c2pa_oracle.rs`, and the existing seed sweeps).
@@ -433,11 +454,11 @@ unreported.
     never calls the reader for it.
   - A mutant that drops the `manifest` check from the model makes a named
     test fail, and the builder shows that red run.
-- [ ] **AC6, seeds:** the three seeds exist, byte for byte their fixtures, in
+- [x] **AC6, seeds:** the three seeds exist, byte for byte their fixtures, in
   `fuzz/seeds/heic_boxes`, and as their `heic-` copies in `fuzz/seeds/audit`.
   Their audit region names are pinned (`c2pa`; `jumbf`; none). The inventory
   and budget records change by additions only.
-- [ ] **AC7, gates:** `just test`, `just lint`, `just fuzz-smoke` and
+- [x] **AC7, gates:** `just test`, `just lint`, `just fuzz-smoke` and
   `just validate` pass. `#![forbid(unsafe_code)]` and the five-lint deny set
   hold. Nothing panics: the payload function uses only `get`/checked arithmetic.
 
@@ -547,34 +568,63 @@ does not end the top-level walk.
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
-
 1. **What would I do differently next time?**
-   — <answer>
+   - State a placement claim by reference to the code that decides it, or
+     check it against every branch of the walk before writing it.
+   - The code, tests, record and fuzz models were right at the first verify.
+     Each of the three punch lists was the same sentence about where a nested
+     C2PA `uuid` is counted:
+     - "neither located nor counted" missed `moov`;
+     - the fix missed `udta`;
+     - the next fix said "in a `udta`" and missed that a top-level `udta` is
+       never entered.
+   - Each fix covered the case the punch item named and listed again. Deferring
+     to SPEC-067's walk and testing each case (round 3's wording) would have
+     ended it at round 1.
+   - The design itself held. All 33 measured shapes came out as tabulated, the
+     scratch build moved no existing test, and the J6/J7 red-proofs run at
+     design in a Python model behaved the same in Rust.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   - Recorded in `guidance/signals.yaml` as
+     `state-placement-claims-by-reference-or-check-every-branch` (lesson,
+     watch, N=1).
+   - DEC-026 (2026-12-18 amendment) and DEC-006 (a HEIC bullet under rule 2)
+     are amended on this branch, proposed and accepted on merge.
+   - The four STAGE-020 design checks were applied:
+     - a test for each check of the payload rule;
+     - a valid box after one that is not located (AH);
+     - the builder measured its five decided rules;
+     - the change was mutated at design.
+     The builder reported no gap in the spec.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   - Yes. Verify round 3 found a raw location in a top-level `udta/©xyz`.
+     ExifTool 13.55 prints it, as `[FLIR] UserData_xyz : +40.0000-074.0000/`,
+     but `exif-audit` reports the file `ok` with no finding. The architect
+     reproduced it at ship.
+   - It is a reads-less GPS gap in SPEC-067's outside walk, which starts only
+     at `moov`, `meco` and `moof`. It contradicts HANDOFF-176's note that
+     neither tool reads it.
+   - It is not written yet. jysf decides whether it joins STAGE-021.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   - Before: a HEIC with a C2PA manifest box read as clean, with no finding,
+     although ExifTool reads its JUMBF (STAGE-021 frame).
+   - After: `exif-audit` reports it as one `jumbf`-category finding, named
+     `c2pa` (or `jumbf` when the box is not a C2PA store). This matches JPEG,
+     PNG and WebP, and ExifTool judges it over 32 HEIC fixtures.
+
+### Changed at ship
+
+- Two wording notes from verify round 4, not blocking, fixed here:
+  - the README's sentence now says "a top-level one is not counted either, and
+    whether a nested one is counted is decided by SPEC-067's outside walk";
+  - the `audit` module doc lists "a payload too short" among the boxes not
+    located.
+- No code or test change.
+- Cost: build 292,040; verify rounds 1–4 187,674, 123,489, 134,286 and
+  114,527. The total is 852,016 tokens against 900,000 estimated (0.95×).
+  Design and ship are main-loop, counted at STAGE-021's close.

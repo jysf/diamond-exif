@@ -115,7 +115,7 @@ Sketched 2026-12-08 with STAGE-020 and scoped by jysf at its close (2026-12-18).
 
 Order: the two STAGE-020 gaps first, then the API (which README and examples document), CI (which runs the example), README, and the 24 h run last, on code that no longer changes.
 
-- [ ] SPEC-069 (design) — [M] HEIC C2PA: a top-level C2PA `uuid` box (measured: we report the file clean, ExifTool reads its JUMBF) and any other place ExifTool reads JUMBF in a HEIC, located or counted, named `c2pa` by the DEC-006 label rule; fixtures, records, red-proof; a DEC-025/026 amendment
+- [x] SPEC-069 (shipped) — [M] HEIC C2PA: a top-level C2PA `uuid` box (measured: we report the file clean, ExifTool reads its JUMBF) and any other place ExifTool reads JUMBF in a HEIC, located or counted, named `c2pa` by the DEC-006 label rule; fixtures, records, red-proof; a DEC-025/026 amendment
 - [ ] (not yet written) — [S] ExifTool absence judges: list every judge that reads an empty reading as "removed" (16 caller files to sweep) and give each SPEC-058's read-succeeded check (file type ExifTool reports), each shown red on an unreadable output
 - [ ] (not yet written) — [M] Public API review: list the reachable public items, settle names and visibility, a stability DEC, and a guard test that fails on an accidental public-API change (std only; tooling measured at design)
 - [ ] (not yet written) — [M] CI against design §11: `cargo test` on macOS and Windows (the walk's non-Unix path measured first), a `-sys` zero check, an example smoke; MSRV and stable as today
