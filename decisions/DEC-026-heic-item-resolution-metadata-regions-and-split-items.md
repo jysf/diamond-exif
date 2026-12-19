@@ -263,7 +263,7 @@ jysf chose "count, mirroring ExifTool" on 2026-12-18 over reusing the `moov/udta
 4. **Audit.** Each counted child is one finding under SPEC-063's mapping: the category of its box type (`©xyz` is `gps`, `©mak` `camera_model`; `XMP_`, `RMKN` and `meta` are `other_segment`, not `xmp`, because ExifTool prints the packet as a raw value and decodes no XMP tag). Each adds one failed block, so the file is not clean and reads `unreadable`. Nothing in `src/audit` changes.
 5. **Recorded differences** (added to clause 4 of the SPEC-067 amendment):
    - D1, an empty child that is not a `©` atom: ExifTool prints an empty value and we count nothing, since an empty payload holds no metadata.
-   - D2, a `©` atom whose payload is not a well-formed QuickTime string (empty, two bytes, a zero length, raw text with no header, or a length past the payload): ExifTool prints nothing and we count it. This is the safe side for an audit: such an atom may hold a raw location ExifTool does not show.
+   - D2, a `©` atom whose payload is not a well-formed QuickTime string (two bytes, a zero length, raw text with no header, or a length past the payload): ExifTool prints nothing and we count it. This is the safe side for an audit: such an atom may hold a raw location ExifTool does not show.
    - D3, a size-0 child: ExifTool prints nothing for it and we count it when the bytes to the end of the `udta` are not empty. Safe side.
    - D4, a size-0 top-level `udta`: ExifTool prints nothing and we count its children. Safe side.
 

@@ -244,16 +244,43 @@ fn red_u2_agree_ours_side() {
     assert!(names(&err, "heic-udta-mak-uuid-too", "U2"), "{err}");
 }
 
+/// A Difference row whose two sides have come to agree must fail on the
+/// "closed" check itself. The row is AE with its ExifTool list typed equal to
+/// its ours list, and the record edited to match: no "moved" check can fire,
+/// so only the closed check is left to catch it (verify round 1, P4).
 #[test]
 fn red_u2_difference_closed() {
-    red("heic-udta-empty-abcd-then-mak", "U2", |text| {
-        edit(text, "heic-udta-empty-abcd-then-mak", |lines| {
-            lines
-                .into_iter()
-                .filter(|l| !l.contains("Unknown_abcd"))
-                .collect()
-        })
+    let fixture = "heic-udta-empty-abcd-then-mak";
+    let text = committed();
+    let row = row_of(fixture).expect("row");
+    let ours = row_ours(row);
+    assert_eq!(
+        judge(row, &ours, &section_reading(&text, fixture)),
+        Ok(()),
+        "{fixture}: the control (unedited section) must judge Ok"
+    );
+    let closed = Row {
+        exiftool: row.ours,
+        ..*row
+    };
+    let bad = edit(&text, fixture, |lines| {
+        lines
+            .into_iter()
+            .filter(|l| !l.contains("Unknown_abcd"))
+            .collect()
     });
+    let err = judge(&closed, &ours, &section_reading(&bad, fixture))
+        .expect_err("the judge accepted a closed difference");
+    println!("{err}");
+    assert!(
+        err.lines()
+            .any(|l| l.starts_with(&format!("{fixture}: U2 difference D1 closed"))),
+        "the failure must be the closed check: {err}"
+    );
+    assert!(
+        !err.contains("moved"),
+        "only the closed check may fire: {err}"
+    );
 }
 
 #[test]

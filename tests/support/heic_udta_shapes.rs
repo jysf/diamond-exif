@@ -326,6 +326,7 @@ pub enum Relation {
 pub type Types = &'static [&'static [u8; 4]];
 
 /// One row of the table, typed by hand from SPEC-070.
+#[derive(Clone, Copy)]
 pub struct Row {
     /// The row's letters in the spec's table.
     pub id: &'static str,
@@ -654,7 +655,8 @@ pub fn type_of_name(name: &str) -> Option<[u8; 4]> {
         let mut v = vec![0xA9];
         v.extend_from_slice(s.as_bytes());
         v
-    } else if let Some(s) = name.strip_prefix("Unknown_") {
+    } else {
+        let s = name.strip_prefix("Unknown_")?;
         let b = s.as_bytes();
         let mut v = Vec::new();
         let mut i = 0;
@@ -677,8 +679,6 @@ pub fn type_of_name(name: &str) -> Option<[u8; 4]> {
             }
         }
         v
-    } else {
-        return None;
     };
     <[u8; 4]>::try_from(bytes).ok()
 }

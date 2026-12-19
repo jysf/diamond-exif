@@ -244,6 +244,21 @@ lines in `walk.rs`): see "Mutation at design" below for what moved.
   O, AE, AF). The record and the judge trim it, so the record has no trailing
   whitespace.
 
+## Changed at verify round 1 (2026-12-19)
+
+- **P4, `red_u2_difference_closed`.** The edit this spec prescribed (delete
+  AE's `Unknown_abcd` line) also trips U2's "ExifTool side moved" message, so
+  the test passed with the "closed" check disabled. No record edit can reach
+  that check alone: it guards the hand-typed table. The test now judges a copy
+  of row AE whose ExifTool list is typed equal to its ours list. It requires
+  the `U2 difference D1 closed` line and no "moved" line. With the closed
+  check disabled, it fails.
+- **P2.** D2 does not include an empty `©` payload. Rule 2 never counts an
+  empty payload; row U agrees. The docs in `walk.rs` and DEC-026 said
+  otherwise, and now do not.
+- **P1** (stable clippy `question_mark` in `type_of_name`) and **P3** (the
+  `heic-seed-udta-xyz` pin says `FLIR:UserData_xyz`) are build fixes.
+
 ## Goal
 
 `heic::metadata::read` and `exif-audit` count each child of a top-level `udta`
