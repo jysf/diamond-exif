@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-18
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-069
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: spec/heic-c2pa
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-18         # YYYY-MM-DD
+  notes: "tokens_total is null: the build ran as a sub-agent whose harness exposes no token count to it; the orchestrator records it from the agent result."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -251,38 +251,74 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/heic-c2pa`; no PR (the architect opens it).
+- **Completed at:** 2026-12-18
+- **All acceptance criteria met?** yes (AC1 to AC7; evidence below)
+- **For `verify`:** not applicable (build handoff)
+
+**Commits** (on top of the design commits `cb79e06f`, `75fafc71`):
+
+- `63c4afbf` test(spec-069): red. The reader tests in `tests/heic_metadata.rs` did not compile (`E0599: no variant named Jumbf found for enum HeicRegion`, four sites); `audit_heic` failed `c2pa_box_is_one_jumbf_finding_and_the_file_stays_clean` (`left: []`, `right: [Jumbf]`); `c2pa_oracle` failed 11 tests (`c2pa_oracle_live`, `c2pa_records_replay`, `committed_records_match_live`, `c2pa_audit_seeds_are_the_spec_059_fixtures`, `red_j5_the_heic_container_warning`, `red_j6_*` x4, `red_j7_*` x2), for example `heic-c2pa: J1 our names: ours [], want ["c2pa"]` and `heic-gap-before-jumb: J7 ours only: want ours[0] jumbf, have None`. The record was unchanged.
+- `430ea1cc` feat(heic): library, record, seeds, both fuzz models, pins, docs.
+- the closing commit: handback, `advance-cycle`, timeline.
+
+**Evidence per AC**
+
+- **AC1:** `heic_metadata` (52 passed): `c2pa_box_is_located_at_its_offset` (A, H, Y; offset and data pointer from the builder's arithmetic, Y's 16-byte header included), `c2pa_boxes_in_file_order_with_xmp`, `c2pa_payload_rule_each_check` (every check of rule 2, 19 cases), `c2pa_uuid_not_top_level_is_not_located` (F, U, G, and a `trak`), `a_not_located_c2pa_box_does_not_stop_the_walk` (AH). Each case also asserts the base file's issues, `unread_boxes()`, Exif blocks and other regions are unchanged.
+- **AC2:** `c2pa_oracle` (40 passed, live with `DIAMOND_EXIF_REQUIRE_ORACLE=1`, and replay). Record diff: `git diff` of `tests/oracle-fixtures/exiftool-c2pa/records.txt` is 67 added lines, 0 removed, exactly the 32 `## heic-...` sections, none before them; the 23 older sections are byte-identical. The only warning lines in the new sections are `Truncated JPEG 2000 box` on `heic-trailing-bytes`, `heic-truncated` and `heic-purpose-no-nul`, as the table says. Relations are those of the spec: Agree 13, Difference 2 (E, AG), OursOnly 1 (T), `Unread { control: "heic-c2pa" }` 16. `heic-in-moov` has `ours ["carrier"]` (J1 compares the whole list; J6 only forbids `c2pa` and `jumbf`).
+- **AC3, red proofs** (each edits the committed record, or `ours`, in memory; the control judges Ok first):
+  - `red_j6_ours_names_a_region_on_an_unread_row`: `heic-purpose-merkle: J6 unread: ours names a "jumbf" region where ExifTool reads none` (and for `"c2pa"`); J1 also.
+  - `red_j6_a_jumd_type_on_an_unread_row`: `heic-purpose-merkle: J6 unread: ExifTool shows a JUMDType, "(c2pa)-0011-0010-800000aa00389b71"` (and J2).
+  - `red_j6_the_control_does_not_read`: all 16 Unread rows fail `<row>: J6 control: section heic-c2pa has class Some("none"), want c2pa`; `heic-c2pa: J2 ExifTool class: first JUMDType None is none, want c2pa`.
+  - `red_j6_a_jumbf_warning_on_an_unread_row`: `heic-in-meta: J6 unread: ExifTool shows a JUMBF warning, "Truncated JPEG 2000 box", so it read the box`.
+  - `red_j7_exiftool_reads_an_ours_only_row`: `heic-gap-before-jumb: J7 ours only: ExifTool shows a JUMDType, "(c2pa)-0011-0010-800000aa00389b71"` (and J2).
+  - `red_j7_ours_names_nothing`: `heic-gap-before-jumb: J7 ours only: want ours[0] jumbf, have None` (and J1).
+  - `red_j5_the_heic_container_warning`: `heic-c2pa: J5 container warning: "Truncated 'meta' data (missing 1 bytes)", so ExifTool did not read the file as built`.
+  - J6's control part is `judge_control` (it needs the whole record); `judge_record` and the J6 red tests call it. `judge`'s signature is unchanged. J5's "class none needs a JUMBF warning" is skipped for `Unread` and `OursOnly` rows.
+- **AC4:** `audit_heic` `c2pa_box_is_one_jumbf_finding_and_the_file_stays_clean`: A has one finding (category `jumbf`, region `c2pa`, segment = the index of the `uuid` box), `clean: true`, `failed_blocks` 0; B one finding, region `jumbf`; AC no finding and clean; F one `carrier` finding, not clean, `failed_blocks` 1.
+- **AC5:** the `heic_boxes` model (`fuzz/shared/heic_box_invariants.rs`) types the rule again from the bytes (`C2PA_BMFF_USER_TYPE`, `c2pa_jumbf_start`; top level only; it never calls the reader for it) and compares each region's offset, bytes and pointer (kind 4, as the `XmpBox` arm does). `audit_invariants::derive_heic` maps `HeicRegion::Jumbf` with `model_is_c2pa`. A new `the_heic_box_fuzz_model_agrees_on_every_heic_fixture` runs `check` and `compare_with` over the 32 fixtures (18 located boxes). **Mutant** (a scratch edit of `fuzz/shared/heic_box_invariants.rs`, since restored byte for byte from a copy): dropping the `!= b"manifest"` return from `c2pa_jumbf_start` gives
+  - `heic_item_model_agrees_and_its_faults_are_caught`: `c2pa-merkle: 0 regions, the model has 1`;
+  - `heic_harness_holds_on_every_seed_prefix_and_flip`: `0 regions, the model has 1`.
+- **AC6:** `c2pa-manifest`, `c2pa-other`, `c2pa-merkle` are in `fuzz/seeds/heic_boxes` and as `heic-c2pa-manifest`, `heic-c2pa-other`, `heic-c2pa-merkle` in `fuzz/seeds/audit`. They come from `examples/fuzz_seeds.rs` (it now calls `c2pa_shapes::heic_seeds()`); running it again rewrote every other seed identically (`git status` showed only the six new files). `c2pa_audit_seeds_are_the_spec_059_fixtures` is extended to 10 seeds with their region names (`c2pa`; `jumbf`; none). Records: three new `tests/oracle-fixtures/exiftool/heic-seed-c2pa-*.txt` files (additions); the inventory and budget records did not change.
+- **AC7:** see Gates.
+
+**Pins that moved, by additions only** (all seed counts; no other test moved): `tests/fuzz_layout.rs` (`HEIC_SEEDS` 225 to 228 with the three names; the builder test; `audit_harness_holds_on_every_seed_and_degenerate_inputs` 473 to 476; `preview_guards_hold_on_every_seed_and_degenerate_inputs` 571 to 574; `tiff_harness_entry_budget_invariants_hold_on_every_seed` 509 to 512), `tests/audit_model.rs` and `tests/policy_preview.rs` (225 to 228), `tests/heic_oracle.rs` (225 to 228 seeds). The first run of `fuzz_layout` showed the three fuzz_layout counts; the other three I found by `grep 225` and the full run confirmed.
+
+**Full suite:** `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: 62 binaries, 2318 passed, 0 failed, 34 ignored, 0 `SKIP` (the design's 2304 plus 14 new tests: 8 in `c2pa_oracle`, 5 in `heic_metadata`, 1 in `audit_heic`). `heic_metadata`, `heic_oracle`, `c2pa_oracle`, `fuzz_layout`, `audit_heic`, `audit_model` and `policy_preview` were run again after the last formatting and clippy edits: all green.
+
+**Rules I decided where the spec is silent** (measured against ExifTool 13.55, run only, under an alarm, no `-m`; files in `/private/tmp/claude-501/spec069-build/m/` built from `sips-bare.heic` + one appended box; command `exiftool -a -G1 -s -u -JUMBF:JUMDType -Warning`). None of them makes us read less than ExifTool:
+  1. An empty purpose (`\0` right after version/flags; the box is not located): ExifTool prints nothing (`empty-purpose.heic`).
+  2. Version/flags `FF FF FF FF` (located; the bytes are not checked): ExifTool prints `(c2pa)` and `(c2ma)` (`vf-ff.heic`).
+  3. Offset `FF FF FF FF FF FF FF FF` (located; not checked): `(c2pa)`, `(c2ma)` (`offset-ff.heic`).
+  4. The C2PA `uuid` inside `moov/trak` (not located): nothing (`in-trak.heic`).
+  5. An empty-purpose box, then a good box: one `(c2pa)`, `(c2ma)` pair (`empty-then-ok.heic`); ours locates only the second.
+  Cases 1, 2 and 4 are asserted in `c2pa_payload_rule_each_check` and `c2pa_uuid_not_top_level_is_not_located`; they are not fixtures.
+
+**Gates** (all run on the final tree): `just lint` (fmt, `rustfmt --check fuzz/shared/*.rs`, clippy `-D warnings`), `just lint-fuzz`, `just deny`, `just deny-fuzz`, `just doc`, `cargo rustc --lib -- -F unsafe_code`, `just validate`, `just fuzz-smoke heic_boxes` (43,587 runs in 61 s, no crash) and `just fuzz-smoke audit` (121,239 runs in 61 s, no crash). `fuzz/Cargo.lock` and `decisions/INDEX.md` are unmodified. The payload function `c2pa_jumbf` in `src/heic/walk.rs` uses only `get` and checked arithmetic.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The harness does not give this sub-agent a token count; the orchestrator records it.
+- **Estimated USD:** null
+- **Duration (minutes):** about 130 (an estimate; most of it the 12-minute full suite and four test-binary runs of 2 to 3 minutes).
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none. The DEC-026 amendment (2026-12-18, SPEC-069) and the DEC-006 `**HEIC:**` bullet are the design's, written into the existing records, both marked proposed, accepted on merge.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `fuzz_layout`'s `heic_boxes_seeds_are_the_builders_byte_for_byte` does not compare the three `c2pa-*` seeds with a builder (it only checks `built.len() + 3 == HEIC_SEEDS.len()`); `c2pa_audit_seeds_are_the_spec_059_fixtures` compares them byte for byte with `c2pa_shapes`, and `fuzz_layout` already compares every `audit/heic-*` copy with its `heic_boxes` seed.
+  - `tests/c2pa_oracle.rs` now includes `fuzz/shared/heic_box_invariants.rs` too (with a file-level `#![allow(dead_code)]`) for the new fixture test; this is beyond the spec's text.
+  - `examples/fuzz_seeds.rs` includes `c2pa_shapes` (and its four support modules) to write the seeds.
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Three things. Which test would fail for the AC5 mutant was not named; it is in `fuzz_layout`, not `c2pa_oracle`. J6's control part needs the whole record, so `judge(row, ours, got)` could not hold it; I added `judge_control`. And the seed-count pins were listed only by example (`80b932a0`); six files held a 225.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Clippy's `type_complexity` and the `dead_code` of an `include!`d model apply to new test code; `just lint` is not part of the red commit's gate.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run `grep -rn 225 tests/` and the fuzz_layout binary right after writing the seeds, instead of waiting for the full suite; and run `just lint` before the first green commit.
