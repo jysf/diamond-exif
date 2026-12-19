@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-19
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-070
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: spec/heic-udta
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-19         # YYYY-MM-DD
+  notes: "The build ran as a subagent of the orchestrator session, which records tokens_total and duration from its own harness; this agent had no token counter."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -270,38 +270,165 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/heic-udta`; no PR (the architect opens it).
+- **Completed at:** 2026-12-19
+- **All acceptance criteria met?** Yes, AC1 to AC7. One deviation in a red test's
+  example string (below); nothing else.
+- **For `verify`:** not applicable.
+
+**Commits** (all pushed to `spec/heic-udta`):
+
+1. `53b287a3`, red: the 40-row table, judge and red tests
+   (`tests/support/heic_udta_shapes.rs`, `tests/heic_udta_oracle.rs`), the
+   model accessor `counted` (no rule yet), the `"a top-level udta"` case moved out
+   of `heic_metadata.rs`. No record file, no seeds.
+2. `ebb6d612`, library: `Ctx::TopUdta`, the two `dispatch` arms,
+   `count_top_udta_child`, `pop`, rustdoc (`walk.rs`, `heic/mod.rs`,
+   `heic/metadata.rs`, `error.rs`), and the reworded comment in
+   `c2pa_uuid_not_top_level_is_not_located`.
+3. `44c2dc18`, green: the record, the `record_heic_udta` section, the fuzz model
+   rule, the two seeds and their audit copies, the seed pins, DEC-026 amendment,
+   CHANGELOG, README.
+4. The handback commit (this file, the cycle advance).
+
+**Red run (commit 1, `cargo test --test heic_udta_oracle`):** 16 passed,
+17 failed. Failed: the 8 `red_*` tests (record missing), `heic_udta_records_replay`,
+`committed_records_match_live`, `heic_udta_oracle_live` (live: every row's ours
+side was `[]`: `heic-udta-xyz: U2 agree: the ours side moved: ours [], the row has
+["©xyz"]`, and the same for 25 more rows; Z, AA: `U4 issue: ours has [], the row
+names ["BadBoxSize"]` / `["Truncated"]`),
+`top_level_udta_children_are_counted_at_their_offsets` (`A heic-udta-xyz: the
+counted types: left [] right [©xyz]`), `top_level_udta_audit_findings`
+(`findings().len()` 0, want 1), `a_counted_child_is_in_the_box_list_under_its_udta`,
+`a_bad_child_ends_the_udta_and_the_walk_goes_on`,
+`the_heic_box_fuzz_model_agrees_on_every_udta_fixture` (the model counted
+nothing) and `the_udta_seeds_are_fixtures_a_and_v` (seed missing).
+`heic_metadata` stayed green (the moved case only left its list).
+
+### Evidence per AC
+
+- **AC1 (reader):** `top_level_udta_children_are_counted_at_their_offsets` checks
+  all 40 rows: counted types in order, each `offset` equal to the one the builder
+  computed from how the fixture was built, `unread_boxes()` equal to the list's
+  length, the non-`UnreadMetadataBox` issue (Z `BadBoxSize`, AA and AC
+  `Truncated`), and no block or region located (K, L, M included; the two
+  controls AM and AN locate exactly one block and one region, by SPEC-067's
+  rule). `a_bad_child_ends_the_udta_and_the_walk_goes_on` appends a `free` box
+  after Z's and AA's `udta` and finds it at depth 0; AC's box list ends at `mdat`
+  (the `udta` past the file is not recorded, as any top-level box). The base file
+  has no issue and counts nothing (asserted).
+- **AC2 (oracle):** record header is the spec's command and
+  `# exiftool-version: 13.55`; 40 sections. Every section matches the table's
+  ExifTool column (all 40, no row differs; the replay judge, the live judge with
+  `DIAMOND_EXIF_REQUIRE_ORACLE=1` and `committed_records_match_live` all pass).
+  Warnings: Z `Invalid atom size`, AA `Truncated '\\xa9xyz' data (missing 188 bytes)`,
+  AC `Truncated 'udta' data (missing 471 bytes)`; decoded lines only in AM and AN.
+- **Record diff (`just oracle-record`, once, ExifTool 13.55, under an alarm):**
+  `git status` shows only new files: `tests/oracle-fixtures/exiftool-heic-udta/records.txt`,
+  `tests/oracle-fixtures/exiftool/heic-seed-udta-xyz.txt` and
+  `heic-seed-udta-mak-uuid-too.txt` (the two seeds' 22-selector records, all `-`).
+  No existing record changed.
+- **AC3 (red-proofs), each names the fixture and the check:**
+  - U1: `heic-udta-xyz: U1 names: cannot map the [FLIR] name "Unknown_0x00001"`
+  - U2 (ExifTool side): `heic-udta-xyz: U2 agree: the ExifTool side moved: ExifTool prints [], the row has ["©xyz"]`
+  - U2 (ours side): `heic-udta-mak-uuid-too: U2 agree: the ours side moved: ours ["©mak", "©too", "©mak"], the row has ["©mak", "©too"]`
+  - U2 (closed): `heic-udta-empty-abcd-then-mak: U2 difference D1 closed: both sides are ["©mak"], a Difference row must still differ`
+  - U3 (decoded): `heic-udta-rmkn: U3 decoded: a line that is neither [FLIR] nor a Warning, "[IFD0] Make : X"`
+  - U3 (blind): `heic-udta-control-moov-rmkn: U3 blind control: no line in [IFD0], [GPS], [Composite] or [XMP-*], ...`
+  - U4 (dropped): `heic-udta-overrun: U4 warning: ExifTool's warnings [] but ours has other issues ["Truncated"]`
+  - U4 (added): `heic-udta-xyz: U4 warning: ExifTool's warnings ["Truncated 'udta' data (missing 1 bytes)"] but ours has other issues []`
+  Each test first judges the unedited section Ok (control).
+- **AC4 (audit):** `top_level_udta_audit_findings`: A one `gps` finding, segment
+  the `©xyz` box's index (offset checked), status `unreadable`, not clean,
+  `failed_blocks` 1; V `[camera_model, software]`, 2; S, P, Q no finding, `ok`,
+  clean; H, K, I one `other_segment` finding each (`unreadable`, 1).
+- **AC5 (fuzz model):** rule 2 typed again in `heic_box_invariants` (`Ctx::TopUdta`;
+  counted unless type `uuid` or payload empty). The test also compares the model's
+  `(type, offset)` list with the row's. Mutant (scratch edit of the file, restored
+  byte for byte): dropping `&& !payload.is_empty()` from the model gave
+  `the_heic_box_fuzz_model_agrees_on_every_udta_fixture ... FAILED`, panic `extraction
+  issues differ (join true): library [], model ["UnreadMetadataBox { box_type:
+  [169, 120, 121, 122], offset: 541 }"]` (row U, `©xyz` of size 8). The check
+  `compare_with` and `check` also pass on all 40 rows with the rule in place.
+- **AC6 (seeds):** `udta-xyz` and `udta-mak-uuid-too` in `fuzz/seeds/heic_boxes`
+  (571 and 602 bytes) and `heic-` copies in `fuzz/seeds/audit`, written by
+  `examples/fuzz_seeds.rs`; regenerating changed nothing else.
+  `the_udta_seeds_are_fixtures_a_and_v` checks all four byte for byte.
+  Inventory and budget records need no change: they skip the `heic-` names.
+- **AC7 (gates):** `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: 62
+  binaries plus doctests, 2351 passed, 0 failed, 0 `SKIP` (35 ignored, as
+  before). `just lint` and `just lint-fuzz` clean; `cargo rustc --lib -- -F
+  unsafe_code` clean; `just validate` ok; `just fuzz-smoke heic_boxes` (42342 runs,
+  60 s) and `just fuzz-smoke audit` (127709 runs, 60 s) exit 0.
+  `decisions/INDEX.md` and `fuzz/Cargo.lock` untouched.
+
+### Tests that moved
+
+- `heic_metadata.rs::zero_dates_empty_moov_and_unread_places_are_not_counted`,
+  case `"a top-level udta"`: removed (step 1), as the handoff says.
+- Comment in `c2pa_uuid_not_top_level_is_not_located` reworded; assertion unchanged.
+- Seed pins (step 5), by additions: `audit_model.rs`, `policy_preview.rs`,
+  `fuzz_layout.rs` (three counts and the sorted `HEIC_SEEDS`, 228 to 230, and the
+  builder count), `heic_oracle.rs` (seed count 228 to 230, and
+  `seeds_and_sips_files_have_no_unread_boxes`, which now expects 1 and 2 counted
+  boxes for the two `udta-` seeds as it does for the `outside-` ones),
+  `audit_heic_oracle.rs` (one `LOCATES_MORE` pin, `heic-seed-udta-xyz`, with the
+  `heic-toplevel-xyz` wording).
+- No other test moved. The first full run also failed `lossless_decode::
+  every_lossy_decode_is_marked`, because my new shapes file used
+  `String::from_utf8_lossy`; fixed in my file (not a pin, not a moved test).
+
+### Rules I decided where the spec is silent (with measurements)
+
+None makes us count less than ExifTool prints beyond D1. Each was run against
+the record:
+
+1. **U1, an `x` not followed by two hex digits is itself.** The spec's `x40xyz`
+   is `@xyz`: the second `x` is followed by `yz`. Measured: `heic-udta-at-xyz`
+   prints `Unknown_x40xyz`, which maps to `@xyz` only under this reading. Also,
+   `UserData_` names take the three bytes as they are.
+2. **The trailing space of an empty value is dropped from the record.** ExifTool
+   prints `Unknown_abcd                    : ` (rows O, AE, AF); the record
+   and the judge's lines are trimmed at the end (`trim_end`), so the file has no
+   trailing whitespace. The three lines are otherwise verbatim.
+3. **Controls AM and AN locate exactly one Exif block and one XMP region**
+   respectively (SPEC-067's `moov/udta/RMKN` and `XMP_` rule), measured on the
+   reader; the test pins it so a control cannot silently stop reading.
+4. **U4's "named issue" is the issue's variant name** (`BadBoxSize`, `Truncated`),
+   exactly one per row, so a row cannot hide a second one.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The build ran as a subagent; its harness reports no
+  token count to the agent. The orchestrator records it.
+- **Estimated USD:** null
+- **Duration (minutes):** not measured by the agent; the orchestrator records it.
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none. The DEC-026 amendment is proposed, accepted on
+  merge.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The spec's U1 red test replaces `UserData_xyz` with `Unknown_0x0001`. Under
+    U1 as written, that name maps: `0`, `x00` (a NUL), `0`, `1` are four bytes
+    (`the_name_of_a_type` pins it). The red test uses `Unknown_0x00001` (five
+    bytes), which is unmappable. U1 itself is unchanged.
+  - The record's three empty-value lines have no trailing space (rule 2 above).
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — U1's `x` rule for a name such as `x40xyz`, and its red example
+   `Unknown_0x0001`, which U1 maps. The scratch builder made the rows' bytes exact.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — `tests/lossless_decode.rs` forbids an unmarked `from_utf8_lossy` in test
+   support files; and `heic_oracle.rs::seeds_and_sips_files_have_no_unread_boxes`
+   pins that a non-`outside-` seed counts nothing, so a new counted seed needs a
+   case there. Neither was in "Expected to move".
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Update the seed pins before the first full run, and run the full suite once
+   at the end instead of twice.
