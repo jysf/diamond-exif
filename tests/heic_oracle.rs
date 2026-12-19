@@ -22,6 +22,8 @@ mod oracle_heic;
 mod oracle_png;
 #[path = "support/oracle_tiff.rs"]
 mod oracle_tiff;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 
@@ -66,7 +68,7 @@ fn read_record(name: &str) -> tools::Record {
 /// exactly its `READ_FAILS` row). Every replay in this file loads through it.
 fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
     let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
-    oracle::check_read(name, &rec, oracle::family_of_record(name))?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
     Ok(rec)
 }
 
@@ -74,7 +76,7 @@ fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
 /// `path` (the input of the live reading of record `name`), apply
 /// `oracle::check_read`'s rule to it, and require it to equal the record's.
 fn live_check(name: &str, path: &std::path::Path) -> Result<(), String> {
-    oracle::check_live_read(
+    read_check::check_live_read(
         name,
         path,
         &read_record(name),
@@ -2239,7 +2241,7 @@ fn red_live_plain_text_under_the_family_type() {
     let mut rec = read_record("heic-exif-basic");
     rec.filetype = Some("txt".to_string());
     rec.error = Some("-".to_string());
-    let got = oracle::check_live_read("heic-exif-basic", &path, &rec, oracle::Family::Heic);
+    let got = read_check::check_live_read("heic-exif-basic", &path, &rec, oracle::Family::Heic);
     let _ = std::fs::remove_file(&path);
     let err = got.expect_err("plain text under the family type must fail the live check");
     assert!(err.contains("check_read") && err.contains("txt"), "{err}");

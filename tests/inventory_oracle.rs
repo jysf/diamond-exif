@@ -1193,6 +1193,10 @@ fn existing_oracle_records_are_byte_identical_to_the_committed_set() {
     let dir = root().join("tests/oracle-fixtures/exiftool");
     for (name, hash) in EXISTING_RECORDS {
         let bytes = std::fs::read(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // SPEC-071 added `# filetype:` and `# error:` to every `-T` record; the
+        // hash is of the record without them.
+        let text = std::str::from_utf8(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let bytes = tools::without_evidence(text).into_bytes();
         assert_eq!(fnv1a_64(&bytes), hash, "{name}: the record changed");
     }
     // And there is nothing else in the directory: the inventory records live in

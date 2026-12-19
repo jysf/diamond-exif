@@ -2631,7 +2631,7 @@ pub fn read_succeeded(filetype: &str, error: &str, family: Family) -> bool {
 /// the record `name` is in [`READ_FAILS`] and they equal its row exactly. The
 /// messages start `check_read:` and name the record, its `filetype` and its
 /// `error`.
-fn check_evidence(
+pub fn check_evidence(
     name: &str,
     filetype: Option<&str>,
     error: Option<&str>,
@@ -2657,38 +2657,4 @@ fn check_evidence(
             family.ext()
         )),
     }
-}
-
-/// The replay check: the record `rec` named `name` is read-succeeded as
-/// `family`, or is exactly its `READ_FAILS` row. A record that ExifTool was not
-/// run on (`# outcome:`) has no reading to check.
-pub fn check_read(name: &str, rec: &crate::tools::Record, family: Family) -> Result<(), String> {
-    if rec.outcome.is_some() {
-        return Ok(());
-    }
-    check_evidence(name, rec.filetype.as_deref(), rec.error.as_deref(), family)
-}
-
-/// The live check: run `exiftool -T -FileTypeExtension -Error` on `path`,
-/// require the same of it as [`check_read`], and require the live evidence to
-/// equal the record's.
-pub fn check_live_read(
-    name: &str,
-    path: &std::path::Path,
-    rec: &crate::tools::Record,
-    family: Family,
-) -> Result<(), String> {
-    let (filetype, error) = crate::tools::exiftool_evidence(path)
-        .map_err(|e| format!("check_read: {name}: the evidence run failed: {e}"))?;
-    check_evidence(name, Some(&filetype), Some(&error), family)?;
-    if rec.filetype.as_deref() != Some(filetype.as_str())
-        || rec.error.as_deref() != Some(error.as_str())
-    {
-        return Err(format!(
-            "check_read: {name}: the committed record is stale (run `just oracle-record`): live \
-             filetype {filetype:?}, error {error:?}; recorded filetype {:?}, error {:?}",
-            rec.filetype, rec.error
-        ));
-    }
-    Ok(())
 }

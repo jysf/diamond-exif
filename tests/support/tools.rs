@@ -490,6 +490,13 @@ pub fn with_evidence(text: &str, filetype: &str, error: &str) -> String {
     set_header_line(&text, "filetype", Some(filetype))
 }
 
+/// A record's text without the two SPEC-071 evidence lines. The tests that pin
+/// whole records by hash use it, so the hash proves nothing but those two lines
+/// has changed since it was taken.
+pub fn without_evidence(text: &str) -> String {
+    set_header_line(&set_header_line(text, "filetype", None), "error", None)
+}
+
 /// Parse one `-T -n -s3` output line into one entry per selector. Pure: the
 /// same code reads live output and committed records. Splits on tabs, requires
 /// exactly one field per selector, maps `-` to `None`. Never sees an exit
