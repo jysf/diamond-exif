@@ -1631,7 +1631,12 @@ fn red_live_plain_text_under_the_family_type() {
         b"just some plain text, not a WebP file\n",
     )
     .expect("temp file");
-    let got = live_check("webp-exif-basic", &path);
+    // The record's evidence is set to what the live run will print, so the
+    // equality half cannot trip: only the read-succeeded rule can fail this.
+    let mut rec = read_record("webp-exif-basic");
+    rec.filetype = Some("txt".to_string());
+    rec.error = Some("-".to_string());
+    let got = oracle::check_live_read("webp-exif-basic", &path, &rec, oracle::Family::Webp);
     let _ = std::fs::remove_file(&path);
     let err = got.expect_err("plain text under the family type must fail the live check");
     assert!(err.contains("check_read") && err.contains("txt"), "{err}");
@@ -1670,7 +1675,10 @@ fn red_live_random_bytes_read_as_an_error() {
         })
         .collect();
     let path = tools::temp_file_with_ext("spec071-random", "webp", &bytes).expect("temp file");
-    let got = live_check("webp-exif-basic", &path);
+    let mut rec = read_record("webp-exif-basic");
+    rec.filetype = Some("-".to_string());
+    rec.error = Some("File format error".to_string());
+    let got = oracle::check_live_read("webp-exif-basic", &path, &rec, oracle::Family::Webp);
     let _ = std::fs::remove_file(&path);
     let err = got.expect_err("random bytes must fail the live check");
     assert!(

@@ -22,6 +22,12 @@
 //! (the 20 Exif selectors). Like the JPEG records they carry `# stderr:` lines,
 //! restricted to ExifTool's `Warning:`/`Error:` lines.
 //!
+//! SPEC-071: every `-T` record of the five families (TIFF, JPEG, PNG, WebP,
+//! HEIC) also carries `# filetype:` and `# error:`, ExifTool's
+//! `FileTypeExtension` and `Error` for the same file, from one extra run of
+//! `exiftool -T -FileTypeExtension -Error <file>`. The parity judges use them to
+//! prove ExifTool read the file (`oracle::check_read`).
+//!
 //! SPEC-013 adds the inventory records, one per corpus, in
 //! `tests/oracle-fixtures/exiftool-inventory/`: `exiftool -a -u -G1 -H -s` over
 //! every input of the hand-built fixtures, the DEC-008 one-entry TIFFs and the
@@ -104,6 +110,13 @@ mod webp_shapes;
 use std::fs;
 use std::path::PathBuf;
 
+/// SPEC-071: ExifTool's `FileTypeExtension` and `Error` for the file just read,
+/// from one extra run on the same path (so the `# filetype:` and `# error:`
+/// lines of a `-T` record describe the file its values came from).
+fn evidence(path: &std::path::Path) -> (String, String) {
+    tools::exiftool_evidence(path).unwrap_or_else(|e| panic!("{}: evidence: {e}", path.display()))
+}
+
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let out_dir = root.join("tests/oracle-fixtures/exiftool");
@@ -123,8 +136,10 @@ fn main() {
         let path = tools::temp_file_for(name, &bytes).expect("write temp fixture");
         let names = oracle::names(oracle::SELECTORS);
         let stdout = tools::run_exiftool_raw(&path, &names).expect("run exiftool");
+        let (filetype, error) = evidence(&path);
         let _ = fs::remove_file(&path);
         let text = tools::record_text(&names, &version, &format!("fixture {name}"), &stdout);
+        let text = tools::with_evidence(&text, &filetype, &error);
         fs::write(out_dir.join(format!("{name}.txt")), text).expect("write record");
         written += 1;
     }
@@ -149,7 +164,9 @@ fn main() {
             tools::record_text_not_run(&names, &version, &source, &oracle::not_run_outcome(d))
         } else {
             let stdout = tools::run_exiftool_raw(&path, &names).expect("run exiftool");
-            tools::record_text(&names, &version, &source, &stdout)
+            let (filetype, error) = evidence(&path);
+            let text = tools::record_text(&names, &version, &source, &stdout);
+            tools::with_evidence(&text, &filetype, &error)
         };
         fs::write(out_dir.join(format!("{name}.txt")), text).expect("write record");
         written += 1;
@@ -166,10 +183,12 @@ fn main() {
         } else {
             let path = tools::temp_file_with_ext(&name, "jpg", &bytes).expect("write temp fixture");
             let run = tools::run_exiftool_full(&path, &names);
+            let (filetype, error) = evidence(&path);
             let _ = fs::remove_file(&path);
             let (stdout, stderr) = run.expect("run exiftool");
             let warnings = tools::warning_lines(&stderr, &path);
-            tools::record_text_jpeg(&names, &version, &source, &warnings, &stdout)
+            let text = tools::record_text_jpeg(&names, &version, &source, &warnings, &stdout);
+            tools::with_evidence(&text, &filetype, &error)
         };
         fs::write(out_dir.join(format!("{name}.txt")), text).expect("write record");
         jpeg_written += 1;
@@ -200,8 +219,10 @@ fn main() {
         } else {
             // The seed is read from the committed file itself, not a copy.
             let (stdout, stderr) = tools::run_exiftool_full(&path, &names).expect("run exiftool");
+            let (filetype, error) = evidence(&path);
             let warnings = tools::warning_lines(&stderr, &path);
-            tools::record_text_jpeg(&names, &version, &source, &warnings, &stdout)
+            let text = tools::record_text_jpeg(&names, &version, &source, &warnings, &stdout);
+            tools::with_evidence(&text, &filetype, &error)
         };
         fs::write(out_dir.join(format!("{record}.txt")), text).expect("write record");
         jpeg_written += 1;
@@ -239,6 +260,7 @@ fn main() {
     let path = tools::temp_file_for("hostile-subifds-overlap", &bytes).expect("write temp file");
     let names = oracle::names(oracle::SEED_SELECTORS);
     let run = tools::run_exiftool_full(&path, &names);
+    let (filetype, error) = evidence(&path);
     let _ = fs::remove_file(&path);
     let (stdout, stderr) = run.expect("run exiftool");
     let warnings = tools::warning_lines(&stderr, &path);
@@ -249,6 +271,7 @@ fn main() {
         &warnings,
         &stdout,
     );
+    let text = tools::with_evidence(&text, &filetype, &error);
     fs::write(root.join(hostile::RECORD), text).expect("write hostile record");
     println!("oracle-record: wrote the hostile-subifds-overlap record");
 
@@ -403,10 +426,12 @@ fn record_png(root: &std::path::Path, out_dir: &std::path::Path, version: &str) 
         } else {
             let path = tools::temp_file_with_ext(&name, "png", &bytes).expect("write temp fixture");
             let run = tools::run_exiftool_full(&path, &names);
+            let (filetype, error) = evidence(&path);
             let _ = fs::remove_file(&path);
             let (stdout, stderr) = run.expect("run exiftool");
             let warnings = oracle::png_warning_lines(tools::warning_lines(&stderr, &path));
-            tools::record_text_jpeg(&names, version, &source, &warnings, &stdout)
+            let text = tools::record_text_jpeg(&names, version, &source, &warnings, &stdout);
+            tools::with_evidence(&text, &filetype, &error)
         };
         fs::write(out_dir.join(format!("{name}.txt")), text).expect("write record");
         written += 1;
@@ -432,8 +457,10 @@ fn record_png(root: &std::path::Path, out_dir: &std::path::Path, version: &str) 
         } else {
             // The seed is read from the committed file itself, not a copy.
             let (stdout, stderr) = tools::run_exiftool_full(&path, &names).expect("run exiftool");
+            let (filetype, error) = evidence(&path);
             let warnings = oracle::png_warning_lines(tools::warning_lines(&stderr, &path));
-            tools::record_text_jpeg(&names, version, &source, &warnings, &stdout)
+            let text = tools::record_text_jpeg(&names, version, &source, &warnings, &stdout);
+            tools::with_evidence(&text, &filetype, &error)
         };
         fs::write(out_dir.join(format!("{record}.txt")), text).expect("write record");
         written += 1;
@@ -513,10 +540,12 @@ fn record_webp(root: &std::path::Path, out_dir: &std::path::Path, version: &str)
         let source = format!("fixture {name}");
         let path = tools::temp_file_with_ext(&name, "webp", &bytes).expect("write temp fixture");
         let run = tools::run_exiftool_full(&path, &names);
+        let (filetype, error) = evidence(&path);
         let _ = fs::remove_file(&path);
         let (stdout, stderr) = run.expect("run exiftool");
         let warnings = oracle::webp_warning_lines(tools::warning_lines(&stderr, &path));
         let text = tools::record_text_jpeg(&names, version, &source, &warnings, &stdout);
+        let text = tools::with_evidence(&text, &filetype, &error);
         fs::write(out_dir.join(format!("{name}.txt")), text).expect("write record");
         written += 1;
     }
@@ -540,10 +569,12 @@ fn record_webp(root: &std::path::Path, out_dir: &std::path::Path, version: &str)
         let bytes = fs::read(&path).expect("read seed");
         let tmp = tools::temp_file_with_ext(&record, "webp", &bytes).expect("write temp seed");
         let run = tools::run_exiftool_full(&tmp, &names);
+        let (filetype, error) = evidence(&tmp);
         let _ = fs::remove_file(&tmp);
         let (stdout, stderr) = run.expect("run exiftool");
         let warnings = oracle::webp_warning_lines(tools::warning_lines(&stderr, &tmp));
         let text = tools::record_text_jpeg(&names, version, &source, &warnings, &stdout);
+        let text = tools::with_evidence(&text, &filetype, &error);
         fs::write(out_dir.join(format!("{record}.txt")), text).expect("write record");
         written += 1;
     }
@@ -602,10 +633,12 @@ fn record_heic(root: &std::path::Path, out_dir: &std::path::Path, version: &str)
         let source = format!("fixture {name}");
         let path = tools::temp_file_with_ext(&name, "heic", &bytes).expect("write temp fixture");
         let run = tools::run_exiftool_full(&path, &names);
+        let (filetype, error) = evidence(&path);
         let _ = fs::remove_file(&path);
         let (stdout, stderr) = run.expect("run exiftool");
         let warnings = oracle::heic_warning_lines(tools::warning_lines(&stderr, &path));
         let text = tools::record_text_jpeg(&names, version, &source, &warnings, &stdout);
+        let text = tools::with_evidence(&text, &filetype, &error);
         fs::write(out_dir.join(format!("{name}.txt")), text).expect("write record");
         written += 1;
     }
@@ -629,10 +662,12 @@ fn record_heic(root: &std::path::Path, out_dir: &std::path::Path, version: &str)
         let bytes = fs::read(&path).expect("read seed");
         let tmp = tools::temp_file_with_ext(&record, "heic", &bytes).expect("write temp seed");
         let run = tools::run_exiftool_full(&tmp, &names);
+        let (filetype, error) = evidence(&tmp);
         let _ = fs::remove_file(&tmp);
         let (stdout, stderr) = run.expect("run exiftool");
         let warnings = oracle::heic_warning_lines(tools::warning_lines(&stderr, &tmp));
         let text = tools::record_text_jpeg(&names, version, &source, &warnings, &stdout);
+        let text = tools::with_evidence(&text, &filetype, &error);
         fs::write(out_dir.join(format!("{record}.txt")), text).expect("write record");
         written += 1;
     }

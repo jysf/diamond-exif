@@ -1,4 +1,6 @@
 # command: exiftool -T -n -s3 -IFD0:ImageWidth -IFD0:ImageHeight -IFD0:Make -IFD0:Model -IFD0:Orientation -IFD0:XResolution -IFD0:Software -IFD0:ModifyDate -IFD0:Artist -IFD0:Copyright -ExifIFD:FNumber -ExifIFD:ISO -ExifIFD:DateTimeOriginal -ExifIFD:ExposureCompensation -ExifIFD:ExposureTime -ExifIFD:ExposureProgram -ExifIFD:FocalLength -ExifIFD:ExifImageWidth -Composite:GPSLatitude -Composite:GPSLongitude -XMP-xmp:CreatorTool -ICC-header:ProfileFileSignature <file>
 # exiftool-version: 13.55
 # source: fixture heic-file-sips-other-ii
+# filetype: heic
+# error: -
 32	32	OtherCam	M2	3	300	sw2	2025:05:05 05:05:05	Other	DD	4	400	2025:05:05 05:05:05	1	0.5	3	9	32	10	20	ct	-

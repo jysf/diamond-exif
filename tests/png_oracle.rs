@@ -1614,7 +1614,12 @@ fn red_live_plain_text_under_the_family_type() {
         b"just some plain text, not a PNG file\n",
     )
     .expect("temp file");
-    let got = live_check("png-exif-basic-le", &path);
+    // The record's evidence is set to what the live run will print, so the
+    // equality half cannot trip: only the read-succeeded rule can fail this.
+    let mut rec = read_record("png-exif-basic-le");
+    rec.filetype = Some("txt".to_string());
+    rec.error = Some("-".to_string());
+    let got = oracle::check_live_read("png-exif-basic-le", &path, &rec, oracle::Family::Png);
     let _ = std::fs::remove_file(&path);
     let err = got.expect_err("plain text under the family type must fail the live check");
     assert!(err.contains("check_read") && err.contains("txt"), "{err}");

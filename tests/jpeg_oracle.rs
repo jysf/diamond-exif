@@ -476,9 +476,21 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
 fn tiff_records_are_byte_identical_to_the_committed_set() {
     for (name, hash) in TIFF_RECORD_HASHES {
         let bytes = std::fs::read(record_path(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(fnv1a_64(&bytes), hash, "{name}: the TIFF record changed");
         // Records are written from a `String`, so a committed record is UTF-8.
         let text = std::str::from_utf8(&bytes).unwrap_or_else(|e| panic!("{name}: not UTF-8: {e}"));
+        // SPEC-071 added two header lines (`# filetype:`, `# error:`) to every
+        // `-T` record; the hash is of the record without them, so it still
+        // proves nothing else in a TIFF record has moved since before SPEC-011.
+        let without_evidence = tools::set_header_line(
+            &tools::set_header_line(text, "filetype", None),
+            "error",
+            None,
+        );
+        assert_eq!(
+            fnv1a_64(without_evidence.as_bytes()),
+            hash,
+            "{name}: the TIFF record changed"
+        );
         assert!(
             !text.contains("# stderr:"),
             "{name}: a TIFF record has stderr lines"
@@ -1747,7 +1759,12 @@ fn red_live_plain_text_under_the_family_type() {
         b"just some plain text, not a JPEG file\n",
     )
     .expect("temp file");
-    let got = live_check("jpeg-exif-basic-le", &path);
+    // The record's evidence is set to what the live run will print, so the
+    // equality half cannot trip: only the read-succeeded rule can fail this.
+    let mut rec = read_record("jpeg-exif-basic-le");
+    rec.filetype = Some("txt".to_string());
+    rec.error = Some("-".to_string());
+    let got = oracle::check_live_read("jpeg-exif-basic-le", &path, &rec, oracle::Family::Jpeg);
     let _ = std::fs::remove_file(&path);
     let err = got.expect_err("plain text under the family type must fail the live check");
     assert!(err.contains("check_read") && err.contains("txt"), "{err}");
