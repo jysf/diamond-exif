@@ -6,19 +6,19 @@
 task:
   id: SPEC-070
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 52
       recorded_at: 2026-12-19
       notes: "Recorded by the orchestrator from the final task notification: subagent_tokens 310,166; duration_ms 3,080,863 (51.3 min, rounded up to 52)."
+    - cycle: verify
+      handoff: HANDOFF-201
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 204126
+      estimated_usd: null
+      duration_minutes: 18
+      recorded_at: 2026-12-19
+      notes: "Recorded by the orchestrator from the final task notification: subagent_tokens 204,126; duration_ms 1,022,173 (17.04 min, rounded up to 18)."
   totals:
-    tokens_total: 310166
+    tokens_total: 514292
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-070: HEIC top-level udta: count each child ExifTool prints
