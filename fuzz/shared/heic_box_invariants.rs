@@ -1501,6 +1501,19 @@ mod heic_box_invariants {
         Ok(compared)
     }
 
+    /// SPEC-070: the box types the model counts as unread, in file order, with
+    /// the offset of each. The model computes them from the bytes alone.
+    pub(super) fn counted(data: &[u8]) -> Vec<([u8; 4], usize)> {
+        model_full(data, false)
+            .2
+            .iter()
+            .filter_map(|o| match o {
+                Out::Unread(ty, at) => Some((*ty, *at)),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn inside(outer: &[u8], inner: &[u8]) -> bool {
         let o = outer.as_ptr() as usize;
         let i = inner.as_ptr() as usize;

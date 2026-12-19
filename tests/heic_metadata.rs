@@ -2240,7 +2240,8 @@ fn zero_dates_empty_moov_and_unread_places_are_not_counted() {
             "a top-level uuid with another UUID",
             h::bare(&[], &[h::uuid(&h::USERTYPE, b"x")]),
         ),
-        ("a top-level udta", h::bare(&[], &[udta(&[qt_gps()])])),
+        // A top-level `udta` is entered and its children counted since SPEC-070:
+        // `tests/heic_udta_oracle.rs` (fixture A) covers it.
         (
             "free-wrapped moov",
             h::bare(&[], &[h::bx(b"free", &moov(&[udta(&[qt_gps()])]))]),
