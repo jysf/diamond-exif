@@ -6,11 +6,12 @@
 //! `exiftool -T -FileTypeExtension -Error`. It is separate from `oracle.rs`
 //! because the mutation probes copy `oracle.rs` into a crate that has no
 //! `tools`. Test support only (`#[path]`-included by the five `-T` parity
-//! judges).
+//! judges; SPEC-076 adds the judges outside part 1 and
+//! [`check_direct_live_read`], for bytes with no record).
 
 #![allow(dead_code)]
 
-use crate::oracle::{check_evidence, Family};
+use crate::oracle::{check_evidence, read_succeeded, Family};
 use crate::tools;
 
 /// The replay check: the record `rec` named `name` is read-succeeded as
@@ -57,6 +58,14 @@ pub fn check_direct_live_read(
     path: &std::path::Path,
     family: Family,
 ) -> Result<(), String> {
-    let _ = (label, path, family);
+    let (filetype, error) = tools::exiftool_evidence(path)
+        .map_err(|e| format!("check_read: {label}: the evidence run failed: {e}"))?;
+    if !read_succeeded(&filetype, &error, family) {
+        return Err(format!(
+            "check_read: {label}: ExifTool did not read these bytes as {:?}: filetype \
+             {filetype:?}, error {error:?} (a direct reading has no READ_FAILS row)",
+            family.ext()
+        ));
+    }
     Ok(())
 }

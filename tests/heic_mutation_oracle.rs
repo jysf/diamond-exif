@@ -104,6 +104,7 @@ fn record_text(name: &str) -> String {
 /// record `name`, after `read_check::check_read`.
 fn theirs_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
     let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad record header"))?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
     tools::parse_fields(&oracle::heic_names(), &rec.stdout).map_err(|e| format!("{name}: {e}"))
 }
 

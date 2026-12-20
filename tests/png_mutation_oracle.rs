@@ -110,6 +110,7 @@ fn record_text(name: &str) -> String {
 /// through it.
 fn theirs_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
     let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad record header"))?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
     tools::parse_fields(&oracle::png_names(), &rec.stdout).map_err(|e| format!("{name}: {e}"))
 }
 
@@ -1005,7 +1006,9 @@ fn red_writer_mutant_output_read() {
     let got = writer_mutants::read_output("spec076", "png", b"plain text, not a PNG file\n");
     let err = got.expect_err("an output read as txt must fail the writer-mutant check");
     assert!(
-        err.starts_with("i3_read:") && err.contains("spec076") && err.contains("txt"),
+        err.starts_with("i3_read:")
+            && err.contains("spec076")
+            && err.to_lowercase().contains("txt"),
         "{err}"
     );
 }

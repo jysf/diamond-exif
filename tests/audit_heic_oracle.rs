@@ -67,6 +67,7 @@ fn record_text(name: &str) -> String {
 /// exactly its `READ_FAILS` row). Every replay in this file loads through it.
 fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
     let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
     Ok(rec)
 }
 
@@ -533,8 +534,17 @@ fn live_presence(c: &Case) -> Option<Presence> {
     }
     let names = field_names(c);
     let path = tools::temp_file_with_ext(&c.name, "heic", &c.bytes).expect("temp file");
+    // SPEC-076: ExifTool's own account of the file it is about to read, and
+    // the committed record's, are both read-succeeded and equal.
+    let read = read_check::check_live_read(
+        &c.record,
+        &path,
+        &read_record(&c.record),
+        oracle::family_of_record(&c.record),
+    );
     let run = tools::run_exiftool_full(&path, &names);
     let _ = std::fs::remove_file(&path);
+    read.unwrap_or_else(|e| panic!("{e}"));
     let (stdout, _) = run.unwrap_or_else(|e| panic!("{}: {e}", c.name));
     let fields = tools::parse_fields(&names, &stdout).unwrap_or_else(|e| panic!("{}: {e}", c.name));
     Some(theirs(c, &fields))

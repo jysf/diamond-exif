@@ -78,8 +78,9 @@ pub fn run(m: &Mutant, live: bool) -> Results {
 /// the type is `ext`'s and ExifTool printed no error, no exemption). `Err`
 /// starts `i3_read:`; the run panics on it.
 pub fn read_output(id: &str, ext: &str, bytes: &[u8]) -> Result<Vec<i3_records::Line>, String> {
-    let (lines, _, _ev) = i3_records::read_bytes(&format!("{id}-out"), ext, bytes)
+    let (lines, _, ev) = i3_records::read_bytes(&format!("{id}-out"), ext, bytes)
         .map_err(|e| format!("{id}: exiftool on the mutant's output: {e}"))?;
+    i3_records::check_direct_read(&format!("{id} output"), ext, &ev)?;
     Ok(lines)
 }
 
@@ -102,6 +103,9 @@ pub fn run_on_record(m: &Mutant, live: bool, record_text: Option<&str>) -> Resul
             .unwrap_or_else(|e| panic!("{}: cannot read {}: {e}", m.id, record_path.display())),
     };
     let record = i3_records::parse_record(&text).unwrap_or_else(|e| panic!("{}: {e}", m.id));
+    // SPEC-076: every read section is read-succeeded (or its pinned row)
+    // before any probe is built.
+    i3_records::check_record_read(&record)?;
     let section = record
         .section(m.policy)
         .unwrap_or_else(|| panic!("{}: no section {}", m.id, m.policy));

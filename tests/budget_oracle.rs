@@ -55,6 +55,7 @@ const RECORD_NAME: &str = "hostile-subifds-overlap";
 /// through it.
 fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
     let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
     Ok(rec)
 }
 
@@ -113,8 +114,16 @@ fn live_hostile_subifds_exiftool_survives_and_we_report_the_budget() {
     let names = oracle::names(oracle::SEED_SELECTORS);
     // `run_tool` kills ExifTool after the tool time limit (5 s by default), so
     // a runaway fails this test instead of hanging it.
+    // SPEC-076: the evidence run is on the same file, before it is removed.
+    let read = read_check::check_live_read(
+        RECORD_NAME,
+        &path,
+        &rec,
+        oracle::family_of_record(RECORD_NAME),
+    );
     let run = tools::run_exiftool_full(&path, &names);
     let _ = std::fs::remove_file(&path);
+    read.unwrap_or_else(|e| panic!("{e}"));
     let (stdout, stderr) = run.expect("ExifTool returned");
     let warnings = tools::warning_lines(&stderr, &path);
     assert_eq!(

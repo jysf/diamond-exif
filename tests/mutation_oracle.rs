@@ -95,6 +95,7 @@ fn record_text(name: &str) -> String {
 /// read-succeeded as TIFF, or exactly its `READ_FAILS` row.
 fn theirs_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
     let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad record header"))?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
     tools::parse_fields(&oracle::names(SELECTORS), &rec.stdout).map_err(|e| format!("{name}: {e}"))
 }
 
@@ -631,8 +632,13 @@ fn corrupting_the_gps_pointer_is_reported_and_isolated() {
         return;
     }
     let path = tools::temp_file_for("mutated-gps-pointer", &mutated).expect("temp file");
+    // SPEC-076: no record covers these bytes, so ExifTool's own account of the
+    // file is checked directly, on the file it is about to read.
+    let read =
+        read_check::check_direct_live_read("mutated-gps-pointer", &path, oracle::Family::Tiff);
     let live = tools::run_exiftool(&path, &oracle::names(SELECTORS));
     let _ = std::fs::remove_file(&path);
+    read.unwrap_or_else(|e| panic!("{test} (live variant): {e}"));
     let live = live.unwrap_or_else(|e| panic!("{test} (live variant): {e}"));
     for (s, v) in SELECTORS.iter().zip(&live) {
         if GPS_SELECTORS.contains(&s.exiftool) {
@@ -798,6 +804,7 @@ fn truncating_into_the_exif_ifd_loses_exactly_what_it_should() {
 /// `read_check::check_read`.
 fn jpeg_theirs_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
     let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad record header"))?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
     tools::parse_fields(&oracle::jpeg_names(), &rec.stdout).map_err(|e| format!("{name}: {e}"))
 }
 
@@ -818,6 +825,7 @@ fn compare_pinned(
 /// ExifTool's fields from a committed record, 20 or 22 wide (Exif part kept).
 fn jpeg_theirs_record_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
     let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad header"))?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
     Ok(rec
         .stdout
         .trim_end_matches('\n')
@@ -1413,8 +1421,12 @@ fn jpeg_byte_mutation_corrupt_ifd_offset_in_app1_payload_is_named() {
     }
     let path =
         tools::temp_file_with_ext("mutated-jpeg-gps-pointer", "jpg", &mutated).expect("temp file");
+    // SPEC-076: checked directly, as for the TIFF mutant above.
+    let read =
+        read_check::check_direct_live_read("mutated-jpeg-gps-pointer", &path, oracle::Family::Jpeg);
     let live = tools::run_exiftool(&path, &oracle::jpeg_names());
     let _ = std::fs::remove_file(&path);
+    read.unwrap_or_else(|e| panic!("{test} (live variant): {e}"));
     let live = live.unwrap_or_else(|e| panic!("{test} (live variant): {e}"));
     for (n, v) in oracle::jpeg_names().iter().zip(&live) {
         if GPS_SELECTORS.contains(n) {
