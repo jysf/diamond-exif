@@ -16,6 +16,7 @@ use std::path::Path;
 use exif_core::audit::Category;
 use exif_core::policy::{StripPolicy, StripSpec};
 
+use crate::listing_read::check_listing;
 use crate::strip_shapes::{model, spec_of, Expect, Shape, K};
 use crate::tools;
 
@@ -143,6 +144,35 @@ pub fn record_text(shape: &Shape, version: &str) -> Result<String, String> {
         }
     }
     Ok(out)
+}
+
+/// The type ExifTool prints for every JPEG strip record (`-n` upper case).
+pub const LISTING_TYPE: &str = "JPG";
+
+/// SPEC-072: ExifTool read the file of `section` (named `label`) as a JPEG.
+pub fn check_section_read(label: &str, lines: &[Line]) -> Result<(), String> {
+    check_listing(
+        label,
+        lines
+            .iter()
+            .map(|l| (l.group.as_str(), l.tag.as_str(), l.value.as_str())),
+        LISTING_TYPE,
+    )
+}
+
+/// SPEC-072: every section of the record `name`, input and outputs alike.
+pub fn check_read_all(name: &str, rec: &Record) -> Result<(), String> {
+    for s in &rec.sections {
+        check_section_read(&format!("{name} section `{}`", s.name), &s.lines)?;
+    }
+    Ok(())
+}
+
+/// [`parse_record`], then [`check_read_all`]: the load every judge goes through.
+pub fn parse_checked(name: &str, text: &str) -> Result<Record, String> {
+    let rec = parse_record(text)?;
+    check_read_all(name, &rec)?;
+    Ok(rec)
 }
 
 pub fn parse_record(text: &str) -> Result<Record, String> {
