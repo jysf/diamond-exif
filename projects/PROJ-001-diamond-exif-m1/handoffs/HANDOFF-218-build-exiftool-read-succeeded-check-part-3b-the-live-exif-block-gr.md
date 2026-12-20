@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-20
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-077
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: spec/exiftool-absence-judges-3b
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-20               # YYYY-MM-DD
+  notes: "tokens_total is null: the orchestrator records it from the transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -170,38 +170,67 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-3b`; no PR opened.
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes
+
+**Commits**
+- `4bbd407e` red: five tests plus the helper stubbed (`check_batch_evidence` returns an empty `BatchCheck`). All five failed: `red_live_batch_source_plain_text` and `red_live_batch_placed_random_bytes` with "the batch check passed a bad reading", `red_live_batch_missing_row` with "a file with no evidence row passed", and the control `live_batch_no_ifd0_source_passes_by_its_row` and `red_live_batch_dng_source_as_tif` (at its control) on `checked` 0 vs 2.
+- `ddbdb430` green: the helper, the wiring and the exactness counts.
+- The final commit adds a clippy type alias, the CHANGELOG entry, this handback and the advance to verify. Its SHA is in the gates line below.
+
+**Helper** (`tests/support/exif_block_records.rs`): `check_live_batch(shape, &[PathBuf])` runs `evidence_run` and then `check_batch_evidence(shape, files, &evidence)`, which uses `live_section`, `expected_type`, `check_reading` and `EXIF_BLOCK_READ_FAILS`. It returns `BatchCheck { checked, by_row }` (files checked, and the sections that passed only through a table row). A file with no row fails with `exif_block_read: <shape> <section>: the evidence run has no row for <file>`. No record, judge, selector or `read_block_text` changed.
+
+**AC1, call sites** (grep `check_live_batch`):
+1. `tests/exif_block_live.rs` `live` worker closure (both grid tests), before `read_block_text`;
+2. `tests/exif_block_policy_live.rs` `run` worker closure (five tests), before `read_block_text`;
+3. `tests/exif_block_policy_live.rs` `policy_judge_is_red_on_a_malformed_emptied_exif_ifd`, before `read_block_text`.
+
+**AC2, exactness:** each grid run asserts `checked == files written` (2926) and `by_row` is exactly `["no-ifd0/be source", "no-ifd0/le source"]`. `run` asserts `checked == files written` (132) and every batch's `by_row` is empty. The malformed test asserts per batch `checked == paths.len()`, `by_row` empty, and 56 in total.
+
+**AC3:** the five tests in `exif_block_live.rs`, green with ExifTool, skip loudly without it and fail under `DIAMOND_EXIF_REQUIRE_ORACLE=1` (via `live_gate`). The dng test also runs a real `dng/le` source as a control (reads as `dng`).
+
+**AC4:** counts unchanged against the pre-change run: 976 shapes, 1952 placed files, 1660 (same) and 1656 (cross) with entries, 968 non-empty cross-order blocks; policy 12 shapes, 120 placed files, 64 with an entry, 120 category checks, 56 emptied, 56 malformed red, 28 and 10 red proofs.
+
+**Red proofs** (one change at a time, reverted by `git checkout`; script `/private/tmp/claude-501/spec077-build/proof.py`):
+
+| Disabled | Failed |
+|---|---|
+| type comparison (`if false && (ft != expected)`) | `red_live_batch_source_plain_text`, `red_live_batch_dng_source_as_tif`, both at "passed a bad reading". `red_live_batch_placed_random_bytes` stays red (it has an `Error`); the missing-row and control tests pass. |
+| missing-row check | only `red_live_batch_missing_row` |
+| per-section type rule (`expected_type` always `tif`) | `red_live_batch_dng_source_as_tif` at its control (the real dng source reads `dng`), and both grid tests |
+| exemption match (`find` never matches) | `live_batch_no_ifd0_source_passes_by_its_row` and both grid tests (the two `no-ifd0` sources) |
+| helper call, grid `live` | both grid tests: `checked` 0 vs 2926 |
+| helper call, policy `run` | all five policy tests: `checked` 0 vs 132 |
+| helper call, malformed copies | `policy_judge_is_red_on_a_malformed_emptied_exif_ifd`: "files checked" 0 vs 8 |
+
+**Timings** (the test binary, ExifTool 13.55): `exif_block_live` 11.9 s before (with the five new tests red) and 22.0 s after; `exif_block_policy_live` 1.05 s before and 1.86 s after.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records it from the transcript.
+- **Estimated USD:** null
+- **Duration (minutes):** about 45
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - the helper is two functions: `check_batch_evidence` (takes the evidence map, so the missing-row test drives it directly) and `check_live_batch` (runs the evidence). A file's section comes from its name.
+  - each run also asserts the number of files checked, so a skipped helper call fails even where the table set is empty (policy).
+  - the STAGE-021 backlog line was left for ship.
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. "Disabling the helper call fails the exactness count" cannot hold for an empty expected set, so I added a files-checked count.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the proof script before the green commit, so the disablements run in one pass.
+
+**Gates:** GATES_PLACEHOLDER

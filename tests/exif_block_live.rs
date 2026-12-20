@@ -51,6 +51,10 @@ use exif_core::reader::ByteOrder;
 use exif_core::write::{exif_block, BlockOptions};
 use sweep::{live_gate, Scratch};
 
+/// One shape's ExifTool reading: its index, the listing text, and the
+/// read-succeeded check (SPEC-077).
+type Read = (usize, Result<String, String>, Result<BatchCheck, String>);
+
 /// One shape: index, name, the files written for it, the omitted entries.
 struct Case {
     n: usize,
@@ -158,54 +162,53 @@ fn live(test: &str, cross: bool) {
     // One ExifTool run per shape (its three files), spread over a few threads:
     // a hostile source must not be able to take the rest of the batch with it.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().min(8));
-    let results: Vec<(usize, Result<String, String>, Result<BatchCheck, String>)> =
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..workers)
-                .map(|w| {
-                    let (cases, dir) = (&cases, &scratch.0);
-                    scope.spawn(move || {
-                        cases
-                            .iter()
-                            .skip(w)
-                            .step_by(workers)
-                            .map(|Case { n, name, files, .. }| {
-                                let paths: Vec<_> =
-                                    files.iter().map(|(name, _)| dir.join(name)).collect();
-                                let Some((last, rest)) = paths.split_last() else {
-                                    return (
-                                        *n,
-                                        Err("no files".to_string()),
-                                        Err("no files".to_string()),
-                                    );
-                                };
-                                // The judge's selectors, and a second `-j -b` run when
-                                // the listing holds an undecoded value (SPEC-050).
-                                // SPEC-077: ExifTool must have read every file as its
-                                // expected type before the listing is judged.
-                                let checked = exif_block_records::check_live_batch(name, &paths);
-                                let r = read_block_text(|selectors| {
-                                    let mut a = selectors.to_vec();
-                                    a.extend(rest.iter().map(|p| p.display().to_string()));
-                                    tools::run_tool_with_limit(
-                                        "exiftool",
-                                        &a,
-                                        last,
-                                        Duration::from_secs(60),
-                                    )
-                                    .map(|o| o.stdout)
-                                    .map_err(|e| format!("{e:?}"))
-                                });
-                                (*n, r, checked)
-                            })
-                            .collect::<Vec<_>>()
-                    })
+    let results: Vec<Read> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|w| {
+                let (cases, dir) = (&cases, &scratch.0);
+                scope.spawn(move || {
+                    cases
+                        .iter()
+                        .skip(w)
+                        .step_by(workers)
+                        .map(|Case { n, name, files, .. }| {
+                            let paths: Vec<_> =
+                                files.iter().map(|(name, _)| dir.join(name)).collect();
+                            let Some((last, rest)) = paths.split_last() else {
+                                return (
+                                    *n,
+                                    Err("no files".to_string()),
+                                    Err("no files".to_string()),
+                                );
+                            };
+                            // The judge's selectors, and a second `-j -b` run when
+                            // the listing holds an undecoded value (SPEC-050).
+                            // SPEC-077: ExifTool must have read every file as its
+                            // expected type before the listing is judged.
+                            let checked = exif_block_records::check_live_batch(name, &paths);
+                            let r = read_block_text(|selectors| {
+                                let mut a = selectors.to_vec();
+                                a.extend(rest.iter().map(|p| p.display().to_string()));
+                                tools::run_tool_with_limit(
+                                    "exiftool",
+                                    &a,
+                                    last,
+                                    Duration::from_secs(60),
+                                )
+                                .map(|o| o.stdout)
+                                .map_err(|e| format!("{e:?}"))
+                            });
+                            (*n, r, checked)
+                        })
+                        .collect::<Vec<_>>()
                 })
-                .collect();
-            handles
-                .into_iter()
-                .flat_map(|h| h.join().expect("worker"))
-                .collect()
-        });
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("worker"))
+            .collect()
+    });
     let mut listed: BTreeMap<String, Vec<Line>> = BTreeMap::new();
     let mut run_failures: Vec<String> = Vec::new();
     // SPEC-077: the files the read-succeeded check covered, and those that

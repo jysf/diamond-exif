@@ -73,6 +73,10 @@ use exif_core::write::{exif_block, BlockOptions, ExifBlock, OmitReason};
 use exif_core::StripPolicy;
 use sweep::{live_gate, Scratch};
 
+/// One shape's ExifTool reading: its index, the listing text, and the
+/// read-succeeded check (SPEC-077).
+type Read = (usize, Result<String, String>, Result<BatchCheck, String>);
+
 /// The eight categories a tag in the Exif, Interop or GPS IFD can have and
 /// ExifTool prints (the shape holds one tag of each).
 const TAG_CATEGORIES: [Category; 8] = [
@@ -274,52 +278,51 @@ fn run(label: &str) -> (Vec<Case>, BTreeMap<String, Vec<Line>>) {
     // One ExifTool run per shape (its source and its ten placed files), on a few
     // threads, each with a time limit.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().min(8));
-    let results: Vec<(usize, Result<String, String>, Result<BatchCheck, String>)> =
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..workers)
-                .map(|w| {
-                    let (files_by_case, dir, cases) = (&files_by_case, &scratch.0, &cases);
-                    scope.spawn(move || {
-                        files_by_case
-                            .iter()
-                            .enumerate()
-                            .skip(w)
-                            .step_by(workers)
-                            .map(|(n, files)| {
-                                let paths: Vec<_> = files.iter().map(|f| dir.join(f)).collect();
-                                let Some((last, rest)) = paths.split_last() else {
-                                    return (
-                                        n,
-                                        Err("no files".to_string()),
-                                        Err("no files".to_string()),
-                                    );
-                                };
-                                // SPEC-077: every file read as its expected type, first.
-                                let checked =
-                                    exif_block_records::check_live_batch(&cases[n].name, &paths);
-                                let r = read_block_text(|selectors| {
-                                    let mut a = selectors.to_vec();
-                                    a.extend(rest.iter().map(|p| p.display().to_string()));
-                                    tools::run_tool_with_limit(
-                                        "exiftool",
-                                        &a,
-                                        last,
-                                        Duration::from_secs(60),
-                                    )
-                                    .map(|o| o.stdout)
-                                    .map_err(|e| format!("{e:?}"))
-                                });
-                                (n, r, checked)
-                            })
-                            .collect::<Vec<_>>()
-                    })
+    let results: Vec<Read> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|w| {
+                let (files_by_case, dir, cases) = (&files_by_case, &scratch.0, &cases);
+                scope.spawn(move || {
+                    files_by_case
+                        .iter()
+                        .enumerate()
+                        .skip(w)
+                        .step_by(workers)
+                        .map(|(n, files)| {
+                            let paths: Vec<_> = files.iter().map(|f| dir.join(f)).collect();
+                            let Some((last, rest)) = paths.split_last() else {
+                                return (
+                                    n,
+                                    Err("no files".to_string()),
+                                    Err("no files".to_string()),
+                                );
+                            };
+                            // SPEC-077: every file read as its expected type, first.
+                            let checked =
+                                exif_block_records::check_live_batch(&cases[n].name, &paths);
+                            let r = read_block_text(|selectors| {
+                                let mut a = selectors.to_vec();
+                                a.extend(rest.iter().map(|p| p.display().to_string()));
+                                tools::run_tool_with_limit(
+                                    "exiftool",
+                                    &a,
+                                    last,
+                                    Duration::from_secs(60),
+                                )
+                                .map(|o| o.stdout)
+                                .map_err(|e| format!("{e:?}"))
+                            });
+                            (n, r, checked)
+                        })
+                        .collect::<Vec<_>>()
                 })
-                .collect();
-            handles
-                .into_iter()
-                .flat_map(|h| h.join().expect("worker"))
-                .collect()
-        });
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("worker"))
+            .collect()
+    });
     let mut listed: BTreeMap<String, Vec<Line>> = BTreeMap::new();
     let mut read_checked = 0usize;
     for (n, r, checked) in results {
