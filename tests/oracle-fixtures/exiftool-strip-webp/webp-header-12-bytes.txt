@@ -3,29 +3,59 @@
 # exiftool-version: 13.55
 # fixture: webp-header-12-bytes
 ## input
+# filetype: WEBP
+# error: -
 ## gps
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## gps_and_device
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## all_pii
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## all
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## everything
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## xmp
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## icc
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## jumbf
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## rights
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## timestamps
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## free_text
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## other
 # output: 12 f4a279213ffdbfec
+# filetype: WEBP
+# error: -
 ## exiftool:all
+# filetype: WEBP
+# error: -
 ## exiftool:gps:all
+# filetype: WEBP
+# error: -

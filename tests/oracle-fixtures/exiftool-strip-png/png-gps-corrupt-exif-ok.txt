@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: png-gps-corrupt-exif-ok
 ## input
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -16,6 +18,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all
 # output: 70 2d3cc60e9a50b1be
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -27,6 +31,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## everything
 # output: 70 2d3cc60e9a50b1be
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -38,6 +44,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## jumbf
 # output: 160 c6f6167a6af8bb58
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -51,6 +59,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## other
 # output: 160 c6f6167a6af8bb58
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -63,6 +73,8 @@ ExifIFD	ISO	200
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## exiftool:all
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8

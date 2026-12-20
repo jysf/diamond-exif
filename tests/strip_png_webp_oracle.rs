@@ -97,8 +97,19 @@ fn committed_text(fx: &Fixture) -> String {
     })
 }
 
+/// A parsed record, checked on every read section (SPEC-073): ExifTool read
+/// the fixture as its type with no error, or the section is exactly its
+/// `I3_READ_FAILS` row. Every record load goes through here.
+fn checked(text: &str, name: &str) -> Record {
+    let rec = i3_records::parse_record(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+    if let Err(e) = i3_records::check_record_read(&rec) {
+        panic!("{e}");
+    }
+    rec
+}
+
 fn committed(fx: &Fixture) -> Record {
-    i3_records::parse_record(&committed_text(fx)).unwrap_or_else(|e| panic!("{}: {e}", fx.name))
+    checked(&committed_text(fx), &fx.name)
 }
 
 /// Fresh ExifTool records of every fixture, made once per process.
@@ -115,7 +126,7 @@ fn live_texts() -> &'static BTreeMap<String, String> {
 
 fn live(fx: &Fixture) -> Record {
     let text = live_texts().get(&fx.name).expect("live record");
-    i3_records::parse_record(text).expect("live record parses")
+    checked(text, &fx.name)
 }
 
 /// The sections a record must have: the input, every recorded policy for which
@@ -280,6 +291,8 @@ fn records_reproduce_live() {
     for fx in fixtures() {
         let have = committed_text(fx);
         let now = live_texts().get(&fx.name).expect("live record");
+        // The live-made record is read-succeeded too (SPEC-073).
+        checked(now, &fx.name);
         assert_eq!(
             &have, now,
             "{}: re-record with `just oracle-record`",
@@ -1397,9 +1410,9 @@ fn the_additivity_check_is_red_on_a_carrier_before_a_plain_exif_block() {
         return;
     }
     let read = |label: &str, bytes: &[u8]| {
-        i3_records::read_bytes(label, "png", bytes)
-            .expect("exiftool reads")
-            .0
+        let (lines, _, ev) = i3_records::read_bytes(label, "png", bytes).expect("exiftool reads");
+        i3_records::check_direct_read(label, "png", &ev).unwrap_or_else(|e| panic!("{e}"));
+        lines
     };
     let bytes = carrier_before_plain_exif();
     let carriers = i3_records::carriers_only("png", &bytes).expect("holds a carrier");
@@ -1518,9 +1531,9 @@ fn comparator_is_red_when_a_seal_line_is_put_back_beside_a_plain_xmp_packet() {
         return;
     }
     let read = |label: &str, bytes: &[u8]| {
-        i3_records::read_bytes(label, "png", bytes)
-            .expect("exiftool reads")
-            .0
+        let (lines, _, ev) = i3_records::read_bytes(label, "png", bytes).expect("exiftool reads");
+        i3_records::check_direct_read(label, "png", &ev).unwrap_or_else(|e| panic!("{e}"));
+        lines
     };
     for seal_first in [true, false] {
         let bytes = xmp_beside_seal(seal_first);

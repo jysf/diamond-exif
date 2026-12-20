@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: webp-row-31-plst
 ## input
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -13,6 +15,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## gps
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -23,6 +27,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## gps_and_device
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -33,6 +39,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## all_pii
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -43,6 +51,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## all
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -53,6 +63,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## everything
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -62,6 +74,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## xmp
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -72,6 +86,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## icc
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -82,6 +98,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## jumbf
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -92,6 +110,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## rights
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -102,6 +122,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## timestamps
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -112,6 +134,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## free_text
 # output: 92 951a719d8beb97db
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -122,6 +146,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## other
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -130,6 +156,8 @@ RIFF	AlphaIsUsed	0
 Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## exiftool:all
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -139,6 +167,8 @@ RIFF	AlphaIsUsed	0
 Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## exiftool:gps:all
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8

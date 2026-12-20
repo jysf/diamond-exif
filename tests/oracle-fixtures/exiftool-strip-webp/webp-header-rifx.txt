@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: webp-header-rifx
 ## input
+# filetype: -
+# error: -
 IFD0	Make	RifxCam
 ## exiftool:all
 # refused: Error: Not a valid WEBP - <file>

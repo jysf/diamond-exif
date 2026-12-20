@@ -3,51 +3,81 @@
 # exiftool-version: 13.55
 # fixture: webp-simple-vp8-exif
 ## input
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## gps
 # output: 94 48f73d03ce3b7a93
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## gps_and_device
 # output: 94 48f73d03ce3b7a93
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## all_pii
 # output: 94 170ddfc68351b87a
+# filetype: WEBP
+# error: -
 ## all
 # output: 30 7537a561e7d9aa34
+# filetype: WEBP
+# error: -
 ## everything
 # output: 30 7537a561e7d9aa34
+# filetype: WEBP
+# error: -
 ## xmp
 # output: 94 48f73d03ce3b7a93
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## icc
 # output: 94 48f73d03ce3b7a93
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## jumbf
 # output: 94 48f73d03ce3b7a93
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## rights
 # output: 94 48f73d03ce3b7a93
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## timestamps
 # output: 94 48f73d03ce3b7a93
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## free_text
 # output: 94 48f73d03ce3b7a93
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## other
 # output: 94 48f73d03ce3b7a93
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## exiftool:all
+# filetype: WEBP
+# error: -
 ## exiftool:gps:all
+# filetype: WEBP
+# error: -
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA

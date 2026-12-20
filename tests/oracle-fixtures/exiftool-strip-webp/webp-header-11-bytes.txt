@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: webp-header-11-bytes
 ## input
+# filetype: -
+# error: File format error
 ## exiftool:all
 # refused: Error: Format error in file - <file>
 ## exiftool:gps:all

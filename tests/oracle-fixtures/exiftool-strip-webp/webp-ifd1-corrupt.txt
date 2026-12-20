@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: webp-ifd1-corrupt
 ## input
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	8
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -14,6 +16,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all
 # output: 44 f4e8867eeb98f4ea
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -23,6 +27,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## everything
 # output: 44 f4e8867eeb98f4ea
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -32,6 +38,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## jumbf
 # output: 110 89f19b3957f016ca
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	8
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -43,6 +51,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## other
 # output: 110 89f19b3957f016ca
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	8
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -53,6 +63,8 @@ IFD0	Orientation	1
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## exiftool:all
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 ## exiftool:gps:all

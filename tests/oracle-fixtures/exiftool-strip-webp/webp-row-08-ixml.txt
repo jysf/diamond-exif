@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: webp-row-08-ixml
 ## input
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -13,6 +15,8 @@ XML-photoshop	City	Springfield
 Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## carriers
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -23,6 +27,8 @@ XML-photoshop	City	Springfield
 Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## no-carriers
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -32,6 +38,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## gps
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -41,6 +49,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## gps_and_device
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -50,6 +60,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## all_pii
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -59,6 +71,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## all
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -68,6 +82,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## everything
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -77,6 +93,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## xmp
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -86,6 +104,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## icc
 # output: 506 6ac01cdb6f9c0947
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -97,6 +117,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## jumbf
 # output: 506 6ac01cdb6f9c0947
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -108,6 +130,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## rights
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -117,6 +141,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## timestamps
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -126,6 +152,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## free_text
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -135,6 +163,8 @@ Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## other
 # output: 44 9b58c96f182ec9d0
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -143,6 +173,8 @@ RIFF	AlphaIsUsed	0
 Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## exiftool:all
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
@@ -153,6 +185,8 @@ XML-photoshop	City	Springfield
 Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
 ## exiftool:gps:all
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	8
 RIFF	ImageHeight	8
