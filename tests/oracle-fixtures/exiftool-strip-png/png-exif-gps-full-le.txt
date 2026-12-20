@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: png-exif-gps-full-le
 ## input
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -36,6 +38,8 @@ Composite	GPSLongitude	122.096916666667
 Composite	GPSPosition	37.4252083333333 122.096916666667
 ## gps
 # output: 530 8ca4609144a5b442
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -62,6 +66,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## gps_and_device
 # output: 530 8ca4609144a5b442
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -88,6 +94,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all_pii
 # output: 530 2a0e69e7cfd0a38f
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -109,6 +117,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all
 # output: 70 2d3cc60e9a50b1be
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -120,6 +130,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## everything
 # output: 70 2d3cc60e9a50b1be
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -131,6 +143,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## xmp
 # output: 530 57d1647c47549862
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -164,6 +178,8 @@ Composite	GPSLongitude	122.096916666667
 Composite	GPSPosition	37.4252083333333 122.096916666667
 ## icc
 # output: 530 57d1647c47549862
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -197,6 +213,8 @@ Composite	GPSLongitude	122.096916666667
 Composite	GPSPosition	37.4252083333333 122.096916666667
 ## jumbf
 # output: 530 57d1647c47549862
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -230,6 +248,8 @@ Composite	GPSLongitude	122.096916666667
 Composite	GPSPosition	37.4252083333333 122.096916666667
 ## rights
 # output: 530 5dd480e785075761
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -262,6 +282,8 @@ Composite	GPSLongitude	122.096916666667
 Composite	GPSPosition	37.4252083333333 122.096916666667
 ## timestamps
 # output: 530 3d7dcfb5afe4a954
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -293,6 +315,8 @@ Composite	GPSLongitude	122.096916666667
 Composite	GPSPosition	37.4252083333333 122.096916666667
 ## free_text
 # output: 530 57d1647c47549862
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -326,6 +350,8 @@ Composite	GPSLongitude	122.096916666667
 Composite	GPSPosition	37.4252083333333 122.096916666667
 ## other
 # output: 530 57d1647c47549862
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -358,6 +384,8 @@ Composite	GPSLatitude	37.4252083333333
 Composite	GPSLongitude	122.096916666667
 Composite	GPSPosition	37.4252083333333 122.096916666667
 ## exiftool:all
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -368,6 +396,8 @@ PNG	Interlace	0
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## exiftool:gps:all
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8

@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: png-truncated-between-ihdr-and-idat
 ## input
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -29,6 +31,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## gps
 # output: 379 b789b5f61f26b428
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -55,6 +59,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## gps_and_device
 # output: 379 b789b5f61f26b428
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -81,6 +87,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all_pii
 # output: 379 5795a0398406c7bd
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -102,6 +110,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all
 # output: 33 e63fb7b919de9b7c
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -113,6 +123,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## everything
 # output: 33 e63fb7b919de9b7c
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -124,6 +136,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## xmp
 # output: 379 b789b5f61f26b428
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -150,6 +164,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## icc
 # output: 379 b789b5f61f26b428
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -176,6 +192,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## jumbf
 # output: 379 b789b5f61f26b428
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -202,6 +220,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## rights
 # output: 379 adfbc1d6bf942d60
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -227,6 +247,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## timestamps
 # output: 379 66e2f914d1dbea5d
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -251,6 +273,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## free_text
 # output: 379 b789b5f61f26b428
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -277,6 +301,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## other
 # output: 379 b789b5f61f26b428
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8

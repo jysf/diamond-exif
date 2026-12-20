@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: png-exif-not-tiff
 ## input
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -15,6 +17,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all
 # output: 70 2d3cc60e9a50b1be
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -26,6 +30,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## everything
 # output: 70 2d3cc60e9a50b1be
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -37,6 +43,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## jumbf
 # output: 98 237bb810f9c73567
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -49,6 +57,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## other
 # output: 98 237bb810f9c73567
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -60,6 +70,8 @@ PNG	eXIf	(Binary data 16 bytes, use -b option to extract)
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## exiftool:all
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -70,6 +82,8 @@ PNG	Interlace	0
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## exiftool:gps:all
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8

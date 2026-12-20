@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: png-exif-before-ihdr
 ## input
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -29,6 +31,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## gps
 # output: 416 d28176858d1ec912
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -55,6 +59,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## gps_and_device
 # output: 416 d28176858d1ec912
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -81,6 +87,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all_pii
 # output: 416 5de30460767629d7
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Orientation	6
@@ -102,6 +110,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all
 # output: 70 2d3cc60e9a50b1be
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -113,6 +123,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## everything
 # output: 70 2d3cc60e9a50b1be
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -124,6 +136,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## xmp
 # output: 416 d28176858d1ec912
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -150,6 +164,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## icc
 # output: 416 d28176858d1ec912
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -176,6 +192,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## jumbf
 # output: 416 d28176858d1ec912
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -202,6 +220,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## rights
 # output: 416 9c69d295f60ed68a
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -227,6 +247,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## timestamps
 # output: 416 e73c551471da7b97
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -251,6 +273,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## free_text
 # output: 416 d28176858d1ec912
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -277,6 +301,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## other
 # output: 416 d28176858d1ec912
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam
@@ -302,6 +328,8 @@ Composite	Aperture	2.8
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## exiftool:all
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8
@@ -312,6 +340,8 @@ PNG	Interlace	0
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## exiftool:gps:all
+# filetype: PNG
+# error: -
 IFD0	ImageWidth	4000
 IFD0	ImageHeight	3000
 IFD0	Make	DiamondCam

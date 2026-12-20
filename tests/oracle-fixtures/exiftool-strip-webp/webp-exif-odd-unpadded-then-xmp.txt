@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: webp-exif-odd-unpadded-then-xmp
 ## input
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	12
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1

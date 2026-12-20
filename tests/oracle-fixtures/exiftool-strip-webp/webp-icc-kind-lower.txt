@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: webp-icc-kind-lower
 ## input
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -13,6 +15,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## gps
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -23,6 +27,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## gps_and_device
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -33,6 +39,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all_pii
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -43,6 +51,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## all
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -53,6 +63,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## everything
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -63,6 +75,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## xmp
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -73,6 +87,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## icc
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -83,6 +99,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## jumbf
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -93,6 +111,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## rights
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -103,6 +123,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## timestamps
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -113,6 +135,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## free_text
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -123,6 +147,8 @@ Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## other
 # output: 214 cd545227bbb717de
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	32
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -132,6 +158,8 @@ RIFF	Unknown_iccp	(Binary data 162 bytes, use -b option to extract)
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## exiftool:all
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1
@@ -141,6 +169,8 @@ RIFF	Unknown_iccp	(Binary data 162 bytes, use -b option to extract)
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
 ## exiftool:gps:all
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	0
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1

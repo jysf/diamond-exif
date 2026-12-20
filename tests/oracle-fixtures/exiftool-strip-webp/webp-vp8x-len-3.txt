@@ -3,72 +3,98 @@
 # exiftool-version: 13.55
 # fixture: webp-vp8x-len-3
 ## input
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## gps
 # output: 102 7423c5961d8ae7ea
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## gps_and_device
 # output: 102 7423c5961d8ae7ea
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## all_pii
 # output: 102 6a14c74e744f0e2b
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 ## all
 # output: 38 293d0915efcd388d
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 ## everything
 # output: 38 293d0915efcd388d
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 ## xmp
 # output: 102 7423c5961d8ae7ea
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## icc
 # output: 102 7423c5961d8ae7ea
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## jumbf
 # output: 102 7423c5961d8ae7ea
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## rights
 # output: 102 7423c5961d8ae7ea
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## timestamps
 # output: 102 7423c5961d8ae7ea
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## free_text
 # output: 102 7423c5961d8ae7ea
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam
 IFD0	Model	OnlyInA
 ## other
 # output: 102 7423c5961d8ae7ea
+# filetype: WEBP
+# error: -
 RIFF	ImageWidth	1
 RIFF	AlphaIsUsed	0
 IFD0	Make	AlphaCam

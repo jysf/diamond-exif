@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: png-length-80000000
 ## input
+# filetype: PNG
+# error: -
 PNG	ImageWidth	1
 PNG	ImageHeight	1
 PNG	BitDepth	8

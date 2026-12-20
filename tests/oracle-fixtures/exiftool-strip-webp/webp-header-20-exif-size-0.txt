@@ -3,13 +3,27 @@
 # exiftool-version: 13.55
 # fixture: webp-header-20-exif-size-0
 ## input
+# filetype: WEBP
+# error: -
 ## all
 # output: 12 90f65ac0b36d1d36
+# filetype: WEBP
+# error: -
 ## everything
 # output: 12 90f65ac0b36d1d36
+# filetype: WEBP
+# error: -
 ## jumbf
 # output: 20 2d507fbf00fd6cf0
+# filetype: WEBP
+# error: -
 ## other
 # output: 20 2d507fbf00fd6cf0
+# filetype: WEBP
+# error: -
 ## exiftool:all
+# filetype: WEBP
+# error: -
 ## exiftool:gps:all
+# filetype: WEBP
+# error: -

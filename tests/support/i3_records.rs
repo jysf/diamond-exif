@@ -26,8 +26,12 @@
 //! ## exiftool:gps:all
 //! ```
 //!
-//! The `File`, `System` and `ExifTool` groups are dropped (host and path
-//! dependent). Machine paths never reach a record.
+//! Every read section also holds `# filetype: <FileTypeExtension>` and
+//! `# error: <Error>` (ExifTool's own words from the same run, `-` when it
+//! printed none), after the `# stderr:` lines (SPEC-073).
+//!
+//! The `File`, `System` and `ExifTool` groups are dropped from the tag lines
+//! (host and path dependent). Machine paths never reach a record.
 
 #![allow(dead_code)]
 
@@ -121,6 +125,13 @@ pub struct Section {
     /// `# refused: <line>` of an ExifTool write that refused.
     pub refused: Option<String>,
     pub stderr: Vec<String>,
+    /// `# filetype: <FileTypeExtension>` of a read section (`-` when ExifTool
+    /// printed none). SPEC-073.
+    pub filetype: Option<String>,
+    /// `# error: <Error>` of a read section (`-` when ExifTool printed none).
+    pub error: Option<String>,
+    /// A `# filetype:` or `# error:` line seen more than once in the section.
+    pub evidence_dup: bool,
     pub lines: Vec<Line>,
 }
 
@@ -191,6 +202,16 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
                 .last_mut()
                 .ok_or("output line before any section")?
                 .output = Some((len, digest));
+        } else if let Some(v) = l.strip_prefix("# filetype: ") {
+            let sec = sections
+                .last_mut()
+                .ok_or("filetype line before any section")?;
+            sec.evidence_dup |= sec.filetype.is_some();
+            sec.filetype.get_or_insert_with(|| v.to_string());
+        } else if let Some(v) = l.strip_prefix("# error: ") {
+            let sec = sections.last_mut().ok_or("error line before any section")?;
+            sec.evidence_dup |= sec.error.is_some();
+            sec.error.get_or_insert_with(|| v.to_string());
         } else if let Some(r) = l.strip_prefix("# refused: ") {
             sections
                 .last_mut()
@@ -222,6 +243,165 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
     })
 }
 
+// ── the read-succeeded check (SPEC-073) ─────────────────────────────────────
+
+/// What ExifTool said about its own reading of a file: the `File:FileTypeExtension`
+/// and `ExifTool:Error` values of the same `-t` run, `-` when it printed none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Evidence {
+    pub filetype: String,
+    pub error: String,
+}
+
+impl Evidence {}
+
+/// A reading of a fixture that ExifTool did not read as the fixture's type, and
+/// that the I3 judge may still use (SPEC-073). Its key is (fixture, section).
+pub struct ReadFail {
+    pub fixture: &'static str,
+    pub section: &'static str,
+    pub filetype: &'static str,
+    pub error: &'static str,
+    pub reason: &'static str,
+}
+
+/// The four readings that are not read-succeeded: the `input` sections of the
+/// WebP header fixtures SPEC-071 pins in `READ_FAILS`. We refuse all four, and
+/// so does ExifTool's writer, so none has a judged policy section.
+pub const I3_READ_FAILS: &[ReadFail] = &[
+    ReadFail {
+        fixture: "webp-header-11-bytes",
+        section: "input",
+        filetype: "-",
+        error: "File format error",
+        reason: "11 bytes: too short for a RIFF header; ExifTool names no type",
+    },
+    ReadFail {
+        fixture: "webp-header-rifx",
+        section: "input",
+        filetype: "-",
+        error: "-",
+        reason: "RIFX (big-endian) container: ExifTool names no type and prints no error",
+    },
+    ReadFail {
+        fixture: "webp-header-avi",
+        section: "input",
+        filetype: "AVI",
+        error: "-",
+        reason: "an AVI under the .webp name: ExifTool reads it as AVI",
+    },
+    ReadFail {
+        fixture: "webp-header-wave",
+        section: "input",
+        filetype: "WAV",
+        error: "-",
+        reason: "a WAVE under the .webp name: ExifTool reads it as WAV",
+    },
+];
+
+impl Evidence {
+    /// The evidence in ExifTool's `-t` stdout, read before `DROPPED_GROUPS`
+    /// filters it: the first `File:FileTypeExtension` and the first
+    /// `ExifTool:Error` value, `-` for a line that is not there.
+    pub fn from_stdout(stdout: &str) -> Evidence {
+        let find = |group: &str, tag: &str| {
+            stdout.lines().find_map(|l| {
+                let mut it = l.splitn(3, '\t');
+                let (g, t, v) = (it.next()?, it.next()?, it.next().unwrap_or(""));
+                (g == group && t == tag).then(|| v.to_string())
+            })
+        };
+        Evidence {
+            filetype: find("File", "FileTypeExtension").unwrap_or_else(|| "-".to_string()),
+            error: find("ExifTool", "Error").unwrap_or_else(|| "-".to_string()),
+        }
+    }
+}
+
+/// The type a fixture must be read as: `PNG` or `WEBP`, by its name's prefix
+/// (every I3 fixture is named `png-*` or `webp-*`).
+fn family_of(fixture: &str) -> Result<&'static str, String> {
+    if fixture.starts_with("png-") {
+        Ok("PNG")
+    } else if fixture.starts_with("webp-") {
+        Ok("WEBP")
+    } else {
+        Err(format!(
+            "i3_read: {fixture}: not a png-* or webp-* fixture, no family to compare"
+        ))
+    }
+}
+
+/// The evidence of one reading against the family: the evidence is there, the
+/// type is the family's and there is no error. `who` names the reading.
+fn check_read_fields(
+    who: &str,
+    want: &str,
+    filetype: Option<&str>,
+    error: Option<&str>,
+) -> Result<(), String> {
+    let Some(filetype) = filetype else {
+        return Err(format!("i3_read: {who}: missing the # filetype: line"));
+    };
+    let Some(error) = error else {
+        return Err(format!("i3_read: {who}: missing the # error: line"));
+    };
+    if error != "-" {
+        return Err(format!("i3_read: {who}: ExifTool reported {error:?}"));
+    }
+    if filetype != want {
+        return Err(format!(
+            "i3_read: {who}: ExifTool read it as {filetype:?}, not {want:?}"
+        ));
+    }
+    Ok(())
+}
+
+/// The check on a record, on every read section (a `# refused:` section has no
+/// reading). A section is read-succeeded, or is exactly its `I3_READ_FAILS`
+/// row. Every error starts `i3_read:` and names the fixture and section.
+pub fn check_record_read(rec: &Record) -> Result<(), String> {
+    let want = family_of(&rec.fixture)?;
+    for s in &rec.sections {
+        if s.refused.is_some() {
+            continue;
+        }
+        let who = format!("{}/{}", rec.fixture, s.name);
+        if s.evidence_dup {
+            return Err(format!(
+                "i3_read: {who}: duplicate # filetype: or # error: line"
+            ));
+        }
+        let row = I3_READ_FAILS
+            .iter()
+            .find(|r| r.fixture == rec.fixture && r.section == s.name);
+        if let Some(row) = row {
+            if s.filetype.as_deref() != Some(row.filetype) || s.error.as_deref() != Some(row.error)
+            {
+                return Err(format!(
+                    "i3_read: {who}: I3_READ_FAILS pins filetype {:?} and error {:?}, the record \
+                     has {:?} and {:?}",
+                    row.filetype, row.error, s.filetype, s.error
+                ));
+            }
+            continue;
+        }
+        check_read_fields(&who, want, s.filetype.as_deref(), s.error.as_deref())?;
+    }
+    Ok(())
+}
+
+/// The check on a direct reading of `bytes` named `label` under `ext`: there
+/// is no exemption, the type is `ext`'s and there is no error.
+pub fn check_direct_read(label: &str, ext: &str, ev: &Evidence) -> Result<(), String> {
+    check_read_fields(
+        &format!("{label} (read as .{ext})"),
+        &ext.to_uppercase(),
+        Some(&ev.filetype),
+        Some(&ev.error),
+    )
+}
+
 // ── running ExifTool ────────────────────────────────────────────────────────
 
 /// A path that does not exist yet (an existing output path is exit 1, DEC-023
@@ -237,12 +417,16 @@ fn fresh_path(label: &str, ext: &str) -> PathBuf {
 
 /// ExifTool's reading of the file at `path`: the tag lines and the warning
 /// lines of stderr (machine paths replaced).
-pub fn read_path(path: &Path) -> Result<(Vec<Line>, Vec<String>), String> {
+pub fn read_path(path: &Path) -> Result<(Vec<Line>, Vec<String>, Evidence), String> {
     let args: Vec<String> = ARGS.iter().map(|s| s.to_string()).collect();
     let out = tools::run_tool("exiftool", &args, path).map_err(|e| e.to_string())?;
+    // The evidence comes from the same stdout, before `parse_stdout` drops the
+    // `File` and `ExifTool` groups.
+    let stdout = tools::decode_lossless(&out.stdout);
     Ok((
-        parse_stdout(&tools::decode_lossless(&out.stdout)),
+        parse_stdout(&stdout),
         tools::warning_lines(&tools::decode_lossless(&out.stderr), path),
+        Evidence::from_stdout(&stdout),
     ))
 }
 
@@ -251,7 +435,7 @@ pub fn read_bytes(
     label: &str,
     ext: &str,
     bytes: &[u8],
-) -> Result<(Vec<Line>, Vec<String>), String> {
+) -> Result<(Vec<Line>, Vec<String>, Evidence), String> {
     let path = tools::temp_file_with_ext(label, ext, bytes).map_err(|e| e.to_string())?;
     let out = read_path(&path);
     let _ = std::fs::remove_file(&path);
@@ -580,7 +764,14 @@ fn split_by_carrier(ext: &str, bytes: &[u8], carriers: bool) -> Option<Vec<u8>> 
 
 // ── making a record ─────────────────────────────────────────────────────────
 
-fn push_section(out: &mut String, name: &str, extra: &[String], stderr: &[String], lines: &[Line]) {
+fn push_section(
+    out: &mut String,
+    name: &str,
+    extra: &[String],
+    stderr: &[String],
+    evidence: Option<&Evidence>,
+    lines: &[Line],
+) {
     out.push_str(&format!("## {name}\n"));
     for e in extra {
         out.push_str(e);
@@ -588,6 +779,13 @@ fn push_section(out: &mut String, name: &str, extra: &[String], stderr: &[String
     }
     for w in stderr {
         out.push_str(&format!("# stderr: {w}\n"));
+    }
+    // A read section's evidence (SPEC-073); a `# refused:` section has none.
+    if let Some(ev) = evidence {
+        out.push_str(&format!(
+            "# filetype: {}\n# error: {}\n",
+            ev.filetype, ev.error
+        ));
     }
     for l in lines {
         out.push_str(&format!("{}\t{}\t{}\n", l.group, l.tag, l.value));
@@ -603,37 +801,51 @@ pub fn record_text(fx: &Fixture, version: &str) -> Result<String, String> {
         writes_line(),
         fx.name
     );
-    let (lines, stderr) = read_bytes(&format!("{}-input", fx.name), fx.ext, &fx.bytes)?;
-    push_section(&mut out, "input", &[], &stderr, &lines);
+    let (lines, stderr, ev) = read_bytes(&format!("{}-input", fx.name), fx.ext, &fx.bytes)?;
+    push_section(&mut out, "input", &[], &stderr, Some(&ev), &lines);
     // The carriers alone (DEC-023 rule 3 (a), amendment of 2026-11-26).
     if let Some(carriers) = carriers_only(fx.ext, &fx.bytes) {
-        let (lines, stderr) = read_bytes(&format!("{}-carriers", fx.name), fx.ext, &carriers)?;
-        push_section(&mut out, "carriers", &[], &stderr, &lines);
+        let (lines, stderr, ev) = read_bytes(&format!("{}-carriers", fx.name), fx.ext, &carriers)?;
+        push_section(&mut out, "carriers", &[], &stderr, Some(&ev), &lines);
     }
     // The rest of the file, for the additivity check (DEC-023, amendment of
     // verify round 2).
     if let Some(rest) = no_carriers(fx.ext, &fx.bytes) {
-        let (lines, stderr) = read_bytes(&format!("{}-no-carriers", fx.name), fx.ext, &rest)?;
-        push_section(&mut out, "no-carriers", &[], &stderr, &lines);
+        let (lines, stderr, ev) = read_bytes(&format!("{}-no-carriers", fx.name), fx.ext, &rest)?;
+        push_section(&mut out, "no-carriers", &[], &stderr, Some(&ev), &lines);
     }
     for (name, policy) in policies() {
         let Ok(stripped) = exif_core::strip(&fx.bytes, policy) else {
             continue;
         };
         let bytes = stripped.bytes();
-        let (lines, stderr) = read_bytes(&format!("{}-{name}", fx.name), fx.ext, bytes)?;
-        push_section(&mut out, name, &[output_line(bytes)], &stderr, &lines);
+        let (lines, stderr, ev) = read_bytes(&format!("{}-{name}", fx.name), fx.ext, bytes)?;
+        push_section(
+            &mut out,
+            name,
+            &[output_line(bytes)],
+            &stderr,
+            Some(&ev),
+            &lines,
+        );
     }
     for (name, op) in WRITE_OPS {
         match exiftool_write(&format!("{}-w", fx.name), fx.ext, op, &fx.bytes) {
             WriteResult::Written(path) => {
                 let read = read_path(&path);
                 let _ = std::fs::remove_file(&path);
-                let (lines, stderr) = read?;
-                push_section(&mut out, name, &[], &stderr, &lines);
+                let (lines, stderr, ev) = read?;
+                push_section(&mut out, name, &[], &stderr, Some(&ev), &lines);
             }
             WriteResult::Refused(line) => {
-                push_section(&mut out, name, &[format!("# refused: {line}")], &[], &[]);
+                push_section(
+                    &mut out,
+                    name,
+                    &[format!("# refused: {line}")],
+                    &[],
+                    None,
+                    &[],
+                );
             }
             WriteResult::ToolError(e) => {
                 return Err(format!("{}: exiftool {op}: {e}", fx.name));

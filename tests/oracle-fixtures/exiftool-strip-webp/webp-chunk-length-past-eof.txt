@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: webp-chunk-length-past-eof
 ## input
+# filetype: WEBP
+# error: -
 RIFF	WebP_Flags	8
 RIFF	ImageWidth	1
 RIFF	ImageHeight	1

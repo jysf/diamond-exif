@@ -3,6 +3,8 @@
 # exiftool-version: 13.55
 # fixture: webp-header-wave
 ## input
+# filetype: WAV
+# error: -
 IFD0	Make	WaveCam
 ## exiftool:all
 # refused: Error: Can't currently write RIFF WAVE files - <file>
