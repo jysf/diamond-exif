@@ -161,7 +161,13 @@ fn check_dir(dir: &str, old: &[(&str, u64)], extra: &[&str]) {
     let base = root().join(dir);
     for (name, hash) in old {
         let path = base.join(name);
-        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let mut bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        // SPEC-071 added `# filetype:` and `# error:` to every `-T` record; the
+        // hash is of the record without them (a seed is hashed as it is).
+        if dir == "tests/oracle-fixtures/exiftool" {
+            let text = std::str::from_utf8(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+            bytes = tools::without_evidence(text).into_bytes();
+        }
         assert_eq!(fnv1a_64(&bytes), *hash, "{dir}/{name}: contents changed");
     }
     let mut on_disk: Vec<String> = std::fs::read_dir(&base)

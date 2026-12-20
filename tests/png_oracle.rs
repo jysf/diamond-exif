@@ -26,6 +26,8 @@ mod oracle;
 mod oracle_png;
 #[path = "support/oracle_tiff.rs"]
 mod oracle_tiff;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 
@@ -55,7 +57,28 @@ fn read_record(name: &str) -> tools::Record {
             path.display()
         )
     });
-    tools::parse_record(&text).unwrap_or_else(|| panic!("{}: bad record header", path.display()))
+    load_record(name, &text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// SPEC-071: parse a record's text and prove ExifTool read the file it was
+/// recorded from (`read_check::check_read`: read-succeeded as this family, or
+/// exactly its `READ_FAILS` row). Every replay in this file loads through it.
+fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
+    Ok(rec)
+}
+
+/// SPEC-071: the live half of the same check: run the evidence command on
+/// `path` (the input of the live reading of record `name`), apply
+/// `read_check::check_read`'s rule to it, and require it to equal the record's.
+fn live_check(name: &str, path: &std::path::Path) -> Result<(), String> {
+    read_check::check_live_read(
+        name,
+        path,
+        &read_record(name),
+        oracle::family_of_record(name),
+    )
 }
 
 /// The committed `png_chunks` seeds, sorted by name.
@@ -622,7 +645,12 @@ fn live_run(
 ) -> (Vec<Option<String>>, String, Vec<String>) {
     let path = tools::temp_file_with_ext(name, "png", bytes).expect("temp file");
     let run = tools::run_exiftool_full(&path, selectors);
+    // SPEC-071: ExifTool must have read this input as the family's type.
+    let read = live_check(name, &path);
     let _ = std::fs::remove_file(&path);
+    if let Err(e) = read {
+        panic!("{e}");
+    }
     let (stdout, stderr) = run.unwrap_or_else(|e| panic!("{name}: {e}"));
     let fields = tools::parse_fields(selectors, &stdout).unwrap_or_else(|e| panic!("{name}: {e}"));
     (
@@ -644,7 +672,11 @@ fn live_container_independence_against_exiftool() {
     for (tiff_name, tiff) in oracle_tiff::fixtures() {
         let bare_path = tools::temp_file_for(tiff_name, &tiff).expect("temp file");
         let bare = tools::run_exiftool(&bare_path, &names);
+        let read = live_check(tiff_name, &bare_path);
         let _ = std::fs::remove_file(&bare_path);
+        if let Err(e) = read {
+            panic!("{e}");
+        }
         let bare = bare.unwrap_or_else(|e| panic!("{tiff_name}: {e}"));
 
         let name = format!("png-{tiff_name}");
@@ -717,6 +749,10 @@ fn live_png_parity_on_the_png_seeds() {
         let path = root().join("fuzz/seeds/png_chunks").join(seed);
         let (stdout, stderr) =
             tools::run_exiftool_full(&path, &names).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // SPEC-071: ExifTool must have read the seed as the family's type.
+        if let Err(e) = live_check(&name, &path) {
+            panic!("{e}");
+        }
         let mut theirs =
             tools::parse_fields(&names, &stdout).unwrap_or_else(|e| panic!("{name}: {e}"));
         compared += theirs.iter().filter(|t| t.is_some()).count();
@@ -763,6 +799,7 @@ fn live_png_skip_is_loud_and_required_mode_fails() {
         "live_container_independence_against_exiftool",
         "live_png_parity_on_fixtures",
         "live_png_parity_on_the_png_seeds",
+        "red_live_plain_text_under_the_family_type",
     ] {
         let out = run_self_without_exiftool(test, false);
         // lossy-ok: not ExifTool output (the test binary re-running itself)
@@ -1545,4 +1582,47 @@ fn iccp_names_and_itxt_language_tags_agree_with_exiftool() {
         assert_eq!(ours[xmp].is_some(), is_xmp, "{name}: ours");
         assert!(compare(name, &ours, &theirs).is_clean(), "{name}");
     }
+}
+
+// ── SPEC-071: the read-succeeded check is red on an unreadable output ───────
+
+/// The replay path refuses a record whose reading is not read-succeeded: one
+/// non-exempt PNG record, edited in memory to `# filetype: txt`, fails the
+/// loader every replay in this file uses, naming the record and `txt`.
+#[test]
+fn red_replay_a_record_read_as_txt() {
+    let name = "png-exif-basic-le";
+    let text = std::fs::read_to_string(record_path(name)).expect("the committed record");
+    load_record(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = load_record(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
+}
+
+/// The live path refuses a plain-text file named with the family's extension:
+/// ExifTool reads it as `txt`, and the live check says so.
+#[test]
+fn red_live_plain_text_under_the_family_type() {
+    let test = "red_live_plain_text_under_the_family_type";
+    if !live_gate(test) {
+        return;
+    }
+    let path = tools::temp_file_with_ext(
+        "spec071-plain-text",
+        "png",
+        b"just some plain text, not a PNG file\n",
+    )
+    .expect("temp file");
+    // The record's evidence is set to what the live run will print, so the
+    // equality half cannot trip: only the read-succeeded rule can fail this.
+    let mut rec = read_record("png-exif-basic-le");
+    rec.filetype = Some("txt".to_string());
+    rec.error = Some("-".to_string());
+    let got = read_check::check_live_read("png-exif-basic-le", &path, &rec, oracle::Family::Png);
+    let _ = std::fs::remove_file(&path);
+    let err = got.expect_err("plain text under the family type must fail the live check");
+    assert!(err.contains("check_read") && err.contains("txt"), "{err}");
 }

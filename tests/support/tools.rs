@@ -377,6 +377,13 @@ pub struct Record {
     pub stderr: Vec<String>,
     /// ExifTool's stdout as recorded (everything after the `#` header).
     pub stdout: String,
+    /// SPEC-071: `# filetype:`, ExifTool's `FileTypeExtension` for the same
+    /// file (`-` when it names no type). `None` when the record has no such
+    /// line (records outside the five `-T` families, or an edited record).
+    pub filetype: Option<String>,
+    /// SPEC-071: `# error:`, ExifTool's `Error` for the same file (`-` when
+    /// there is none). `None` when the record has no such line.
+    pub error: Option<String>,
 }
 
 /// Parse a record file written by [`record_text`]. `None` if a header line is
@@ -387,6 +394,8 @@ pub fn parse_record(text: &str) -> Option<Record> {
     let mut source = None;
     let mut outcome = None;
     let mut stderr = Vec::new();
+    let mut filetype = None;
+    let mut error = None;
     let mut rest = text;
     while let Some(after) = rest.strip_prefix("# ") {
         let (line, tail) = after.split_once('\n')?;
@@ -400,6 +409,10 @@ pub fn parse_record(text: &str) -> Option<Record> {
             outcome = Some(v.to_string());
         } else if let Some(v) = line.strip_prefix("stderr: ") {
             stderr.push(v.to_string());
+        } else if let Some(v) = line.strip_prefix("filetype: ") {
+            filetype = Some(v.to_string());
+        } else if let Some(v) = line.strip_prefix("error: ") {
+            error = Some(v.to_string());
         }
         rest = tail;
     }
@@ -410,7 +423,78 @@ pub fn parse_record(text: &str) -> Option<Record> {
         outcome,
         stderr,
         stdout: rest.to_string(),
+        filetype,
+        error,
     })
+}
+
+/// SPEC-071: ExifTool's own account of one file, from one extra run of
+/// `exiftool -T -FileTypeExtension -Error <path>` (no `-n`, no `-s3`; `-m` is
+/// never passed): `(FileTypeExtension, Error)`, each `-` when ExifTool prints
+/// nothing for it. Runs under [`run_tool`], so the alarm and the limit apply.
+/// The exit status is not used.
+pub fn exiftool_evidence(path: &Path) -> Result<(String, String), ToolError> {
+    let args: Vec<String> = ["-T", "-FileTypeExtension", "-Error"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let output = run_tool("exiftool", &args, path)?;
+    let stdout = decode_lossless(&output.stdout);
+    let line = stdout.strip_suffix('\n').unwrap_or(&stdout);
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    let mut fields = line.split('\t');
+    match (fields.next(), fields.next(), fields.next()) {
+        (Some(filetype), Some(error), None) => Ok((filetype.to_string(), error.to_string())),
+        _ => Err(ToolError::Parse {
+            tool: "exiftool",
+            message: format!(
+                "expected 2 tab-separated fields (FileTypeExtension, Error), got {line:?}"
+            ),
+        }),
+    }
+}
+
+/// Set (`Some`) or remove (`None`) the one header line `# <key>: ...` of a
+/// record's text. A new line goes straight after the `# source:` line (so
+/// before any `# stderr:` line). Every other line is untouched. The recorder
+/// uses it to add the SPEC-071 evidence lines; the red tests use it to edit a
+/// committed record in memory.
+pub fn set_header_line(text: &str, key: &str, value: Option<&str>) -> String {
+    let prefix = format!("# {key}: ");
+    let mut out = String::with_capacity(text.len() + 32);
+    let mut in_header = true;
+    let mut inserted = false;
+    for line in text.split_inclusive('\n') {
+        if in_header && !line.starts_with("# ") {
+            in_header = false;
+        }
+        if in_header && line.starts_with(&prefix) {
+            continue;
+        }
+        out.push_str(line);
+        if in_header && !inserted && line.starts_with("# source: ") {
+            if let Some(v) = value {
+                out.push_str(&format!("{prefix}{v}\n"));
+            }
+            inserted = true;
+        }
+    }
+    out
+}
+
+/// A record's text with the two SPEC-071 evidence lines added, `# filetype:`
+/// then `# error:`, straight after `# source:`. Each new line goes right after
+/// `# source:`, so `error` is set first and `filetype` ends up above it.
+pub fn with_evidence(text: &str, filetype: &str, error: &str) -> String {
+    let text = set_header_line(text, "error", Some(error));
+    set_header_line(&text, "filetype", Some(filetype))
+}
+
+/// A record's text without the two SPEC-071 evidence lines. The tests that pin
+/// whole records by hash use it, so the hash proves nothing but those two lines
+/// has changed since it was taken.
+pub fn without_evidence(text: &str) -> String {
+    set_header_line(&set_header_line(text, "filetype", None), "error", None)
 }
 
 /// Parse one `-T -n -s3` output line into one entry per selector. Pure: the

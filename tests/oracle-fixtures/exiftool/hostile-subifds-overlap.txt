@@ -1,5 +1,7 @@
 # command: exiftool -T -n -s3 -IFD0:ImageWidth -IFD0:ImageHeight -IFD0:Orientation <file>
 # exiftool-version: 13.55
 # source: hostile hostile-subifds-overlap
+# filetype: tif
+# error: -
 # stderr: Warning: Ignoring 501 SubIFD directories - <file>
 -	-	-

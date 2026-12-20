@@ -16,6 +16,8 @@
 mod oracle;
 #[path = "support/oracle_tiff.rs"]
 mod oracle_tiff;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 
@@ -43,7 +45,23 @@ fn read_record(name: &str) -> tools::Record {
             path.display()
         )
     });
-    tools::parse_record(&text).unwrap_or_else(|| panic!("{}: bad record header", path.display()))
+    load_record(name, &text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// SPEC-071: parse a record's text and prove ExifTool read the file it was
+/// recorded from (`read_check::check_read`: read-succeeded as TIFF, or exactly its
+/// `READ_FAILS` row). Every replay in this file loads through it.
+fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    read_check::check_read(name, &rec, oracle::Family::Tiff)?;
+    Ok(rec)
+}
+
+/// SPEC-071: the live half of the same check: run the evidence command on
+/// `path` (the input of the live reading of record `name`), apply
+/// `read_check::check_read`'s rule to it, and require it to equal the record's.
+fn live_check(name: &str, path: &std::path::Path) -> Result<(), String> {
+    read_check::check_live_read(name, path, &read_record(name), oracle::Family::Tiff)
 }
 
 fn seed_files() -> Vec<(String, Vec<u8>)> {
@@ -491,7 +509,11 @@ fn live_signed_and_float_selectors_match_exiftool() {
             .expect("fixture");
         let path = tools::temp_file_for(fixture, &bytes).expect("temp file");
         let theirs = tools::run_exiftool(&path, &names);
+        let read = live_check(fixture, &path);
         let _ = std::fs::remove_file(&path);
+        if let Err(e) = read {
+            panic!("{e}");
+        }
         let theirs = theirs.unwrap_or_else(|e| panic!("{fixture}: {e}"));
         let want: Vec<(&str, Option<String>)> = SIGNED_FLOAT_EXPECTED
             .iter()
@@ -516,7 +538,11 @@ fn live_parity_on_hand_built_fixtures() {
     for (name, bytes) in oracle_tiff::fixtures() {
         let path = tools::temp_file_for(name, &bytes).expect("temp file");
         let theirs = tools::run_exiftool(&path, &names);
+        let read = live_check(name, &path);
         let _ = std::fs::remove_file(&path);
+        if let Err(e) = read {
+            panic!("{e}");
+        }
         let theirs = theirs.unwrap_or_else(|e| panic!("{name}: {e}"));
         for m in fixture_mismatches(name, &bytes, &theirs) {
             failures.push(format!("{name}: {m}"));
@@ -553,6 +579,11 @@ fn live_parity_on_the_committed_seeds() {
         let path = root().join("fuzz/seeds/tiff_ifd").join(name);
         let stdout =
             tools::run_exiftool_raw(&path, &names).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // SPEC-071: ExifTool must have read the seed as TIFF, or the seed is
+        // one of the named `READ_FAILS`.
+        if let Err(e) = live_check(name, &path) {
+            panic!("{e}");
+        }
         match Container::parse(bytes) {
             Ok(_) => ours_ok += 1,
             Err(_) => ours_err += 1,
@@ -647,6 +678,7 @@ fn live_skip_is_loud_and_required_mode_fails() {
         "live_parity_on_the_committed_seeds",
         "live_demo_a_mutated_payload_is_caught",
         "live_signed_and_float_selectors_match_exiftool",
+        "red_live_plain_text_under_the_family_type",
     ];
     for test in live_tests {
         // Hidden ExifTool: a loud SKIP line, and the test passes.
@@ -684,4 +716,46 @@ fn live_skip_is_loud_and_required_mode_fails() {
             "{test}: must not skip"
         );
     }
+}
+
+// ── SPEC-071: the read-succeeded check is red on an unreadable output ───────
+
+/// The replay path refuses a record whose reading is not read-succeeded: one
+/// non-exempt TIFF record, edited in memory to `# filetype: txt`, fails the
+/// loader every replay in this file uses, naming the record and `txt`.
+#[test]
+fn red_replay_a_record_read_as_txt() {
+    let name = "exif-basic-le";
+    let text = std::fs::read_to_string(record_path(name)).expect("the committed record");
+    load_record(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = load_record(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
+}
+
+/// The live path refuses a plain-text file named with the family's extension:
+/// ExifTool reads it as `txt`, and the live check says so.
+#[test]
+fn red_live_plain_text_under_the_family_type() {
+    let test = "red_live_plain_text_under_the_family_type";
+    if !live_gate(test) {
+        return;
+    }
+    let path = tools::temp_file_for(
+        "spec071-plain-text",
+        b"just some plain text, not a TIFF file\n",
+    )
+    .expect("temp file");
+    // The record's evidence is set to what the live run will print, so the
+    // equality half cannot trip: only the read-succeeded rule can fail this.
+    let mut rec = read_record("exif-basic-le");
+    rec.filetype = Some("txt".to_string());
+    rec.error = Some("-".to_string());
+    let got = read_check::check_live_read("exif-basic-le", &path, &rec, oracle::Family::Tiff);
+    let _ = std::fs::remove_file(&path);
+    let err = got.expect_err("plain text under the family type must fail the live check");
+    assert!(err.contains("check_read") && err.contains("txt"), "{err}");
 }
