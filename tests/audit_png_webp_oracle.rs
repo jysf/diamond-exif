@@ -278,6 +278,19 @@ struct Case {
     /// Whether the record has the XMP and ICC selectors (a hand-built fixture
     /// does, a seed does not).
     regions_known: bool,
+    /// SPEC-076: the committed seed file this case is read from, live, itself;
+    /// `Some` for a `png_chunks` seed only. The rule is "read as the recorder
+    /// made the record": `examples/oracle_record.rs` runs ExifTool on the
+    /// committed, extensionless `png_chunks` seed (`:441-455`; so does
+    /// `png_oracle.rs:746`), but on a `.webp` temp copy of a `webp_riff` seed
+    /// (`:572`) and on a `.heic` copy of a HEIC seed. ExifTool's type and
+    /// `Error` depend on the file extension (measured, 13.55: PNG
+    /// `bad-signature` is `Unknown file type` extensionless and `File format
+    /// error` as `.png`; WebP `bad-magic` and `short-11` are `Unknown file
+    /// type` extensionless; HEIC `ftyp-empty` is `mov` extensionless), so any
+    /// other input would be a different reading. `None`: a temp copy with the
+    /// family extension.
+    source: Option<PathBuf>,
 }
 
 fn cases() -> Vec<Case> {
@@ -289,6 +302,7 @@ fn cases() -> Vec<Case> {
             format: Format::Png,
             bytes,
             regions_known: true,
+            source: None,
         });
     }
     for (name, bytes) in oracle_webp::fixtures() {
@@ -298,6 +312,7 @@ fn cases() -> Vec<Case> {
             format: Format::Webp,
             bytes,
             regions_known: true,
+            source: None,
         });
     }
     for (dir, prefix, format) in [
@@ -322,6 +337,7 @@ fn cases() -> Vec<Case> {
                 bytes: std::fs::read(&path).expect("read seed"),
                 record: format!("{prefix}-seed-{n}"),
                 regions_known: false,
+                source: matches!(format, Format::Png).then(|| path.clone()),
             });
         }
     }
@@ -495,7 +511,14 @@ fn live_presence(c: &Case) -> Option<Presence> {
         Format::Png => "png",
         Format::Webp => "webp",
     };
-    let path = tools::temp_file_with_ext(&c.name, ext, &c.bytes).expect("temp file");
+    let temp = match &c.source {
+        Some(_) => None,
+        None => Some(tools::temp_file_with_ext(&c.name, ext, &c.bytes).expect("temp file")),
+    };
+    let path = match (&c.source, &temp) {
+        (Some(p), _) | (None, Some(p)) => p.clone(),
+        (None, None) => unreachable!("a case with no source has a temp file"),
+    };
     // SPEC-076: ExifTool's own account of the file it is about to read, and
     // the committed record's, are both read-succeeded and equal.
     let read = read_check::check_live_read(
@@ -505,7 +528,9 @@ fn live_presence(c: &Case) -> Option<Presence> {
         oracle::family_of_record(&c.record),
     );
     let run = tools::run_exiftool_full(&path, &names);
-    let _ = std::fs::remove_file(&path);
+    if let Some(t) = &temp {
+        let _ = std::fs::remove_file(t);
+    }
     read.unwrap_or_else(|e| panic!("{e}"));
     let (stdout, _) = run.unwrap_or_else(|e| panic!("{}: {e}", c.name));
     let fields = tools::parse_fields(&names, &stdout).unwrap_or_else(|e| panic!("{}: {e}", c.name));
