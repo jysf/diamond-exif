@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-20
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-075
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/exiftool-absence-judges-2d
+  pr: 122
+  completed_at: 2026-12-20         # YYYY-MM-DD
+  notes: "tokens_total left null: the orchestrator records it from the task-notification usage."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -135,38 +135,67 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-2d`, jysf/diamond-exif#122
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes
+- **For `verify`:** ✅ APPROVED (at `4e906a57`)
+
+**Evidence per check**
+
+1. **P1, the comment (`tests/inventory_oracle.rs:3245-3248`): accurate.**
+   Shown by mutation in a scratch copy (`git archive HEAD`, own target dir,
+   removed afterwards): with the missing-line arm of `Section::evidence`
+   (`tests/support/inventory.rs:1201`) changed to `[] => Ok(String::new())`,
+   `red_replay_section_without_an_error` still fails, at its message
+   assertion (`tests/inventory_oracle.rs:3260`), with
+   `inventory_read: seed-audit/audit-copyright-only-le: ExifTool read it as
+   "tif" but reports error ""`, which is the error check
+   (`tests/support/inventory.rs:627`) rejecting the empty error. So it is
+   the message assertion that pins the missing-line check, as the
+   comment says.
+2. **P2, the spec's measurement section: consistent.** "Measured at design"
+   gives 831 right-typed with no `Error` (noting the design's 755), 76
+   corrected (they were `Warning` values; the 17 `Error` values are all on
+   the failed sections), 27 not the expected type, and 30 failed of 942. The
+   numbers agree: 831 + 27 = 858 readings, and 755 + 76 = 831. The
+   "Decided at design" entry and the timeline line still show 755/76 on
+   purpose: they record what was measured at design, and the entry says
+   what verify round 1 corrected.
+3. **Nothing else changed.** `git diff efef11cc HEAD -- src tests examples`
+   is the 3-line doc comment on `red_replay_section_without_an_error`
+   only; the rest of the diff is the spec, timeline and handoff files.
+4. **Gates (at `4e906a57`):** `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test
+   --no-fail-fast`: exit 0, 2424 passed, 0 failed, 35 ignored (the
+   `env_limit_child` helper per binary, plus the opt-in measurement test),
+   0 `SKIP`. `just lint` 0, `cargo +stable clippy --all-targets -- -D
+   warnings` 0, `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` 0, `just
+   validate` 0. Working tree left clean.
+
+**Punch list:** none.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records it from the
+  task-notification usage.
+- **Estimated USD:** null
+- **Duration (minutes):** about 20
+- **Source of the number:** harness report (recorded by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The handoff said what round 2 measured, so P1 needed only one
+   mutation run to confirm.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material. Doing the mutation in an archived copy, with its own
+   target dir, kept the worktree untouched while the full suite ran.
