@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-20
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-075
@@ -46,18 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 50
+  branch: spec/exiftool-absence-judges-2d
+  pr: 122
+  completed_at: 2026-12-20         # YYYY-MM-DD
+  notes: "The verifier cannot read its own token count; the orchestrator records it from the task-notification usage."
+  # notes: double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -174,38 +175,143 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-2d`, jysf/diamond-exif#122
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes
+- **For `verify`:** ✅ APPROVED at `bd10c98b` (code last changed at `a0be4a9b`; the later commits are records only). There is one finding for the orchestrator, about the spec's design measurement rather than the build. See "Finding" below.
+
+**Check 1: every reading is checked.**
+- I grepped `parse_record`, `RECORD_DIR`, `COMMAND_ARGS`, `live_lines`, `live_read(`, `record_file(` and `parse_stdout(` across `tests/` and `examples/`:
+  - **Checked loader:** `inventory_oracle.rs` `records()`, `shape_record()`, `png_webp_record()`; `real_shapes.rs` `recorded()`; `mutation_oracle.rs` `inv_theirs` and `inventory_pair_probe`.
+  - **Live check:**
+    - `inventory_oracle.rs` `live_read` (`:158`, the only `COMMAND_ARGS` run in the file). It is called by `live_lines` (via `live_checked`, used at `:1839` and `:1951`), by `live_parity` and by `png_webp_live_parity`. The last two call `live_check` by the canonical key and compare the evidence with the committed section.
+    - `real_shapes.rs` `live_lines` (`:83`) uses `check_read` for `jpg`.
+- **Rulings on the exceptions:**
+  - **Recorder** (`oracle_record.rs` `:820` and `:870`): allowed. It writes, and it fails on a duplicate through `evidence_of`.
+  - **`probe.rs:260`:** allowed. It is unchanged, and the harness loads the same `png-webp` record through `checked_record` before it runs the probe (`mutation_oracle.rs:2045`).
+  - **The sweep and round-trip tests:** allowed. They call `Section::evidence()` on every section, and the sweep judges each reading against the table.
+  - **`inventory_oracle.rs:671`:** allowed. It parses synthetic text.
+  - **`real_shapes.rs:406`:** allowed. It is the Canon `-T` record (`tools::parse_record`).
+  - **`inventory_oracle.rs:429` and `theirs()`:** allowed. Both run on synthetic listings in unit tests.
+- **Mutation:** I replaced `evidence_of` in both live paths with `Evidence { "-", "-" }`. Seven `inventory_oracle` tests failed:
+  - `live_inventory_parity_on_hand_built_fixtures`, `_on_the_seed_corpora` and `_on_the_audit_tag_fixtures`;
+  - `png_webp_live_parity`, `new_fixture_records_replay_and_reproduce` and `mpimage_group_count_equals_embedded_image_regions_on_the_mpo_fixtures`;
+  - `red_live_plain_text_png`.
+
+  `real_shapes::every_builder_is_read_by_exiftool_as_intended` also failed. The log has 1162 lines with `inventory_read:`.
+
+**Check 2: the evidence.**
+- `evidence_of` reads the stdout of the same run (`live_read`, `real_shapes::live_lines`, and both recorders). It matches the tag as the second whitespace word after `[group]`, so a `Warning : Error ...` value is never taken for an `Error` tag. The value is the text after the first `: ` that follows the tag name. A second line of either tag fails.
+- It also adds an empty-value check, which the spec did not ask for. It is harmless.
+- `parse_stdout` is unchanged: the only removed lines in `inventory.rs` are the doc comment and signature of `section_text`.
+- The expected type is `Input::ext()` everywhere:
+  - `expected_types` in the checked loader and the sweep;
+  - `input.ext()` in `live_check`;
+  - `png-webp` and `real-shapes` included. `real_shapes::live_lines` passes `"jpg"`, and its temporary file is `.jpg`.
+
+**Check 3: the rule.**
+- `check_read`:
+  - a right-typed reading never consults the table;
+  - a wrong type with no row fails;
+  - a wrong type with a row must match it in both fields.
+- `Section::evidence()` fails on a missing line, on two lines, and on a not-run section that carries evidence.
+- **The table:** `INVENTORY_READ_FAILS` equals the spec's 30 rows, in the same order. I checked this by script (spec table == code table == the wrong-typed readings in the records).
+- **Sweep edits** (each reverted):
+
+  | edit | where it fails |
+  |---|---|
+  | extra row | `table.len() == 30` (31) |
+  | missing row | `table.len() == 30` (29) |
+  | changed field | the set difference, naming both sides |
+  | moved row | the set difference, naming both sides |
+
+  With the length assertion also removed, the extra row still fails at the set difference.
+- The sweep counts 942, and the round-trip test counts (942, 2).
+
+**Check 4: the red tests** (scratch worktree, one check disabled at a time; each run covered the 19 tests the builder named):
+
+| check disabled | failing tests, at their own assertion |
+|---|---|
+| type: `if false && (!right && row.is_none())` | `red_replay_jpg_read_as_txt` (expect_err, `:3212`), `red_replay_png_with_no_type` (expect_err, `:3226`), `red_live_plain_text_png` (`Ok(_)` panic, `:3371`) |
+| missing line: `[] => Ok(String::new())` | `red_replay_section_without_an_error` (expect_err, `:3255`), `red_replay_section_without_a_filetype` (message assertion `no # filetype: line`, `:3242`) |
+| duplicate, record: `[x, ..] => Ok(x.clone())` | `red_replay_duplicate_error` (expect_err, `:3276`) |
+| duplicate, `evidence_of`: `if false && found.is_some()` | `red_evidence_of_duplicate_filetype` (first expect_err, `:3349`) |
+| exemption: `if false && (row.1 != … \|\| row.2 != …)` | `red_exempt_row_must_match` (expect_err, `:3309`) |
+| not-run: `if false && (!filetype.is_empty() \|\| !error.is_empty())` | `red_replay_not_run_with_evidence` (expect_err, `:3296`) |
+
+- `right_type_with_an_error_passes` and the sweep stayed green under all six. Every red test asserts `inventory_read:`.
+- **Rulings:**
+  - **The extra test `red_replay_section_without_an_error`:** accepted. It is the only clean red for the missing-line check, because a deleted `# filetype:` is also a wrong type.
+  - **`red_replay_section_without_a_filetype` failing only at its message assertion:** accepted. With the missing-line check off, the type check still catches the deleted line, and the message assertion tells the two causes apart.
+  - **`check_read` as two independent guards:** accepted. It is equivalent to the spec's rule, it is what lets each check be disabled alone, and it keeps the table off the right-typed path.
+- The scratch worktree has been removed.
+
+**Check 5: the records.**
+- `git diff --numstat origin/main...HEAD -- tests/oracle-fixtures` sums to `1884 0`, in the seven inventory files only. The two Canon `-T` records are unchanged.
+- I parsed the diff by script: there are 942 `# filetype:`/`# error:` pairs, each straight after a `## ` context line, and no other added line.
+- The two not-run sections (`seed-tiff_ifd/two-hop-cycle` and `seed-audit/tiff-two-hop-cycle`) have no evidence. No record file has a duplicate section name.
+- `every_record_round_trips_with_its_evidence` passes.
+- **Live ExifTool 13.55, all 942 run sections, not only five** (`perl -e 'alarm 30'`, no `-m`, `exiftool -a -u -G1 -H -s`, inputs dumped from `inventory_corpus::inputs`): parsed strictly, every (section, filetype, error) equals the record.
+- **The five named spot-checks:**
+
+  | reading | live | record |
+  |---|---|---|
+  | exempt `seed-audit/audit-empty-marker` | `Error : File is empty` | `-` / `File is empty` |
+  | right-typed `png-webp/png-shape-meta-iccp` | `Warning : Error inflating iCCP`, `FileTypeExtension : png` | `png` / `-` |
+  | `real-shapes/mpo-two-le` | `jpg` | `jpg` / `-` |
+  | duplicate `seed-audit/tiff-truncated-header` | `Error : File format error` | `-` / `File format error` |
+  | `png-webp/webp-header-rifx` | no type, no error | `-` / `-` |
+
+**Check 6: gates.** All ran on `bd10c98b`:
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` (1.90.0, my own background run): 63 binaries, 2424 passed, 0 failed, 35 ignored, 0 `SKIP` lines.
+- `just lint`, `cargo +stable clippy --all-targets -- -D warnings`, `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate`: all exit 0.
+- The tree is clean afterwards, and `fuzz/Cargo.lock` is unmodified.
+
+**Check 7: scope.**
+- Untouched: `src/`, `probe.rs`, `parse_stdout`, `KNOWN_DIVERGENCES`, `COMMAND_ARGS` and every listing line. No inventory diff or mutation result moved (the full suite is green).
+- `inventory.rs` still imports only std and `exif_core`, and the checked loader lives in `inventory_corpus.rs`.
+- The CHANGELOG is accurate (942, 1884, 30, `Input::ext()`, test-only).
+- **Type changes:** accepted.
+  - `Vec<String>` fields let a duplicated line parse so the checked loader can name it.
+  - `ParseError::Evidence` carries the `inventory_read:` message.
+  - `section_text(.., Option<&Evidence>, ..)` is the writer for the new field.
+- `just decisions-audit --changed` gives advisories only (DEC-012, DEC-023, DEC-024). None is affected by a test-only change.
+
+**Finding for the orchestrator (not a build defect).** The spec's "76 readings are the expected type with an `Error` line" does not hold in ExifTool 13.55:
+- **The measurement.** Across all 942 live listings, the only `[ExifTool] Error` tags are the 17 in the table: 16 `File format error` and 1 `File is empty`. The "Error inflating ...", "Error reading RIFF file (corrupted?)" and "Error reading value for IFD0 entry N" texts are values of `[ExifTool] Warning` lines. 81 right-typed sections carry one.
+- **The likely cause.** The design's scratch recorder probably matched "Error" in the Warning values. My own first, loose grep did the same.
+- **What it does not change.** The rule, the 30 rows, AC5 (still a valid synthetic pin) and the build.
+- **What it does change:**
+  - jysf's "Right type is enough" choice was presented with 76 errored readings that do not exist.
+  - The "Decided at design" claim, that such errors are "kept in the record, so a change shows in live parity", is false for them: the Warning lines are in neither `# error:` nor `# stderr:`.
+- **Recommended:**
+  - correct the spec's "Measured at design" and "Decided at design" text at ship;
+  - ask jysf whether `[ExifTool] Warning` lines of a right-typed reading should be recorded (a possible follow-up spec).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The verifier cannot read its own token count, so the orchestrator records it from the task-notification usage.
+- **Estimated USD:** null
+- **Duration (minutes):** about 50 (the full suite took about 15 of it, run in the background)
+- **Source of the number:** harness report (the orchestrator's task notification)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
+  - The builder's deviations are all accepted: two-guard `check_read`, the extra red test, `Vec<String>` fields, `ParseError::Evidence`, and the new `section_text` argument.
+  - `evidence_value` rejects an empty value. The spec did not ask for this, and it is harmless.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Correct SPEC-075's design measurement (the 76 "Error" readings are `Warning` lines).
+  - Possibly record `[ExifTool] Warning` evidence for right-typed readings (needs jysf's decision).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The handoff asked for a spot-check of "a right-typed reading with an `Error`". None exists, and confirming that took a full live pass.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The difference between ExifTool's `Error` and `Warning` tags. A design measurement should grep the tag column, not the value.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Dump the inputs and run the strict full live pass first, so that it settles the records check and the spot-checks together.
