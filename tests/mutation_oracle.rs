@@ -1601,16 +1601,8 @@ fn inv_input(key: &str) -> inventory_corpus::Input {
 /// Class H).
 fn inv_theirs(key: &str) -> Inventory {
     let (corpus, name) = key.split_once('/').expect("corpus/name");
-    let path = root()
-        .join(inventory_corpus::RECORD_DIR)
-        .join(inventory_corpus::record_file(corpus));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "cannot read {} ({e}); run `just oracle-record`",
-            path.display()
-        )
-    });
-    let rec = inventory::parse_record(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    // The checked loader: every reading is read-succeeded (SPEC-075).
+    let rec = inventory_corpus::checked_record(&root(), corpus);
     let sec = rec
         .sections
         .iter()
@@ -2047,6 +2039,10 @@ fn inventory_pair_probe(
     let record = root()
         .join(inventory_corpus::RECORD_DIR)
         .join(inventory_corpus::record_file(inventory_corpus::PNG_WEBP));
+    // The probe parses this record with its own copy of `inventory.rs`, which is
+    // the code under mutation and stays unchecked; the harness checks the same
+    // record through the checked loader first (SPEC-075).
+    let _ = inventory_corpus::checked_record(&root(), inventory_corpus::PNG_WEBP);
     let mut out = Vec::new();
     for key in keys {
         let input = inv_input(key);

@@ -790,8 +790,15 @@ fn record_inventory(root: &std::path::Path, version: &str) {
     let all = inventory_corpus::all_inputs(root);
     let distinct = inventory_corpus::distinct(&all);
 
-    // bytes -> (outcome, stderr, kept lines)
-    type Answer = (Option<String>, Vec<String>, Vec<inventory::Line>);
+    // bytes -> (outcome, evidence, stderr, kept lines). The evidence is the
+    // `FileTypeExtension` and `Error` of the same run (SPEC-075); a not-run
+    // input has none.
+    type Answer = (
+        Option<String>,
+        Option<inventory::Evidence>,
+        Vec<String>,
+        Vec<inventory::Line>,
+    );
     let mut answers: BTreeMap<Vec<u8>, Answer> = BTreeMap::new();
     for d in &distinct {
         let input = &d.canonical;
@@ -801,6 +808,7 @@ fn record_inventory(root: &std::path::Path, version: &str) {
                 input.bytes.clone(),
                 (
                     Some(inventory_corpus::NOT_RUN_OUTCOME.to_string()),
+                    None,
                     Vec::new(),
                     Vec::new(),
                 ),
@@ -820,18 +828,22 @@ fn record_inventory(root: &std::path::Path, version: &str) {
         let stderr = tools::decode_lossless(&out.stderr);
         let lines =
             inventory::parse_stdout(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
+        let evidence =
+            inventory::evidence_of(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
         let warnings = tools::warning_lines(&stderr, &path);
-        answers.insert(input.bytes.clone(), (None, warnings, lines));
+        answers.insert(input.bytes.clone(), (None, Some(evidence), warnings, lines));
     }
 
     let mut sections = 0usize;
     for corpus in inventory_corpus::CORPORA {
         let mut text = inventory::record_header(version, corpus);
         for input in inventory_corpus::inputs(root, corpus) {
-            let (outcome, stderr, lines) = answers.get(&input.bytes).expect("an answer per input");
+            let (outcome, evidence, stderr, lines) =
+                answers.get(&input.bytes).expect("an answer per input");
             text.push_str(&inventory::section_text(
                 &input.name,
                 outcome.as_deref(),
+                evidence.as_ref(),
                 stderr,
                 lines,
             ));
@@ -866,10 +878,13 @@ fn record_inventory(root: &std::path::Path, version: &str) {
             let stderr = tools::decode_lossless(&out.stderr);
             let lines =
                 inventory::parse_stdout(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
+            let evidence =
+                inventory::evidence_of(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
             let warnings = tools::warning_lines(&stderr, &path);
             text.push_str(&inventory::section_text(
                 &input.name,
                 None,
+                Some(&evidence),
                 &warnings,
                 &lines,
             ));

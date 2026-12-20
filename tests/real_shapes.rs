@@ -66,12 +66,8 @@ fn fixture(name: &str) -> Vec<u8> {
 
 /// The committed ExifTool listing of one fixture.
 fn recorded(name: &str) -> inventory::Section {
-    let path = root()
-        .join(inventory_corpus::RECORD_DIR)
-        .join(inventory_corpus::record_file("real-shapes"));
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("{}: {e} (run `just oracle-record`)", path.display()));
-    let rec = inventory::parse_record(&text).unwrap_or_else(|e| panic!("{e}"));
+    // The checked loader: every reading is read-succeeded (SPEC-075).
+    let rec = inventory_corpus::checked_record(&root(), "real-shapes");
     assert_eq!(rec.corpus, "real-shapes");
     assert_eq!(rec.version, "13.55");
     rec.sections
@@ -80,7 +76,9 @@ fn recorded(name: &str) -> inventory::Section {
         .unwrap_or_else(|| panic!("no section {name}"))
 }
 
-fn live_lines(bytes: &[u8]) -> Vec<inventory::Line> {
+/// The live listing of one fixture, after the read-succeeded check (SPEC-075):
+/// ExifTool must read it as a `jpg`; there is no table here.
+fn live_lines(name: &str, bytes: &[u8]) -> Vec<inventory::Line> {
     let path = tools::temp_file_with_ext("real-shapes-live", "jpg", bytes).expect("temp file");
     let args: Vec<String> = inventory::COMMAND_ARGS
         .iter()
@@ -89,7 +87,11 @@ fn live_lines(bytes: &[u8]) -> Vec<inventory::Line> {
     let run = tools::run_tool("exiftool", &args, &path);
     let _ = std::fs::remove_file(&path);
     let out = run.expect("exiftool runs");
-    inventory::parse_stdout(&tools::decode_lossless(&out.stdout)).expect("parses")
+    let stdout = tools::decode_lossless(&out.stdout);
+    let evidence = inventory::evidence_of(&stdout).unwrap_or_else(|e| panic!("{name}: {e}"));
+    inventory::check_read(&format!("real-shapes/{name}"), "jpg", &evidence)
+        .unwrap_or_else(|e| panic!("{e}"));
+    inventory::parse_stdout(&stdout).expect("parses")
 }
 
 fn groups(lines: &[inventory::Line]) -> BTreeSet<String> {
@@ -388,7 +390,7 @@ fn every_builder_is_read_by_exiftool_as_intended() {
         return;
     }
     for (name, bytes) in real_shapes::fixtures() {
-        let lines = live_lines(&bytes);
+        let lines = live_lines(name, &bytes);
         check_listing(name, &lines);
         assert_eq!(
             lines,
