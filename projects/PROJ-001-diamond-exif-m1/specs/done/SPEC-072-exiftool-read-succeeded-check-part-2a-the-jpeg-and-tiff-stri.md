@@ -6,19 +6,19 @@
 task:
   id: SPEC-072
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,31 @@ cost:
       duration_minutes: 18
       recorded_at: 2026-12-19
       notes: "From the final task-notification usage: 147,960 subagent tokens, 1,031,632 ms (17.2 min, rounded up to 18)."
+    - cycle: verify
+      handoff: HANDOFF-207
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 119842
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-19
+      notes: "From the final task-notification usage: 119,842 subagent tokens, 735,040 ms (12.3 min, rounded up to 13)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-19
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 147960
+    tokens_total: 267802
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-19
 ---
 
 # SPEC-072: ExifTool read-succeeded check, part 2a: the JPEG and TIFF strip judges
@@ -232,7 +253,7 @@ direct listings, and it is shown red in both judges.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, the rule:** `check_listing` passes on exactly one
+- [x] **AC1, the rule:** `check_listing` passes on exactly one
   `FileTypeExtension` equal to `want` with no `ExifTool:Error` line, and fails
   otherwise. Its unit tests cover:
   - the line missing;
@@ -241,17 +262,17 @@ direct listings, and it is shown red in both judges.
   - a right type plus `ExifTool  Error  File format error`;
   - `want` given in lower case, which also fails (values are compared
     exactly).
-- [ ] **AC2, replay:** every section of every committed record in both
+- [x] **AC2, replay:** every section of every committed record in both
   directories passes. Editing one output section in memory, in each judge,
   makes that judge's load check fail, naming the record and the section,
   for each of these edits:
   - `FileTypeExtension` set to `TXT`;
   - an added `ExifTool  Error  File format error` line;
   - the `FileTypeExtension` line deleted.
-- [ ] **AC3, exact TIFF type:** a `dng-le` section edited to `TIF` fails, and
+- [x] **AC3, exact TIFF type:** a `dng-le` section edited to `TIF` fails, and
   so does a `thumb-le` section edited to `DNG`. A made-up shape name with no
   known prefix fails, naming the shape.
-- [ ] **AC4, live:**
+- [x] **AC4, live:**
   - In each judge, a plain-text file written under the judge's extension and
     run through that module's `run_exiftool` fails the check, naming `TXT`.
   - In each judge, 256 fixed pseudo-random bytes fail, naming
@@ -259,12 +280,12 @@ direct listings, and it is shown red in both judges.
   - These four tests skip loudly without ExifTool, fail under
     `DIAMOND_EXIF_REQUIRE_ORACLE=1`, and are added to the judges' skip lists
     where those exist.
-- [ ] **AC5, every load is checked:** a grep shows every `parse_record` and
+- [x] **AC5, every load is checked:** a grep shows every `parse_record` and
   `run_exiftool` call in the two judge files goes through the check. List
   each call site in the handback.
-- [ ] **AC6, nothing else moves:** `git diff tests/oracle-fixtures` is empty,
+- [x] **AC6, nothing else moves:** `git diff tests/oracle-fixtures` is empty,
   and no existing test changes its result.
-- [ ] **AC7, gates:**
+- [x] **AC7, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes, with
     0 failed and 0 SKIP;
   - `just lint` and `cargo +stable clippy --all-targets -- -D warnings` pass;
@@ -298,6 +319,17 @@ condition, wrap all of it: `if false && (a || b)`.
 - **ExifTool:** run it, never read its source, never pass `-m`, and put an
   alarm on every call.
 
+
+## Changed at build
+
+- `examples/oracle_record.rs` also includes `listing_read.rs`, because it already includes `strip_records.rs` and `tiff_records.rs`, which now use it.
+- The `listing_read` unit tests run in both judge binaries, because the module is shared.
+- `red_unknown_shape_prefix` is shown red by disabling the prefix table, not `check_listing`, since the table is outside that function.
+
+## Changed at ship
+
+- The STAGE-021 backlog line is marked shipped (it still read "build").
+
 ---
 
 ## Reflection
@@ -305,22 +337,19 @@ condition, wrap all of it: `if false && (a || b)`.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Nothing material. Measuring every committed section first showed there was no exemption to design, and naming each half of each check with its red test at design (SPEC-071's lesson) gave a one-round verify.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No. `just handback-sync` again exited 1 while the newer verify handoff had no cost yet; that is already recorded in `guidance/signals.yaml` (stage-020 cleanups).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Already in the backlog: 2b (the PNG/WebP i3 judge), 2c (exif-block and inventory) and part 3.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — none
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -332,4 +361,4 @@ condition, wrap all of it: `if false && (a || b)`.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only). For the project: before, the JPEG and TIFF strip judges could pass a section whose file ExifTool did not read (six JPEG output sections hold only file-level groups); after, all 562 committed sections and every live listing must show ExifTool read the expected type.
