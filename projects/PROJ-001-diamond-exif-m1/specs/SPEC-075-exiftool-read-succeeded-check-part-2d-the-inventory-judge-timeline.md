@@ -9,6 +9,6 @@ Cycle prompts live in `prompts/SPEC-075-<cycle>.md`.
 
 - [x] frame — 2026-12-20 (claude-opus-5-5): part 2d of the ExifTool read-succeeded check; jysf split the old 2c into exif-block (SPEC-074) and inventory (this)
 - [x] design — 2026-12-20 (claude-opus-5-5): a scratch recorder kept the File:FileTypeExtension and ExifTool:Error lines of 858 -H readings (755 right type, 76 right type with an Error, 27 wrong or no type); a scratch test found 3 byte-identical copies, so 30 failed sections of 942; rule: evidence after ## name from the same run, the type from Input::ext, a 30-row table, one checked loader and the live check
-- [ ] build
+- [ ] build — HANDOFF-212 (claude-sonnet-5-5)
 - [ ] verify
 - [ ] ship
