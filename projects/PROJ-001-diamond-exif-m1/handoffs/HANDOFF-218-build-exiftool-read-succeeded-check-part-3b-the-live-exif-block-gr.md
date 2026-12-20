@@ -233,4 +233,4 @@ this — it transcribes it. The reflection questions are part of completion.*
 3. **If you did this task again, what would you do differently?**
    — Write the proof script before the green commit, so the disablements run in one pass.
 
-**Gates:** GATES_PLACEHOLDER
+**Gates:** `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` ran on commit `84f61550` (2442 passed, 0 failed, 0 SKIP). The one commit after it changes only this line of the handback (no code, test or record). `just lint`, `cargo +stable clippy --all-targets -- -D warnings`, `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate` pass.
