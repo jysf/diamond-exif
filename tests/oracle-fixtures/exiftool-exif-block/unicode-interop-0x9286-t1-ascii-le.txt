@@ -3,26 +3,36 @@
 # shape: unicode-interop-0x9286-t1-ascii/le
 ## source
 # input: 98 1e62093fee17127e
+# filetype: tif
+# error: -
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 8
 # output: 98 4bc13cf297826c84
+# filetype: tif
+# error: -
 [InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 1000
 # output: 1090 486e7918051b7808
+# filetype: tif
+# error: -
 [InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 8
 # output: 98 e3e37e3cf3c8c16a
+# filetype: tif
+# error: -
 [InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 1000
 # output: 1090 3b15f372d26db65a
+# filetype: tif
+# error: -
 [InteropIFD]    0x9286 UserComment                     : N-e\x87
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772

@@ -3,11 +3,21 @@
 # shape: offset-0x014a-exif/be
 ## source
 # input: 62 2f5fa879f8002d94
+# filetype: tif
+# error: -
 ## placed same 8
 # output: 32 1440ee14efa2c4eb
+# filetype: tif
+# error: -
 ## placed same 1000
 # output: 1024 6da3c560b13315c7
+# filetype: tif
+# error: -
 ## placed other 8
 # output: 32 9aa6a207a063589f
+# filetype: tif
+# error: -
 ## placed other 1000
 # output: 1024 16eeb661201be42f
+# filetype: tif
+# error: -

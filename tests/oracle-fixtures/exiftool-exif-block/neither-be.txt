@@ -3,11 +3,21 @@
 # shape: neither/be
 ## source
 # input: 36 be855686490a684a
+# filetype: tif
+# error: -
 ## placed same 8
 # output: 14 2a39e9dc873522d5
+# filetype: tif
+# error: -
 ## placed same 1000
 # output: 14 2a39e9dc873522d5
+# filetype: tif
+# error: -
 ## placed other 8
 # output: 14 2d6f6b4371adecb5
+# filetype: tif
+# error: -
 ## placed other 1000
 # output: 14 2d6f6b4371adecb5
+# filetype: tif
+# error: -

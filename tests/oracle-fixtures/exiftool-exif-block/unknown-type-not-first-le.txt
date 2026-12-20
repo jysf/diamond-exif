@@ -3,6 +3,8 @@
 # shape: unknown-type-not-first/le
 ## source
 # input: 164 8a781fc3bf49242b
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Bad format (14) for ExifIFD entry 1
 [ExifTool]           - Warning                         : Bad format (14) for InteropIFD entry 1
 [ExifTool]           - Warning                         : Bad format (255) for GPS entry 2
@@ -13,6 +15,8 @@
 [InteropIFD]    0x0001 InteropIndex                    : R98
 ## placed same 8
 # output: 128 39d5b540becbc677
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 [ExifIFD]       0xa001 ColorSpace                      : 1
 [GPS]           0x0001 GPSLatitudeRef                  : N
@@ -20,6 +24,8 @@
 [InteropIFD]    0x0001 InteropIndex                    : R98
 ## placed same 1000
 # output: 1120 338d91c5d947517e
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 [ExifIFD]       0xa001 ColorSpace                      : 1
 [GPS]           0x0001 GPSLatitudeRef                  : N
@@ -27,6 +33,8 @@
 [InteropIFD]    0x0001 InteropIndex                    : R98
 ## placed other 8
 # output: 128 95067065d671eb2f
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 [ExifIFD]       0xa001 ColorSpace                      : 1
 [GPS]           0x0001 GPSLatitudeRef                  : N
@@ -34,6 +42,8 @@
 [InteropIFD]    0x0001 InteropIndex                    : R98
 ## placed other 1000
 # output: 1120 3c153cb31cf837f0
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 [ExifIFD]       0xa001 ColorSpace                      : 1
 [GPS]           0x0001 GPSLatitudeRef                  : N

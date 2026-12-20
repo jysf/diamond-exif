@@ -43,8 +43,8 @@ use std::time::Duration;
 
 use exif_block_judge::{judge, listing, parse_lines, read_block_text, Line};
 use exif_block_records::{
-    check_record, file_name, load_records, parse_record, plan_shape, record_all, recorded_shapes,
-    Checked, Record,
+    check_record, file_name, load_records, parse_record, plan_shape, read_succeeded, readings,
+    record_all, recorded_shapes, Checked, Record, SourceRec, EXIF_BLOCK_READ_FAILS,
 };
 use sweep::{live_gate, Scratch};
 
@@ -427,6 +427,11 @@ fn exif_block_records_reproduce_live() {
     let committed: BTreeMap<String, String> = load_records(root()).into_iter().collect();
     let mut failures: Vec<String> = Vec::new();
     for (name, text) in &fresh {
+        // SPEC-074: the live evidence is checked as well as compared.
+        match parse_record(text) {
+            Ok(rec) => failures.extend(exif_block_records::check_read_evidence(&rec)),
+            Err(e) => failures.push(format!("{name}: the fresh record does not parse: {e}")),
+        }
         match committed.get(name) {
             None => failures.push(format!("{name}: ExifTool made a record, none is committed")),
             Some(old) if old != text => {
@@ -458,13 +463,44 @@ fn exif_block_records_reproduce_live() {
 
 /// One ExifTool run (60 s limit, the judge's selectors, no `-m`) over `files`
 /// (at least two, so ExifTool prints a header for each): its listing by name.
-fn read_live(label: &str, files: &[(&str, &[u8])]) -> BTreeMap<String, Vec<Line>> {
+/// Every file must first be read-succeeded as `tif` (SPEC-074): an `Err` names
+/// the file and what ExifTool said. There is no exemption table here.
+fn read_live_checked(
+    label: &str,
+    files: &[(&str, &[u8])],
+) -> Result<BTreeMap<String, Vec<Line>>, String> {
     assert!(files.len() >= 2, "ExifTool prints no header for one file");
     let scratch = Scratch::new(label);
     for (name, bytes) in files {
         std::fs::write(scratch.0.join(name), bytes).expect("write file");
     }
     let paths: Vec<_> = files.iter().map(|(n, _)| scratch.0.join(n)).collect();
+    // SPEC-074: ExifTool must have read each file as a TIFF before its listing
+    // means anything. No exemption table: a live file that fails is a failure.
+    let evidence =
+        exif_block_records::evidence_run(&paths).unwrap_or_else(|e| panic!("{label}: {e}"));
+    let unread: Vec<String> = files
+        .iter()
+        .filter_map(|(name, _)| {
+            let Some((ft, err)) = evidence.get(*name) else {
+                return Some(format!(
+                    "exif_block_read: {label} {name}: the evidence run has no row"
+                ));
+            };
+            exif_block_records::check_reading(
+                label,
+                name,
+                "tif",
+                std::slice::from_ref(ft),
+                std::slice::from_ref(err),
+                &[],
+            )
+            .err()
+        })
+        .collect();
+    if !unread.is_empty() {
+        return Err(unread.join("\n"));
+    }
     let (last, rest) = paths.split_last().expect("files");
     let text = read_block_text(|selectors| {
         let mut args = selectors.to_vec();
@@ -478,7 +514,12 @@ fn read_live(label: &str, files: &[(&str, &[u8])]) -> BTreeMap<String, Vec<Line>
     for (name, _) in files {
         assert!(map.contains_key(*name), "{label}: no listing for {name}");
     }
-    map
+    Ok(map)
+}
+
+/// [`read_live_checked`], failing the test on an `Err`.
+fn read_live(label: &str, files: &[(&str, &[u8])]) -> BTreeMap<String, Vec<Line>> {
+    read_live_checked(label, files).unwrap_or_else(|e| panic!("{label}: {e}"))
 }
 
 fn rd16(b: &[u8], at: usize, be: bool) -> u16 {
@@ -708,6 +749,204 @@ fn exif_block_judge_is_red_on_changed_oecf_byte() {
             .any(|m| m.contains("entries differ") && m.contains("Opto-ElectricConvFactor")),
         "{test}: {msgs:?}"
     );
+}
+
+// ── SPEC-074: the read-succeeded check ────────────────────────────────────
+
+/// AC2: the readings that are not read-succeeded are exactly
+/// `EXIF_BLOCK_READ_FAILS`, field for field, over every run section of every
+/// committed record.
+#[test]
+fn exif_block_read_fails_is_exactly_the_failed_readings() {
+    let mut failed: BTreeSet<(String, String, String, String)> = BTreeSet::new();
+    let mut run = 0usize;
+    let mut problems: Vec<String> = Vec::new();
+    for (file, text) in load_records(root()) {
+        let rec = parse_record(&text).unwrap_or_else(|e| panic!("{file}: {e}"));
+        for r in readings(&rec) {
+            run += 1;
+            let (Some(ft), Some(err)) = (r.filetype.first(), r.error.first()) else {
+                problems.push(format!("{} {}: no evidence", rec.shape, r.section));
+                continue;
+            };
+            if r.filetype.len() != 1 || r.error.len() != 1 {
+                problems.push(format!("{} {}: doubled evidence", rec.shape, r.section));
+            }
+            if !read_succeeded(r.expected, ft, err) {
+                failed.insert((
+                    rec.shape.clone(),
+                    r.section.clone(),
+                    ft.clone(),
+                    err.clone(),
+                ));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+    let want: BTreeSet<(String, String, String, String)> = EXIF_BLOCK_READ_FAILS
+        .iter()
+        .map(|r| {
+            (
+                r.shape.to_string(),
+                r.section.to_string(),
+                r.filetype.to_string(),
+                r.error.to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        failed, want,
+        "the readings that are not read-succeeded, against EXIF_BLOCK_READ_FAILS"
+    );
+    assert_eq!(run, 3048, "run sections counted (608 sources, 2440 placed)");
+}
+
+/// An edit of one reading of `shape`, which `check_record` must refuse with a
+/// message that names the shape and the section and holds `what`.
+fn must_fail_read(
+    shape: &str,
+    section: &str,
+    what: &str,
+    edit: impl FnOnce(&mut Vec<String>, &mut Vec<String>),
+) {
+    let all = must_fail(
+        |rec| {
+            let (filetype, error) = match section {
+                "source" => match &mut rec.source {
+                    SourceRec::Input {
+                        filetype, error, ..
+                    } => (filetype, error),
+                    SourceRec::NotRun(_) => panic!("{shape}: the source is not run"),
+                },
+                other => {
+                    let s = section_mut(rec, other);
+                    (&mut s.filetype, &mut s.error)
+                }
+            };
+            edit(filetype, error);
+        },
+        shape,
+        section,
+        "exif_block_read:",
+    );
+    assert!(all.contains(what), "no message holds {what:?}:\n{all}");
+}
+
+#[test]
+fn red_replay_placed_read_as_txt() {
+    must_fail_read(
+        SAMPLE,
+        SECTION,
+        "filetype \"txt\" is not \"tif\"",
+        |ft, _| {
+            *ft = vec!["txt".to_string()];
+        },
+    );
+}
+
+#[test]
+fn red_replay_placed_with_an_error() {
+    must_fail_read(
+        SAMPLE,
+        SECTION,
+        "error \"File format error\" is not \"-\"",
+        |_, err| *err = vec!["File format error".to_string()],
+    );
+}
+
+#[test]
+fn red_replay_dng_source_read_as_tif() {
+    must_fail_read(
+        "dng/le",
+        "source",
+        "filetype \"tif\" is not \"dng\"",
+        |ft, _| {
+            *ft = vec!["tif".to_string()];
+        },
+    );
+}
+
+#[test]
+fn red_replay_dng_placed_read_as_dng() {
+    must_fail_read(
+        "dng/le",
+        SECTION,
+        "filetype \"dng\" is not \"tif\"",
+        |ft, _| *ft = vec!["dng".to_string()],
+    );
+}
+
+#[test]
+fn red_replay_section_without_a_filetype() {
+    must_fail_read(SAMPLE, SECTION, "has no `# filetype:` line", |ft, _| {
+        ft.clear();
+    });
+}
+
+#[test]
+fn red_replay_duplicate_evidence() {
+    must_fail_read(SAMPLE, SECTION, "has 2 `# error:` lines", |_, err| {
+        err.push("-".to_string());
+    });
+}
+
+/// AC4: an exempt reading must match its row exactly.
+#[test]
+fn red_exempt_row_must_match() {
+    must_fail_read(
+        "no-ifd0/le",
+        "source",
+        "its EXIF_BLOCK_READ_FAILS row says",
+        |_, err| *err = vec!["x".to_string()],
+    );
+}
+
+/// AC5: a file that is not a TIFF, named `.tif`, fails the live read. The
+/// control, two real files, passes.
+fn live_read_fails_on(test: &str, bad: &[u8], what: &str) {
+    if !live_gate(test) {
+        return;
+    }
+    let shape = recorded_shapes()
+        .iter()
+        .find(|s| s.name == SAMPLE)
+        .expect("the sample shape");
+    let control = read_live_checked(test, &[("a.tif", &shape.bytes), ("b.tif", &shape.bytes)]);
+    assert!(
+        control.is_ok(),
+        "{test}: the control must pass: {control:?}"
+    );
+    let Err(e) = read_live_checked(test, &[("a.tif", &shape.bytes), ("bad.tif", bad)]) else {
+        panic!("{test}: the live read passed a file that is not a TIFF");
+    };
+    assert!(e.contains("exif_block_read:"), "{test}: {e}");
+    assert!(
+        e.contains("bad.tif"),
+        "{test}: the error names no file: {e}"
+    );
+    assert!(e.contains(what), "{test}: no {what:?} in: {e}");
+}
+
+#[test]
+fn red_live_plain_text_tif() {
+    live_read_fails_on(
+        "red_live_plain_text_tif",
+        b"This is plain text, not a TIFF.\n",
+        "txt",
+    );
+}
+
+#[test]
+fn red_live_random_bytes_tif() {
+    // 256 fixed pseudo-random bytes (an LCG), so the file never changes.
+    let mut x: u32 = 0x1234_5678;
+    let bytes: Vec<u8> = (0..256)
+        .map(|_| {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            x.to_be_bytes()[0]
+        })
+        .collect();
+    live_read_fails_on("red_live_random_bytes_tif", &bytes, "File format error");
 }
 
 // ── SPEC-050 AC1: `fill_blobs` and `has_blob`, no ExifTool ─────────────────

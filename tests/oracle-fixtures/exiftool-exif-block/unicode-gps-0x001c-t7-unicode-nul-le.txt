@@ -3,26 +3,36 @@
 # shape: unicode-gps-0x001c-t7-unicode-nul/le
 ## source
 # input: 80 330fb179417565c6
+# filetype: tif
+# error: -
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0x001c GPSAreaInformation              : ⵎ蝥
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 8
 # output: 80 3a05ed1c95b3f04c
+# filetype: tif
+# error: -
 [GPS]           0x001c GPSAreaInformation              : ⵎ蝥
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 1000
 # output: 1072 999193f0285feaad
+# filetype: tif
+# error: -
 [GPS]           0x001c GPSAreaInformation              : ⵎ蝥
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 8
 # output: 80 efdbcbc017dc0184
+# filetype: tif
+# error: -
 [GPS]           0x001c GPSAreaInformation              : ⵎ蝥
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 1000
 # output: 1072 6f00e16796c7660f
+# filetype: tif
+# error: -
 [GPS]           0x001c GPSAreaInformation              : ⵎ蝥
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772

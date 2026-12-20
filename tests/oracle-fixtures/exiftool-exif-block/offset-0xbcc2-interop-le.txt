@@ -3,12 +3,22 @@
 # shape: offset-0xbcc2-interop/le
 ## source
 # input: 74 2b2508f72d697834
+# filetype: tif
+# error: -
 [InteropIFD]    0xbcc2 AlphaOffset                     : 68
 ## placed same 8
 # output: 50 ee1b2c0097c967a2
+# filetype: tif
+# error: -
 ## placed same 1000
 # output: 1042 908161683db97316
+# filetype: tif
+# error: -
 ## placed other 8
 # output: 50 78d140c562dd6214
+# filetype: tif
+# error: -
 ## placed other 1000
 # output: 1042 cad52d791a6ade9c
+# filetype: tif
+# error: -

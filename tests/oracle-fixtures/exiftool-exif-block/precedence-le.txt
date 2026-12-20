@@ -3,15 +3,25 @@
 # shape: precedence/le
 ## source
 # input: 118 e0cb8b4f91b954fa
+# filetype: tif
+# error: -
 ## placed same 8
 # output: 56 1bd2037d96a3ce8d
+# filetype: tif
+# error: -
 [ExifIFD]       0x9286 UserComment                     : \\x07\\x00
 [ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 4 bytes: 00010002)
 ## placed same 1000
 # output: 1048 60c2b473da7e4430
+# filetype: tif
+# error: -
 [ExifIFD]       0x9286 UserComment                     : \\x07\\x00
 [ExifIFD]       0xa40b DeviceSettingDescription        : (Binary data 4 bytes: 00010002)
 ## placed other 8
 # output: 32 1440ee14efa2c4eb
+# filetype: tif
+# error: -
 ## placed other 1000
 # output: 1024 6da3c560b13315c7
+# filetype: tif
+# error: -

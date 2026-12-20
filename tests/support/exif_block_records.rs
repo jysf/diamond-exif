@@ -10,9 +10,13 @@
 //! # shape: every-type/le
 //! ## source
 //! # input: <len> <fnv1a64, 16 hex digits>     (or `# not run: <reason>`)
+//! # filetype: <FileTypeExtension, `-` if empty>   (SPEC-074; not for `# not run`)
+//! # error: <Error, `-` if empty>
 //! <ExifTool's lines for the source, the file header line removed>
 //! ## placed same 8
 //! # output: <len> <fnv1a64>                   (or `# refused: <Display>`)
+//! # filetype: <...>                            (after `# output:` only)
+//! # error: <...>
 //! <lines>
 //! ## placed same 1000
 //! ## placed other 8
@@ -34,7 +38,7 @@
 #![allow(dead_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -250,6 +254,11 @@ pub enum SourceRec {
     Input {
         len: usize,
         digest: u64,
+        /// The `# filetype:` lines, in order. A record holds exactly one; a list
+        /// so a missing or a doubled line is something the check can see.
+        filetype: Vec<String>,
+        /// The `# error:` lines, as `filetype`.
+        error: Vec<String>,
         lines: Vec<String>,
     },
 }
@@ -261,6 +270,10 @@ pub struct SectionRec {
     pub output: Option<(usize, u64)>,
     /// `# refused: <Display>`
     pub refused: Option<String>,
+    /// The `# filetype:` lines (SPEC-074), as in [`SourceRec::Input`].
+    pub filetype: Vec<String>,
+    /// The `# error:` lines.
+    pub error: Vec<String>,
     pub lines: Vec<String>,
 }
 
@@ -286,8 +299,15 @@ impl Record {
         );
         match &self.source {
             SourceRec::NotRun(why) => out.push_str(&format!("# not run: {why}\n")),
-            SourceRec::Input { len, digest, lines } => {
+            SourceRec::Input {
+                len,
+                digest,
+                filetype,
+                error,
+                lines,
+            } => {
                 out.push_str(&format!("# input: {len} {digest:016x}\n"));
+                push_evidence(&mut out, filetype, error);
                 for l in lines {
                     out.push_str(l);
                     out.push('\n');
@@ -303,12 +323,26 @@ impl Record {
                 (None, Some(why)) => out.push_str(&format!("# refused: {why}\n")),
                 (None, None) => {}
             }
+            if s.output.is_some() {
+                push_evidence(&mut out, &s.filetype, &s.error);
+            }
             for l in &s.lines {
                 out.push_str(l);
                 out.push('\n');
             }
         }
         out
+    }
+}
+
+/// The `# filetype:` then the `# error:` lines, each as many times as the
+/// record holds them (one, unless a red test made it otherwise).
+fn push_evidence(out: &mut String, filetype: &[String], error: &[String]) {
+    for v in filetype {
+        out.push_str(&format!("# filetype: {v}\n"));
+    }
+    for v in error {
+        out.push_str(&format!("# error: {v}\n"));
     }
 }
 
@@ -340,6 +374,8 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
                     name: name.to_string(),
                     output: None,
                     refused: None,
+                    filetype: Vec::new(),
+                    error: Vec::new(),
                     lines: Vec::new(),
                 });
             }
@@ -351,10 +387,25 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
                 source = Some(SourceRec::Input {
                     len,
                     digest,
+                    filetype: Vec::new(),
+                    error: Vec::new(),
                     lines: Vec::new(),
                 });
-            } else if let Some(SourceRec::Input { lines, .. }) = &mut source {
-                lines.push(l.to_string());
+            } else if let Some(SourceRec::Input {
+                filetype,
+                error,
+                lines,
+                ..
+            }) = &mut source
+            {
+                // The evidence lines come before the generic listing line.
+                if let Some(v) = l.strip_prefix("# filetype: ") {
+                    filetype.push(v.to_string());
+                } else if let Some(v) = l.strip_prefix("# error: ") {
+                    error.push(v.to_string());
+                } else {
+                    lines.push(l.to_string());
+                }
             } else {
                 return Err(format!("source line {l:?} before `# input:`"));
             }
@@ -363,6 +414,10 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
                 s.output = Some(parse_digest(d)?);
             } else if let Some(why) = l.strip_prefix("# refused: ") {
                 s.refused = Some(why.to_string());
+            } else if let Some(v) = l.strip_prefix("# filetype: ") {
+                s.filetype.push(v.to_string());
+            } else if let Some(v) = l.strip_prefix("# error: ") {
+                s.error.push(v.to_string());
             } else {
                 s.lines.push(l.to_string());
             }
@@ -383,6 +438,156 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
         source: source.ok_or("no `## source` section")?,
         sections,
     })
+}
+
+// ── The read-succeeded check (SPEC-074) ────────────────────────────────────
+
+/// A reading ExifTool could not make as the expected type: (shape, section,
+/// `FileTypeExtension`, `Error`), as the record holds them. The two sources of
+/// `no-ifd0` are TIFF-like data after an unknown 0-byte header, which ExifTool
+/// reports as a `File format error` and prints no type for. Their placed files
+/// read as `tif`. `exif_block_read_fails_is_exactly_the_failed_readings` requires
+/// this to be exactly the readings that are not read-succeeded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadFail {
+    pub shape: &'static str,
+    pub section: &'static str,
+    pub filetype: &'static str,
+    pub error: &'static str,
+}
+
+pub const EXIF_BLOCK_READ_FAILS: [ReadFail; 2] = [
+    ReadFail {
+        shape: "no-ifd0/le",
+        section: "source",
+        filetype: "-",
+        error: "File format error",
+    },
+    ReadFail {
+        shape: "no-ifd0/be",
+        section: "source",
+        filetype: "-",
+        error: "File format error",
+    },
+];
+
+/// The `FileTypeExtension` ExifTool must give a reading: `dng` for the source
+/// of a `dng/` shape, `tif` for every other source and every placed section
+/// (a placed DNG is a TIFF: measured at SPEC-074 design).
+pub fn expected_type(shape: &str, section: &str) -> &'static str {
+    if section == "source" && shape.starts_with("dng/") {
+        "dng"
+    } else {
+        "tif"
+    }
+}
+
+/// One run section's evidence.
+pub struct Reading<'a> {
+    pub section: String,
+    pub expected: &'static str,
+    pub filetype: &'a [String],
+    pub error: &'a [String],
+}
+
+/// Every section ExifTool was run on in `rec`: the source (unless `# not run`)
+/// and each placed section with an `# output:`.
+pub fn readings(rec: &Record) -> Vec<Reading<'_>> {
+    let mut out = Vec::new();
+    if let SourceRec::Input {
+        filetype, error, ..
+    } = &rec.source
+    {
+        out.push(Reading {
+            section: "source".to_string(),
+            expected: expected_type(&rec.shape, "source"),
+            filetype,
+            error,
+        });
+    }
+    for s in rec.sections.iter().filter(|s| s.output.is_some()) {
+        out.push(Reading {
+            section: s.name.clone(),
+            expected: expected_type(&rec.shape, &s.name),
+            filetype: &s.filetype,
+            error: &s.error,
+        });
+    }
+    out
+}
+
+/// Whether ExifTool read the file as `expected` with no error.
+pub fn read_succeeded(expected: &str, filetype: &str, error: &str) -> bool {
+    filetype == expected && error == "-"
+}
+
+/// The check on one reading: exactly one `# filetype:` and one `# error:` line,
+/// and either read-succeeded or exactly its `exempt` row. Every message starts
+/// `exif_block_read:` and names the shape and the section.
+pub fn check_reading(
+    shape: &str,
+    section: &str,
+    expected: &str,
+    filetype: &[String],
+    error: &[String],
+    exempt: &[ReadFail],
+) -> Result<(), String> {
+    let who = format!("exif_block_read: {shape} {section}");
+    for (label, lines) in [("filetype", filetype), ("error", error)] {
+        if lines.is_empty() {
+            return Err(format!("{who}: has no `# {label}:` line"));
+        }
+        if lines.len() > 1 {
+            return Err(format!(
+                "{who}: has {} `# {label}:` lines, expected one",
+                lines.len()
+            ));
+        }
+    }
+    let ft = filetype.first().map_or("", String::as_str);
+    let err = error.first().map_or("", String::as_str);
+    let mut why: Vec<String> = Vec::new();
+    if ft != expected {
+        why.push(format!("filetype {ft:?} is not {expected:?}"));
+    }
+    if err != "-" {
+        why.push(format!("error {err:?} is not \"-\""));
+    }
+    if why.is_empty() {
+        return Ok(());
+    }
+    match exempt
+        .iter()
+        .find(|r| r.shape == shape && r.section == section)
+    {
+        Some(row) if row.filetype == ft && row.error == err => Ok(()),
+        Some(row) => Err(format!(
+            "{who}: {}; its EXIF_BLOCK_READ_FAILS row says filetype {:?}, error {:?}",
+            why.join("; "),
+            row.filetype,
+            row.error
+        )),
+        None => Err(format!("{who}: not read-succeeded: {}", why.join("; "))),
+    }
+}
+
+/// [`check_reading`] on every run section of `rec`, against
+/// [`EXIF_BLOCK_READ_FAILS`].
+pub fn check_read_evidence(rec: &Record) -> Vec<String> {
+    readings(rec)
+        .iter()
+        .filter_map(|r| {
+            check_reading(
+                &rec.shape,
+                &r.section,
+                r.expected,
+                r.filetype,
+                r.error,
+                &EXIF_BLOCK_READ_FAILS,
+            )
+            .err()
+        })
+        .collect()
 }
 
 // ── Replay ─────────────────────────────────────────────────────────────────
@@ -431,6 +636,8 @@ pub fn check_record(text: &str) -> Result<Checked, Vec<String>> {
         ));
     }
 
+    failures.extend(check_read_evidence(&rec));
+
     // 1. The source.
     let source_lines: Option<Vec<Line>> = match (&rec.source, source_not_run(&name)) {
         (SourceRec::NotRun(_), Some(_)) => None,
@@ -444,7 +651,12 @@ pub fn check_record(text: &str) -> Result<Checked, Vec<String>> {
             ));
             None
         }
-        (SourceRec::Input { len, digest, lines }, None) => {
+        (
+            SourceRec::Input {
+                len, digest, lines, ..
+            },
+            None,
+        ) => {
             if (*len, *digest) != (shape.bytes.len(), fnv1a64(&shape.bytes)) {
                 failures.push(format!(
                     "{name} source: the input is now {}, the record says {len} {digest:016x}",
@@ -587,6 +799,40 @@ pub fn split_files(stdout: &str) -> BTreeMap<String, Vec<String>> {
     out
 }
 
+/// SPEC-074: ExifTool's own account of each of `paths`, from one run of
+/// `exiftool -T -FileName -FileTypeExtension -Error <paths>` (no `-n`, no
+/// `-s3`, never `-m`): file name to (`FileTypeExtension`, `Error`), each `-`
+/// when ExifTool prints nothing for it. `-T` prints one row per file and no
+/// header, so the rows are matched to files by the `FileName` column, never by
+/// position; the exit status is not used. A row that is not three fields, or a
+/// name that comes twice, is an error. The caller checks each file has a row.
+pub fn evidence_run(paths: &[PathBuf]) -> Result<BTreeMap<String, (String, String)>, String> {
+    let (last, rest) = paths.split_last().ok_or("evidence run: no files")?;
+    let mut args: Vec<String> = ["-T", "-FileName", "-FileTypeExtension", "-Error"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    args.extend(rest.iter().map(|p| p.display().to_string()));
+    let out = tools::run_tool_with_limit("exiftool", &args, last, RUN_LIMIT)
+        .map_err(|e| format!("evidence run: {e:?}"))?;
+    let text = tools::decode_lossless(&out.stdout);
+    let mut rows = BTreeMap::new();
+    for line in text.lines() {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [name, filetype, error] = fields.as_slice() else {
+            return Err(format!(
+                "evidence run: expected 3 tab-separated fields (FileName, FileTypeExtension, Error), got {line:?}"
+            ));
+        };
+        let row = (filetype.to_string(), error.to_string());
+        if rows.insert(name.to_string(), row).is_some() {
+            return Err(format!("evidence run: two rows for {name}"));
+        }
+    }
+    Ok(rows)
+}
+
 /// Runs ExifTool once over a shape's files (source, unless it is never run,
 /// then each placed file) and builds its record. `dir` is a scratch directory
 /// private to the caller; the files are removed after the run.
@@ -627,10 +873,20 @@ pub fn record_shape(
             .map(|o| o.stdout)
             .map_err(|e| format!("{e:?}"))
     });
+    // The evidence run reads the same files, in the same directory, before they
+    // are removed.
+    let evidence = evidence_run(&paths);
     for (name, _) in &files {
         let _ = std::fs::remove_file(dir.join(name));
     }
     let stdout = text.map_err(|e| format!("{}: {e}", shape.name))?;
+    let evidence = evidence.map_err(|e| format!("{}: {e}", shape.name))?;
+    let evidence_of = |name: &str| -> Result<(Vec<String>, Vec<String>), String> {
+        let (filetype, error) = evidence
+            .get(name)
+            .ok_or_else(|| format!("{}: the evidence run has no row for {name}", shape.name))?;
+        Ok((vec![filetype.clone()], vec![error.clone()]))
+    };
     let mut by_file = split_files(&stdout);
     let mut take = |name: &str| -> Result<Vec<String>, String> {
         by_file
@@ -641,25 +897,37 @@ pub fn record_shape(
     let source = if never_run {
         SourceRec::NotRun(NOT_RUN_REASON.to_string())
     } else {
+        let src = format!("{index:04}_src.tif");
+        let (filetype, error) = evidence_of(&src)?;
         SourceRec::Input {
             len: shape.bytes.len(),
             digest: fnv1a64(&shape.bytes),
-            lines: take(&format!("{index:04}_src.tif"))?,
+            filetype,
+            error,
+            lines: take(&src)?,
         }
     };
     let mut sections = Vec::new();
     for (i, ps) in planned.sections.iter().enumerate() {
         sections.push(match &ps.placed {
-            Ok(bytes) => SectionRec {
-                name: ps.name.clone(),
-                output: Some((bytes.len(), fnv1a64(bytes))),
-                refused: None,
-                lines: take(&format!("{index:04}_s{i}.tif"))?,
-            },
+            Ok(bytes) => {
+                let file = format!("{index:04}_s{i}.tif");
+                let (filetype, error) = evidence_of(&file)?;
+                SectionRec {
+                    name: ps.name.clone(),
+                    output: Some((bytes.len(), fnv1a64(bytes))),
+                    refused: None,
+                    filetype,
+                    error,
+                    lines: take(&file)?,
+                }
+            }
             Err(why) => SectionRec {
                 name: ps.name.clone(),
                 output: None,
                 refused: Some(why.clone()),
+                filetype: Vec::new(),
+                error: Vec::new(),
                 lines: Vec::new(),
             },
         });

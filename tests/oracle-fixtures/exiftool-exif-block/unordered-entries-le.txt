@@ -3,6 +3,8 @@
 # shape: unordered-entries/le
 ## source
 # input: 252 14a1fa23b9270016
+# filetype: tif
+# error: -
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
 [ExifIFD]       0x8827 ISO                             : 5
 [ExifIFD]       0x829a ExposureTime                    : 0.01666666667
@@ -14,6 +16,8 @@
 [InteropIFD]    0x0001 InteropIndex                    : R98
 ## placed same 8
 # output: 252 d40202d0659b020e
+# filetype: tif
+# error: -
 [ExifIFD]       0x829a ExposureTime                    : 0.01666666667
 [ExifIFD]       0x8827 ISO                             : 5
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
@@ -25,6 +29,8 @@
 [InteropIFD]    0x0002 InteropVersion                  : 0100
 ## placed same 1000
 # output: 1244 f7d0929c2630585f
+# filetype: tif
+# error: -
 [ExifIFD]       0x829a ExposureTime                    : 0.01666666667
 [ExifIFD]       0x8827 ISO                             : 5
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
@@ -36,6 +42,8 @@
 [InteropIFD]    0x0002 InteropVersion                  : 0100
 ## placed other 8
 # output: 252 b93ded99af3270c2
+# filetype: tif
+# error: -
 [ExifIFD]       0x829a ExposureTime                    : 0.01666666667
 [ExifIFD]       0x8827 ISO                             : 5
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
@@ -47,6 +55,8 @@
 [InteropIFD]    0x0002 InteropVersion                  : 0100
 ## placed other 1000
 # output: 1244 dda2fcc9e0c3fba5
+# filetype: tif
+# error: -
 [ExifIFD]       0x829a ExposureTime                    : 0.01666666667
 [ExifIFD]       0x8827 ISO                             : 5
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06

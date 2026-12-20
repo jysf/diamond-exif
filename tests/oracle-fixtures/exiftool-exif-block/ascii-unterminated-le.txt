@@ -3,21 +3,31 @@
 # shape: ascii-unterminated/le
 ## source
 # input: 75 c09e621d181790d8
+# filetype: tif
+# error: -
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
 [ExifIFD]       0x9290 SubSecTime                      : 123
 ## placed same 8
 # output: 76 18007d8a3a79d996
+# filetype: tif
+# error: -
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
 [ExifIFD]       0x9290 SubSecTime                      : 123
 ## placed same 1000
 # output: 1068 5911201919e39d0b
+# filetype: tif
+# error: -
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
 [ExifIFD]       0x9290 SubSecTime                      : 123
 ## placed other 8
 # output: 76 a2cab21f594e2f54
+# filetype: tif
+# error: -
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
 [ExifIFD]       0x9290 SubSecTime                      : 123
 ## placed other 1000
 # output: 1068 5893541c3d09d81f
+# filetype: tif
+# error: -
 [ExifIFD]       0x9003 DateTimeOriginal                : 2031:02:03 04:05:06
 [ExifIFD]       0x9290 SubSecTime                      : 123
