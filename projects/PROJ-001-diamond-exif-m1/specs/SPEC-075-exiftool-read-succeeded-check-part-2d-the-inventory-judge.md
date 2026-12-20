@@ -89,10 +89,20 @@ cost:
       duration_minutes: 15
       recorded_at: 2026-12-20
       notes: "From the final task-notification usage: 174,448 subagent tokens, 876,688 ms (14.6 min, rounded up to 15); the agent estimated about 50 before the orchestrator recorded it."
+    - cycle: verify
+      handoff: HANDOFF-214
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 132992
+      estimated_usd: null
+      duration_minutes: 16
+      recorded_at: 2026-12-20
+      notes: "From the final task-notification usage: 132,992 subagent tokens, 925,161 ms (15.4 min, rounded up to 16)."
   totals:
-    tokens_total: 363430
+    tokens_total: 496422
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-075: ExifTool read-succeeded check, part 2d: the inventory judge
@@ -134,7 +144,8 @@ succeeded.
   - `png-webp` 638 and `real-shapes` 17;
   - 2 are not run: `seed-tiff_ifd/two-hop-cycle` and its copy
     `seed-audit/tiff-two-hop-cycle`.
-- **755 readings are the expected type with no error.** The expected type
+- **831 readings are the expected type with no error** (the design said
+  755; see the next bullet). The expected type
   is the extension the input is run under, `Input::ext()`
   (`inventory_corpus.rs:90`): `jpg`, `tif`, `png` or `webp`.
   `FileTypeExtension` is lower case under `-H` without `-n`.
@@ -145,8 +156,8 @@ succeeded.
   file (corrupted?)`. The verifier re-ran all 942 sections live: no
   right-typed reading has an `[ExifTool] Error` tag. The only 17 `Error`
   values are on the 30 failed sections (16 `File format error`, 1 `File is
-  empty`), so the design's 755 + 76 are 831 right-typed readings with no
-  `Error`.
+  empty`), so the design's 755 + 76 are the 831 right-typed readings above,
+  none with an `Error`.
 - **27 readings are not the expected type**, and with 3 byte-identical
   copies in `seed-audit` they make **30 failed sections**. They are listed
   in "The rule", rule 4.

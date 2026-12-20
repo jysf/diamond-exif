@@ -3243,7 +3243,9 @@ fn red_replay_section_without_a_filetype() {
 }
 
 /// The same check on the other line: a run section with no `# error:` line.
-/// Its filetype is right, so only the missing-line check can fail it.
+/// Its filetype is right. With the missing-line check disabled, the error
+/// check would still reject the empty error, so the message assertion is what
+/// pins the missing-line check.
 #[test]
 fn red_replay_section_without_an_error() {
     let name = first_run_section("seed-audit", "tif");
