@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-19
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-073
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: spec/exiftool-absence-judges-2b
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-19               # YYYY-MM-DD
+  notes: "tokens_total is null: the implementer cannot read its own transcript; the orchestrator records it."                       # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -172,38 +172,74 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-2b`, no PR opened.
+- **Completed at:** 2026-12-19
+- **All acceptance criteria met?** yes (AC6 with one note: `run_tool` at `:780` is a write, see the call-site list)
+
+**Commits:** `f64d4dbf` red (tests, `I3_READ_FAILS`, `Section` fields, check stubbed); `5b97ed53` green (evidence helpers, re-record of 247 records, wiring); a final commit with CHANGELOG, backlog line and this handback.
+
+**Red output (at `f64d4dbf`):** all 9 new tests fail. Eight panic at `edit_evidence` ("no `# key:` line in section ...") because the records hold no evidence yet; the sweep fails on set inequality (every section's evidence is missing). The `red_live_*` three fail at `expect_err` (the stub returns Ok). The panics at the edit helper are the pre-record reason, not the check's.
+
+**AC1:** `git diff --numstat tests/oracle-fixtures | awk ...` printed `6738 0`; the grep for any added line that is not `# filetype:` or `# error:` printed nothing; 247 files changed. Counts in the records: `# filetype:` PNG 1348, WEBP 2017, `-` 2, AVI 1, WAV 1 (3369 in all; 3365 family type, 4 not). No directory outside `exiftool-strip-png` and `exiftool-strip-webp` changed.
+
+**AC2:** the four rows: `webp-header-11-bytes/input` (`-`, File format error), `webp-header-rifx/input` (`-`, `-`), `webp-header-avi/input` (AVI, `-`), `webp-header-wave/input` (WAV, `-`). The sweep also asserts 3369 read sections. Temporary edits to the table each failed the sweep: an extra row (`png-no-ihdr/input`), a missing row (`wave`), a changed field (`WAV` to `WAVE`).
+
+**AC3/AC4:** `red_replay_section_read_as_txt` (PNG `input`, WebP `gps`), `red_replay_section_with_an_error` (PNG `all`, WebP `input`), `red_replay_section_without_a_filetype`, `red_replay_duplicate_evidence` (both keys) and `red_exempt_row_must_match` (`rifx` error to `x`; `avi` type to `WEBP`) pass; each asserts the `i3_read:` message and names fixture and section.
+
+**AC5:** `red_live_plain_text_png`, `red_live_plain_text_webp` (name `TXT`) and `red_live_random_bytes_webp` (256 LCG bytes; names `File format error`) pass; each uses `live_gate`, so skips loudly and fails under `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
+
+**Red-proof table** (one check disabled at a time, in `i3_records.rs`; tests run: the 9 new ones):
+
+| Check disabled | Tests that failed | Where |
+|---|---|---|
+| type comparison (`if false && filetype != want`) | `red_replay_section_read_as_txt`, `red_live_plain_text_png`, `red_live_plain_text_webp` | `expect_err`: the edit must fail the check / names TXT |
+| error check (`if false && error != "-"`) | `red_replay_section_with_an_error`, `red_live_random_bytes_webp` | `expect_err`; the live one reaches the type message, which does not name `File format error` |
+| missing-line check (both `let ... else` replaced by defaults) | `red_replay_section_without_a_filetype` | `expect_err` |
+| duplicate check (`if false && s.evidence_dup`) | `red_replay_duplicate_evidence` | `expect_err` |
+| exemption match (`if false && (a \|\| b)`) | `red_exempt_row_must_match` | `expect_err` |
+
+No other new test failed in any row. All changes restored (`git status` clean after).
+
+**Call-site list (AC6), `strip_png_webp_oracle.rs`:**
+- `parse_record` in `checked()` (the one load for `committed()` and `live()`; every `Record` load goes through it, including `records_reproduce_live`, which also calls `checked` on the live text);
+- `parse_record` in `replay_failure` (a red test; the check is called on the result);
+- `read_bytes` in the additivity probe and the SEAL probe (two closures, each followed by `check_direct_read`);
+- `read_bytes` in `live_direct` (the three live red tests, then `check_direct_read`);
+- `run_tool` at the write-to-existing-path test: a write whose output is classified, nothing is read, so no read check applies (note).
+- No `read_path` use in the file; the recorder's `read_path`/`read_bytes` are in `i3_records.rs` and their output is read back through `checked()`.
+- Outside the file: `tests/support/writer_mutants.rs` (used by `png_mutation_oracle` and `webp_mutation_oracle`) calls `parse_record` and `read_bytes`; only its tuple pattern changed (`(lines, _, _)`). It is not checked (mutation cut rows are part 3).
+
+**Tests that moved:** none. Nothing hashes or byte-compares whole I3 records except `records_reproduce_live`, which compares committed to live text and passes with the new lines.
+
+**AC7:** no judge result, pair, pin or warning moved; the full suite's judge and differential tests pass unchanged.
+
+**AC8:** `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: 63 result lines, all ok, 0 failed, no SKIP (exit 0). `just lint` ok, `cargo +stable clippy --all-targets -- -D warnings` ok, `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` ok, `just validate` ok.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the agent cannot read its own transcript; the orchestrator records it.
+- **Estimated USD:** null
+- **Duration (minutes):** about 45
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `Section` has a third new field, `evidence_dup: bool`, so the duplicate check works on the parsed record; `check_record_read` takes only the `Record` and finds the family from the fixture name prefix (`png-`/`webp-`, every I3 fixture has one).
+  - The error is checked before the type, so a failed read that names no type reports the error (AC5 names `File format error` for the random bytes).
+  - `read_path` and `read_bytes` return a triple `(lines, stderr, Evidence)`, not a pair; `writer_mutants.rs` gained a `_`.
+  - The `:769` `run_tool` is a write and has no read check (see the call-site list).
+  - `check_direct_read` is a separate fn and has no exemption table.
+- **Follow-up work identified:** part 3 line now names the live-only `strip_*_live` and sweep files.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. "`run_tool` at `:769`" is a write, not a reading.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The tests that use `writer_mutants.rs` also call `read_bytes`; a signature change touches them.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material.
