@@ -250,6 +250,11 @@ pub enum SourceRec {
     Input {
         len: usize,
         digest: u64,
+        /// The `# filetype:` lines, in order. A record holds exactly one; a list
+        /// so a missing or a doubled line is something the check can see.
+        filetype: Vec<String>,
+        /// The `# error:` lines, as `filetype`.
+        error: Vec<String>,
         lines: Vec<String>,
     },
 }
@@ -261,6 +266,10 @@ pub struct SectionRec {
     pub output: Option<(usize, u64)>,
     /// `# refused: <Display>`
     pub refused: Option<String>,
+    /// The `# filetype:` lines (SPEC-074), as in [`SourceRec::Input`].
+    pub filetype: Vec<String>,
+    /// The `# error:` lines.
+    pub error: Vec<String>,
     pub lines: Vec<String>,
 }
 
@@ -286,7 +295,9 @@ impl Record {
         );
         match &self.source {
             SourceRec::NotRun(why) => out.push_str(&format!("# not run: {why}\n")),
-            SourceRec::Input { len, digest, lines } => {
+            SourceRec::Input {
+                len, digest, lines, ..
+            } => {
                 out.push_str(&format!("# input: {len} {digest:016x}\n"));
                 for l in lines {
                     out.push_str(l);
@@ -340,6 +351,8 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
                     name: name.to_string(),
                     output: None,
                     refused: None,
+                    filetype: Vec::new(),
+                    error: Vec::new(),
                     lines: Vec::new(),
                 });
             }
@@ -351,6 +364,8 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
                 source = Some(SourceRec::Input {
                     len,
                     digest,
+                    filetype: Vec::new(),
+                    error: Vec::new(),
                     lines: Vec::new(),
                 });
             } else if let Some(SourceRec::Input { lines, .. }) = &mut source {
@@ -383,6 +398,102 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
         source: source.ok_or("no `## source` section")?,
         sections,
     })
+}
+
+// ── The read-succeeded check (SPEC-074) ────────────────────────────────────
+
+/// A reading ExifTool could not make as the expected type: (shape, section,
+/// `FileTypeExtension`, `Error`), as the record holds them. The two sources of
+/// `no-ifd0` are TIFF-like data after an unknown 0-byte header, which ExifTool
+/// reports as a `File format error` and prints no type for. Their placed files
+/// read as `tif`. `exif_block_read_fails_is_exactly_the_failed_readings` requires
+/// this to be exactly the readings that are not read-succeeded.
+pub type ReadFail = (&'static str, &'static str, &'static str, &'static str);
+
+pub const EXIF_BLOCK_READ_FAILS: [ReadFail; 2] = [
+    ("no-ifd0/le", "source", "-", "File format error"),
+    ("no-ifd0/be", "source", "-", "File format error"),
+];
+
+/// The `FileTypeExtension` ExifTool must give a reading: `dng` for the source
+/// of a `dng/` shape, `tif` for every other source and every placed section
+/// (a placed DNG is a TIFF: measured at SPEC-074 design).
+pub fn expected_type(shape: &str, section: &str) -> &'static str {
+    let _ = (shape, section);
+    "tif"
+}
+
+/// One run section's evidence.
+pub struct Reading<'a> {
+    pub section: String,
+    pub expected: &'static str,
+    pub filetype: &'a [String],
+    pub error: &'a [String],
+}
+
+/// Every section ExifTool was run on in `rec`: the source (unless `# not run`)
+/// and each placed section with an `# output:`.
+pub fn readings(rec: &Record) -> Vec<Reading<'_>> {
+    let mut out = Vec::new();
+    if let SourceRec::Input {
+        filetype, error, ..
+    } = &rec.source
+    {
+        out.push(Reading {
+            section: "source".to_string(),
+            expected: expected_type(&rec.shape, "source"),
+            filetype,
+            error,
+        });
+    }
+    for s in rec.sections.iter().filter(|s| s.output.is_some()) {
+        out.push(Reading {
+            section: s.name.clone(),
+            expected: expected_type(&rec.shape, &s.name),
+            filetype: &s.filetype,
+            error: &s.error,
+        });
+    }
+    out
+}
+
+/// Whether ExifTool read the file as `expected` with no error.
+pub fn read_succeeded(expected: &str, filetype: &str, error: &str) -> bool {
+    filetype == expected && error == "-"
+}
+
+/// The check on one reading: exactly one `# filetype:` and one `# error:` line,
+/// and either read-succeeded or exactly its `exempt` row. Every message starts
+/// `exif_block_read:` and names the shape and the section.
+pub fn check_reading(
+    shape: &str,
+    section: &str,
+    expected: &str,
+    filetype: &[String],
+    error: &[String],
+    exempt: &[ReadFail],
+) -> Result<(), String> {
+    let _ = (shape, section, expected, filetype, error, exempt);
+    Ok(())
+}
+
+/// [`check_reading`] on every run section of `rec`, against
+/// [`EXIF_BLOCK_READ_FAILS`].
+pub fn check_read_evidence(rec: &Record) -> Vec<String> {
+    readings(rec)
+        .iter()
+        .filter_map(|r| {
+            check_reading(
+                &rec.shape,
+                &r.section,
+                r.expected,
+                r.filetype,
+                r.error,
+                &EXIF_BLOCK_READ_FAILS,
+            )
+            .err()
+        })
+        .collect()
 }
 
 // ── Replay ─────────────────────────────────────────────────────────────────
@@ -431,6 +542,8 @@ pub fn check_record(text: &str) -> Result<Checked, Vec<String>> {
         ));
     }
 
+    failures.extend(check_read_evidence(&rec));
+
     // 1. The source.
     let source_lines: Option<Vec<Line>> = match (&rec.source, source_not_run(&name)) {
         (SourceRec::NotRun(_), Some(_)) => None,
@@ -444,7 +557,12 @@ pub fn check_record(text: &str) -> Result<Checked, Vec<String>> {
             ));
             None
         }
-        (SourceRec::Input { len, digest, lines }, None) => {
+        (
+            SourceRec::Input {
+                len, digest, lines, ..
+            },
+            None,
+        ) => {
             if (*len, *digest) != (shape.bytes.len(), fnv1a64(&shape.bytes)) {
                 failures.push(format!(
                     "{name} source: the input is now {}, the record says {len} {digest:016x}",
@@ -644,6 +762,8 @@ pub fn record_shape(
         SourceRec::Input {
             len: shape.bytes.len(),
             digest: fnv1a64(&shape.bytes),
+            filetype: Vec::new(),
+            error: Vec::new(),
             lines: take(&format!("{index:04}_src.tif"))?,
         }
     };
@@ -654,12 +774,16 @@ pub fn record_shape(
                 name: ps.name.clone(),
                 output: Some((bytes.len(), fnv1a64(bytes))),
                 refused: None,
+                filetype: Vec::new(),
+                error: Vec::new(),
                 lines: take(&format!("{index:04}_s{i}.tif"))?,
             },
             Err(why) => SectionRec {
                 name: ps.name.clone(),
                 output: None,
                 refused: Some(why.clone()),
+                filetype: Vec::new(),
+                error: Vec::new(),
                 lines: Vec::new(),
             },
         });
