@@ -490,6 +490,17 @@ signals:
     last_touched: 2026-12-19
     raised_by: claude
     notes: "New at SPEC-069 ship; watch at N=1. SPEC-070 verify round 1 P2 is a second instance (N=2): the D2 case list in walk.rs and DEC-026 named an empty (c) payload as counted, which rule 2 never counts (row U agrees); the code and tests were right. Related: a-rule-stated-in-prose-needs-its-own-test (codified), which asks for the test; this one is about the prose itself."
+  - id: a-design-probe-matches-the-field-not-the-text
+    type: lesson
+    summary: "A design measurement reads the field it counts (the tag column of an ExifTool line), never a text search over the line; a value can contain the word being counted."
+    evidence: "SPEC-075 design: the scratch recorder counted 76 right-typed readings with an Error; they were [ExifTool] Warning lines whose values start 'Error ...'. jysf chose a rule on that number; verify round 1 re-ran all 942 sections and found none, and the rule was changed. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-20
+    last_touched: 2026-12-20
+    raised_by: claude
+    notes: "New at SPEC-075 ship; watch at N=1. Related: a decision put to jysf should quote the measured lines, not only the counts."
   - id: builder-reruns-the-full-suite-after-its-last-change
     type: lesson
     summary: "A builder that fixes a late failure must re-run the full suite on the final commit, not only the files it touched; a handback's gate line is about the commit it hands over."

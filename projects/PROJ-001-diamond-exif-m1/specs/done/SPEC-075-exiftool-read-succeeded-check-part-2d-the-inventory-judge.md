@@ -6,19 +6,19 @@
 task:
   id: SPEC-075
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,31 @@ cost:
       duration_minutes: 16
       recorded_at: 2026-12-20
       notes: "From the final task-notification usage: 132,992 subagent tokens, 925,161 ms (15.4 min, rounded up to 16)."
+    - cycle: verify
+      handoff: HANDOFF-215
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 92522
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-20
+      notes: "From the final task-notification usage: 92,522 subagent tokens, 758,820 ms (12.6 min, rounded up to 13); an interim notice (85,479) was superseded."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-20
+      notes: "Main-loop, not separately metered (design, the verify round 1 fix, the round 2 text fix and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 496422
+    tokens_total: 588944
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 5
+shipped_at: 2026-12-20
 ---
 
 # SPEC-075: ExifTool read-succeeded check, part 2d: the inventory judge
@@ -314,31 +335,31 @@ red.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, evidence:**
+- [x] **AC1, evidence:**
   - Every run section has exactly one `# filetype:` line and one `# error:`
     line, straight after `## name`. The 2 not-run sections have neither.
   - The re-record diff sums to `1884 0`, and every added line is an
     evidence line.
   - Every record round-trips through `parse_record` and `section_text`.
-- [ ] **AC2, exemptions:** `INVENTORY_READ_FAILS` holds the 30 rows.
+- [x] **AC2, exemptions:** `INVENTORY_READ_FAILS` holds the 30 rows.
   `inventory_read_fails_is_exactly_the_failed_readings` requires the set of
   run sections that are not read-succeeded to equal the table, field for
   field, and counts 942 run sections. Show by temporary edits that an extra
   row, a missing row, a changed field and a row moved to another section
   each fail.
-- [ ] **AC3, replay:** the checked loader fails, naming the section, for
+- [x] **AC3, replay:** the checked loader fails, naming the section, for
   each of these:
   - a `jpg` section edited to `# filetype: txt`;
   - a `png` section edited to `# filetype: -`;
   - a section with its `# filetype:` line deleted;
   - a section with a duplicated `# error:` line;
   - a not-run section given `# filetype: tif`.
-- [ ] **AC4, the exempt rows are pinned:** editing
+- [x] **AC4, the exempt rows are pinned:** editing
   `seed-audit/audit-empty-marker`'s `# error:` to `x` fails, naming it.
-- [ ] **AC5, an error on the right type fails:** a right-typed `png`
+- [x] **AC5, an error on the right type fails:** a right-typed `png`
   section edited to `# error: File format error` fails, naming it.
   (Changed at verify round 1; it was a passing control.)
-- [ ] **AC6, live:**
+- [x] **AC6, live:**
   - The live check given a plain-text file named `.png` fails, naming
     `txt`.
   - `evidence_of` given a listing with two `FileTypeExtension` lines
@@ -346,14 +367,14 @@ red.
   - The live test skips loudly without ExifTool and fails under
     `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
   - The existing live parity and `real_shapes` live tests still pass.
-- [ ] **AC7, every load is checked:** a grep shows that every
+- [x] **AC7, every load is checked:** a grep shows that every
   `inventory::parse_record`, `RECORD_DIR` read, `live_lines` and
   `COMMAND_ARGS` run in `tests/` and `examples/` goes through the checked
   loader or the live check, except the recorder (which writes) and
   `probe.rs` (rule 5). List each in the handback.
-- [ ] **AC8, nothing else moves:** no inventory diff, divergence, class
+- [x] **AC8, nothing else moves:** no inventory diff, divergence, class
   count or mutation result changes.
-- [ ] **AC9, gates:**
+- [x] **AC9, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes **on
     the final commit**, with 0 failed and 0 SKIP;
   - `just lint` and `cargo +stable clippy --all-targets -- -D warnings`
@@ -403,6 +424,23 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
 - **ExifTool:** run it, never read its source, never pass `-m`, and put an
   alarm on every call.
 
+
+## Changed at build
+
+- `check_read` is two independent guards (a wrong type needs a row; a row must match field for field), so each check can be disabled alone.
+- An extra test, `red_replay_section_without_an_error`: deleting `# filetype:` also makes the type wrong, so only a deleted `# error:` isolates the missing-line check.
+- `Section.filetype` and `Section.error` are `Vec<String>`, so a record with duplicate lines still parses and the loader judges it; `ParseError` gains `Evidence`; `section_text` takes an `Option<&Evidence>`.
+- `every_record_round_trips_with_its_evidence` added.
+
+## Changed at verify round 1
+
+- The verifier found that the design's 76 "right-typed readings with an `Error`" were `[ExifTool] Warning` values; no right-typed reading has an `Error` (it re-ran all 942 sections live). jysf chose "Require no Error" and "Not now" for recording `Warning` lines.
+- The architect added the error check to `check_read` and turned `right_type_with_an_error_passes` into `red_replay_right_type_with_an_error`, shown red with only that check disabled (`04fb33a0`); the spec and CHANGELOG were corrected. Full suite 2424 passed, 0 failed, 0 SKIP on that commit.
+
+## Changed at verify round 2
+
+- Punch list, text only (`26e241a2`): the doc comment of `red_replay_section_without_an_error` still said only the missing-line check could fail it, and the spec's measurement still said 755. Round 3 approved.
+
 ---
 
 ## Reflection
@@ -410,22 +448,19 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure a tag by its tag column, never by searching the line's text. The design's scratch recorder counted "Error" inside `[ExifTool] Warning` values as 76 right-typed `Error` readings; jysf decided a rule on that number, and round 1 found none exist. Two more rounds followed (the fix, then a stale comment it left).
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Recorded in `guidance/signals.yaml`: new lesson `a-design-probe-matches-the-field-not-the-text` (N=1). `builder-reruns-the-full-suite-after-its-last-change` held this time (the builder ran the suite on its last code commit).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Part 3 is already in the backlog. jysf chose not to record `[ExifTool] Warning` lines for now ("Not now"); the backlog notes it.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -437,4 +472,4 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only). For the project: before, the inventory judge kept no evidence that ExifTool read any of its 942 run sections; after, every one carries its type and error, 912 are proven read as their expected type with no `Error`, and the 30 that are not are pinned field for field.
