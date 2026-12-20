@@ -45,6 +45,7 @@ use std::time::Duration;
 
 use exif_block_judge::{judge, listing, omitted_of, read_block_text, source_not_run, Line};
 use exif_block_place::place;
+use exif_block_records::BatchCheck;
 use exif_block_shapes::{grid, order_shapes, Expect, Shape};
 use exif_core::reader::ByteOrder;
 use exif_core::write::{exif_block, BlockOptions};
@@ -157,55 +158,83 @@ fn live(test: &str, cross: bool) {
     // One ExifTool run per shape (its three files), spread over a few threads:
     // a hostile source must not be able to take the rest of the batch with it.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().min(8));
-    let results: Vec<(usize, Result<String, String>)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|w| {
-                let (cases, dir) = (&cases, &scratch.0);
-                scope.spawn(move || {
-                    cases
-                        .iter()
-                        .skip(w)
-                        .step_by(workers)
-                        .map(|Case { n, files, .. }| {
-                            let paths: Vec<_> =
-                                files.iter().map(|(name, _)| dir.join(name)).collect();
-                            let Some((last, rest)) = paths.split_last() else {
-                                return (*n, Err("no files".to_string()));
-                            };
-                            // The judge's selectors, and a second `-j -b` run when
-                            // the listing holds an undecoded value (SPEC-050).
-                            let r = read_block_text(|selectors| {
-                                let mut a = selectors.to_vec();
-                                a.extend(rest.iter().map(|p| p.display().to_string()));
-                                tools::run_tool_with_limit(
-                                    "exiftool",
-                                    &a,
-                                    last,
-                                    Duration::from_secs(60),
-                                )
-                                .map(|o| o.stdout)
-                                .map_err(|e| format!("{e:?}"))
-                            });
-                            (*n, r)
-                        })
-                        .collect::<Vec<_>>()
+    let results: Vec<(usize, Result<String, String>, Result<BatchCheck, String>)> =
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..workers)
+                .map(|w| {
+                    let (cases, dir) = (&cases, &scratch.0);
+                    scope.spawn(move || {
+                        cases
+                            .iter()
+                            .skip(w)
+                            .step_by(workers)
+                            .map(|Case { n, name, files, .. }| {
+                                let paths: Vec<_> =
+                                    files.iter().map(|(name, _)| dir.join(name)).collect();
+                                let Some((last, rest)) = paths.split_last() else {
+                                    return (
+                                        *n,
+                                        Err("no files".to_string()),
+                                        Err("no files".to_string()),
+                                    );
+                                };
+                                // The judge's selectors, and a second `-j -b` run when
+                                // the listing holds an undecoded value (SPEC-050).
+                                // SPEC-077: ExifTool must have read every file as its
+                                // expected type before the listing is judged.
+                                let checked = exif_block_records::check_live_batch(name, &paths);
+                                let r = read_block_text(|selectors| {
+                                    let mut a = selectors.to_vec();
+                                    a.extend(rest.iter().map(|p| p.display().to_string()));
+                                    tools::run_tool_with_limit(
+                                        "exiftool",
+                                        &a,
+                                        last,
+                                        Duration::from_secs(60),
+                                    )
+                                    .map(|o| o.stdout)
+                                    .map_err(|e| format!("{e:?}"))
+                                });
+                                (*n, r, checked)
+                            })
+                            .collect::<Vec<_>>()
+                    })
                 })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().expect("worker"))
-            .collect()
-    });
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|h| h.join().expect("worker"))
+                .collect()
+        });
     let mut listed: BTreeMap<String, Vec<Line>> = BTreeMap::new();
     let mut run_failures: Vec<String> = Vec::new();
-    for (n, r) in results {
+    // SPEC-077: the files the read-succeeded check covered, and those that
+    // passed only through an `EXIF_BLOCK_READ_FAILS` row.
+    let (mut read_checked, mut by_row) = (0usize, Vec::<String>::new());
+    for (n, r, checked) in results {
+        match checked {
+            Ok(c) => {
+                read_checked += c.checked;
+                by_row.extend(c.by_row);
+            }
+            Err(e) => run_failures.push(format!("shape {n} {}: {e}", cases[n].name)),
+        }
         match r {
             Ok(text) => listed.extend(listing(&text)),
             Err(e) => run_failures.push(format!("shape {n} {}: exiftool: {e}", cases[n].name)),
         }
     }
     assert!(run_failures.is_empty(), "{run_failures:#?}");
+    // Every file written was checked, and exactly the two `no-ifd0` sources
+    // passed through their table rows.
+    let written: usize = cases.iter().map(|c| c.files.len()).sum();
+    assert_eq!(read_checked, written, "files given to the read check");
+    by_row.sort();
+    assert_eq!(
+        by_row,
+        ["no-ifd0/be source", "no-ifd0/le source"],
+        "files that passed through an EXIF_BLOCK_READ_FAILS row"
+    );
 
     let mut failures: Vec<String> = Vec::new();
     let (mut compared, mut with_entries) = (0usize, 0usize);

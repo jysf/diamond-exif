@@ -860,12 +860,47 @@ pub fn live_section(file_name: &str) -> String {
 /// [`evidence_run`]). A file with no row fails. Every failure is collected, each
 /// starting `exif_block_read:`.
 pub fn check_batch_evidence(
-    _shape: &str,
-    _files: &[PathBuf],
-    _evidence: &BTreeMap<String, (String, String)>,
+    shape: &str,
+    files: &[PathBuf],
+    evidence: &BTreeMap<String, (String, String)>,
 ) -> Result<BatchCheck, String> {
-    // Red stub (SPEC-077): checks nothing.
-    Ok(BatchCheck::default())
+    let mut out = BatchCheck::default();
+    let mut failures: Vec<String> = Vec::new();
+    for path in files {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let section = live_section(&name);
+        out.checked += 1;
+        let Some((filetype, error)) = evidence.get(&name) else {
+            failures.push(format!(
+                "exif_block_read: {shape} {section}: the evidence run has no row for {name}"
+            ));
+            continue;
+        };
+        let expected = expected_type(shape, &section);
+        match check_reading(
+            shape,
+            &section,
+            expected,
+            std::slice::from_ref(filetype),
+            std::slice::from_ref(error),
+            &EXIF_BLOCK_READ_FAILS,
+        ) {
+            Ok(()) => {
+                if !read_succeeded(expected, filetype, error) {
+                    out.by_row.push(format!("{shape} {section}"));
+                }
+            }
+            Err(e) => failures.push(e),
+        }
+    }
+    if failures.is_empty() {
+        Ok(out)
+    } else {
+        Err(failures.join("\n"))
+    }
 }
 
 /// SPEC-077: one evidence run over a live batch's files (before they are
