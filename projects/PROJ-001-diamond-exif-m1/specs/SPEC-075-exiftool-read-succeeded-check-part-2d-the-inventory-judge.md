@@ -79,10 +79,20 @@ cost:
       duration_minutes: 26
       recorded_at: 2026-12-20
       notes: "From the final task-notification usage: 188,982 subagent tokens, 1,510,031 ms (25.2 min, rounded up to 26)."
+    - cycle: verify
+      handoff: HANDOFF-213
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 174448
+      estimated_usd: null
+      duration_minutes: 15
+      recorded_at: 2026-12-20
+      notes: "From the final task-notification usage: 174,448 subagent tokens, 876,688 ms (14.6 min, rounded up to 15); the agent estimated about 50 before the orchestrator recorded it."
   totals:
-    tokens_total: 188982
+    tokens_total: 363430
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-075: ExifTool read-succeeded check, part 2d: the inventory judge
