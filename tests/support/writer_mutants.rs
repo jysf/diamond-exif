@@ -127,7 +127,7 @@ pub fn run(m: &Mutant, live: bool) -> Results {
     let replay_red = (bytes.len() != len || i3_records::fnv1a64(&bytes) != digest)
         .then(|| digest_message(&fx.name, m.policy, &bytes, len, digest));
     let live_failures = live.then(|| {
-        let (lines, _) = i3_records::read_bytes(&format!("{}-out", m.id), fx.ext, &bytes)
+        let (lines, _, _) = i3_records::read_bytes(&format!("{}-out", m.id), fx.ext, &bytes)
             .unwrap_or_else(|e| panic!("{}: exiftool on the mutant's output: {e}", m.id));
         let carriers = record.section("carriers").map(|c| c.lines.as_slice());
         i3_judge::judge(

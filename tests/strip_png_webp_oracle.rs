@@ -1556,3 +1556,197 @@ fn comparator_is_red_when_a_seal_line_is_put_back_beside_a_plain_xmp_packet() {
         }
     }
 }
+
+// ── SPEC-073: the read-succeeded check ──────────────────────────────────────
+//
+// Every read section of a record holds ExifTool's own evidence of the reading
+// (`# filetype:` and `# error:`). A reading is read-succeeded when the type is
+// the fixture's and there is no error; a reading that is not must be exactly one
+// of the four `I3_READ_FAILS` rows. Replay needs no ExifTool.
+
+/// What a test does to the evidence line `# <key>: ...` of one section.
+enum Edit<'a> {
+    Replace(&'a str),
+    Delete,
+    Duplicate,
+}
+
+/// `text` with the `# key:` line of `section` edited. Panics if no line matched,
+/// so a test never passes on an edit that did nothing.
+fn edit_evidence(text: &str, section: &str, key: &str, edit: &Edit) -> String {
+    let prefix = format!("# {key}: ");
+    let mut in_section = false;
+    let mut hit = false;
+    let mut out = String::new();
+    for l in text.lines() {
+        if let Some(name) = l.strip_prefix("## ") {
+            in_section = name == section;
+        }
+        if in_section && l.starts_with(&prefix) {
+            hit = true;
+            match edit {
+                Edit::Replace(v) => out.push_str(&format!("{prefix}{v}\n")),
+                Edit::Delete => {}
+                Edit::Duplicate => {
+                    out.push_str(l);
+                    out.push('\n');
+                    out.push_str(l);
+                    out.push('\n');
+                }
+            }
+            continue;
+        }
+        out.push_str(l);
+        out.push('\n');
+    }
+    assert!(hit, "no `# {key}:` line in section {section}");
+    out
+}
+
+/// The failure of the check on the committed record of `name`, with its
+/// `section`'s `# key:` line edited.
+fn replay_failure(name: &str, section: &str, key: &str, edit: &Edit) -> String {
+    let fx = fixture(name);
+    let text = edit_evidence(&committed_text(fx), section, key, edit);
+    let rec = i3_records::parse_record(&text).expect("the edited record parses");
+    i3_records::check_record_read(&rec)
+        .expect_err(&format!("{name}/{section}: the edit must fail the check"))
+}
+
+fn assert_i3_read(msg: &str, needles: &[&str]) {
+    assert!(msg.starts_with("i3_read:"), "not an i3_read message: {msg}");
+    for n in needles {
+        assert!(msg.contains(n), "{msg:?} does not name {n:?}");
+    }
+    println!("i3_read red: {msg}");
+}
+
+/// A non-exempt fixture of each family.
+const READ_PNG: &str = "png-exif-basic-le";
+const READ_WEBP: &str = "webp-simple-vp8-exif";
+
+#[test]
+fn i3_read_fails_is_exactly_the_failed_readings() {
+    // (fixture, section, filetype, error) of every read section that is not
+    // read-succeeded, against the table, field for field.
+    let mut found = BTreeSet::new();
+    let mut read_sections = 0usize;
+    for fx in fixtures() {
+        let want = fx.ext.to_uppercase();
+        for s in &committed(fx).sections {
+            if s.refused.is_some() {
+                continue;
+            }
+            read_sections += 1;
+            let ft = s.filetype.clone().unwrap_or_else(|| "<missing>".into());
+            let er = s.error.clone().unwrap_or_else(|| "<missing>".into());
+            if ft != want || er != "-" {
+                found.insert((fx.name.clone(), s.name.clone(), ft, er));
+            }
+        }
+    }
+    let table: BTreeSet<_> = i3_records::I3_READ_FAILS
+        .iter()
+        .map(|r| {
+            (
+                r.fixture.to_string(),
+                r.section.to_string(),
+                r.filetype.to_string(),
+                r.error.to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found, table,
+        "i3_read: the readings that are not read-succeeded are not exactly I3_READ_FAILS"
+    );
+    assert_eq!(table.len(), 4);
+    assert_eq!(read_sections, 3369, "i3_read: read sections in the records");
+}
+
+#[test]
+fn red_replay_section_read_as_txt() {
+    for (name, section) in [(READ_PNG, "input"), (READ_WEBP, "gps")] {
+        let msg = replay_failure(name, section, "filetype", &Edit::Replace("TXT"));
+        assert_i3_read(&msg, &[name, section, "TXT"]);
+    }
+}
+
+#[test]
+fn red_replay_section_with_an_error() {
+    for (name, section) in [(READ_PNG, "all"), (READ_WEBP, "input")] {
+        let msg = replay_failure(name, section, "error", &Edit::Replace("File format error"));
+        assert_i3_read(&msg, &[name, section, "File format error"]);
+    }
+}
+
+#[test]
+fn red_replay_section_without_a_filetype() {
+    for (name, section) in [(READ_PNG, "input"), (READ_WEBP, "everything")] {
+        let msg = replay_failure(name, section, "filetype", &Edit::Delete);
+        assert_i3_read(&msg, &[name, section, "missing"]);
+    }
+}
+
+#[test]
+fn red_replay_duplicate_evidence() {
+    for key in ["error", "filetype"] {
+        let msg = replay_failure(READ_PNG, "input", key, &Edit::Duplicate);
+        assert_i3_read(&msg, &[READ_PNG, "input", "duplicate"]);
+    }
+}
+
+#[test]
+fn red_exempt_row_must_match() {
+    let msg = replay_failure("webp-header-rifx", "input", "error", &Edit::Replace("x"));
+    assert_i3_read(&msg, &["webp-header-rifx", "input", "I3_READ_FAILS"]);
+    // The other rows are pinned too: a changed type fails.
+    let msg = replay_failure(
+        "webp-header-avi",
+        "input",
+        "filetype",
+        &Edit::Replace("WEBP"),
+    );
+    assert_i3_read(&msg, &["webp-header-avi", "input", "I3_READ_FAILS"]);
+}
+
+/// Read `bytes` under `ext` live and apply the direct-read check.
+fn live_direct(label: &str, ext: &str, bytes: &[u8]) -> Result<(), String> {
+    let (_, _, ev) = i3_records::read_bytes(label, ext, bytes).expect("exiftool reads");
+    i3_records::check_direct_read(label, ext, &ev)
+}
+
+#[test]
+fn red_live_plain_text_png() {
+    if !live_gate("red_live_plain_text_png") {
+        return;
+    }
+    let msg = live_direct("plain-png", "png", b"just some plain text\n").expect_err("TXT");
+    assert_i3_read(&msg, &["plain-png", "TXT"]);
+}
+
+#[test]
+fn red_live_plain_text_webp() {
+    if !live_gate("red_live_plain_text_webp") {
+        return;
+    }
+    let msg = live_direct("plain-webp", "webp", b"just some plain text\n").expect_err("TXT");
+    assert_i3_read(&msg, &["plain-webp", "TXT"]);
+}
+
+#[test]
+fn red_live_random_bytes_webp() {
+    if !live_gate("red_live_random_bytes_webp") {
+        return;
+    }
+    // 256 fixed pseudo-random bytes (an LCG, so the test is deterministic).
+    let mut x: u32 = 0x1234_5678;
+    let bytes: Vec<u8> = (0..256)
+        .map(|_| {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (x >> 24) as u8
+        })
+        .collect();
+    let msg = live_direct("random-webp", "webp", &bytes).expect_err("File format error");
+    assert_i3_read(&msg, &["random-webp", "File format error"]);
+}

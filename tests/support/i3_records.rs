@@ -121,6 +121,13 @@ pub struct Section {
     /// `# refused: <line>` of an ExifTool write that refused.
     pub refused: Option<String>,
     pub stderr: Vec<String>,
+    /// `# filetype: <FileTypeExtension>` of a read section (`-` when ExifTool
+    /// printed none). SPEC-073.
+    pub filetype: Option<String>,
+    /// `# error: <Error>` of a read section (`-` when ExifTool printed none).
+    pub error: Option<String>,
+    /// A `# filetype:` or `# error:` line seen more than once in the section.
+    pub evidence_dup: bool,
     pub lines: Vec<Line>,
 }
 
@@ -222,6 +229,79 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
     })
 }
 
+// ── the read-succeeded check (SPEC-073) ─────────────────────────────────────
+
+/// What ExifTool said about its own reading of a file: the `File:FileTypeExtension`
+/// and `ExifTool:Error` values of the same `-t` run, `-` when it printed none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Evidence {
+    pub filetype: String,
+    pub error: String,
+}
+
+impl Evidence {
+    pub fn none() -> Evidence {
+        Evidence {
+            filetype: "-".to_string(),
+            error: "-".to_string(),
+        }
+    }
+}
+
+/// A reading of a fixture that ExifTool did not read as the fixture's type, and
+/// that the I3 judge may still use (SPEC-073). Its key is (fixture, section).
+pub struct ReadFail {
+    pub fixture: &'static str,
+    pub section: &'static str,
+    pub filetype: &'static str,
+    pub error: &'static str,
+    pub reason: &'static str,
+}
+
+/// The four readings that are not read-succeeded: the `input` sections of the
+/// WebP header fixtures SPEC-071 pins in `READ_FAILS`. We refuse all four, and
+/// so does ExifTool's writer, so none has a judged policy section.
+pub const I3_READ_FAILS: &[ReadFail] = &[
+    ReadFail {
+        fixture: "webp-header-11-bytes",
+        section: "input",
+        filetype: "-",
+        error: "File format error",
+        reason: "11 bytes: too short for a RIFF header; ExifTool names no type",
+    },
+    ReadFail {
+        fixture: "webp-header-rifx",
+        section: "input",
+        filetype: "-",
+        error: "-",
+        reason: "RIFX (big-endian) container: ExifTool names no type and prints no error",
+    },
+    ReadFail {
+        fixture: "webp-header-avi",
+        section: "input",
+        filetype: "AVI",
+        error: "-",
+        reason: "an AVI under the .webp name: ExifTool reads it as AVI",
+    },
+    ReadFail {
+        fixture: "webp-header-wave",
+        section: "input",
+        filetype: "WAV",
+        error: "-",
+        reason: "a WAVE under the .webp name: ExifTool reads it as WAV",
+    },
+];
+
+/// The check on a record, on every read section. STUB: returns Ok.
+pub fn check_record_read(_rec: &Record) -> Result<(), String> {
+    Ok(())
+}
+
+/// The check on a direct reading of `bytes` named `label` under `ext`. STUB.
+pub fn check_direct_read(_label: &str, _ext: &str, _ev: &Evidence) -> Result<(), String> {
+    Ok(())
+}
+
 // ── running ExifTool ────────────────────────────────────────────────────────
 
 /// A path that does not exist yet (an existing output path is exit 1, DEC-023
@@ -237,12 +317,13 @@ fn fresh_path(label: &str, ext: &str) -> PathBuf {
 
 /// ExifTool's reading of the file at `path`: the tag lines and the warning
 /// lines of stderr (machine paths replaced).
-pub fn read_path(path: &Path) -> Result<(Vec<Line>, Vec<String>), String> {
+pub fn read_path(path: &Path) -> Result<(Vec<Line>, Vec<String>, Evidence), String> {
     let args: Vec<String> = ARGS.iter().map(|s| s.to_string()).collect();
     let out = tools::run_tool("exiftool", &args, path).map_err(|e| e.to_string())?;
     Ok((
         parse_stdout(&tools::decode_lossless(&out.stdout)),
         tools::warning_lines(&tools::decode_lossless(&out.stderr), path),
+        Evidence::none(),
     ))
 }
 
@@ -251,7 +332,7 @@ pub fn read_bytes(
     label: &str,
     ext: &str,
     bytes: &[u8],
-) -> Result<(Vec<Line>, Vec<String>), String> {
+) -> Result<(Vec<Line>, Vec<String>, Evidence), String> {
     let path = tools::temp_file_with_ext(label, ext, bytes).map_err(|e| e.to_string())?;
     let out = read_path(&path);
     let _ = std::fs::remove_file(&path);
@@ -603,17 +684,17 @@ pub fn record_text(fx: &Fixture, version: &str) -> Result<String, String> {
         writes_line(),
         fx.name
     );
-    let (lines, stderr) = read_bytes(&format!("{}-input", fx.name), fx.ext, &fx.bytes)?;
+    let (lines, stderr, _) = read_bytes(&format!("{}-input", fx.name), fx.ext, &fx.bytes)?;
     push_section(&mut out, "input", &[], &stderr, &lines);
     // The carriers alone (DEC-023 rule 3 (a), amendment of 2026-11-26).
     if let Some(carriers) = carriers_only(fx.ext, &fx.bytes) {
-        let (lines, stderr) = read_bytes(&format!("{}-carriers", fx.name), fx.ext, &carriers)?;
+        let (lines, stderr, _) = read_bytes(&format!("{}-carriers", fx.name), fx.ext, &carriers)?;
         push_section(&mut out, "carriers", &[], &stderr, &lines);
     }
     // The rest of the file, for the additivity check (DEC-023, amendment of
     // verify round 2).
     if let Some(rest) = no_carriers(fx.ext, &fx.bytes) {
-        let (lines, stderr) = read_bytes(&format!("{}-no-carriers", fx.name), fx.ext, &rest)?;
+        let (lines, stderr, _) = read_bytes(&format!("{}-no-carriers", fx.name), fx.ext, &rest)?;
         push_section(&mut out, "no-carriers", &[], &stderr, &lines);
     }
     for (name, policy) in policies() {
@@ -621,7 +702,7 @@ pub fn record_text(fx: &Fixture, version: &str) -> Result<String, String> {
             continue;
         };
         let bytes = stripped.bytes();
-        let (lines, stderr) = read_bytes(&format!("{}-{name}", fx.name), fx.ext, bytes)?;
+        let (lines, stderr, _) = read_bytes(&format!("{}-{name}", fx.name), fx.ext, bytes)?;
         push_section(&mut out, name, &[output_line(bytes)], &stderr, &lines);
     }
     for (name, op) in WRITE_OPS {
@@ -629,7 +710,7 @@ pub fn record_text(fx: &Fixture, version: &str) -> Result<String, String> {
             WriteResult::Written(path) => {
                 let read = read_path(&path);
                 let _ = std::fs::remove_file(&path);
-                let (lines, stderr) = read?;
+                let (lines, stderr, _) = read?;
                 push_section(&mut out, name, &[], &stderr, &lines);
             }
             WriteResult::Refused(line) => {
