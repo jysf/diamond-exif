@@ -6,19 +6,19 @@
 task:
   id: SPEC-073
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,31 @@ cost:
       duration_minutes: 23
       recorded_at: 2026-12-19
       notes: "From the final task-notification usage: 146,600 subagent tokens, 1,373,086 ms (22.9 min, rounded up to 23)."
+    - cycle: verify
+      handoff: HANDOFF-209
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 130811
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-19
+      notes: "From the final task-notification usage: 130,811 subagent tokens, 759,386 ms (12.7 min, rounded up to 13)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-19
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 146600
+    tokens_total: 277411
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-19
 ---
 
 # SPEC-073: ExifTool read-succeeded check, part 2b: the PNG and WebP strip judge
@@ -249,38 +270,38 @@ readings, and it is shown red.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, evidence:** every read section has exactly one `# filetype:`
+- [x] **AC1, evidence:** every read section has exactly one `# filetype:`
   line and one `# error:` line, and refused sections have neither. The
   re-record diff is exactly 6738 added lines, with 0 deletions, all of them
   evidence lines. 3365 sections show the family type and `-`.
-- [ ] **AC2, exemptions:** `I3_READ_FAILS` holds the four rows above.
+- [x] **AC2, exemptions:** `I3_READ_FAILS` holds the four rows above.
   `i3_read_fails_is_exactly_the_failed_readings` requires the set of
   sections that are not read-succeeded to equal the table, field for field.
   - With a temporary edit, show that an extra row fails the sweep;
   - that a missing row fails it;
   - and that a changed field fails it.
-- [ ] **AC3, replay:** every record load goes through `check_record_read`.
+- [x] **AC3, replay:** every record load goes through `check_record_read`.
   - A non-exempt section whose `# filetype:` is edited to `TXT` fails,
     naming the fixture and section.
   - So does a non-exempt section with `# error: File format error`.
   - So does a section whose `# filetype:` line is deleted.
   - So does a record with a duplicated `# error:` line.
-- [ ] **AC4, the exempt rows are pinned:** editing `webp-header-rifx`
+- [x] **AC4, the exempt rows are pinned:** editing `webp-header-rifx`
   `input`'s `# error:` to `x` fails, naming it.
-- [ ] **AC5, live:**
+- [x] **AC5, live:**
   - A plain-text file read through `read_bytes` under `.png`, and under
     `.webp`, fails the direct-read check, naming `TXT`.
   - 256 fixed pseudo-random bytes under `.webp` fail, naming
     `File format error`.
   - These tests skip loudly without ExifTool, fail under
     `DIAMOND_EXIF_REQUIRE_ORACLE=1`, and are added to the file's skip list.
-- [ ] **AC6, every load is checked:** a grep shows that every `parse_record`,
+- [x] **AC6, every load is checked:** a grep shows that every `parse_record`,
   `read_bytes`, `read_path` and `run_tool` use in
   `strip_png_webp_oracle.rs` goes through a check, or is a recorder whose
   output is read back through one. List each in the handback.
-- [ ] **AC7, nothing else moves:** no judge result, differential pair, pin or
+- [x] **AC7, nothing else moves:** no judge result, differential pair, pin or
   warning changes.
-- [ ] **AC8, gates:**
+- [x] **AC8, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes, with
     0 failed and 0 SKIP;
   - `just lint` and `cargo +stable clippy --all-targets -- -D warnings` pass;
@@ -321,6 +342,21 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
 - **ExifTool:** run it, never read its source, never pass `-m`, and put an
   alarm on every call.
 
+
+## Changed at build
+
+- `Section` has a third field, `evidence_dup`, so the duplicate check works on a parsed record.
+- `check_record_read` takes only the record and takes the family from the fixture name prefix (`png-` or `webp-`); a test asserts each record's fixture name equals its fixture, and the sweep takes the family from the fixture's extension.
+- The error is checked before the type, so random bytes report `File format error`.
+- `read_path` and `read_bytes` return `(lines, stderr, Evidence)`; `check_direct_read` has no exemption table (stricter than the spec).
+- `tests/support/writer_mutants.rs` only had its tuple pattern changed; its reads are part 3's.
+- The `run_tool` the spec named as a direct reading (about line 780; the spec said 769) is a write whose result is only classified; it reads nothing, so it has no read check.
+
+## Changed at ship
+
+- Verify's non-blocking nits, left as they are: an empty `impl Evidence {}` remains at `tests/support/i3_records.rs:256` (a code change after verify, not a wording fix); `Evidence::from_stdout` keeps the first evidence line of a live run (a change would fail `records_reproduce_live`); the file has no skip list, and the live tests use `live_gate` like the others.
+- Part 3's backlog line names `tests/support/writer_mutants.rs:130`.
+
 ---
 
 ## Reflection
@@ -328,22 +364,19 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Write a probe's log one line per write from the start: the recorder reads in parallel, and my first probe's `writeln!` lines interleaved and had to be rerun. And check each named call site before putting it in the spec: line 769 was a write, not a read.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Already in the backlog: 2c and part 3. Part 3's line now names `tests/support/writer_mutants.rs:130`, the live `read_bytes` still unchecked, and the live-only PNG/WebP strip tests.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — none
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -355,4 +388,4 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only). For the project: before, the I3 judge and differential read 3369 ExifTool readings with no evidence that ExifTool read any of them; after, every one carries its type and error, 3365 are proven read as PNG or WebP, and the 4 hostile inputs are pinned.
