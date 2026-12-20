@@ -38,6 +38,8 @@ mod oracle_tiff;
 mod oracle_webp;
 #[path = "support/probe.rs"]
 mod probe;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 #[path = "support/webp_carriers.rs"]
@@ -90,19 +92,31 @@ fn png_fixture(name: &str) -> Vec<u8> {
         .unwrap_or_else(|| panic!("no PNG fixture named {name}"))
 }
 
-/// ExifTool's fields from a committed record: 22 wide.
-fn theirs(name: &str) -> Vec<Option<String>> {
+/// The text of the committed record `name`.
+fn record_text(name: &str) -> String {
     let path = root()
         .join("tests/oracle-fixtures/exiftool")
         .join(format!("{name}.txt"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "cannot read {} ({e}); run `just oracle-record`",
             path.display()
         )
-    });
-    let rec = tools::parse_record(&text).unwrap_or_else(|| panic!("{name}: bad record header"));
-    tools::parse_fields(&oracle::png_names(), &rec.stdout).unwrap_or_else(|e| panic!("{name}: {e}"))
+    })
+}
+
+/// SPEC-076: ExifTool's 22 fields from the text of the record `name`, after
+/// `read_check::check_read`. The fixtures' records and the pin records load
+/// through it.
+fn theirs_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad record header"))?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
+    tools::parse_fields(&oracle::png_names(), &rec.stdout).map_err(|e| format!("{name}: {e}"))
+}
+
+/// ExifTool's fields from a committed record: 22 wide.
+fn theirs(name: &str) -> Vec<Option<String>> {
+    theirs_text(name, &record_text(name)).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// `oracle::compare_png` with the pin an unread-wildcard fixture needs.
@@ -487,8 +501,12 @@ fn live_gate(test: &str) -> bool {
 
 fn live_run(name: &str, bytes: &[u8]) -> Vec<Option<String>> {
     let path = tools::temp_file_with_ext(name, "png", bytes).expect("temp file");
+    // SPEC-076: there is no record for these bytes, so ExifTool's own account
+    // of the file is checked directly, on the file it is about to read.
+    let read = read_check::check_direct_live_read(name, &path, oracle::Family::Png);
     let run = tools::run_exiftool(&path, &oracle::png_names());
     let _ = std::fs::remove_file(&path);
+    read.unwrap_or_else(|e| panic!("{e}"));
     run.unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
@@ -879,4 +897,118 @@ fn the_live_variants_skip_loudly_and_required_mode_fails() {
             "{test}: failed, but not with the required-mode message\n{both}"
         );
     }
+}
+
+// ── SPEC-076: the read-succeeded check is red on an unreadable output ───────
+
+/// The loader refuses a record whose reading is not read-succeeded: one
+/// committed PNG record, edited in memory to `# filetype: txt`, fails
+/// `theirs_text`, naming the record and `txt`.
+#[test]
+fn red_replay_record_read_as_txt() {
+    let name = "png-exif-basic-le";
+    let text = record_text(name);
+    theirs_text(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = theirs_text(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
+}
+
+/// The direct live check refuses a plain-text file named `.png`: ExifTool
+/// reads it as `txt`.
+#[test]
+fn red_direct_live_plain_text_png() {
+    let test = "red_direct_live_plain_text_png";
+    if !live_gate(test) {
+        return;
+    }
+    let path = tools::temp_file_with_ext(
+        "spec076-plain-text",
+        "png",
+        b"just some plain text, not a PNG file\n",
+    )
+    .expect("temp file");
+    let got = read_check::check_direct_live_read("spec076-plain-text", &path, oracle::Family::Png);
+    let _ = std::fs::remove_file(&path);
+    let err = got.expect_err("plain text named .png must fail the direct live check");
+    assert!(
+        err.starts_with("check_read:") && err.contains("spec076-plain-text") && err.contains("txt"),
+        "{err}"
+    );
+}
+
+/// The direct live check refuses 256 fixed pseudo-random bytes named `.webp`.
+#[test]
+fn red_direct_live_random_bytes_webp() {
+    let test = "red_direct_live_random_bytes_webp";
+    if !live_gate(test) {
+        return;
+    }
+    // A fixed LCG, so the bytes are the same on every run.
+    let mut x: u32 = 0x1234_5678;
+    let bytes: Vec<u8> = (0..256)
+        .map(|_| {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (x >> 24) as u8
+        })
+        .collect();
+    let path = tools::temp_file_with_ext("spec076-random", "webp", &bytes).expect("temp file");
+    let got = read_check::check_direct_live_read("spec076-random", &path, oracle::Family::Webp);
+    let _ = std::fs::remove_file(&path);
+    let err = got.expect_err("random bytes named .webp must fail the direct live check");
+    assert!(
+        err.starts_with("check_read:") && err.contains("spec076-random"),
+        "{err}"
+    );
+}
+
+/// A writer-mutant run refuses a record whose section is not read-succeeded:
+/// W3's record, with its first `# filetype:` edited to `txt`, fails with an
+/// `i3_read:` message before any probe is built.
+#[test]
+fn red_writer_mutant_record_read() {
+    let record = root()
+        .join(i3_records::record_dir("png"))
+        .join(format!("{}.txt", W3.fixture));
+    let text = std::fs::read_to_string(&record).expect("the committed I3 record");
+    let parsed = i3_records::parse_record(&text).expect("parses");
+    i3_records::check_record_read(&parsed).expect("control: the committed record passes");
+    let mut edited = String::new();
+    let mut done = false;
+    for line in text.split_inclusive('\n') {
+        if !done && line.starts_with("# filetype: ") {
+            edited.push_str("# filetype: txt\n");
+            done = true;
+        } else {
+            edited.push_str(line);
+        }
+    }
+    assert!(done, "the record has a # filetype: line");
+    let err = writer_mutants::run_on_record(&W3, false, Some(&edited))
+        .expect_err("a record read as txt must fail the writer-mutant run");
+    assert!(
+        err.starts_with("i3_read:") && err.contains(W3.fixture) && err.contains("txt"),
+        "{err}"
+    );
+}
+
+/// A writer-mutant run refuses a live output that ExifTool did not read as the
+/// fixture's type: plain text, read as `.png`, fails with an `i3_read:` message.
+#[test]
+fn red_writer_mutant_output_read() {
+    let test = "red_writer_mutant_output_read";
+    if !live_gate(test) {
+        return;
+    }
+    let got = writer_mutants::read_output("spec076", "png", b"plain text, not a PNG file\n");
+    let err = got.expect_err("an output read as txt must fail the writer-mutant check");
+    assert!(
+        err.starts_with("i3_read:")
+            && err.contains("spec076")
+            && err.to_lowercase().contains("txt"),
+        "{err}"
+    );
 }

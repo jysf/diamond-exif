@@ -21,6 +21,8 @@ mod hostile;
 mod oracle;
 #[path = "support/oracle_tiff.rs"]
 mod oracle_tiff;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 
@@ -45,6 +47,30 @@ fn live_gate(test: &str) -> bool {
     false
 }
 
+/// The record's name for `read_check` (the file name without `.txt`).
+const RECORD_NAME: &str = "hostile-subifds-overlap";
+
+/// SPEC-076: parse the record's text and prove ExifTool read the file it was
+/// recorded from (`read_check::check_read`). Both loads of the record go
+/// through it.
+fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
+    Ok(rec)
+}
+
+/// The committed record, read and checked.
+fn read_record() -> tools::Record {
+    let path = root().join(hostile::RECORD);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!(
+            "cannot read {}: {e} (run `just oracle-record`)",
+            path.display()
+        )
+    });
+    load_record(RECORD_NAME, &text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
 /// Our side of the shape: bounded, one `TooManyEntries`, nothing else.
 fn assert_we_report_the_budget(bytes: &[u8]) {
     let c = Container::parse(bytes).expect("parses");
@@ -59,14 +85,7 @@ fn assert_we_report_the_budget(bytes: &[u8]) {
 
 #[test]
 fn replay_hostile_subifds_record_header_has_the_warning() {
-    let path = root().join(hostile::RECORD);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "cannot read {}: {e} (run `just oracle-record`)",
-            path.display()
-        )
-    });
-    let rec = tools::parse_record(&text).expect("record header");
+    let rec = read_record();
     assert_eq!(rec.version, "13.55");
     assert_eq!(rec.source, "hostile hostile-subifds-overlap");
     assert!(rec.outcome.is_none());
@@ -91,11 +110,20 @@ fn live_hostile_subifds_exiftool_survives_and_we_report_the_budget() {
     }
     let bytes = hostile::hostile(hostile::N_SUB);
     let path = tools::temp_file_for("hostile-subifds-overlap-live", &bytes).expect("temp file");
+    let rec = read_record();
     let names = oracle::names(oracle::SEED_SELECTORS);
     // `run_tool` kills ExifTool after the tool time limit (5 s by default), so
     // a runaway fails this test instead of hanging it.
+    // SPEC-076: the evidence run is on the same file, before it is removed.
+    let read = read_check::check_live_read(
+        RECORD_NAME,
+        &path,
+        &rec,
+        oracle::family_of_record(RECORD_NAME),
+    );
     let run = tools::run_exiftool_full(&path, &names);
     let _ = std::fs::remove_file(&path);
+    read.unwrap_or_else(|e| panic!("{e}"));
     let (stdout, stderr) = run.expect("ExifTool returned");
     let warnings = tools::warning_lines(&stderr, &path);
     assert_eq!(
@@ -105,8 +133,6 @@ fn live_hostile_subifds_exiftool_survives_and_we_report_the_budget() {
     let fields = tools::parse_fields(&names, &stdout).expect("fields");
     assert!(fields.iter().all(Option::is_none), "{fields:?}");
     // The live answer is the committed one.
-    let rec_text = std::fs::read_to_string(root().join(hostile::RECORD)).expect("record");
-    let rec = tools::parse_record(&rec_text).expect("record header");
     assert_eq!(rec.stdout, stdout);
     assert_eq!(rec.stderr, warnings);
     assert_we_report_the_budget(&bytes);
@@ -863,3 +889,21 @@ const OLD_AUDIT_SEEDS: [(&str, u64); 73] = [
     ("tiff-valid-be", 0xd14e46fc095cffa9),
     ("tiff-valid-le", 0x80fe123345fe5215),
 ];
+
+// ── SPEC-076: the read-succeeded check is red on an unreadable output ───────
+
+/// The loader refuses a record whose reading is not read-succeeded: the
+/// committed record, edited in memory to `# filetype: txt`, fails
+/// `load_record`, naming the record and `txt`.
+#[test]
+fn red_replay_record_read_as_txt() {
+    let text = std::fs::read_to_string(root().join(hostile::RECORD)).expect("the committed record");
+    load_record(RECORD_NAME, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err =
+        load_record(RECORD_NAME, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(RECORD_NAME) && err.contains("txt"),
+        "{err}"
+    );
+}

@@ -6,11 +6,12 @@
 //! `exiftool -T -FileTypeExtension -Error`. It is separate from `oracle.rs`
 //! because the mutation probes copy `oracle.rs` into a crate that has no
 //! `tools`. Test support only (`#[path]`-included by the five `-T` parity
-//! judges).
+//! judges; SPEC-076 adds the judges outside part 1 and
+//! [`check_direct_live_read`], for bytes with no record).
 
 #![allow(dead_code)]
 
-use crate::oracle::{check_evidence, Family};
+use crate::oracle::{check_evidence, read_succeeded, Family};
 use crate::tools;
 
 /// The replay check: the record `rec` named `name` is read-succeeded as
@@ -42,6 +43,28 @@ pub fn check_live_read(
             "check_read: {name}: the committed record is stale (run `just oracle-record`): live \
              filetype {filetype:?}, error {error:?}; recorded filetype {:?}, error {:?}",
             rec.filetype, rec.error
+        ));
+    }
+    Ok(())
+}
+
+/// SPEC-076: the live check on bytes that have no committed record (a mutated
+/// or truncated file). Run `exiftool -T -FileTypeExtension -Error` on `path`
+/// and require `oracle::read_succeeded` as `family`. There is no exemption
+/// table: a file with no record has no `READ_FAILS` row. The messages start
+/// `check_read:` and name `label`.
+pub fn check_direct_live_read(
+    label: &str,
+    path: &std::path::Path,
+    family: Family,
+) -> Result<(), String> {
+    let (filetype, error) = tools::exiftool_evidence(path)
+        .map_err(|e| format!("check_read: {label}: the evidence run failed: {e}"))?;
+    if !read_succeeded(&filetype, &error, family) {
+        return Err(format!(
+            "check_read: {label}: ExifTool did not read these bytes as {:?}: filetype \
+             {filetype:?}, error {error:?} (a direct reading has no READ_FAILS row)",
+            family.ext()
         ));
     }
     Ok(())

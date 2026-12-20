@@ -33,6 +33,8 @@ mod oracle_png;
 mod oracle_tiff;
 #[path = "support/oracle_webp.rs"]
 mod oracle_webp;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 
@@ -47,17 +49,31 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn read_record(name: &str) -> tools::Record {
+/// The text of the committed record `name`.
+fn record_text(name: &str) -> String {
     let path = root()
         .join("tests/oracle-fixtures/exiftool")
         .join(format!("{name}.txt"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "cannot read {} ({e}; run `just oracle-record`)",
             path.display()
         )
-    });
-    tools::parse_record(&text).unwrap_or_else(|| panic!("{}: bad record header", path.display()))
+    })
+}
+
+/// SPEC-076: parse a record's text and prove ExifTool read the file it was
+/// recorded from (`read_check::check_read`: read-succeeded as this family, or
+/// exactly its `READ_FAILS` row). The presence replay and live runs load
+/// through it.
+fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
+    Ok(rec)
+}
+
+fn read_record(name: &str) -> tools::Record {
+    load_record(name, &record_text(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
 fn live_gate(test: &str) -> bool {
@@ -262,6 +278,19 @@ struct Case {
     /// Whether the record has the XMP and ICC selectors (a hand-built fixture
     /// does, a seed does not).
     regions_known: bool,
+    /// SPEC-076: the committed seed file this case is read from, live, itself;
+    /// `Some` for a `png_chunks` seed only. The rule is "read as the recorder
+    /// made the record": `examples/oracle_record.rs` runs ExifTool on the
+    /// committed, extensionless `png_chunks` seed (`:441-455`; so does
+    /// `png_oracle.rs:746`), but on a `.webp` temp copy of a `webp_riff` seed
+    /// (`:572`) and on a `.heic` copy of a HEIC seed. ExifTool's type and
+    /// `Error` depend on the file extension (measured, 13.55: PNG
+    /// `bad-signature` is `Unknown file type` extensionless and `File format
+    /// error` as `.png`; WebP `bad-magic` and `short-11` are `Unknown file
+    /// type` extensionless; HEIC `ftyp-empty` is `mov` extensionless), so any
+    /// other input would be a different reading. `None`: a temp copy with the
+    /// family extension.
+    source: Option<PathBuf>,
 }
 
 fn cases() -> Vec<Case> {
@@ -273,6 +302,7 @@ fn cases() -> Vec<Case> {
             format: Format::Png,
             bytes,
             regions_known: true,
+            source: None,
         });
     }
     for (name, bytes) in oracle_webp::fixtures() {
@@ -282,6 +312,7 @@ fn cases() -> Vec<Case> {
             format: Format::Webp,
             bytes,
             regions_known: true,
+            source: None,
         });
     }
     for (dir, prefix, format) in [
@@ -306,6 +337,7 @@ fn cases() -> Vec<Case> {
                 bytes: std::fs::read(&path).expect("read seed"),
                 record: format!("{prefix}-seed-{n}"),
                 regions_known: false,
+                source: matches!(format, Format::Png).then(|| path.clone()),
             });
         }
     }
@@ -479,9 +511,27 @@ fn live_presence(c: &Case) -> Option<Presence> {
         Format::Png => "png",
         Format::Webp => "webp",
     };
-    let path = tools::temp_file_with_ext(&c.name, ext, &c.bytes).expect("temp file");
+    let temp = match &c.source {
+        Some(_) => None,
+        None => Some(tools::temp_file_with_ext(&c.name, ext, &c.bytes).expect("temp file")),
+    };
+    let path = match (&c.source, &temp) {
+        (Some(p), _) | (None, Some(p)) => p.clone(),
+        (None, None) => unreachable!("a case with no source has a temp file"),
+    };
+    // SPEC-076: ExifTool's own account of the file it is about to read, and
+    // the committed record's, are both read-succeeded and equal.
+    let read = read_check::check_live_read(
+        &c.record,
+        &path,
+        &read_record(&c.record),
+        oracle::family_of_record(&c.record),
+    );
     let run = tools::run_exiftool_full(&path, &names);
-    let _ = std::fs::remove_file(&path);
+    if let Some(t) = &temp {
+        let _ = std::fs::remove_file(t);
+    }
+    read.unwrap_or_else(|e| panic!("{e}"));
     let (stdout, _) = run.unwrap_or_else(|e| panic!("{}: {e}", c.name));
     let fields = tools::parse_fields(&names, &stdout).unwrap_or_else(|e| panic!("{}: {e}", c.name));
     Some(theirs_of(c, &fields))
@@ -495,9 +545,16 @@ fn live_category_presence_matches_exiftool_except_the_recorded_differences() {
     }
     let live = tools::exiftool_version().unwrap_or_default();
     println!("{test}: live exiftool {live}");
-    let mut rows = Vec::new();
+    // Each case is read live once (SPEC-076): the rows and the stale
+    // comparison below share the reading.
+    let mut readings: Vec<(Case, Presence)> = Vec::new();
     for c in cases() {
         let Some(t) = live_presence(&c) else { continue };
+        readings.push((c, t));
+    }
+    let mut rows = Vec::new();
+    for (c, t) in &readings {
+        let t = *t;
         let mut o = ours(&c.bytes);
         if !c.regions_known {
             o.xmp = false;
@@ -513,14 +570,13 @@ fn live_category_presence_matches_exiftool_except_the_recorded_differences() {
     want.sort();
     assert_eq!(got, want, "live ExifTool {live}");
     // The committed replay data is what the live tool prints today.
-    for c in cases() {
-        let Some(fields) = recorded_fields(&c) else {
+    for (c, t) in &readings {
+        let Some(fields) = recorded_fields(c) else {
             continue;
         };
-        let Some(t) = live_presence(&c) else { continue };
         assert_eq!(
-            theirs_of(&c, &fields),
-            t,
+            theirs_of(c, &fields),
+            *t,
             "{}: the committed record is stale (run `just oracle-record`)",
             c.name
         );
@@ -869,4 +925,22 @@ fn a_raw_profile_with_gps_is_decoded_by_exiftool_and_unreadable_to_the_audit() {
             "{name}"
         );
     }
+}
+
+// ── SPEC-076: the read-succeeded check is red on an unreadable output ───────
+
+/// The loader refuses a record whose reading is not read-succeeded: one
+/// non-exempt PNG record, edited in memory to `# filetype: txt`, fails
+/// `load_record`, naming the record and `txt`.
+#[test]
+fn red_replay_record_read_as_txt() {
+    let name = "png-exif-gps-full-le";
+    let text = record_text(name);
+    load_record(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = load_record(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
 }

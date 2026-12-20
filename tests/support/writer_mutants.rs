@@ -66,8 +66,30 @@ fn digest_message(fixture: &str, policy: &str, bytes: &[u8], len: usize, digest:
     )
 }
 
-/// Run one mutant. `live` also reads the mutant's output with ExifTool.
+/// Run one mutant. `live` also reads the mutant's output with ExifTool. A
+/// record or a live output that ExifTool did not read as the fixture's type
+/// fails the run (SPEC-076).
 pub fn run(m: &Mutant, live: bool) -> Results {
+    run_on_record(m, live, None).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// ExifTool's reading of the mutant's output `bytes` (a file of type `ext`),
+/// with the evidence of that reading checked (`i3_records::check_direct_read`:
+/// the type is `ext`'s and ExifTool printed no error, no exemption). `Err`
+/// starts `i3_read:`; the run panics on it.
+pub fn read_output(id: &str, ext: &str, bytes: &[u8]) -> Result<Vec<i3_records::Line>, String> {
+    let (lines, _, ev) = i3_records::read_bytes(&format!("{id}-out"), ext, bytes)
+        .map_err(|e| format!("{id}: exiftool on the mutant's output: {e}"))?;
+    i3_records::check_direct_read(&format!("{id} output"), ext, &ev)?;
+    Ok(lines)
+}
+
+/// [`run`], with the committed record's text replaceable (`None`: read it from
+/// disk). The record is checked (`i3_records::check_record_read`) before any
+/// probe is built, so a red test can edit the text and get the error without
+/// a build. Only a failed check is an `Err`; every other fault panics, as it
+/// always did.
+pub fn run_on_record(m: &Mutant, live: bool, record_text: Option<&str>) -> Result<Results, String> {
     let fx = i3_shapes::fixtures()
         .into_iter()
         .find(|f| f.name == m.fixture)
@@ -75,9 +97,15 @@ pub fn run(m: &Mutant, live: bool) -> Results {
     let record_path = root()
         .join(i3_records::record_dir(fx.ext))
         .join(format!("{}.txt", fx.name));
-    let text = std::fs::read_to_string(&record_path)
-        .unwrap_or_else(|e| panic!("{}: cannot read {}: {e}", m.id, record_path.display()));
+    let text = match record_text {
+        Some(t) => t.to_string(),
+        None => std::fs::read_to_string(&record_path)
+            .unwrap_or_else(|e| panic!("{}: cannot read {}: {e}", m.id, record_path.display())),
+    };
     let record = i3_records::parse_record(&text).unwrap_or_else(|e| panic!("{}: {e}", m.id));
+    // SPEC-076: every read section is read-succeeded (or its pinned row)
+    // before any probe is built.
+    i3_records::check_record_read(&record)?;
     let section = record
         .section(m.policy)
         .unwrap_or_else(|| panic!("{}: no section {}", m.id, m.policy));
@@ -117,36 +145,39 @@ pub fn run(m: &Mutant, live: bool) -> Results {
     let run = probe::run_probe_strip(&mutant_bin, &file, m.policy)
         .unwrap_or_else(|e| panic!("{}: the MUTANT could not be run: {e}", m.id));
     let StripRun::Ok(bytes) = run else {
-        return Results {
+        return Ok(Results {
             control_matches,
             mutant_ok: false,
             replay_red: None,
             live_failures: None,
-        };
+        });
     };
     let replay_red = (bytes.len() != len || i3_records::fnv1a64(&bytes) != digest)
         .then(|| digest_message(&fx.name, m.policy, &bytes, len, digest));
-    let live_failures = live.then(|| {
-        let (lines, _, _) = i3_records::read_bytes(&format!("{}-out", m.id), fx.ext, &bytes)
-            .unwrap_or_else(|e| panic!("{}: exiftool on the mutant's output: {e}", m.id));
+    let live_failures = if live {
+        let lines = read_output(m.id, fx.ext, &bytes)?;
         let carriers = record.section("carriers").map(|c| c.lines.as_slice());
-        i3_judge::judge(
-            &fx.name,
-            fx.ext,
-            &fx.bytes,
-            m.policy,
-            &input.lines,
-            carriers,
-            &lines,
+        Some(
+            i3_judge::judge(
+                &fx.name,
+                fx.ext,
+                &fx.bytes,
+                m.policy,
+                &input.lines,
+                carriers,
+                &lines,
+            )
+            .failures,
         )
-        .failures
-    });
-    Results {
+    } else {
+        None
+    };
+    Ok(Results {
         control_matches,
         mutant_ok: true,
         replay_red,
         live_failures,
-    }
+    })
 }
 
 /// The four results as one report line, for the handback.

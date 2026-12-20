@@ -29,6 +29,8 @@ mod oracle_png;
 mod oracle_tiff;
 #[path = "support/probe.rs"]
 mod probe;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 
@@ -85,20 +87,30 @@ fn heic_fixture(name: &str) -> Vec<u8> {
         .unwrap_or_else(|| panic!("no HEIC fixture named {name}"))
 }
 
-/// ExifTool's fields from a committed record: 22 wide (Exif, then regions).
-fn theirs(name: &str) -> Vec<Option<String>> {
+/// The text of the committed record `name`.
+fn record_text(name: &str) -> String {
     let path = root()
         .join("tests/oracle-fixtures/exiftool")
         .join(format!("{name}.txt"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "cannot read {} ({e}); run `just oracle-record`",
             path.display()
         )
-    });
-    let rec = tools::parse_record(&text).unwrap_or_else(|| panic!("{name}: bad record header"));
-    tools::parse_fields(&oracle::heic_names(), &rec.stdout)
-        .unwrap_or_else(|e| panic!("{name}: {e}"))
+    })
+}
+
+/// SPEC-076: ExifTool's 22 fields (Exif, then regions) from the text of the
+/// record `name`, after `read_check::check_read`.
+fn theirs_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad record header"))?;
+    read_check::check_read(name, &rec, oracle::family_of_record(name))?;
+    tools::parse_fields(&oracle::heic_names(), &rec.stdout).map_err(|e| format!("{name}: {e}"))
+}
+
+/// ExifTool's fields from a committed record: 22 wide (Exif, then regions).
+fn theirs(name: &str) -> Vec<Option<String>> {
+    theirs_text(name, &record_text(name)).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The comparison `tests/heic_oracle.rs` makes, with the pin a wildcard
@@ -659,4 +671,22 @@ fn injection_marker_does_not_leak_into_src_or_tests_support() {
     let mut found = Vec::new();
     marker_hits(&fake, &["probe.rs"], &mut found, &mut Vec::new());
     assert_eq!(found.len(), 2, "{found:?}");
+}
+
+// ── SPEC-076: the read-succeeded check is red on an unreadable output ───────
+
+/// The loader refuses a record whose reading is not read-succeeded: one
+/// committed HEIC record, edited in memory to `# filetype: txt`, fails
+/// `theirs_text`, naming the record and `txt`.
+#[test]
+fn red_replay_record_read_as_txt() {
+    let name = "heic-exif-basic";
+    let text = record_text(name);
+    theirs_text(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = theirs_text(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
 }
