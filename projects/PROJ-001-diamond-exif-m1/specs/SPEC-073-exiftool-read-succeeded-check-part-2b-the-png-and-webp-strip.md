@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 500000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-208
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 146600
+      estimated_usd: null
+      duration_minutes: 23
+      recorded_at: 2026-12-19
+      notes: "From the final task-notification usage: 146,600 subagent tokens, 1,373,086 ms (22.9 min, rounded up to 23)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 146600
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-073: ExifTool read-succeeded check, part 2b: the PNG and WebP strip judge

@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 146600             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 23
   branch: spec/exiftool-absence-judges-2b
   pr: null
   completed_at: 2026-12-19               # YYYY-MM-DD
-  notes: "tokens_total is null: the implementer cannot read its own transcript; the orchestrator records it."                       # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 146,600 subagent tokens, 1,373,086 ms (22.9 min, rounded up to 23)."                       # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-19
 ---
 
 # HANDOFF-208: ExifTool read-succeeded check, part 2b: the PNG and WebP strip judge (SPEC-073) (build)
