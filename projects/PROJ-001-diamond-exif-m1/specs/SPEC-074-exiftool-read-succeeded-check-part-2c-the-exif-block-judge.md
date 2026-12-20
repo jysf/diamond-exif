@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 450000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-210
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 176343
+      estimated_usd: null
+      duration_minutes: 25
+      recorded_at: 2026-12-20
+      notes: "From the final task-notification usage: 176,343 subagent tokens, 1,461,578 ms (24.4 min, rounded up to 25)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 176343
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-074: ExifTool read-succeeded check, part 2c: the exif-block judge
