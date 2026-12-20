@@ -9,7 +9,7 @@ task:
   cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
-  complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
+  complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
@@ -38,7 +38,7 @@ handoff:
 references:
   decisions: []                    # [DEC-NNN, DEC-MMM]
   constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  related_specs: [SPEC-071, SPEC-073]                # [SPEC-NNN]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-021's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "Infrastructure enabling STAGE-021's release gates: the audit, budget and mutation -T judges cannot pass on a file ExifTool did not read."
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -67,7 +67,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 500000
   sessions: []
   totals:
     tokens_total: 0
@@ -79,65 +79,210 @@ cost:
 
 ## Context
 
-Why does this spec exist? What problem does it solve? Link to:
-- The parent `STAGE-021` and this spec's place in its backlog
-- The project `PROJ-001`
-- Any related discussions, issues, or prior decisions
+This is part 3a of STAGE-021's ExifTool read-succeeded work. SPEC-071 (part
+1) checked the five `-T` parity judges, SPEC-072 to SPEC-075 (parts 2a–2d)
+the strip, I3, exif-block and inventory judges. On 2026-12-20 jysf split part
+3 into 3a–3e, after a survey (subagent, 271,816 tokens) of its 15 files.
+
+3a is the `-T` judges that part 1 left out, and `writer_mutants`:
+- `tests/audit_heic_oracle.rs` and `tests/audit_png_webp_oracle.rs` (the
+  presence judges);
+- `tests/budget_oracle.rs`;
+- `tests/mutation_oracle.rs` (its TIFF and JPEG `-T` sites; its inventory
+  loads were checked in SPEC-075);
+- `tests/png_mutation_oracle.rs`, `tests/webp_mutation_oracle.rs`,
+  `tests/heic_mutation_oracle.rs`;
+- `tests/support/writer_mutants.rs`, used by the PNG and WebP mutation
+  oracles.
+
+**The records already carry evidence.** Every `-T` record in
+`tests/oracle-fixtures/exiftool/` has `# filetype:` and `# error:` (SPEC-071),
+and `read_fails_is_exactly_the_failed_readings` (`tests/heic_oracle.rs:2258`)
+requires each one to be read-succeeded or exactly its `oracle::READ_FAILS`
+row. The I3 records (`exiftool-strip-{png,webp}/`) carry evidence too
+(SPEC-073). So 3a needs **no re-record**. The gap is that these judges' own
+loaders never call the check, and their live `-T` runs fetch no evidence at
+all.
+
+**Where an unread file passes today** (checked by the architect against the
+code):
+- the presence judges count "ExifTool prints nothing" as agreement when ours
+  is empty too, and several `LOCATES_MORE` pins are absence claims;
+- the mutation controls require `diff(ours, theirs).is_empty()`, and
+  `assert_reads_nothing` compares two possibly empty sides;
+- `png_mutation_oracle.rs:647` and `webp_mutation_oracle.rs:739` and `:744`
+  assert `live.iter().all(Option::is_none)` on truncated cuts: an unread
+  file passes;
+- `writer_mutants.rs:130` discards the `Evidence` that `read_bytes` returns,
+  and W3/W4 need "kept tag missing", which an unread output gives for every
+  kept tag.
+
+## Measured at design (ExifTool 13.55, 2026-12-20)
+
+- **The mutated-bytes live runs.** A scratch copy printed
+  `tools::exiftool_evidence` beside each run that has no record. All eight
+  read as their family's type with no error:
+  - `mutated-gps-pointer` (`mutation_oracle.rs:621`): `tif`, `-`;
+  - `mutated-jpeg-gps-pointer` (`:1406`): `jpg`, `-`;
+  - `mutated-png-gps-pointer`, `truncated-png-after-exif`,
+    `truncated-png-inside-exif` (`png_mutation_oracle.rs` `live_run`):
+    `png`, `-`;
+  - `mutated-webp-gps-pointer`, `truncated-webp-before-exif`,
+    `truncated-webp-inside-exif` (`webp_mutation_oracle.rs` `live_run`):
+    `webp`, `-`.
+
+  So the truncated cuts are read, and their "prints nothing" asserts are
+  true claims once checked. No new exemption row is needed.
+- **The records** these judges load are already in the global check, so
+  every one is read-succeeded or a `READ_FAILS` row (for example
+  `heic-seed-brand-avif`, the `png-seed-*` and `webp-seed-*` rows and the
+  `webp-header-*` fixtures).
+
+## The rule
+
+1. **Every record load is checked.** Each loader parses the record, then
+   calls `read_check::check_read(name, &rec, oracle::family_of_record(name))`
+   before returning anything. Make each loader a thin wrapper over a
+   function that takes the record **text**, so a red test can edit it in
+   memory (`tools::set_header_line`). The loaders:
+   - `audit_heic_oracle.rs`: `read_record` (`:50`);
+   - `audit_png_webp_oracle.rs`: `read_record` (`:50`);
+   - `budget_oracle.rs`: the two `hostile::RECORD` loads (`:62`, `:108`);
+   - `mutation_oracle.rs`: `theirs` (`:79`), `jpeg_theirs` (`:785`),
+     `jpeg_theirs_record` (`:811`);
+   - `png_mutation_oracle.rs` `theirs` (`:94`), `webp_mutation_oracle.rs`
+     `theirs` (`:97`) and `heic_mutation_oracle.rs` `theirs` (`:89`). Their
+     pin records (`oracle::png_pin_record`, `heic_pin_record`) load through
+     the same `theirs`.
+
+   A record with `# outcome:` (not run) has nothing to check, as
+   `check_read` already does.
+2. **Every live `-T` run is checked.**
+   - **With a record** (the audit `live_presence` in both presence judges,
+     and `budget_oracle`'s live run): `read_check::check_live_read`, which
+     also requires the live evidence to equal the record's.
+   - **With no record** (the mutated bytes: `mutation_oracle.rs:621` and
+     `:1406`, and the `live_run` helpers of `png_mutation_oracle` and
+     `webp_mutation_oracle`): a new
+     `read_check::check_direct_live_read(label, path, family)` that runs
+     `tools::exiftool_evidence` and requires `oracle::read_succeeded`. It
+     has no exemption table. Its messages start `check_read:` and name the
+     label.
+   - Each check runs on the same temporary file as the `-T` run, before it
+     is removed.
+3. **`writer_mutants`:** the record goes through
+   `i3_records::check_record_read`, and the live `read_bytes` evidence
+   (`:130`) through `i3_records::check_direct_read(label, fx.ext, &ev)`.
+4. **The live presence tests read each case once per test.**
+   `category_presence_live_on_heic_fixtures` calls `live_presence` twice per
+   case (`audit_heic_oracle.rs:541`, `:554`); its PNG/WebP twin does the
+   same. Read and check each case once, and reuse the reading for the stale
+   comparison. Report each test's time before and after.
+
+## Decided at design (2026-12-20)
+
+- **Split part 3 into 3a–3e, all now**, as jysf chose.
+- **No re-record and no new table.** The records already carry evidence and
+  are checked globally; the eight mutated-bytes readings are all
+  read-succeeded.
+- **One extra evidence run per live reading** (`exiftool -T
+  -FileTypeExtension -Error`), as part 1 does, rather than adding selectors
+  to the `-T` runs, which would change `parse_fields` and every record's
+  `# command:`.
 
 ## Goal
 
-1–2 sentences. Unambiguous. If you can't write the goal in two
-sentences, split the spec.
-
-## Inputs
-
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
-
-## Outputs
-
-What the implementer will produce.
-
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
-
-## Acceptance Criteria
-
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
-
-## Failing Tests
-
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
-
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+None of these judges can use an ExifTool reading, committed or live, unless
+ExifTool read the file as its family's type with no error, or the record is
+its pinned `READ_FAILS` row. This is shown red per file.
 
 ## Non-Goals
 
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
+- Parts 3b–3e.
+- `audit_oracle.rs`, the PNG keyword and raw-profile tests in
+  `audit_png_webp_oracle.rs`: an unread file cannot pass them (every name
+  must print).
+- Changing any judge, selector, pin, `READS_MORE`/`LOCATES_MORE` row or
+  record.
 
-- ...
+## Inputs
+
+- `tests/support/read_check.rs`, `tests/support/oracle.rs`
+  (`check_evidence`, `read_succeeded`, `family_of_record`, `READ_FAILS`),
+  `tests/support/tools.rs` (`parse_record`, `set_header_line`,
+  `exiftool_evidence`, `run_exiftool`, `run_exiftool_full`).
+- `tests/support/i3_records.rs` (`check_record_read`, `check_direct_read`,
+  `read_bytes`).
+- The sites listed in "The rule".
+
+## Outputs
+
+- **`read_check.rs`:** `check_direct_live_read`.
+- **The seven test files and `writer_mutants.rs`:** the wiring and the red
+  tests. Each file that does not yet include `read_check` gains
+  `#[path = "support/read_check.rs"] mod read_check;`.
+- `CHANGELOG.md` (Unreleased, test-only), and the STAGE-021 backlog line.
+- **No record changes.**
+
+## Acceptance Criteria
+
+- [ ] **AC1, replay, per file:** with one record's `# filetype:` edited in
+  memory to `txt`, the loader of each of `audit_heic_oracle`,
+  `audit_png_webp_oracle`, `budget_oracle`, `mutation_oracle` (TIFF and
+  JPEG), `png_mutation_oracle`, `webp_mutation_oracle` and
+  `heic_mutation_oracle` fails with a `check_read:` message naming the
+  record.
+- [ ] **AC2, a pinned row is still exact:** in `audit_heic_oracle`,
+  `heic-seed-brand-avif` loads; with its `# error:` edited to `x` it fails,
+  naming it.
+- [ ] **AC3, the direct live check:**
+  - `check_direct_live_read` given a plain-text file named `.png` fails,
+    naming `txt`;
+  - given 256 fixed pseudo-random bytes named `.webp`, it fails;
+  - both tests skip loudly without ExifTool and fail under
+    `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
+- [ ] **AC4, writer mutants:** a W3 run whose record has a section's
+  `# filetype:` edited fails with an `i3_read:` message; the live output
+  evidence is checked (shown by the red proof).
+- [ ] **AC5, every reading is checked:** a grep shows that every
+  `tools::parse_record`, `run_exiftool`, `run_exiftool_full`,
+  `i3_records::parse_record` and `read_bytes` use in the 3a files goes
+  through a check, except the `audit_png_webp_oracle` keyword and
+  raw-profile tests (Non-Goals) and `budget_oracle`'s `check_dir`, which
+  only hashes records. List each in the handback.
+- [ ] **AC6, nothing else moves:** no judge result, pin, count or mutant
+  outcome changes; no record changes
+  (`git diff --stat origin/main -- tests/oracle-fixtures` is empty).
+- [ ] **AC7, gates:**
+  - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes **on
+    the final commit**, with 0 failed and 0 SKIP;
+  - `just lint` and `cargo +stable clippy --all-targets -- -D warnings`
+    pass;
+  - `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate` pass.
+
+## Failing Tests
+
+- One `red_replay_record_read_as_txt` per file in AC1 (in
+  `mutation_oracle.rs`, one for TIFF and one for JPEG);
+- `red_audit_heic_pinned_row_must_match` (AC2);
+- `red_direct_live_plain_text_png` and `red_direct_live_random_bytes_webp`
+  (AC3, in `png_mutation_oracle.rs` or a test file of the builder's choice);
+- `red_writer_mutant_record_read` (AC4, in `png_mutation_oracle.rs`).
+
+Each asserts its message prefix and is shown red with only its own check
+disabled: the loader's check call (per file), the exemption match, the
+direct live check, and the two `writer_mutants` checks. To disable a
+compound condition, wrap all of it: `if false && (a || b)`.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- **No re-record.** If any check fails on a committed record or a live
+  reading, stop and report; do not add a table row.
+- **Speed.** The live presence tests gain one evidence run per case and lose
+  one `-T` run per case (rule 4). Report their times before and after.
+- **The last gate run is on the commit you hand back.**
+- **ExifTool:** run it, never read its source, never pass `-m`, and put an
+  alarm on every call.
 
 ---
 
