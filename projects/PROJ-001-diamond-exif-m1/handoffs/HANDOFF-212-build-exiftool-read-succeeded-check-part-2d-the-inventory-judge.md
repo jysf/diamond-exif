@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-20
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-075
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                     # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                     # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: spec/exiftool-absence-judges-2d
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-20              # YYYY-MM-DD
+  notes: "tokens_total is null: the implementer cannot read its own session transcript; the orchestrator records it."                     # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -180,38 +180,78 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-2d`; no PR opened.
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes.
+
+**Commits (oldest first)**
+- `1668952f` red: the tests, `INVENTORY_READ_FAILS`, the `Section` fields, `evidence_of` and the checked loader, with `check_read`, `Section::evidence` and the `evidence_of` duplicate check stubbed to pass. The records were not yet re-recorded. Red output: 11 of the 18 tests of the new group failed (7 others in the filter passed) (`inventory_read_fails_is_exactly_the_failed_readings`: 944 sections where 942 run sections were expected; `every_record_round_trips_with_its_evidence`; the five `red_replay_*`; `red_exempt_row_must_match`; `right_type_with_an_error_passes`; `red_evidence_of_duplicate_filetype` ("two FileTypeExtension lines" did not fail); `red_live_plain_text_png` ("a plain-text file read as txt must fail the live check")). Most failed only because the records had no evidence yet; the last two failed because the stubbed check let the bad input through.
+- `aca51454` green: real checks, 1884 evidence lines from one `just oracle-record`, the wiring, and the restructured `check_read`.
+- `a0be4a9b` docs: CHANGELOG and the STAGE-021 backlog line. **The full suite ran on this commit.** The only commit after it is this handback (a doc-only change).
+
+**AC1, evidence.**
+- Re-record diff `git diff --numstat tests/oracle-fixtures | awk '{a+=$1; d+=$2} END {print a, d}'` printed `1884 0`. The second check (`grep '^+[^+]' | grep -v '^+# \(filetype\|error\): '`) printed nothing.
+- Added per file: `audit-tags` 82, `fixtures` 142, `png-webp` 1276, `real-shapes` 34, `seed-audit` 190, `seed-jpeg_segments` 90, `seed-tiff_ifd` 70. No other record file changed (all other oracles byte-identical).
+- `every_record_round_trips_with_its_evidence` rebuilds every record from `parse_record` and `section_text` and requires equal text; it counts 942 run sections and 2 not-run.
+- No listing had two `FileTypeExtension` or two `Error` lines (the recorder would have panicked).
+
+**AC2, exemptions.** `INVENTORY_READ_FAILS` holds the 30 rows. `inventory_read_fails_is_exactly_the_failed_readings` counts 942 run sections, requires the failed set to equal the table field for field, and passes: the re-recorded records gave exactly the spec's 30 rows, so nothing was adjusted. Temporary edits, each reverted:
+| edit | result |
+|---|---|
+| an extra row (`fixtures/exif-basic-le`) | fails at the table-length assertion (`left == right`, 30) |
+| a missing row (`audit-empty-marker`) | fails at the same table-length assertion |
+| a changed field (`"File is empty!"`) | fails at the set difference, naming the row and the unmatched reading |
+| a row moved to another section (`seed-tiff_ifd/audit-empty-marker`) | fails at the set difference, naming both |
+
+**AC3 to AC6.** Each is a test in `tests/inventory_oracle.rs`, asserting the `inventory_read:` prefix, the section and the cause: `red_replay_jpg_read_as_txt`, `red_replay_png_with_no_type`, `red_replay_section_without_a_filetype`, `red_replay_duplicate_error`, `red_replay_not_run_with_evidence`, `red_exempt_row_must_match`, `right_type_with_an_error_passes`, `red_evidence_of_duplicate_filetype`, `red_live_plain_text_png`. One extra test, `red_replay_section_without_an_error`, is added (see deviations). The live test skips loudly through `live_gate` and fails under `DIAMOND_EXIF_REQUIRE_ORACLE=1` without ExifTool (the same gate as its siblings). The existing live parity and `real_shapes` live tests pass.
+
+**Red proofs (AC red-proof step).** One check disabled at a time, running the new-group tests (19 tests):
+| check disabled | tests that fail (and where) | control and sweep |
+|---|---|---|
+| type comparison: `if false && (!right && row.is_none())` | `red_replay_jpg_read_as_txt` (`expect_err`), `red_replay_png_with_no_type` (`expect_err`), `red_live_plain_text_png` (live check `panic!`) | green |
+| missing-line: the `[]` arm returns `Ok(String::new())` | `red_replay_section_without_an_error` (`expect_err`); `red_replay_section_without_a_filetype` fails at its message assertion (see deviations) | green |
+| duplicate, record: `[x, ..]` | `red_replay_duplicate_error` (`expect_err`) | green |
+| duplicate, `evidence_of`: `if false && found.is_some()` | `red_evidence_of_duplicate_filetype` (`expect_err`) | green |
+| exemption match: `if false && (row.1 != ev.filetype || row.2 != ev.error)` | `red_exempt_row_must_match` (`expect_err`) | green |
+| not-run: `if false && (!self.filetype.is_empty() || !self.error.is_empty())` | `red_replay_not_run_with_evidence` (`expect_err`) | green |
+
+`right_type_with_an_error_passes` and `inventory_read_fails_is_exactly_the_failed_readings` stayed green under all six. Every edit was reverted with `git checkout`.
+
+**AC7, call sites.** Grep of `inventory::parse_record`, `RECORD_DIR`, `live_lines` and `COMMAND_ARGS` in `tests/` and `examples/`:
+- checked loader: `inventory_oracle.rs` `records()`, `shape_record()`, `png_webp_record()`; `real_shapes.rs` `recorded()`; `mutation_oracle.rs` `inv_theirs`, and `inventory_pair_probe` (checks the `png-webp` record before it hands the path to the probe);
+- live check: `inventory_oracle.rs` `live_lines` (via `live_checked`), `live_parity` and `png_webp_live_parity` (`live_read` plus `live_check` by the canonical key, plus the evidence compared with the committed section); `real_shapes.rs` `live_lines` (checks for `jpg`, no table);
+- not checked, by design: the recorder (`examples/oracle_record.rs`, writes the evidence), `probe.rs:260` (the code under mutation), the sweep and round-trip tests, which read `parse_record` themselves and judge each section's evidence (`Section::evidence`), and the synthetic text of `replay_inventory_headers_record_command_version_and_stderr`. `real_shapes.rs:406` reads a `-T -n -s3` Canon record, not an inventory record (a non-goal).
+
+**AC8, nothing else moves.** The full suite passes with no inventory diff, divergence, class count or mutation result changed.
+
+**AC9, gates (on commit `a0be4a9b`).**
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` (toolchain 1.90.0): 63 test binaries, 2424 passed, 0 failed, 35 ignored, 0 SKIP lines.
+- `just lint`, `cargo +stable clippy --all-targets -- -D warnings`, `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate` all pass.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The implementer cannot read its own session transcript; the orchestrator records it.
+- **Estimated USD:** null
+- **Duration (minutes):** about 75 (including the 4-minute re-record and the 12-minute full suite)
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - **`check_read` is structured as two independent guards** (a wrong type with no row fails; a wrong type with a row must match it field for field), so each check can be disabled alone. A right-typed reading never consults the table.
+  - **One extra test**, `red_replay_section_without_an_error`. Deleting `# filetype:` (the spec's test) also makes the type wrong, so with the missing-line check off it still fails the type check; only the message assertion (`no `# filetype:` line`) tells the two apart. The new test deletes `# error:` on a right-typed section, which only the missing-line check can fail.
+  - `Section` holds `filetype: Vec<String>` and `error: Vec<String>` (the raw lines) so a record with two still parses and the checked loader judges it; `Section::evidence()` returns the single `Evidence`. `ParseError` gains an `Evidence(String)` variant for `evidence_of`. `section_text` gains an `Option<&Evidence>` parameter.
+  - Messages from `Section::evidence()` name the bare section name; those from `check_read` name `corpus/name`.
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. "Disable the check, show only its own red test fails" is not literally possible for the missing-`# filetype:` test, since the deleted line is also a wrong type; I added a test on `# error:` for a clean proof.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write `check_read` as independent guards from the start, so the red proofs need no restructuring.
