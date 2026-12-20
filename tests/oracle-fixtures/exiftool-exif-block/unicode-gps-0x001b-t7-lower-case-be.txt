@@ -3,30 +3,40 @@
 # shape: unicode-gps-0x001b-t7-lower-case/be
 ## source
 # input: 80 86b5a1b9a64d0415
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 8
 # output: 80 da2468186516296b
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
 [GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 1000
 # output: 1072 bcd52ec3a13e63a8
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
 [GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 8
 # output: 80 3b99606220a8c4bb
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
 [GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 1000
 # output: 1072 4d09bff7800b81be
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSProcessingMethod
 [GPS]           0x001b GPSProcessingMethod             : Unicode\\x00N-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258

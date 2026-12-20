@@ -3,26 +3,36 @@
 # shape: inline-garbage/be
 ## source
 # input: 68 8893c67a6fa6bc47
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 51200
 [ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
 [ExifIFD]       0x9102 CompressedBitsPerPixel          : 7
 ## placed same 8
 # output: 68 db0f600fa1d74889
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 51200
 [ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
 [ExifIFD]       0x9102 CompressedBitsPerPixel          : 7
 ## placed same 1000
 # output: 1060 f7f5a96654eda27e
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 51200
 [ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
 [ExifIFD]       0x9102 CompressedBitsPerPixel          : 7
 ## placed other 8
 # output: 68 7cd73a02bfb9c5d1
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 51200
 [ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
 [ExifIFD]       0x9102 CompressedBitsPerPixel          : 7
 ## placed other 1000
 # output: 1060 9239a2d501216854
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 51200
 [ExifIFD]       0x9101 ComponentsConfiguration         : 1 2
 [ExifIFD]       0x9102 CompressedBitsPerPixel          : 7

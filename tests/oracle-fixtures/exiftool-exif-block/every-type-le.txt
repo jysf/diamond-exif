@@ -3,6 +3,8 @@
 # shape: every-type/le
 ## source
 # input: 1280 6b1b5f3cc8a7f985
+# filetype: tif
+# error: -
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
 [ExifIFD]       0xf201 Exif_0xf201                     : 1 38 75 112 149 186 223
 [ExifIFD]       0xf102 Exif_0xf102                     : \\x01
@@ -68,6 +70,8 @@
 [InteropIFD]    0xf20c Exif_0xf20c                     : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 ## placed same 8
 # output: 1280 c42a625861b3bd71
+# filetype: tif
+# error: -
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
 [ExifIFD]       0xf102 Exif_0xf102                     : \\x01
 [ExifIFD]       0xf103 Exif_0xf103                     : 294
@@ -133,6 +137,8 @@
 [InteropIFD]    0xf20c Exif_0xf20c                     : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 ## placed same 1000
 # output: 2272 618ea77cfe69d181
+# filetype: tif
+# error: -
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
 [ExifIFD]       0xf102 Exif_0xf102                     : \\x01
 [ExifIFD]       0xf103 Exif_0xf103                     : 294
@@ -198,6 +204,8 @@
 [InteropIFD]    0xf20c Exif_0xf20c                     : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 ## placed other 8
 # output: 1280 a869354fd99d7061
+# filetype: tif
+# error: -
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
 [ExifIFD]       0xf102 Exif_0xf102                     : \\x01
 [ExifIFD]       0xf103 Exif_0xf103                     : 294
@@ -263,6 +271,8 @@
 [InteropIFD]    0xf20c Exif_0xf20c                     : 4.06383202045933e-303 1.01298026896548e-109 2.7450411792857e+84
 ## placed other 1000
 # output: 2272 cdaa059ef0b143f9
+# filetype: tif
+# error: -
 [ExifIFD]       0xf101 Exif_0xf101                     : 1
 [ExifIFD]       0xf102 Exif_0xf102                     : \\x01
 [ExifIFD]       0xf103 Exif_0xf103                     : 294

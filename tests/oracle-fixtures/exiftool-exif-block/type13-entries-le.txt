@@ -3,6 +3,8 @@
 # shape: type13-entries/le
 ## source
 # input: 134 199b0f103e3b9f40
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : ExifIFD tag 0x9999 IFD format not handled
 [ExifTool]           - Warning                         : InteropIFD tag 0x9998 IFD format not handled
 [ExifTool]           - Warning                         : GPS tag 0x9997 IFD format not handled
@@ -12,17 +14,25 @@
 [InteropIFD]    0x9998 Exif_0x9998                     : 128
 ## placed same 8
 # output: 92 55d51734f17aef1e
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 [GPS]           0x0001 GPSLatitudeRef                  : N
 ## placed same 1000
 # output: 1084 edf0e2f967094527
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 [GPS]           0x0001 GPSLatitudeRef                  : N
 ## placed other 8
 # output: 92 7ba6555bd1321380
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 [GPS]           0x0001 GPSLatitudeRef                  : N
 ## placed other 1000
 # output: 1084 f1dbe4f9cab07eaf
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 [GPS]           0x0001 GPSLatitudeRef                  : N

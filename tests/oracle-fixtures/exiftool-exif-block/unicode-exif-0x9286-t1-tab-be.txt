@@ -3,30 +3,40 @@
 # shape: unicode-exif-0x9286-t1-tab/be
 ## source
 # input: 80 a36acf8c16f97b8a
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 8
 # output: 80 5a9a669cd3b723ec
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
 [ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 1000
 # output: 1072 0a83583cb488d46f
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
 [ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 8
 # output: 80 933280bca97e3b30
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
 [ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 1000
 # output: 1072 65972e71c301d6e9
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for UserComment
 [ExifIFD]       0x9286 UserComment                     : UNICODE\\tN-e\x87
 [ExifIFD]       0xf000 Exif_0xf000                     : 258

@@ -3,16 +3,26 @@
 # shape: exif-next-word-chains/le
 ## source
 # input: 83 08fa2fa17b6bfe32
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 ## placed same 8
 # output: 44 16f1e95deab458de
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 ## placed same 1000
 # output: 1036 d976cf8d6976463e
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 ## placed other 8
 # output: 44 8f9230a33bebc698
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1
 ## placed other 1000
 # output: 1036 58424c86b7ca4f14
+# filetype: tif
+# error: -
 [ExifIFD]       0x8827 ISO                             : 1

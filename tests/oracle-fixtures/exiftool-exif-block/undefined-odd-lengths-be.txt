@@ -3,6 +3,8 @@
 # shape: undefined-odd-lengths/be
 ## source
 # input: 111 521a584fe47516a1
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : [minor] Invalid CFAPattern
 [ExifIFD]       0x9000 ExifVersion                     : 0230
 [ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99
@@ -11,6 +13,8 @@
 [ExifIFD]       0x9286 UserComment                     : odd
 ## placed same 8
 # output: 112 27e285ed5c401967
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : [minor] Invalid CFAPattern
 [ExifIFD]       0x9000 ExifVersion                     : 0230
 [ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99
@@ -19,6 +23,8 @@
 [ExifIFD]       0xa302 CFAPattern                      : 12594 13108 53 54 55
 ## placed same 1000
 # output: 1104 169cacc3adb5ef30
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : [minor] Invalid CFAPattern
 [ExifIFD]       0x9000 ExifVersion                     : 0230
 [ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99
@@ -27,6 +33,8 @@
 [ExifIFD]       0xa302 CFAPattern                      : 12594 13108 53 54 55
 ## placed other 8
 # output: 112 b1573cf52244a3b7
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : [minor] Invalid CFAPattern
 [ExifIFD]       0x9000 ExifVersion                     : 0230
 [ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99
@@ -35,6 +43,8 @@
 [ExifIFD]       0xa302 CFAPattern                      : 12594 13108 53 54 55
 ## placed other 1000
 # output: 1104 bdd53d557888ebce
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : [minor] Invalid CFAPattern
 [ExifIFD]       0x9000 ExifVersion                     : 0230
 [ExifIFD]       0x9101 ComponentsConfiguration         : 97 98 99

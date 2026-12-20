@@ -3,30 +3,40 @@
 # shape: unicode-gps-0x001c-t2-tab/le
 ## source
 # input: 80 c497dd4eeac3b7d8
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0x001c GPSAreaInformation              : UNICODE\\tN-e\x87
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 8
 # output: 80 c74ff86f52af5bce
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
 [GPS]           0x001c GPSAreaInformation              : UNICODE\\tN-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed same 1000
 # output: 1072 b68668171788ebf3
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
 [GPS]           0x001c GPSAreaInformation              : UNICODE\\tN-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 8
 # output: 80 5281bcde6c25436a
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
 [GPS]           0x001c GPSAreaInformation              : UNICODE\\tN-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258
 [GPS]           0xf0f0 GPS_0xf0f0                      : 772
 ## placed other 1000
 # output: 1072 25c71900bd55f231
+# filetype: tif
+# error: -
 [ExifTool]           - Warning                         : Invalid EXIF text encoding for GPSAreaInformation
 [GPS]           0x001c GPSAreaInformation              : UNICODE\\tN-e\x87
 [GPS]           0xf000 GPS_0xf000                      : 258

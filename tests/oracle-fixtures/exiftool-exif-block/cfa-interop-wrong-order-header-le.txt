@@ -3,26 +3,36 @@
 # shape: cfa-interop-wrong-order-header/le
 ## source
 # input: 94 e8e3617a55a6c005
+# filetype: tif
+# error: -
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xa302 CFAPattern                      : 2 2 1 2 2 1
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 8
 # output: 94 0621c384420f861f
+# filetype: tif
+# error: -
 [InteropIFD]    0xa302 CFAPattern                      : 2 2 1 2 2 1
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 1000
 # output: 1086 81d1cffce84ed2a3
+# filetype: tif
+# error: -
 [InteropIFD]    0xa302 CFAPattern                      : 2 2 1 2 2 1
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 8
 # output: 94 59d6c03f5ac5a86f
+# filetype: tif
+# error: -
 [InteropIFD]    0xa302 CFAPattern                      : 2 2 1 2 2 1
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 1000
 # output: 1086 202fcb240c486d2f
+# filetype: tif
+# error: -
 [InteropIFD]    0xa302 CFAPattern                      : 2 2 1 2 2 1
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772

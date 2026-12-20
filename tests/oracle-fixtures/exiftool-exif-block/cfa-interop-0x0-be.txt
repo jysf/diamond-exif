@@ -3,26 +3,36 @@
 # shape: cfa-interop-0x0/be
 ## source
 # input: 86 63bb85aa4921ae81
+# filetype: tif
+# error: -
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xa302 CFAPattern                      : 0 0
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 8
 # output: 86 94e35e7db4e834f5
+# filetype: tif
+# error: -
 [InteropIFD]    0xa302 CFAPattern                      : 0 0
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 1000
 # output: 1078 e06bf4be233564b5
+# filetype: tif
+# error: -
 [InteropIFD]    0xa302 CFAPattern                      : 0 0
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 8
 # output: 86 c810cc084f999425
+# filetype: tif
+# error: -
 [InteropIFD]    0xa302 CFAPattern                      : 0 0
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 1000
 # output: 1078 f1043f0dd39977c9
+# filetype: tif
+# error: -
 [InteropIFD]    0xa302 CFAPattern                      : 0 0
 [InteropIFD]    0xf000 Exif_0xf000                     : 258
 [InteropIFD]    0xf0f0 Exif_0xf0f0                     : 772

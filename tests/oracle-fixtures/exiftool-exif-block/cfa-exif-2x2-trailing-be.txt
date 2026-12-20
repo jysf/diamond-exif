@@ -3,26 +3,36 @@
 # shape: cfa-exif-2x2-trailing/be
 ## source
 # input: 78 e2500eeeb9a64de9
+# filetype: tif
+# error: -
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 8
 # output: 78 ca195477ce99d525
+# filetype: tif
+# error: -
 [ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed same 1000
 # output: 1070 1ac5b6ec24705186
+# filetype: tif
+# error: -
 [ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 8
 # output: 78 125cb0944ae178db
+# filetype: tif
+# error: -
 [ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772
 ## placed other 1000
 # output: 1070 4cd79998abd6a73e
+# filetype: tif
+# error: -
 [ExifIFD]       0xa302 CFAPattern                      : 2 2 1 2 2 1 170 187
 [ExifIFD]       0xf000 Exif_0xf000                     : 258
 [ExifIFD]       0xf0f0 Exif_0xf0f0                     : 772

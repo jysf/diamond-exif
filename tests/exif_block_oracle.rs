@@ -427,6 +427,11 @@ fn exif_block_records_reproduce_live() {
     let committed: BTreeMap<String, String> = load_records(root()).into_iter().collect();
     let mut failures: Vec<String> = Vec::new();
     for (name, text) in &fresh {
+        // SPEC-074: the live evidence is checked as well as compared.
+        match parse_record(text) {
+            Ok(rec) => failures.extend(exif_block_records::check_read_evidence(&rec)),
+            Err(e) => failures.push(format!("{name}: the fresh record does not parse: {e}")),
+        }
         match committed.get(name) {
             None => failures.push(format!("{name}: ExifTool made a record, none is committed")),
             Some(old) if old != text => {
@@ -470,6 +475,32 @@ fn read_live_checked(
         std::fs::write(scratch.0.join(name), bytes).expect("write file");
     }
     let paths: Vec<_> = files.iter().map(|(n, _)| scratch.0.join(n)).collect();
+    // SPEC-074: ExifTool must have read each file as a TIFF before its listing
+    // means anything. No exemption table: a live file that fails is a failure.
+    let evidence =
+        exif_block_records::evidence_run(&paths).unwrap_or_else(|e| panic!("{label}: {e}"));
+    let unread: Vec<String> = files
+        .iter()
+        .filter_map(|(name, _)| {
+            let Some((ft, err)) = evidence.get(*name) else {
+                return Some(format!(
+                    "exif_block_read: {label} {name}: the evidence run has no row"
+                ));
+            };
+            exif_block_records::check_reading(
+                label,
+                name,
+                "tif",
+                std::slice::from_ref(ft),
+                std::slice::from_ref(err),
+                &[],
+            )
+            .err()
+        })
+        .collect();
+    if !unread.is_empty() {
+        return Err(unread.join("\n"));
+    }
     let (last, rest) = paths.split_last().expect("files");
     let text = read_block_text(|selectors| {
         let mut args = selectors.to_vec();
