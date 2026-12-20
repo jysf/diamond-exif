@@ -833,6 +833,49 @@ pub fn evidence_run(paths: &[PathBuf]) -> Result<BTreeMap<String, (String, Strin
     Ok(rows)
 }
 
+/// What [`check_live_batch`] found in one batch that passed.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct BatchCheck {
+    /// Files checked: every file of the batch, so a caller can require it to be
+    /// the number it wrote (a call that is skipped checks none).
+    pub checked: usize,
+    /// The sections that passed only through an `EXIF_BLOCK_READ_FAILS` row.
+    pub by_row: Vec<String>,
+}
+
+/// The section of a live batch's file: `source` for `<n>_src.tif`, else the
+/// suffix after `<n>_` with `.tif` removed (`b8`, `same_minimal`).
+pub fn live_section(file_name: &str) -> String {
+    let stem = file_name.strip_suffix(".tif").unwrap_or(file_name);
+    let rest = stem.split_once('_').map_or(stem, |(_, r)| r);
+    if rest == "src" {
+        "source".to_string()
+    } else {
+        rest.to_string()
+    }
+}
+
+/// SPEC-077: [`check_reading`] against [`EXIF_BLOCK_READ_FAILS`] on every file
+/// of a batch, given ExifTool's account of them (`evidence`, from
+/// [`evidence_run`]). A file with no row fails. Every failure is collected, each
+/// starting `exif_block_read:`.
+pub fn check_batch_evidence(
+    _shape: &str,
+    _files: &[PathBuf],
+    _evidence: &BTreeMap<String, (String, String)>,
+) -> Result<BatchCheck, String> {
+    // Red stub (SPEC-077): checks nothing.
+    Ok(BatchCheck::default())
+}
+
+/// SPEC-077: one evidence run over a live batch's files (before they are
+/// removed), then [`check_batch_evidence`]. `shape` is the shape's name; each
+/// file's section comes from its name ([`live_section`]).
+pub fn check_live_batch(shape: &str, files: &[PathBuf]) -> Result<BatchCheck, String> {
+    let evidence = evidence_run(files).map_err(|e| format!("exif_block_read: {shape}: {e}"))?;
+    check_batch_evidence(shape, files, &evidence)
+}
+
 /// Runs ExifTool once over a shape's files (source, unless it is never run,
 /// then each placed file) and builds its record. `dir` is a scratch directory
 /// private to the caller; the files are removed after the run.
