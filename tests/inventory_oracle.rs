@@ -3072,8 +3072,8 @@ fn png_webp_oracle_names_a_perturbed_record() {
 // Every run section of a record carries `# filetype:` and `# error:`, the
 // `FileTypeExtension` and `Error` of the same `-H` run. A reading passes if
 // the filetype is the expected type (`Input::ext()`) or if it is the exact row
-// of `INVENTORY_READ_FAILS`; an `Error` on a right-typed reading is recorded,
-// not judged. Every record load goes through
+// of `INVENTORY_READ_FAILS`; a right-typed reading must have no `Error`
+// (SPEC-075 verify round 1). Every record load goes through
 // `inventory_corpus::checked_record`, every live run through `live_checked`
 // or `live_check`.
 
@@ -3311,23 +3311,21 @@ fn red_exempt_row_must_match() {
     assert!(err.contains("seed-audit/audit-empty-marker"), "{err}");
 }
 
-/// The control: ExifTool read the file as the right type and found damage in
-/// it. It counts as read (jysf, 2026-12-20), so it passes.
+/// A right-typed reading with an `Error` fails (jysf, 2026-12-20, SPEC-075
+/// verify round 1): ExifTool prints damage inside a right-typed file as a
+/// `Warning`, so an `Error` there is new and must be looked at.
 #[test]
-fn right_type_with_an_error_passes() {
+fn red_replay_right_type_with_an_error() {
     let name = first_run_section("png-webp", "png");
     let text = edit_section(
         &inventory_corpus::record_text(&root(), "png-webp"),
         &name,
-        |s| set_line(s, "# error: ", "Error inflating iCCP"),
+        |s| set_line(s, "# error: ", "File format error"),
     );
-    let rec = load_text("png-webp", &text).expect("an error on a right-typed reading passes");
-    let sec = rec
-        .sections
-        .iter()
-        .find(|s| s.name == name)
-        .expect("section");
-    assert_eq!(sec.error, ["Error inflating iCCP"]);
+    let err = load_text("png-webp", &text).expect_err("an error on a right-typed reading fails");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains(&format!("png-webp/{name}")), "{err}");
+    assert!(err.contains("reports error"), "{err}");
 }
 
 #[test]

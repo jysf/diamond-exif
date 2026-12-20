@@ -607,8 +607,11 @@ pub const INVENTORY_READ_FAILS: &[(&str, &str, &str)] = &[
 
 /// The read-succeeded check of one run reading: `filetype` is the `expected`
 /// type, or the reading is the row of [`INVENTORY_READ_FAILS`] for `key`,
-/// field for field. The `error` of a right-typed reading is recorded, not
-/// judged. Every message starts `inventory_read:` and names the section.
+/// field for field. A right-typed reading must also have no `Error` (`-`):
+/// measured at SPEC-075 verify, no right-typed reading has one, and damage
+/// ExifTool finds inside a right-typed file is a `Warning`, not an `Error`
+/// (jysf, 2026-12-20). Every message starts `inventory_read:` and names the
+/// section.
 pub fn check_read(key: &str, expected: &str, ev: &Evidence) -> Result<(), String> {
     let right = ev.filetype == expected;
     let row = INVENTORY_READ_FAILS.iter().find(|r| r.0 == key);
@@ -618,6 +621,13 @@ pub fn check_read(key: &str, expected: &str, ev: &Evidence) -> Result<(), String
             "inventory_read: {key}: ExifTool read it as filetype {:?} (error {:?}), not {expected:?}, \
              and the section is not in INVENTORY_READ_FAILS",
             ev.filetype, ev.error
+        ));
+    }
+    // The error check: a right-typed reading has no `Error`.
+    if right && ev.error != "-" {
+        return Err(format!(
+            "inventory_read: {key}: ExifTool read it as {expected:?} but reports error {:?}",
+            ev.error
         ));
     }
     // The exemption match: the row, field for field.

@@ -6,19 +6,19 @@
 task:
   id: SPEC-075
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -138,13 +138,15 @@ succeeded.
   is the extension the input is run under, `Input::ext()`
   (`inventory_corpus.rs:90`): `jpg`, `tif`, `png` or `webp`.
   `FileTypeExtension` is lower case under `-H` without `-n`.
-- **76 readings are the expected type with an `Error` line**, for example:
-  - `Error reading RIFF file (corrupted?)` (29);
-  - `Error inflating iCCP` (14) and other `Error inflating ...` (28);
-  - `Error reading value for IFD0 entry N, ID ...` (5).
-
-  jysf chose on 2026-12-20 that these count as read: ExifTool read the file
-  as the right type and found damage inside it.
+- **76 readings were counted at design as "the expected type with an
+  `Error` line". That was wrong** (corrected at verify round 1). The scratch
+  recorder matched the text "Error" inside `[ExifTool] Warning` values, for
+  example `Warning : Error inflating iCCP` and `Warning : Error reading RIFF
+  file (corrupted?)`. The verifier re-ran all 942 sections live: no
+  right-typed reading has an `[ExifTool] Error` tag. The only 17 `Error`
+  values are on the 30 failed sections (16 `File format error`, 1 `File is
+  empty`), so the design's 755 + 76 are 831 right-typed readings with no
+  `Error`.
 - **27 readings are not the expected type**, and with 3 byte-identical
   copies in `seed-audit` they make **30 failed sections**. They are listed
   in "The rule", rule 4.
@@ -173,9 +175,9 @@ succeeded.
 2. **The expected type** of a section is `Input::ext()` of its input, for
    every corpus. The recorder and the live runs already use that extension
    for the temporary file.
-3. **Read-succeeded:** `filetype` equals the expected type exactly. The
-   `# error:` value is recorded but is not judged on a read-succeeded
-   section.
+3. **Read-succeeded:** `filetype` equals the expected type exactly, and
+   `error` is `-`. (Changed at verify round 1: the design's rule did not
+   judge `error` on a right-typed reading.)
 4. **Exemptions.** `INVENTORY_READ_FAILS`, in `inventory.rs` (data only,
    std only: the probe crate copies this file), is keyed by the section key
    `corpus/name`. Each row holds filetype and error, compared exactly. It
@@ -241,10 +243,14 @@ succeeded.
 ## Decided at design (2026-12-20)
 
 - **Split 2c into 2c (exif-block) and 2d (inventory)**, as jysf chose.
-- **Read-succeeded means the expected type.** jysf chose this on
-  2026-12-20 ("Right type is enough"). An `Error` line on a right-typed file
-  (76 readings) is kept in the record, so a change shows in live parity,
-  but it is not a failure.
+- **Read-succeeded means the expected type with no `Error`.** At design
+  jysf chose "Right type is enough", on the measurement of 76 right-typed
+  readings with an `Error`. Verify round 1 found those were `Warning`
+  values, and none of the readings has an `Error`. On 2026-12-20 jysf chose
+  to require no `Error` ("Require no Error"), as parts 1 and 2c do.
+- **`Warning` lines stay out of the records** (jysf, 2026-12-20, "Not
+  now"). They are dropped with the `ExifTool` group, so a change in them
+  does not show.
 - **Evidence from the same run.** The `-H` listing already prints both
   lines, and `parse_stdout` drops them. Reading them costs no ExifTool run,
   and live parity's timing does not change.
@@ -266,7 +272,7 @@ red.
 - The two `real-shapes-canon-style-note-*-values.txt` records. They are
   `-T -n -s3` records of three Canon values that are non-empty in both, so
   an unread file cannot agree with them.
-- Judging the `# error:` value of a right-typed reading.
+- Recording `[ExifTool] Warning` lines.
 - Changing `parse_stdout`, `KNOWN_DIVERGENCES`, the command, any listing
   line, or the probe binary.
 
@@ -318,9 +324,9 @@ red.
   - a not-run section given `# filetype: tif`.
 - [ ] **AC4, the exempt rows are pinned:** editing
   `seed-audit/audit-empty-marker`'s `# error:` to `x` fails, naming it.
-- [ ] **AC5, an error on the right type passes:** a right-typed `png`
-  section with `# error: Error inflating iCCP` passes the check. This pins
-  jysf's choice.
+- [ ] **AC5, an error on the right type fails:** a right-typed `png`
+  section edited to `# error: File format error` fails, naming it.
+  (Changed at verify round 1; it was a passing control.)
 - [ ] **AC6, live:**
   - The live check given a plain-text file named `.png` fails, naming
     `txt`.
@@ -352,13 +358,14 @@ All of these go in `tests/inventory_oracle.rs`:
   `red_replay_duplicate_error` and `red_replay_not_run_with_evidence`
   (AC3);
 - `red_exempt_row_must_match` (AC4);
-- `right_type_with_an_error_passes` (AC5; a control, green throughout);
+- `red_replay_right_type_with_an_error` (AC5; added at verify round 1);
 - `red_live_plain_text_png` and `red_evidence_of_duplicate_filetype`
   (AC6).
 
 Each red test asserts the `inventory_read:` message, and is shown red with
 only its own check disabled. That means one check at a time:
 - the type comparison;
+- the error check (added at verify round 1);
 - the missing-line check;
 - the duplicate check (record and `evidence_of`);
 - the exemption match;
