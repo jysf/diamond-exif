@@ -16,14 +16,40 @@
 
 /// Check one section. `lines` is `(group, tag, value)` per listing line;
 /// `label` names the record and section for the message.
-///
-/// RED STUB (SPEC-072 build, red commit only): accepts everything.
 pub fn check_listing<'a>(
-    _label: &str,
-    _lines: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
-    _want: &str,
+    label: &str,
+    lines: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
+    want: &str,
 ) -> Result<(), String> {
-    Ok(())
+    let mut types: Vec<&str> = Vec::new();
+    let mut errors: Vec<&str> = Vec::new();
+    for (group, tag, value) in lines {
+        if group == "File" && tag == "FileTypeExtension" {
+            types.push(value);
+        } else if group == "ExifTool" && tag == "Error" {
+            errors.push(value);
+        }
+    }
+    if !errors.is_empty() {
+        return Err(format!(
+            "listing_read: {label}: ExifTool reported an error: {errors:?} (types found {types:?}, \
+             wanted {want:?})"
+        ));
+    }
+    match types.as_slice() {
+        [one] if *one == want => Ok(()),
+        [one] => Err(format!(
+            "listing_read: {label}: ExifTool read the file as {one:?}, wanted {want:?}"
+        )),
+        [] => Err(format!(
+            "listing_read: {label}: no File:FileTypeExtension line, wanted {want:?}"
+        )),
+        many => Err(format!(
+            "listing_read: {label}: {} File:FileTypeExtension lines {many:?}, wanted exactly one \
+             {want:?}",
+            many.len()
+        )),
+    }
 }
 
 #[cfg(test)]
