@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-20
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-076
@@ -46,7 +46,7 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: blocked                  # completed | blocked | rejected
+  status: completed                 # completed | blocked | rejected
   agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
@@ -56,8 +56,8 @@ handback:
   duration_minutes: null
   branch: spec/exiftool-absence-judges-3
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: "BLOCKED at step 2 (stop condition 1): audit_png_webp_oracle live_presence runs ExifTool on a .png temp copy of the seed png_chunks/bad-signature; ExifTool then says Error File format error, but the committed record (recorded on the extensionless seed file) and READ_FAILS say Unknown file type. Red commit 1bf0f9a9 and the green wiring are pushed; red proofs, full suite, AC7 and the rest of the handback are not done. tokens_total not recorded."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-20               # YYYY-MM-DD
+  notes: "Two architect decisions during build (see Deviations). tokens_total is recorded by the orchestrator."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -172,38 +172,64 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-3`, no PR.
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes
+- **Commits:** red `1bf0f9a9` (13 red tests failed, output in the scratch dir `red1.txt`); green wiring `aa3acb8f`; per-family seed reading `dc504af2`; CHANGELOG `6689551c`. The full suite ran on `6689551c`; the commit that fills this handback changes only markdown.
+- **AC1:** `red_replay_record_read_as_txt` in all 7 files (`mutation_oracle` also `red_replay_jpeg_record_read_as_txt`, covering `jpeg_theirs_text` and the pin loader `jpeg_theirs_record_text`). **AC2:** `red_audit_heic_pinned_row_must_match`. **AC3:** `red_direct_live_plain_text_png` (names `txt`), `red_direct_live_random_bytes_webp`; both skip loudly without ExifTool and fail under `DIAMOND_EXIF_REQUIRE_ORACLE=1` through `live_gate`. **AC4:** `red_writer_mutant_record_read` (W3, `i3_read:`) plus my extra `red_writer_mutant_output_read`. **AC6:** `git diff --stat origin/main -- tests/oracle-fixtures` is empty.
+- **Red-proof table** (one check disabled at a time; red tests that failed):
+
+| Disabled | Red tests that failed |
+|---|---|
+| `check_read` in `audit_heic_oracle` `load_record` | `red_replay_record_read_as_txt`, `red_audit_heic_pinned_row_must_match` (the pinned test also needs the loader check) |
+| same, `audit_png_webp_oracle` | `red_replay_record_read_as_txt` |
+| same, `budget_oracle` | `red_replay_record_read_as_txt` |
+| same, `png_mutation_oracle` | `red_replay_record_read_as_txt` only |
+| same, `webp_mutation_oracle` | `red_replay_record_read_as_txt` only |
+| same, `heic_mutation_oracle` | `red_replay_record_read_as_txt` only |
+| `mutation_oracle` `theirs_text` | `red_replay_record_read_as_txt` only |
+| `mutation_oracle` `jpeg_theirs_text` | `red_replay_jpeg_record_read_as_txt` only |
+| `mutation_oracle` `jpeg_theirs_record_text` | `red_replay_jpeg_record_read_as_txt` only |
+| exemption match in `check_evidence` (`Some(row) if true \|\| (...)`) | `red_audit_heic_pinned_row_must_match` only |
+| `check_direct_live_read` (`if false && (...)`) | `red_direct_live_plain_text_png`, `red_direct_live_random_bytes_webp` |
+| `writer_mutants` `check_record_read` | `red_writer_mutant_record_read` only |
+| `writer_mutants` `check_direct_read` | `red_writer_mutant_output_read` only |
+
+  Output is in the scratch dir `/private/tmp/claude-501/spec076-build/proof1.txt` and `proof2.txt`. Every file was restored with `git checkout`.
+- **AC5, call sites** (every reading goes through a check):
+  - records: `audit_heic_oracle.rs:69`, `audit_png_webp_oracle.rs:70`, `budget_oracle.rs:57`, `mutation_oracle.rs:97/806/827`, `png_/webp_/heic_mutation_oracle` `theirs_text`, `writer_mutants.rs:105` (`parse_record`, then `check_record_read`);
+  - live with a record (`check_live_read`): `audit_heic_oracle` and `audit_png_webp_oracle` `live_presence`, `budget_oracle.rs` live run;
+  - live without a record (`check_direct_live_read`): `mutation_oracle.rs:638` and `:1426`, `png_mutation_oracle.rs` and `webp_mutation_oracle.rs` `live_run`;
+  - `writer_mutants.rs:81` `read_bytes` goes through `check_direct_read`.
+  - Excluded as the spec says: `audit_png_webp_oracle.rs:820` and `:908` (`run_tool` in the keyword and raw-profile tests) and `budget_oracle`'s `check_dir`.
+- **Timings:** `category_presence_live_on_heic_fixtures` 44.70 s before, 41.21 s after. PNG/WebP live presence 36.65 s before, 31.79 s after.
+- **Gates:** `cargo test --no-fail-fast` with `DIAMOND_EXIF_REQUIRE_ORACLE=1` on `6689551c`: 2437 passed, 0 failed, 0 SKIP (35 ignored). `just lint`, `cargo +stable clippy --all-targets -- -D warnings`, `cargo fmt --check`, `just validate`: all pass.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null, the orchestrator records it
+- **Estimated USD:** null
+- **Duration (minutes):** not measured
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Architect decision 1 (after my first stop): seeds were to be read from the committed file in both presence judges. That broke HEIC and WebP seeds.
+  - Architect decision 2 (approved per-family rule): live presence reads each input as `examples/oracle_record.rs` recorded it. Only `png_chunks` seeds are read from the committed extensionless file (`Case.source`, recorder `:441-455`, `png_oracle.rs:746`); `webp_riff` seeds, HEIC seeds and hand-built fixtures use a temp copy with the family extension. Reason, measured on 13.55: PNG `bad-signature` is `Unknown file type` extensionless and `File format error` as `.png`; WebP `bad-magic` and `short-11` are `Unknown file type` extensionless; HEIC `ftyp-empty` is `mov` extensionless. `audit_heic_oracle` therefore keeps its temp copies and has no `source` field. No `READ_FAILS` or record changed.
+  - `red_writer_mutant_output_read` is an extra red test (not in the spec list); its assert is case-insensitive on `txt` because the I3 evidence prints `TXT`.
+  - `writer_mutants::run` now wraps new `run_on_record` and `read_output`, so the record check can be tested without a probe build.
+  - The handoff's per-file red table is merged for `audit_heic_oracle`: its pinned-row test depends on both the loader check and the exact exemption match.
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The spec assumed live readings equal the records, but the recorder reads PNG seeds extensionless and others as temp copies; I had to measure that.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That ExifTool's type and `Error` depend on the file extension, so a live check must read each input as the recorder did.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Compare every live reading with its record by shell before wiring, to find the three extension cases up front.
