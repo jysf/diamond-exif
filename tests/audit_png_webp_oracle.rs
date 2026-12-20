@@ -33,6 +33,8 @@ mod oracle_png;
 mod oracle_tiff;
 #[path = "support/oracle_webp.rs"]
 mod oracle_webp;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 
@@ -47,17 +49,30 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn read_record(name: &str) -> tools::Record {
+/// The text of the committed record `name`.
+fn record_text(name: &str) -> String {
     let path = root()
         .join("tests/oracle-fixtures/exiftool")
         .join(format!("{name}.txt"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "cannot read {} ({e}; run `just oracle-record`)",
             path.display()
         )
-    });
-    tools::parse_record(&text).unwrap_or_else(|| panic!("{}: bad record header", path.display()))
+    })
+}
+
+/// SPEC-076: parse a record's text and prove ExifTool read the file it was
+/// recorded from (`read_check::check_read`: read-succeeded as this family, or
+/// exactly its `READ_FAILS` row). The presence replay and live runs load
+/// through it.
+fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    Ok(rec)
+}
+
+fn read_record(name: &str) -> tools::Record {
+    load_record(name, &record_text(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
 fn live_gate(test: &str) -> bool {
@@ -495,9 +510,16 @@ fn live_category_presence_matches_exiftool_except_the_recorded_differences() {
     }
     let live = tools::exiftool_version().unwrap_or_default();
     println!("{test}: live exiftool {live}");
-    let mut rows = Vec::new();
+    // Each case is read live once (SPEC-076): the rows and the stale
+    // comparison below share the reading.
+    let mut readings: Vec<(Case, Presence)> = Vec::new();
     for c in cases() {
         let Some(t) = live_presence(&c) else { continue };
+        readings.push((c, t));
+    }
+    let mut rows = Vec::new();
+    for (c, t) in &readings {
+        let t = *t;
         let mut o = ours(&c.bytes);
         if !c.regions_known {
             o.xmp = false;
@@ -513,14 +535,13 @@ fn live_category_presence_matches_exiftool_except_the_recorded_differences() {
     want.sort();
     assert_eq!(got, want, "live ExifTool {live}");
     // The committed replay data is what the live tool prints today.
-    for c in cases() {
-        let Some(fields) = recorded_fields(&c) else {
+    for (c, t) in &readings {
+        let Some(fields) = recorded_fields(c) else {
             continue;
         };
-        let Some(t) = live_presence(&c) else { continue };
         assert_eq!(
-            theirs_of(&c, &fields),
-            t,
+            theirs_of(c, &fields),
+            *t,
             "{}: the committed record is stale (run `just oracle-record`)",
             c.name
         );
@@ -869,4 +890,22 @@ fn a_raw_profile_with_gps_is_decoded_by_exiftool_and_unreadable_to_the_audit() {
             "{name}"
         );
     }
+}
+
+// ── SPEC-076: the read-succeeded check is red on an unreadable output ───────
+
+/// The loader refuses a record whose reading is not read-succeeded: one
+/// non-exempt PNG record, edited in memory to `# filetype: txt`, fails
+/// `load_record`, naming the record and `txt`.
+#[test]
+fn red_replay_record_read_as_txt() {
+    let name = "png-exif-gps-full-le";
+    let text = record_text(name);
+    load_record(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = load_record(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
 }

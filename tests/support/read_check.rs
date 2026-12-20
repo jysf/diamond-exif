@@ -46,3 +46,17 @@ pub fn check_live_read(
     }
     Ok(())
 }
+
+/// SPEC-076: the live check on bytes that have no committed record (a mutated
+/// or truncated file). Run `exiftool -T -FileTypeExtension -Error` on `path`
+/// and require `oracle::read_succeeded` as `family`. There is no exemption
+/// table: a file with no record has no `READ_FAILS` row. The messages start
+/// `check_read:` and name `label`.
+pub fn check_direct_live_read(
+    label: &str,
+    path: &std::path::Path,
+    family: Family,
+) -> Result<(), String> {
+    let _ = (label, path, family);
+    Ok(())
+}

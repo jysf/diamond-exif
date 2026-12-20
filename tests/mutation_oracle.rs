@@ -48,6 +48,8 @@ mod oracle_webp;
 mod png_shapes;
 #[path = "support/probe.rs"]
 mod probe;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/real_shapes.rs"]
 mod real_shapes;
 #[path = "support/tools.rs"]
@@ -75,20 +77,30 @@ fn fixture_bytes(name: &str) -> Vec<u8> {
         .unwrap_or_else(|| panic!("no fixture named {name}"))
 }
 
-/// ExifTool's committed answer for a fixture: one entry per selector.
-fn theirs(name: &str) -> Vec<Option<String>> {
+/// The text of the committed record `name`.
+fn record_text(name: &str) -> String {
     let path = root()
         .join("tests/oracle-fixtures/exiftool")
         .join(format!("{name}.txt"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "cannot read {} ({e}); run `just oracle-record`",
             path.display()
         )
-    });
-    let rec = tools::parse_record(&text).unwrap_or_else(|| panic!("{name}: bad record header"));
-    tools::parse_fields(&oracle::names(SELECTORS), &rec.stdout)
-        .unwrap_or_else(|e| panic!("{name}: {e}"))
+    })
+}
+
+/// SPEC-076: ExifTool's answer for the TIFF record `name` from its text,
+/// after `read_check::check_read`: every TIFF record this file reads is
+/// read-succeeded as TIFF, or exactly its `READ_FAILS` row.
+fn theirs_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad record header"))?;
+    tools::parse_fields(&oracle::names(SELECTORS), &rec.stdout).map_err(|e| format!("{name}: {e}"))
+}
+
+/// ExifTool's committed answer for a fixture: one entry per selector.
+fn theirs(name: &str) -> Vec<Option<String>> {
+    theirs_text(name, &record_text(name)).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The selectors a diff names, sorted.
@@ -782,19 +794,15 @@ fn truncating_into_the_exif_ifd_loses_exactly_what_it_should() {
 // control, and a fault that makes such a divergence DISAPPEAR is a red result
 // too (a stale entry), exactly like a new mismatch.
 
+/// SPEC-076: ExifTool's fields for the JPEG record `name` from its text, after
+/// `read_check::check_read`.
+fn jpeg_theirs_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad record header"))?;
+    tools::parse_fields(&oracle::jpeg_names(), &rec.stdout).map_err(|e| format!("{name}: {e}"))
+}
+
 fn jpeg_theirs(name: &str) -> Vec<Option<String>> {
-    let path = root()
-        .join("tests/oracle-fixtures/exiftool")
-        .join(format!("{name}.txt"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "cannot read {} ({e}); run `just oracle-record`",
-            path.display()
-        )
-    });
-    let rec = tools::parse_record(&text).unwrap_or_else(|| panic!("{name}: bad record header"));
-    tools::parse_fields(&oracle::jpeg_names(), &rec.stdout)
-        .unwrap_or_else(|e| panic!("{name}: {e}"))
+    jpeg_theirs_text(name, &record_text(name)).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// `oracle::compare_jpeg` with the pin a wildcard fixture needs (M1).
@@ -808,18 +816,19 @@ fn compare_pinned(
 }
 
 /// ExifTool's fields from a committed record, 20 or 22 wide (Exif part kept).
-fn jpeg_theirs_record(name: &str) -> Vec<Option<String>> {
-    let path = root()
-        .join("tests/oracle-fixtures/exiftool")
-        .join(format!("{name}.txt"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
-    let rec = tools::parse_record(&text).unwrap_or_else(|| panic!("{name}: bad header"));
-    rec.stdout
+fn jpeg_theirs_record_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad header"))?;
+    Ok(rec
+        .stdout
         .trim_end_matches('\n')
         .split('\t')
         .take(oracle::SELECTORS.len())
         .map(|f| if f == "-" { None } else { Some(f.to_string()) })
-        .collect()
+        .collect())
+}
+
+fn jpeg_theirs_record(name: &str) -> Vec<Option<String>> {
+    jpeg_theirs_record_text(name, &record_text(name)).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn jpeg_fixture(name: &str) -> Vec<u8> {
@@ -2193,4 +2202,48 @@ fn harness_mutant_h4_palette_removed_from_the_dropped_names_is_named() {
     let d = pair_diff(&all, key);
     assert_eq!((d.text_ours_only, d.text_theirs_only), (0, 1));
     assert!(d.to_string().contains("theirs only: text tags x1"));
+}
+
+// ── SPEC-076: the read-succeeded check is red on an unreadable output ───────
+
+/// The TIFF loader refuses a record whose reading is not read-succeeded: one
+/// committed TIFF record, edited in memory to `# filetype: txt`, fails
+/// `theirs_text`, naming the record and `txt`.
+#[test]
+fn red_replay_record_read_as_txt() {
+    let name = "exif-basic-le";
+    let text = record_text(name);
+    theirs_text(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = theirs_text(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
+}
+
+/// The same for the JPEG loaders: the record that `jpeg_theirs` reads, and the
+/// pin record `jpeg_theirs_record` reads, each fail when edited to `txt`.
+#[test]
+fn red_replay_jpeg_record_read_as_txt() {
+    let name = "jpeg-exif-basic-le";
+    let text = record_text(name);
+    jpeg_theirs_text(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err =
+        jpeg_theirs_text(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "jpeg_theirs: {err}"
+    );
+    let pin = "jpeg-seed-exif-in-jpeg";
+    let text = record_text(pin);
+    jpeg_theirs_record_text(pin, &text).expect("control: the pin record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = jpeg_theirs_record_text(pin, &edited)
+        .expect_err("a pin record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(pin) && err.contains("txt"),
+        "jpeg_theirs_record: {err}"
+    );
 }

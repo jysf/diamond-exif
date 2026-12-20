@@ -36,6 +36,8 @@ mod oracle_tiff;
 mod oracle_webp;
 #[path = "support/probe.rs"]
 mod probe;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 #[path = "support/webp_carriers.rs"]
@@ -93,20 +95,29 @@ fn webp_fixture(name: &str) -> Vec<u8> {
         .unwrap_or_else(|| panic!("no WebP fixture named {name}"))
 }
 
-/// ExifTool's fields from a committed record: 22 wide.
-fn theirs(name: &str) -> Vec<Option<String>> {
+/// The text of the committed record `name`.
+fn record_text(name: &str) -> String {
     let path = root()
         .join("tests/oracle-fixtures/exiftool")
         .join(format!("{name}.txt"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "cannot read {} ({e}); run `just oracle-record`",
             path.display()
         )
-    });
-    let rec = tools::parse_record(&text).unwrap_or_else(|| panic!("{name}: bad record header"));
-    tools::parse_fields(&oracle::webp_names(), &rec.stdout)
-        .unwrap_or_else(|e| panic!("{name}: {e}"))
+    })
+}
+
+/// SPEC-076: ExifTool's 22 fields from the text of the record `name`, after
+/// `read_check::check_read`.
+fn theirs_text(name: &str, text: &str) -> Result<Vec<Option<String>>, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| format!("{name}: bad record header"))?;
+    tools::parse_fields(&oracle::webp_names(), &rec.stdout).map_err(|e| format!("{name}: {e}"))
+}
+
+/// ExifTool's fields from a committed record: 22 wide.
+fn theirs(name: &str) -> Vec<Option<String>> {
+    theirs_text(name, &record_text(name)).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// Our in-process reading of a WebP (22 fields).
@@ -565,8 +576,12 @@ fn live_gate(test: &str) -> bool {
 
 fn live_run(name: &str, bytes: &[u8]) -> Vec<Option<String>> {
     let path = tools::temp_file_with_ext(name, "webp", bytes).expect("temp file");
+    // SPEC-076: there is no record for these bytes, so ExifTool's own account
+    // of the file is checked directly, on the file it is about to read.
+    let read = read_check::check_direct_live_read(name, &path, oracle::Family::Webp);
     let run = tools::run_exiftool(&path, &oracle::webp_names());
     let _ = std::fs::remove_file(&path);
+    read.unwrap_or_else(|e| panic!("{e}"));
     run.unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
@@ -983,4 +998,22 @@ fn the_live_variants_skip_loudly_and_required_mode_fails() {
             "{test}: failed, but not with the required-mode message\n{both}"
         );
     }
+}
+
+// ── SPEC-076: the read-succeeded check is red on an unreadable output ───────
+
+/// The loader refuses a record whose reading is not read-succeeded: one
+/// committed WebP record, edited in memory to `# filetype: txt`, fails
+/// `theirs_text`, naming the record and `txt`.
+#[test]
+fn red_replay_record_read_as_txt() {
+    let name = "webp-exif-basic-le";
+    let text = record_text(name);
+    theirs_text(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = theirs_text(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
 }

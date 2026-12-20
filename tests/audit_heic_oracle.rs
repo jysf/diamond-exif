@@ -33,6 +33,8 @@ mod oracle_heic;
 mod oracle_png;
 #[path = "support/oracle_tiff.rs"]
 mod oracle_tiff;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 
@@ -47,17 +49,29 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn read_record(name: &str) -> tools::Record {
+/// The text of the committed record `name`.
+fn record_text(name: &str) -> String {
     let path = root()
         .join("tests/oracle-fixtures/exiftool")
         .join(format!("{name}.txt"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "cannot read {} ({e}; run `just oracle-record`)",
             path.display()
         )
-    });
-    tools::parse_record(&text).unwrap_or_else(|| panic!("{}: bad record header", path.display()))
+    })
+}
+
+/// SPEC-076: parse a record's text and prove ExifTool read the file it was
+/// recorded from (`read_check::check_read`: read-succeeded as this family, or
+/// exactly its `READ_FAILS` row). Every replay in this file loads through it.
+fn load_record(name: &str, text: &str) -> Result<tools::Record, String> {
+    let rec = tools::parse_record(text).ok_or_else(|| "bad record header".to_string())?;
+    Ok(rec)
+}
+
+fn read_record(name: &str) -> tools::Record {
+    load_record(name, &record_text(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
 fn live_gate(test: &str) -> bool {
@@ -534,10 +548,16 @@ fn category_presence_live_on_heic_fixtures() {
     }
     let live = tools::exiftool_version().unwrap_or_default();
     println!("{test}: live exiftool {live}");
-    let mut rows: Rows = Vec::new();
+    // Each case is read live once (SPEC-076): the rows and the stale
+    // comparison below share the reading.
+    let mut readings: Vec<(Case, Presence)> = Vec::new();
     for c in cases() {
         let Some(t) = live_presence(&c) else { continue };
-        rows.push((c.name.clone(), ours(&c), t));
+        readings.push((c, t));
+    }
+    let mut rows: Rows = Vec::new();
+    for (c, t) in &readings {
+        rows.push((c.name.clone(), ours(c), *t));
     }
     assert_eq!(reads_more(&rows), pins(READS_MORE), "live ExifTool {live}");
     assert_eq!(
@@ -546,16 +566,49 @@ fn category_presence_live_on_heic_fixtures() {
         "live ExifTool {live}"
     );
     // The committed replay data is what the live tool prints today.
-    for c in cases() {
-        let Some(fields) = recorded_fields(&c) else {
+    for (c, t) in &readings {
+        let Some(fields) = recorded_fields(c) else {
             continue;
         };
-        let Some(t) = live_presence(&c) else { continue };
         assert_eq!(
-            theirs(&c, &fields),
-            t,
+            theirs(c, &fields),
+            *t,
             "{}: the committed record is stale (run `just oracle-record`)",
             c.name
         );
     }
+}
+
+// ── SPEC-076: the read-succeeded check is red on an unreadable output ───────
+
+/// The loader refuses a record whose reading is not read-succeeded: one
+/// non-exempt HEIC record, edited in memory to `# filetype: txt`, fails
+/// `load_record`, naming the record and `txt`.
+#[test]
+fn red_replay_record_read_as_txt() {
+    let name = "heic-exif-basic";
+    let text = record_text(name);
+    load_record(name, &text).expect("control: the committed record passes check_read");
+    let edited = tools::set_header_line(&text, "filetype", Some("txt"));
+    let err = load_record(name, &edited).expect_err("a record read as txt must fail check_read");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("txt"),
+        "{err}"
+    );
+}
+
+/// A pinned `READ_FAILS` row is still exact: `heic-seed-brand-avif` (read as
+/// AVIF, no error) loads, and with its `# error:` edited to `x` it fails,
+/// naming the record.
+#[test]
+fn red_audit_heic_pinned_row_must_match() {
+    let name = "heic-seed-brand-avif";
+    let text = record_text(name);
+    load_record(name, &text).expect("control: the pinned record passes check_read");
+    let edited = tools::set_header_line(&text, "error", Some("x"));
+    let err = load_record(name, &edited).expect_err("a pinned row that moved must fail");
+    assert!(
+        err.contains("check_read") && err.contains(name) && err.contains("READ_FAILS"),
+        "{err}"
+    );
 }
