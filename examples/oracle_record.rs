@@ -74,6 +74,8 @@ mod i3_shapes;
 mod inventory;
 #[path = "../tests/support/inventory_corpus.rs"]
 mod inventory_corpus;
+#[path = "../tests/support/listing_read.rs"]
+mod listing_read;
 #[path = "../tests/support/oracle.rs"]
 mod oracle;
 #[path = "../tests/support/oracle_heic.rs"]

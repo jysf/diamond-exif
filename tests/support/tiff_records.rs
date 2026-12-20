@@ -14,6 +14,7 @@
 
 use std::path::Path;
 
+use crate::listing_read::check_listing;
 use crate::tiff_shapes::Shape;
 use crate::tools;
 use exif_core::audit::Category;
@@ -120,6 +121,57 @@ pub fn record_text(shape: &Shape, version: &str) -> Result<String, String> {
         }
     }
     Ok(out)
+}
+
+/// The type ExifTool prints (`-n`, upper case) for a shape, by its name's
+/// exact prefix. An unknown prefix is an error, never a default.
+pub fn listing_type(shape: &str) -> Result<&'static str, String> {
+    const DNG: [&str; 3] = ["dng-", "dngidentity-", "stripped-"];
+    const TIF: [&str; 5] = [
+        "multipage-",
+        "pageidentity-",
+        "thumb-",
+        "tiled-",
+        "tiledpage-",
+    ];
+    if DNG.iter().any(|p| shape.starts_with(p)) {
+        Ok("DNG")
+    } else if TIF.iter().any(|p| shape.starts_with(p)) {
+        Ok("TIF")
+    } else {
+        Err(format!(
+            "listing_read: shape `{shape}` has no known type prefix (DNG: {DNG:?}, TIF: {TIF:?})"
+        ))
+    }
+}
+
+/// SPEC-072: ExifTool read the file of one section (named `label`) as
+/// `shape`'s type.
+pub fn check_lines_read(label: &str, shape: &str, lines: &[Line]) -> Result<(), String> {
+    check_listing(
+        label,
+        lines
+            .iter()
+            .map(|l| (l.group.as_str(), l.tag.as_str(), l.value.as_str())),
+        listing_type(shape)?,
+    )
+}
+
+/// SPEC-072: every section of the record of `shape`, input and outputs alike,
+/// was read by ExifTool as the shape's type.
+pub fn check_read_all(shape: &str, rec: &[Section]) -> Result<(), String> {
+    listing_type(shape)?;
+    for s in rec {
+        check_lines_read(&format!("{shape} section `{}`", s.name), shape, &s.lines)?;
+    }
+    Ok(())
+}
+
+/// [`parse_record`], then [`check_read_all`]: the load every judge goes through.
+pub fn parse_checked(shape: &str, text: &str) -> Result<Vec<Section>, String> {
+    let rec = parse_record(text);
+    check_read_all(shape, &rec)?;
+    Ok(rec)
 }
 
 pub fn parse_record(text: &str) -> Vec<Section> {

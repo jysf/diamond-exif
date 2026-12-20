@@ -20,6 +20,8 @@
 mod exif_layout;
 #[path = "support/exif_records.rs"]
 mod exif_records;
+#[path = "support/listing_read.rs"]
+mod listing_read;
 #[path = "support/oracle_tiff.rs"]
 mod oracle_tiff;
 #[path = "support/real_shapes.rs"]
@@ -62,7 +64,8 @@ fn committed(shape: &Shape) -> Record {
             path.display()
         )
     });
-    strip_records::parse_record(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    strip_records::parse_checked(shape.name, &text)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
 fn live_gate(test: &str) -> bool {
@@ -108,7 +111,7 @@ fn live(shape: &Shape) -> Record {
         .find(|(n, _)| *n == shape.name)
         .unwrap()
         .1;
-    strip_records::parse_record(text).unwrap()
+    strip_records::parse_checked(shape.name, text).unwrap()
 }
 
 /// `(policy name, spec)` of the recorded policies for which the model says the
@@ -334,6 +337,7 @@ fn strip_reader_sees_a_changed_non_utf8_byte() {
     changed[at + 1] = 0xd9;
     let comment = |label: &str, bytes: &[u8]| -> String {
         let (lines, _) = strip_records::run_exiftool(label, bytes).expect("exiftool run");
+        strip_records::check_section_read(label, &lines).unwrap_or_else(|e| panic!("{e}"));
         let found: Vec<&Line> = lines.iter().filter(|l| l.tag == "Comment").collect();
         assert_eq!(found.len(), 1, "{label}: one Comment line, got {found:?}");
         found[0].value.clone()
@@ -364,7 +368,8 @@ fn exif_committed(name: &str) -> Record {
             path.display()
         )
     });
-    strip_records::parse_record(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    strip_records::parse_checked(&format!("exif-{name}"), &text)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
 /// Fresh ExifTool records of every Exif fixture, once per process.
@@ -399,7 +404,7 @@ fn exif_live(name: &str) -> Record {
         .find(|(n, _)| *n == name)
         .unwrap()
         .1;
-    strip_records::parse_record(text).unwrap()
+    strip_records::parse_checked(&format!("exif-{name}"), text).unwrap()
 }
 
 type ExifCheck =
@@ -826,4 +831,123 @@ fn comparator_is_red_when_the_exif_segment_was_kept() {
     let e = strip_records::check_groups(&s, all_spec(), input, input).unwrap_err();
     assert!(e.contains("extra"), "{e}");
     let _ = spec_of(&[]);
+}
+
+// ── SPEC-072: ExifTool read the file (read-succeeded) ──────────────────────
+
+/// The committed text of the record `name`, with the lines of `section`
+/// passed through `edit`.
+fn edited_text(name: &str, section: &str, edit: &dyn Fn(&mut Vec<String>)) -> String {
+    let text = std::fs::read_to_string(record_path(name)).expect("committed record");
+    let mut out: Vec<String> = Vec::new();
+    let mut body: Vec<String> = Vec::new();
+    let mut inside = false;
+    let flush = |body: &mut Vec<String>, inside: bool, out: &mut Vec<String>| {
+        if inside {
+            edit(body);
+        }
+        out.append(body);
+    };
+    for l in text.lines() {
+        if let Some(n) = l.strip_prefix("## ") {
+            flush(&mut body, inside, &mut out);
+            inside = n == section;
+            out.push(l.to_string());
+        } else {
+            body.push(l.to_string());
+        }
+    }
+    flush(&mut body, inside, &mut out);
+    out.join("\n") + "\n"
+}
+
+const TYPE_LINE: &str = "File\tFileTypeExtension\t";
+
+/// Load the record `name` with `section` edited, through the judge's checked
+/// load, and return the error.
+fn load_error(name: &str, section: &str, edit: &dyn Fn(&mut Vec<String>)) -> String {
+    let text = edited_text(name, section, edit);
+    strip_records::parse_checked(name, &text).expect_err("the load check must fail")
+}
+
+#[test]
+fn every_committed_section_reads_as_a_jpeg() {
+    for s in shapes() {
+        committed(&s);
+    }
+    for (name, _) in exif_records::exif_fixtures() {
+        exif_committed(name);
+    }
+}
+
+#[test]
+fn red_replay_section_read_as_txt() {
+    let e = load_error("kitchen-sink", "all", &|b| {
+        for l in b.iter_mut().filter(|l| l.starts_with(TYPE_LINE)) {
+            *l = format!("{TYPE_LINE}TXT");
+        }
+    });
+    assert!(
+        e.starts_with("listing_read: kitchen-sink section `all`:"),
+        "{e}"
+    );
+    assert!(e.contains("TXT"), "{e}");
+}
+
+#[test]
+fn red_replay_section_with_an_error_line() {
+    let e = load_error("kitchen-sink", "all", &|b| {
+        b.push("ExifTool\tError\tFile format error".to_string());
+    });
+    assert!(
+        e.starts_with("listing_read: kitchen-sink section `all`:"),
+        "{e}"
+    );
+    assert!(e.contains("File format error"), "{e}");
+}
+
+#[test]
+fn red_replay_section_without_a_type() {
+    let e = load_error("kitchen-sink", "all", &|b| {
+        b.retain(|l| !l.starts_with(TYPE_LINE));
+    });
+    assert!(
+        e.starts_with("listing_read: kitchen-sink section `all`:"),
+        "{e}"
+    );
+    assert!(e.contains("no File:FileTypeExtension"), "{e}");
+}
+
+/// 256 fixed pseudo-random bytes (a linear congruential generator).
+fn random_bytes() -> Vec<u8> {
+    let mut x: u32 = 0x1234_5678;
+    (0..256)
+        .map(|_| {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            x.to_be_bytes()[0]
+        })
+        .collect()
+}
+
+#[test]
+fn red_live_plain_text_jpg() {
+    if !live_gate("red_live_plain_text_jpg") {
+        return;
+    }
+    let (lines, _) =
+        strip_records::run_exiftool("red-live-text", b"plain text, not an image\n").unwrap();
+    let e = strip_records::check_section_read("plain-text.jpg", &lines).unwrap_err();
+    assert!(e.starts_with("listing_read: plain-text.jpg:"), "{e}");
+    assert!(e.contains("TXT"), "{e}");
+}
+
+#[test]
+fn red_live_random_bytes_jpg() {
+    if !live_gate("red_live_random_bytes_jpg") {
+        return;
+    }
+    let (lines, _) = strip_records::run_exiftool("red-live-random", &random_bytes()).unwrap();
+    let e = strip_records::check_section_read("random.jpg", &lines).unwrap_err();
+    assert!(e.starts_with("listing_read: random.jpg:"), "{e}");
+    assert!(e.contains("File format error"), "{e}");
 }
