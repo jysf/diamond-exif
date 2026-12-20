@@ -81,20 +81,7 @@ fn distinct_inputs() -> Vec<Distinct> {
 fn records() -> BTreeMap<&'static str, inventory::RecordFile> {
     inventory_corpus::CORPORA
         .iter()
-        .map(|&corpus| {
-            let path = root()
-                .join(inventory_corpus::RECORD_DIR)
-                .join(inventory_corpus::record_file(corpus));
-            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-                panic!(
-                    "cannot read {}: {e} (run `just oracle-record`)",
-                    path.display()
-                )
-            });
-            let rec = inventory::parse_record(&text)
-                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-            (corpus, rec)
-        })
+        .map(|&corpus| (corpus, inventory_corpus::checked_record(&root(), corpus)))
         .collect()
 }
 
@@ -156,8 +143,16 @@ fn replay_all() -> Vec<CheckError> {
     errors
 }
 
+/// One live ExifTool run: the warnings, the kept lines and the read-succeeded
+/// evidence of the same `-H` listing.
+struct Live {
+    stderr: Vec<String>,
+    lines: Vec<Line>,
+    evidence: inventory::Evidence,
+}
+
 /// Run ExifTool alone on one input, under the tool time limit.
-fn live_lines(input: &Input) -> (Vec<String>, Vec<Line>) {
+fn live_read(input: &Input) -> Live {
     let path = tools::temp_file_with_ext("inventory-live", input.ext(), &input.bytes)
         .expect("write temp file");
     let args: Vec<String> = inventory::COMMAND_ARGS
@@ -170,7 +165,33 @@ fn live_lines(input: &Input) -> (Vec<String>, Vec<Line>) {
     let stdout = tools::decode_lossless(&out.stdout);
     let stderr = tools::decode_lossless(&out.stderr);
     let lines = parse_stdout(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
-    (tools::warning_lines(&stderr, &path), lines)
+    let evidence =
+        inventory::evidence_of(&stdout).unwrap_or_else(|e| panic!("{}: {e}", input.key()));
+    Live {
+        stderr: tools::warning_lines(&stderr, &path),
+        lines,
+        evidence,
+    }
+}
+
+/// The live read-succeeded check of one reading, by the section key the input
+/// is recorded under (SPEC-075).
+fn live_check(key: &str, input: &Input, live: &Live) -> Result<(), String> {
+    inventory::check_read(key, input.ext(), &live.evidence)
+}
+
+/// [`live_read`] and the read-succeeded check: ExifTool must have read the file
+/// as its expected type, or the section must be one of the pinned rows.
+fn live_checked(input: &Input) -> Result<Live, String> {
+    let live = live_read(input);
+    live_check(&input.key(), input, &live)?;
+    Ok(live)
+}
+
+/// The warnings and the kept lines of a checked live run.
+fn live_lines(input: &Input) -> (Vec<String>, Vec<Line>) {
+    let live = live_checked(input).unwrap_or_else(|e| panic!("{e}"));
+    (live.stderr, live.lines)
 }
 
 /// Live parity over the distinct inputs selected by `pick`: ExifTool's answer
@@ -184,12 +205,25 @@ fn live_parity(pick: impl Fn(&Distinct) -> bool) -> usize {
             // Never run: ExifTool does not return on it.
             continue;
         }
-        let (stderr, lines) = live_lines(&d.canonical);
+        let live = live_read(&d.canonical);
+        let (stderr, lines) = (live.stderr.clone(), live.lines.clone());
         let sec = section_of(&recs, &d.canonical.key());
         if lines != sec.lines || stderr != sec.stderr {
             errors.push(format!(
                 "{}: the live listing differs from the committed record (re-record and review)",
                 d.canonical.key()
+            ));
+        }
+        // Read-succeeded, by the canonical key, and the same evidence as the
+        // committed section (SPEC-075).
+        if let Err(e) = live_check(&d.canonical.key(), &d.canonical, &live) {
+            errors.push(e);
+        }
+        if sec.evidence().ok().flatten().as_ref() != Some(&live.evidence) {
+            errors.push(format!(
+                "inventory_read: {}: the live evidence {:?} differs from the committed one (re-record and review)",
+                d.canonical.key(),
+                live.evidence
             ));
         }
         match inventory_of(&lines) {
@@ -625,6 +659,7 @@ fn replay_inventory_headers_record_command_version_and_stderr() {
     let sec = inventory::section_text(
         "x",
         Some("not run: because"),
+        None,
         &["Warning: a - <file>".to_string(), "Warning: b".to_string()],
         &[Line {
             group: "IFD0".into(),
@@ -1713,16 +1748,7 @@ fn truncating_between_app1_and_sos_leaves_the_inventory_unchanged() {
 // the only change to the old table, and they are DEC-012's.
 
 fn shape_record() -> inventory::RecordFile {
-    let path = root()
-        .join(inventory_corpus::RECORD_DIR)
-        .join(inventory_corpus::record_file("real-shapes"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "cannot read {}: {e} (run `just oracle-record`)",
-            path.display()
-        )
-    });
-    inventory::parse_record(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    inventory_corpus::checked_record(&root(), "real-shapes")
 }
 
 fn shape_bytes(name: &str) -> Vec<u8> {
@@ -1989,16 +2015,7 @@ fn png_webp_inputs() -> Vec<Input> {
 }
 
 fn png_webp_record() -> inventory::RecordFile {
-    let path = root()
-        .join(inventory_corpus::RECORD_DIR)
-        .join(inventory_corpus::record_file("png-webp"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "cannot read {} ({e}); run `just oracle-record`",
-            path.display()
-        )
-    });
-    inventory::parse_record(&text).expect("a well-formed png-webp record")
+    inventory_corpus::checked_record(&root(), "png-webp")
 }
 
 fn line(group: &str, id: Option<u32>, name: &str) -> Line {
@@ -2427,12 +2444,25 @@ fn png_webp_live_parity() {
         if inventory_corpus::is_not_run(&d) {
             continue;
         }
-        let (stderr, lines) = live_lines(&d.canonical);
+        let live = live_read(&d.canonical);
+        let (stderr, lines) = (live.stderr.clone(), live.lines.clone());
         let sec = rec
             .sections
             .iter()
             .find(|s| s.name == d.canonical.name)
             .expect("a committed section");
+        // Read-succeeded, by the canonical key, and the same evidence as the
+        // committed section (SPEC-075).
+        if let Err(e) = live_check(&d.canonical.key(), &d.canonical, &live) {
+            errors.push(e);
+        }
+        if sec.evidence().ok().flatten().as_ref() != Some(&live.evidence) {
+            errors.push(format!(
+                "inventory_read: {}: the live evidence {:?} differs from the committed one (re-record and review)",
+                d.canonical.key(),
+                live.evidence
+            ));
+        }
         if lines != sec.lines || stderr != sec.stderr {
             // Say WHAT differs: the committed and the live text of the side that
             // does (a record made on another ExifTool or perl build shows here).
@@ -3035,4 +3065,313 @@ fn png_webp_oracle_names_a_perturbed_record() {
         inventory_of(&bad),
         Err(ParseError::UnknownGroup { .. })
     ));
+}
+
+// ── SPEC-075: the read-succeeded check of the inventory judge ───────────────
+//
+// Every run section of a record carries `# filetype:` and `# error:`, the
+// `FileTypeExtension` and `Error` of the same `-H` run. A reading passes if
+// the filetype is the expected type (`Input::ext()`) or if it is the exact row
+// of `INVENTORY_READ_FAILS`; a right-typed reading must have no `Error`
+// (SPEC-075 verify round 1). Every record load goes through
+// `inventory_corpus::checked_record`, every live run through `live_checked`
+// or `live_check`.
+
+/// A record text with one section's lines edited.
+fn edit_section(text: &str, name: &str, edit: impl FnOnce(&mut Vec<String>)) -> String {
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let start = lines
+        .iter()
+        .position(|l| l == &format!("## {name}"))
+        .unwrap_or_else(|| panic!("no section {name}"));
+    let end = lines[start + 1..]
+        .iter()
+        .position(|l| l.starts_with("## "))
+        .map_or(lines.len(), |p| start + 1 + p);
+    let mut section: Vec<String> = lines[start..end].to_vec();
+    edit(&mut section);
+    lines.splice(start..end, section);
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
+/// The first run section of `corpus` whose recorded filetype is `filetype`.
+fn first_run_section(corpus: &str, filetype: &str) -> String {
+    let rec = inventory_corpus::checked_record(&root(), corpus);
+    rec.sections
+        .iter()
+        .find(|s| s.outcome.is_none() && s.filetype == [filetype])
+        .unwrap_or_else(|| panic!("no {corpus} section of filetype {filetype}"))
+        .name
+        .clone()
+}
+
+fn load_text(corpus: &str, text: &str) -> Result<inventory::RecordFile, String> {
+    inventory_corpus::checked_record_text(&root(), corpus, text)
+}
+
+fn set_line(section: &mut [String], prefix: &str, value: &str) {
+    let l = section
+        .iter_mut()
+        .find(|l| l.starts_with(prefix))
+        .unwrap_or_else(|| panic!("no {prefix} line"));
+    *l = format!("{prefix}{value}");
+}
+
+/// Every run section: the corpus it is in, its name, its expected type, and
+/// what ExifTool said; read without the check.
+fn all_readings() -> Vec<(String, &'static str, inventory::Evidence)> {
+    let mut out = Vec::new();
+    let mut run = 0usize;
+    for corpus in inventory_corpus::CORPORA
+        .iter()
+        .chain(inventory_corpus::NEW_CORPORA.iter())
+    {
+        let rec = inventory::parse_record(&inventory_corpus::record_text(&root(), corpus))
+            .unwrap_or_else(|e| panic!("{corpus}: {e}"));
+        let expected = inventory_corpus::expected_types(&root(), corpus);
+        for s in &rec.sections {
+            let Some(ev) = s.evidence().unwrap_or_else(|e| panic!("{e}")) else {
+                continue;
+            };
+            run += 1;
+            out.push((format!("{corpus}/{}", s.name), expected[&s.name], ev));
+        }
+    }
+    assert_eq!(run, out.len());
+    out
+}
+
+#[test]
+fn inventory_read_fails_is_exactly_the_failed_readings() {
+    let readings = all_readings();
+    assert_eq!(readings.len(), 942, "the run sections of the seven records");
+    let failed: BTreeSet<(String, String, String)> = readings
+        .iter()
+        .filter(|(_, expected, ev)| ev.filetype != *expected)
+        .map(|(key, _, ev)| (key.clone(), ev.filetype.clone(), ev.error.clone()))
+        .collect();
+    let table: BTreeSet<(String, String, String)> = inventory::INVENTORY_READ_FAILS
+        .iter()
+        .map(|(k, f, e)| (k.to_string(), f.to_string(), e.to_string()))
+        .collect();
+    assert_eq!(
+        table.len(),
+        inventory::INVENTORY_READ_FAILS.len(),
+        "no key twice"
+    );
+    assert_eq!(table.len(), 30);
+    let extra: Vec<_> = table.difference(&failed).collect();
+    let missing: Vec<_> = failed.difference(&table).collect();
+    assert!(
+        extra.is_empty() && missing.is_empty(),
+        "rows that read as the expected type, or do not match field for field: {extra:?}; \
+         failed readings with no row: {missing:?}"
+    );
+}
+
+#[test]
+fn every_record_round_trips_with_its_evidence() {
+    let mut run = 0usize;
+    let mut not_run = 0usize;
+    for corpus in inventory_corpus::CORPORA
+        .iter()
+        .chain(inventory_corpus::NEW_CORPORA.iter())
+    {
+        let text = inventory_corpus::record_text(&root(), corpus);
+        let rec = inventory::parse_record(&text).expect("parse");
+        let mut again = inventory::record_header(&rec.version, &rec.corpus);
+        for s in &rec.sections {
+            let ev = s.evidence().unwrap_or_else(|e| panic!("{e}"));
+            match &ev {
+                Some(_) => run += 1,
+                None => not_run += 1,
+            }
+            again.push_str(&inventory::section_text(
+                &s.name,
+                s.outcome.as_deref(),
+                ev.as_ref(),
+                &s.stderr,
+                &s.lines,
+            ));
+        }
+        assert_eq!(again, text, "{corpus} round-trips");
+    }
+    assert_eq!((run, not_run), (942, 2));
+}
+
+#[test]
+fn red_replay_jpg_read_as_txt() {
+    let name = first_run_section("fixtures", "jpg");
+    let text = edit_section(
+        &inventory_corpus::record_text(&root(), "fixtures"),
+        &name,
+        |s| set_line(s, "# filetype: ", "txt"),
+    );
+    let err = load_text("fixtures", &text).expect_err("a jpg read as txt must fail");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains(&format!("fixtures/{name}")), "{err}");
+    assert!(err.contains("\"txt\""), "{err}");
+}
+
+#[test]
+fn red_replay_png_with_no_type() {
+    let name = first_run_section("png-webp", "png");
+    let text = edit_section(
+        &inventory_corpus::record_text(&root(), "png-webp"),
+        &name,
+        |s| set_line(s, "# filetype: ", "-"),
+    );
+    let err = load_text("png-webp", &text).expect_err("a png with no type must fail");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains(&format!("png-webp/{name}")), "{err}");
+}
+
+#[test]
+fn red_replay_section_without_a_filetype() {
+    let name = first_run_section("seed-audit", "tif");
+    let text = edit_section(
+        &inventory_corpus::record_text(&root(), "seed-audit"),
+        &name,
+        |s| s.retain(|l| !l.starts_with("# filetype: ")),
+    );
+    let err = load_text("seed-audit", &text).expect_err("a missing filetype line must fail");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains(&name), "{err}");
+    assert!(err.contains("no `# filetype:` line"), "{err}");
+}
+
+/// The same check on the other line: a run section with no `# error:` line.
+/// Its filetype is right. With the missing-line check disabled, the error
+/// check would still reject the empty error, so the message assertion is what
+/// pins the missing-line check.
+#[test]
+fn red_replay_section_without_an_error() {
+    let name = first_run_section("seed-audit", "tif");
+    let text = edit_section(
+        &inventory_corpus::record_text(&root(), "seed-audit"),
+        &name,
+        |s| s.retain(|l| !l.starts_with("# error: ")),
+    );
+    let err = load_text("seed-audit", &text).expect_err("a missing error line must fail");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains(&name), "{err}");
+    assert!(err.contains("no `# error:` line"), "{err}");
+}
+
+#[test]
+fn red_replay_duplicate_error() {
+    let name = first_run_section("seed-jpeg_segments", "jpg");
+    let text = edit_section(
+        &inventory_corpus::record_text(&root(), "seed-jpeg_segments"),
+        &name,
+        |s| {
+            let at = s
+                .iter()
+                .position(|l| l.starts_with("# error: "))
+                .expect("an error line");
+            let dup = s[at].clone();
+            s.insert(at + 1, dup);
+        },
+    );
+    let err = load_text("seed-jpeg_segments", &text).expect_err("a duplicate error line must fail");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains(&name), "{err}");
+    assert!(err.contains("2 `# error:` lines"), "{err}");
+}
+
+#[test]
+fn red_replay_not_run_with_evidence() {
+    let name = "two-hop-cycle";
+    let text = edit_section(
+        &inventory_corpus::record_text(&root(), "seed-tiff_ifd"),
+        name,
+        |s| {
+            let at = s
+                .iter()
+                .position(|l| l.starts_with("# outcome: "))
+                .expect("an outcome line");
+            s.insert(at + 1, "# filetype: tif".to_string());
+        },
+    );
+    let err = load_text("seed-tiff_ifd", &text).expect_err("a not-run section with evidence");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains(name), "{err}");
+    assert!(err.contains("not-run"), "{err}");
+}
+
+#[test]
+fn red_exempt_row_must_match() {
+    let text = edit_section(
+        &inventory_corpus::record_text(&root(), "seed-audit"),
+        "audit-empty-marker",
+        |s| set_line(s, "# error: ", "x"),
+    );
+    let err = load_text("seed-audit", &text).expect_err("a changed exempt row must fail");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains("seed-audit/audit-empty-marker"), "{err}");
+}
+
+/// A right-typed reading with an `Error` fails (jysf, 2026-12-20, SPEC-075
+/// verify round 1): ExifTool prints damage inside a right-typed file as a
+/// `Warning`, so an `Error` there is new and must be looked at.
+#[test]
+fn red_replay_right_type_with_an_error() {
+    let name = first_run_section("png-webp", "png");
+    let text = edit_section(
+        &inventory_corpus::record_text(&root(), "png-webp"),
+        &name,
+        |s| set_line(s, "# error: ", "File format error"),
+    );
+    let err = load_text("png-webp", &text).expect_err("an error on a right-typed reading fails");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains(&format!("png-webp/{name}")), "{err}");
+    assert!(err.contains("reports error"), "{err}");
+}
+
+#[test]
+fn evidence_of_reads_both_values_and_the_absent_ones() {
+    let listing = "[ExifTool]  - ExifToolVersion : 13.55\n\
+                   [File]      - FileTypeExtension : jpg\n\
+                   [ExifTool]  - Error : Error reading: a: b\n\
+                   [IFD0]      0x010f Make : Acme\n";
+    let ev = inventory::evidence_of(listing).expect("evidence");
+    assert_eq!(ev.filetype, "jpg");
+    assert_eq!(ev.error, "Error reading: a: b");
+    let none = inventory::evidence_of("[IFD0] 0x010f Make : Acme\n").expect("evidence");
+    assert_eq!((none.filetype.as_str(), none.error.as_str()), ("-", "-"));
+}
+
+#[test]
+fn red_evidence_of_duplicate_filetype() {
+    let two_types = "[File] - FileTypeExtension : jpg\n[File] - FileTypeExtension : tif\n";
+    let err = inventory::evidence_of(two_types).expect_err("two FileTypeExtension lines");
+    assert!(err.to_string().starts_with("inventory_read:"), "{err}");
+    assert!(err.to_string().contains("FileTypeExtension"), "{err}");
+    let two_errors = "[ExifTool] - Error : a\n[ExifTool] - Error : b\n";
+    let err = inventory::evidence_of(two_errors).expect_err("two Error lines");
+    assert!(err.to_string().contains("Error"), "{err}");
+}
+
+/// A plain-text file named `.png` is read by ExifTool as `txt`, which is not
+/// the expected type and in no row: the live check fails, naming `txt`.
+#[test]
+fn red_live_plain_text_png() {
+    if !live_gate("red_live_plain_text_png") {
+        return;
+    }
+    let input = Input {
+        corpus: "png-webp",
+        name: "plain-text-named-png".to_string(),
+        bytes: b"this is plain text, not a PNG\n".to_vec(),
+    };
+    assert_eq!(input.ext(), "png");
+    let err = match live_checked(&input) {
+        Ok(_) => panic!("a plain-text file read as txt must fail the live check"),
+        Err(e) => e,
+    };
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains("png-webp/plain-text-named-png"), "{err}");
+    assert!(err.contains("\"txt\""), "{err}");
 }

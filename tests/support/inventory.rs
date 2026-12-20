@@ -421,6 +421,9 @@ pub enum ParseError {
     UnknownGroup { group: String, line: String },
     /// A record file that does not have the expected shape.
     BadRecord(String),
+    /// The read-succeeded evidence of a listing is unusable (SPEC-075): the
+    /// message starts `inventory_read:`.
+    Evidence(String),
 }
 
 impl fmt::Display for ParseError {
@@ -434,6 +437,7 @@ impl fmt::Display for ParseError {
                  UNMODELLED_GROUPS or model it; it is never dropped silently"
             ),
             ParseError::BadRecord(m) => write!(f, "bad inventory record: {m}"),
+            ParseError::Evidence(m) => write!(f, "{m}"),
         }
     }
 }
@@ -483,6 +487,160 @@ fn parse_id(text: &str) -> Option<Option<u32>> {
     }
     let hex = text.strip_prefix("0x")?;
     u32::from_str_radix(hex, 16).ok().map(Some)
+}
+
+// ── the read-succeeded evidence (SPEC-075) ──────────────────────────────────
+
+/// What ExifTool says about the file itself, from the same `-H` run as the
+/// kept lines: the `[File] FileTypeExtension` value and the `[ExifTool] Error`
+/// value, each [`NO_EVIDENCE`] when the listing has no such line. Both are
+/// dropped by [`parse_stdout`] (file-level groups), so they are read here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evidence {
+    pub filetype: String,
+    pub error: String,
+}
+
+/// The value of an evidence line the listing does not have.
+pub const NO_EVIDENCE: &str = "-";
+
+/// The value of the tag `name` in `group`, as the text after the first `: `
+/// that follows the tag name, with trailing whitespace dropped. `Ok(None)` when
+/// the listing has no such line, an error when it has two.
+fn evidence_value(stdout: &str, group: &str, name: &str) -> Result<Option<String>, ParseError> {
+    let mut found: Option<String> = None;
+    for line in stdout.lines() {
+        let Some(rest) = line.strip_prefix('[') else {
+            continue;
+        };
+        let Some((g, after)) = rest.split_once(']') else {
+            continue;
+        };
+        if g != group {
+            continue;
+        }
+        let mut words = after.split_whitespace();
+        let (Some(_id), Some(tag)) = (words.next(), words.next()) else {
+            continue;
+        };
+        if tag != name {
+            continue;
+        }
+        // The text after the first `: ` that follows the tag name.
+        let Some((_, tail)) = after.split_once(name) else {
+            continue;
+        };
+        let Some((_, value)) = tail.split_once(": ") else {
+            continue;
+        };
+        let value = value.trim_end();
+        if value.is_empty() {
+            return Err(ParseError::Evidence(format!(
+                "inventory_read: an empty [{group}] {name} line: {line:?}"
+            )));
+        }
+        // The duplicate check of a listing (record and live).
+        if found.is_some() {
+            return Err(ParseError::Evidence(format!(
+                "inventory_read: two [{group}] {name} lines in one listing"
+            )));
+        }
+        found = Some(value.to_string());
+    }
+    Ok(found)
+}
+
+/// The evidence of an `exiftool -a -u -G1 -H -s` listing: the
+/// `FileTypeExtension` and the `Error` value (`-` for a missing line); two lines
+/// of either is an error.
+pub fn evidence_of(stdout: &str) -> Result<Evidence, ParseError> {
+    let get = |group: &str, name: &str| -> Result<String, ParseError> {
+        Ok(evidence_value(stdout, group, name)?.unwrap_or_else(|| NO_EVIDENCE.to_string()))
+    };
+    Ok(Evidence {
+        filetype: get("File", "FileTypeExtension")?,
+        error: get("ExifTool", "Error")?,
+    })
+}
+
+/// The 30 sections that ExifTool did not read as their expected type
+/// (`Input::ext()`), keyed `corpus/name`, with the filetype and error it gave
+/// (measured, ExifTool 13.55, SPEC-075). A section that is not read-succeeded
+/// must match its row exactly; a row whose section reads as the expected type
+/// fails the sweep in `tests/inventory_oracle.rs`. Data only, std only.
+pub const INVENTORY_READ_FAILS: &[(&str, &str, &str)] = &[
+    ("seed-tiff_ifd/ifd0-offset-zero", "-", "File format error"),
+    ("seed-audit/tiff-ifd0-offset-zero", "-", "File format error"),
+    ("seed-tiff_ifd/truncated-header", "-", "File format error"),
+    ("seed-audit/tiff-truncated-header", "-", "File format error"),
+    ("seed-jpeg_segments/soi-only", "-", "File format error"),
+    ("seed-audit/jpeg-soi-only", "-", "File format error"),
+    ("seed-audit/audit-bigtiff-magic", "btf", "-"),
+    ("seed-audit/audit-dng-identity-be", "dng", "-"),
+    ("seed-audit/audit-dng-identity-le", "dng", "-"),
+    ("seed-audit/audit-empty-marker", "-", "File is empty"),
+    ("seed-audit/audit-png-magic", "png", "-"),
+    ("png-webp/webp-header-11-bytes", "-", "File format error"),
+    ("png-webp/webp-header-rifx", "-", "-"),
+    ("png-webp/webp-header-wave", "wav", "-"),
+    ("png-webp/webp-header-avi", "avi", "-"),
+    ("png-webp/png-shape-truncated-signature", "txt", "-"),
+    ("png-webp/png-shape-bad-signature", "-", "File format error"),
+    ("png-webp/webp-shape-short-11", "-", "File format error"),
+    ("png-webp/webp-shape-bad-magic", "-", "File format error"),
+    ("png-webp/webp-shape-form-avi", "avi", "-"),
+    (
+        "png-webp/png_chunks-bad-signature",
+        "-",
+        "File format error",
+    ),
+    ("png-webp/png_chunks-truncated-signature", "txt", "-"),
+    ("png-webp/webp_riff-bad-magic", "-", "File format error"),
+    ("png-webp/webp_riff-form-avi", "avi", "-"),
+    ("png-webp/webp_riff-short-11", "-", "File format error"),
+    ("png-webp/audit-png-bad-signature", "-", "File format error"),
+    ("png-webp/audit-png-truncated-signature", "txt", "-"),
+    ("png-webp/audit-webp-bad-magic", "-", "File format error"),
+    ("png-webp/audit-webp-form-avi", "avi", "-"),
+    ("png-webp/audit-webp-short-11", "-", "File format error"),
+];
+
+/// The read-succeeded check of one run reading: `filetype` is the `expected`
+/// type, or the reading is the row of [`INVENTORY_READ_FAILS`] for `key`,
+/// field for field. A right-typed reading must also have no `Error` (`-`):
+/// measured at SPEC-075 verify, no right-typed reading has one, and damage
+/// ExifTool finds inside a right-typed file is a `Warning`, not an `Error`
+/// (jysf, 2026-12-20). Every message starts `inventory_read:` and names the
+/// section.
+pub fn check_read(key: &str, expected: &str, ev: &Evidence) -> Result<(), String> {
+    let right = ev.filetype == expected;
+    let row = INVENTORY_READ_FAILS.iter().find(|r| r.0 == key);
+    // The type comparison: a reading that is not the expected type needs a row.
+    if !right && row.is_none() {
+        return Err(format!(
+            "inventory_read: {key}: ExifTool read it as filetype {:?} (error {:?}), not {expected:?}, \
+             and the section is not in INVENTORY_READ_FAILS",
+            ev.filetype, ev.error
+        ));
+    }
+    // The error check: a right-typed reading has no `Error`.
+    if right && ev.error != "-" {
+        return Err(format!(
+            "inventory_read: {key}: ExifTool read it as {expected:?} but reports error {:?}",
+            ev.error
+        ));
+    }
+    // The exemption match: the row, field for field.
+    if let (false, Some(row)) = (right, row) {
+        if row.1 != ev.filetype || row.2 != ev.error {
+            return Err(format!(
+                "inventory_read: {key}: its INVENTORY_READ_FAILS row is filetype {:?} error {:?}, \
+                 but the reading is filetype {:?} error {:?}",
+                row.1, row.2, ev.filetype, ev.error
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// How a group name of an ExifTool line is treated.
@@ -1012,8 +1170,48 @@ pub struct Section {
     pub name: String,
     /// `Some(reason)` when ExifTool was not run on this input.
     pub outcome: Option<String>,
+    /// The `# filetype:` lines, as read (exactly one on a run section, none on
+    /// a not-run one; the checked loader judges it, so a record with two still
+    /// parses).
+    pub filetype: Vec<String>,
+    /// The `# error:` lines, as read (same rule).
+    pub error: Vec<String>,
     pub stderr: Vec<String>,
     pub lines: Vec<Line>,
+}
+
+impl Section {
+    /// The evidence of a run section: exactly one `# filetype:` and one
+    /// `# error:` line. A not-run section has neither and gives `Ok(None)`.
+    /// Every message starts `inventory_read:` and names the section.
+    pub fn evidence(&self) -> Result<Option<Evidence>, String> {
+        let name = &self.name;
+        if self.outcome.is_some() {
+            // The not-run check.
+            if !self.filetype.is_empty() || !self.error.is_empty() {
+                return Err(format!(
+                    "inventory_read: {name}: a not-run section carries evidence"
+                ));
+            }
+            return Ok(None);
+        }
+        let one = |what: &str, v: &[String]| -> Result<String, String> {
+            match v {
+                // The missing-line check.
+                [] => Err(format!("inventory_read: {name}: no `# {what}:` line")),
+                [x] => Ok(x.clone()),
+                // The duplicate check of a record.
+                _ => Err(format!(
+                    "inventory_read: {name}: {} `# {what}:` lines",
+                    v.len()
+                )),
+            }
+        };
+        Ok(Some(Evidence {
+            filetype: one("filetype", &self.filetype)?,
+            error: one("error", &self.error)?,
+        }))
+    }
 }
 
 /// A parsed record file.
@@ -1040,17 +1238,26 @@ fn id_text(id: Option<u32>) -> String {
     }
 }
 
-/// One section: `## name`, an optional `# outcome:`, `# stderr:` lines, then one
-/// `group<TAB>id<TAB>name` line per kept line.
+/// One section: `## name`, an optional `# outcome:` (a not-run section, which
+/// has no evidence) or the `# filetype:` and `# error:` lines of a run section
+/// (SPEC-075), `# stderr:` lines, then one `group<TAB>id<TAB>name` line per
+/// kept line.
 pub fn section_text(
     name: &str,
     outcome: Option<&str>,
+    evidence: Option<&Evidence>,
     stderr: &[String],
     lines: &[Line],
 ) -> String {
     let mut s = format!("## {name}\n");
     if let Some(o) = outcome {
         s.push_str(&format!("# outcome: {o}\n"));
+    }
+    if let Some(e) = evidence {
+        s.push_str(&format!(
+            "# filetype: {}\n# error: {}\n",
+            e.filetype, e.error
+        ));
     }
     for e in stderr {
         s.push_str(&format!("# stderr: {e}\n"));
@@ -1073,6 +1280,8 @@ pub fn parse_record(text: &str) -> Result<RecordFile, ParseError> {
             sections.push(Section {
                 name: name.to_string(),
                 outcome: None,
+                filetype: Vec::new(),
+                error: Vec::new(),
                 stderr: Vec::new(),
                 lines: Vec::new(),
             });
@@ -1087,6 +1296,18 @@ pub fn parse_record(text: &str) -> Result<RecordFile, ParseError> {
                 .last_mut()
                 .ok_or_else(|| bad("an outcome before the first section"))?
                 .outcome = Some(v.to_string());
+        } else if let Some(v) = line.strip_prefix("# filetype: ") {
+            sections
+                .last_mut()
+                .ok_or_else(|| bad("a filetype line before the first section"))?
+                .filetype
+                .push(v.to_string());
+        } else if let Some(v) = line.strip_prefix("# error: ") {
+            sections
+                .last_mut()
+                .ok_or_else(|| bad("an error line before the first section"))?
+                .error
+                .push(v.to_string());
         } else if let Some(v) = line.strip_prefix("# stderr: ") {
             sections
                 .last_mut()

@@ -2,7 +2,11 @@
 # exiftool-version: 13.55
 # corpus: seed-tiff_ifd
 ## ascii-count-past-eof
+# filetype: tif
+# error: -
 ## ascii-shapes
+# filetype: tif
+# error: -
 IFD0	0x010e	ImageDescription
 IFD0	0x010f	Make
 IFD0	0x0110	Model
@@ -13,20 +17,32 @@ IFD0	0x8298	Copyright
 IFD0	0x9003	DateTimeOriginal
 IFD0	0x0112	Orientation
 ## chain
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD1	0x0100	ImageWidth
 IFD2	0x0100	ImageWidth
 ## chain-be
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD1	0x0100	ImageWidth
 IFD2	0x0100	ImageWidth
 ## corrupt-subifd
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## count-overflow
+# filetype: tif
+# error: -
 IFD0	0x02c0	Exif_0x02c0
 ## count-overflow-be
+# filetype: tif
+# error: -
 IFD0	0x02c0	Exif_0x02c0
 ## deep-nesting
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
@@ -40,6 +56,8 @@ SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 ## depth-limit-exact
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
@@ -50,52 +68,92 @@ SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 ## entry-budget-exact
+# filetype: tif
+# error: -
 ## entry-budget-over
+# filetype: tif
+# error: -
 ## entry-count-past-eof
+# filetype: tif
+# error: -
 ## exif-gps-interop
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
 InteropIFD	0x0100	ImageWidth
 GPS	0x0100	GPS_0x0100
 ## exif-ifd-next-word-missing
+# filetype: tif
+# error: -
 IFD0	0x010f	Make
 ExifIFD	0x9000	ExifVersion
 ExifIFD	0xa002	ExifImageWidth
 ## exif-points-at-ifd0
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
 ## gps-past-eof-exif-ok
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
 ## ifd0-offset-zero
+# filetype: -
+# error: File format error
 ## leaf-next-word
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
 ## malformed-subifds-tag
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD1	0x0100	ImageWidth
 ## next-past-eof
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## next-word-missing
+# filetype: tif
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x0112	Orientation
 ## next-word-three-bytes
+# filetype: tif
+# error: -
 ## next-word-two-bytes
+# filetype: tif
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x0112	Orientation
 ## overlapping-subifds
+# filetype: tif
+# error: -
 ## payload-past-eof
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## payload-past-eof-be
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## pointer-bad-count
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## self-cycle
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD1	0x0100	ImageWidth
 ## signed-and-float
+# filetype: tif
+# error: -
 IFD0	0x0001	InteropIndex
 IFD0	0x0002	InteropVersion
 IFD0	0x0003	Exif_0x0003
@@ -107,19 +165,29 @@ IFD0	0x0008	Exif_0x0008
 IFD0	0x0009	Exif_0x0009
 IFD0	0x000a	Exif_0x000a
 ## subifd
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD1	0x0100	ImageWidth
 ## subifd-be
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD1	0x0100	ImageWidth
 ## subifds-count-over-cap
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## truncated-header
+# filetype: -
+# error: File format error
 ## two-hop-cycle
 # outcome: not run: exiftool 13.55 does not return on this input (unbounded memory growth, about 9 GB in 5 s); see exiftool-two-hop-cycle-does-not-return
 ## valid-be
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD0	0x0101	ImageHeight
 IFD0	0x0102	BitsPerSample
@@ -128,6 +196,8 @@ IFD0	0x0112	Orientation
 IFD0	0x011a	XResolution
 IFD0	0x9204	ExposureCompensation
 ## valid-le
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD0	0x0101	ImageHeight
 IFD0	0x0102	BitsPerSample

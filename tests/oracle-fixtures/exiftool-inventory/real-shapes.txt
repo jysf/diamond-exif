@@ -2,6 +2,8 @@
 # exiftool-version: 13.55
 # corpus: real-shapes
 ## mpo-two-le
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -35,6 +37,8 @@ MPImage3	0x000c	DependentImage1EntryNumber
 MPImage3	0x000e	DependentImage2EntryNumber
 MPImage3	-	MPImage3
 ## mpo-two-be
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -68,6 +72,8 @@ MPImage3	0x000c	DependentImage1EntryNumber
 MPImage3	0x000e	DependentImage2EntryNumber
 MPImage3	-	MPImage3
 ## mpo-truncated-index
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -75,6 +81,8 @@ JFIF	0x0005	YResolution
 MPF0	0xb000	MPFVersion
 MPF0	0xb001	NumberOfImages
 ## mpo-offset-out-of-range
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -105,6 +113,8 @@ MPImage3	0x000c	DependentImage1EntryNumber
 MPImage3	0x000e	DependentImage2EntryNumber
 MPImage3	-	MPImage3
 ## mpo-image-not-jpeg
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -135,6 +145,8 @@ MPImage3	0x000c	DependentImage1EntryNumber
 MPImage3	0x000e	DependentImage2EntryNumber
 MPImage3	-	MPImage3
 ## mpo-inner-mpf
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -160,6 +172,8 @@ MPImage2	0x000c	DependentImage1EntryNumber
 MPImage2	0x000e	DependentImage2EntryNumber
 MPImage2	-	MPImage2
 ## mpo-seventeen
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -305,6 +319,8 @@ MPImage17	0x000c	DependentImage1EntryNumber
 MPImage17	0x000e	DependentImage2EntryNumber
 MPImage17	-	MPImage17
 ## mpo-nested-ranges
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -335,11 +351,15 @@ MPImage3	0x000c	DependentImage1EntryNumber
 MPImage3	0x000e	DependentImage2EntryNumber
 MPImage3	-	MPImage3
 ## app3-mpf-signature
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## split-app13
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -348,22 +368,30 @@ IPTC	0x005a	CodedCharacterSet
 IPTC	0x0078	Caption-Abstract
 IPTC	0x0050	By-line
 ## app10-arot
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 AROT	0x0006	HDRGainCurveSize
 ## app2-fpxr
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## com-segment
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## trailer-313
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -372,6 +400,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 ExifIFD	0x9003	DateTimeOriginal
 ## canon-style-note
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -382,6 +412,8 @@ Canon	0x0006	CanonImageType
 Canon	0x0007	CanonFirmwareVersion
 Canon	0x0009	OwnerName
 ## canon-style-note-moved
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -390,5 +422,7 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 Canon	0x0009	OwnerName
 ## exif-64k
+# filetype: jpg
+# error: -
 IFD0	0x010e	ImageDescription
 IFD0	0x010f	Make

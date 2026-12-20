@@ -17,8 +17,8 @@
 #![allow(dead_code)]
 
 use crate::{
-    audit_tags, oracle_jpeg, oracle_png, oracle_tiff, oracle_webp, png_shapes, real_shapes,
-    webp_shapes,
+    audit_tags, inventory, oracle_jpeg, oracle_png, oracle_tiff, oracle_webp, png_shapes,
+    real_shapes, webp_shapes,
 };
 use std::path::{Path, PathBuf};
 
@@ -558,4 +558,81 @@ pub fn canonical_key_of(all: &[Input], input: &Input) -> String {
         .find(|i| i.bytes == input.bytes)
         .map(Input::key)
         .unwrap_or_else(|| input.key())
+}
+
+// ── the checked loader (SPEC-075) ───────────────────────────────────────────
+
+/// The expected type of each section of `corpus`: the extension its input is
+/// run under, [`Input::ext`], by section name.
+pub fn expected_types(
+    root: &Path,
+    corpus: &str,
+) -> std::collections::BTreeMap<String, &'static str> {
+    inputs(root, corpus)
+        .into_iter()
+        .map(|i| {
+            let ext = i.ext();
+            (i.name, ext)
+        })
+        .collect()
+}
+
+/// Parse the text of a record and check the read-succeeded evidence of every
+/// run section (SPEC-075): exactly one `# filetype:` and one `# error:` line,
+/// the filetype the expected type or the section's row of
+/// [`inventory::INVENTORY_READ_FAILS`]; a not-run section has neither line.
+/// Every message starts `inventory_read:` and names the section; all of them
+/// are returned, one per line.
+pub fn checked_record_text(
+    root: &Path,
+    corpus: &str,
+    text: &str,
+) -> Result<inventory::RecordFile, String> {
+    let rec = inventory::parse_record(text).map_err(|e| format!("{corpus}: {e}"))?;
+    if rec.corpus != corpus {
+        return Err(format!(
+            "inventory_read: the {corpus} record says corpus {:?}",
+            rec.corpus
+        ));
+    }
+    let expected = expected_types(root, corpus);
+    let mut errors: Vec<String> = Vec::new();
+    for sec in &rec.sections {
+        let key = format!("{corpus}/{}", sec.name);
+        match sec.evidence() {
+            Err(e) => errors.push(e),
+            Ok(None) => {}
+            Ok(Some(ev)) => match expected.get(&sec.name) {
+                None => errors.push(format!("inventory_read: {key}: no input of that name")),
+                Some(ext) => {
+                    if let Err(e) = inventory::check_read(&key, ext, &ev) {
+                        errors.push(e);
+                    }
+                }
+            },
+        }
+    }
+    if errors.is_empty() {
+        Ok(rec)
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+/// The text of the committed record of `corpus`.
+pub fn record_text(root: &Path, corpus: &str) -> String {
+    let path = root.join(RECORD_DIR).join(record_file(corpus));
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!(
+            "cannot read {}: {e} (run `just oracle-record`)",
+            path.display()
+        )
+    })
+}
+
+/// The checked loader: every load of a committed inventory record goes through
+/// it. It panics, naming the section, when a reading is not read-succeeded.
+pub fn checked_record(root: &Path, corpus: &str) -> inventory::RecordFile {
+    checked_record_text(root, corpus, &record_text(root, corpus))
+        .unwrap_or_else(|e| panic!("{corpus} record:\n{e}"))
 }
