@@ -6,19 +6,19 @@
 task:
   id: SPEC-074
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,31 @@ cost:
       duration_minutes: 25
       recorded_at: 2026-12-20
       notes: "From the final task-notification usage: 176,343 subagent tokens, 1,461,578 ms (24.4 min, rounded up to 25)."
+    - cycle: verify
+      handoff: HANDOFF-211
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 145045
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-20
+      notes: "From the final task-notification usage: 145,045 subagent tokens, 774,440 ms (12.9 min, rounded up to 13); the agent estimated about 45 before the orchestrator recorded it."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-20
+      notes: "Main-loop, not separately metered (design and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 176343
+    tokens_total: 321388
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-20
 ---
 
 # SPEC-074: ExifTool read-succeeded check, part 2c: the exif-block judge
@@ -235,19 +256,19 @@ is shown red.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, evidence:**
+- [x] **AC1, evidence:**
   - Every run section has exactly one `# filetype:` line and one `# error:`
     line, straight after its `# input:` or `# output:` line. The 2 not-run
     sources have neither.
   - The re-record diff sums to `6096 0`, and every added line is an
     evidence line.
   - Every record still round-trips through `parse_record` and `to_text`.
-- [ ] **AC2, exemptions:** `EXIF_BLOCK_READ_FAILS` holds the two rows.
+- [x] **AC2, exemptions:** `EXIF_BLOCK_READ_FAILS` holds the two rows.
   `exif_block_read_fails_is_exactly_the_failed_readings` requires the set of
   run sections that are not read-succeeded to equal the table, field for
   field, and counts 3048 run sections. Show by temporary edits that an extra
   row, a missing row, a changed field and a moved section each fail.
-- [ ] **AC3, replay:** `check_record` fails, naming the shape and section,
+- [x] **AC3, replay:** `check_record` fails, naming the shape and section,
   for each of these:
   - a non-exempt placed section edited to `# filetype: txt`;
   - one edited to `# error: File format error`;
@@ -255,22 +276,22 @@ is shown red.
   - a placed `dng/le` section edited to `dng`;
   - a section with its `# filetype:` line deleted;
   - a duplicated `# error:` line.
-- [ ] **AC4, the exempt rows are pinned:** editing `no-ifd0/le` `source`'s
+- [x] **AC4, the exempt rows are pinned:** editing `no-ifd0/le` `source`'s
   `# error:` to `x` fails, naming it.
-- [ ] **AC5, live:**
+- [x] **AC5, live:**
   - `read_live` given a plain-text file named `.tif` fails, naming `txt`.
   - Given 256 fixed pseudo-random bytes named `.tif`, it fails, naming
     `File format error`.
   - Both tests skip loudly without ExifTool and fail under
     `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
   - The existing `read_live` callers still pass.
-- [ ] **AC6, every load is checked:** a grep shows that every
+- [x] **AC6, every load is checked:** a grep shows that every
   `parse_record`, `check_record`, `record_all`/`record_shape` and `read_live`
   use in `exif_block_oracle.rs` goes through the check, or only edits a
   record and then checks it. List each in the handback.
-- [ ] **AC7, nothing else moves:** no judge result, omission, pin or coverage
+- [x] **AC7, nothing else moves:** no judge result, omission, pin or coverage
   count changes.
-- [ ] **AC8, gates:**
+- [x] **AC8, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes, with
     0 failed and 0 SKIP;
   - `just lint` and `cargo +stable clippy --all-targets -- -D warnings`
@@ -314,6 +335,19 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
 - **ExifTool:** run it, never read its source, never pass `-m`, and put an
   alarm on every call.
 
+
+## Changed at build
+
+- `ReadFail` is a struct, not a tuple alias: `exif_block_judge_is_the_only_copy` (`tests/exif_block.rs`) forbids the tuple shape in the records file, and it caught the first version.
+- `read_live_checked` returns a `Result`, and `read_live` unwraps it, so the live red tests can assert the message.
+- `exif_block_records_reproduce_live` went from 4.24 s to 9.16 s with the 608 evidence runs.
+
+## Changed at ship
+
+- Verify's non-blocking note, left as is: evidence lines on a `# refused:` section, or in the middle of a listing, are caught by replay's round-trip check, not by `check_record` itself; no committed record has a refused section.
+- With the missing-line check disabled, its red test goes red only at its message assertion (the type check also catches an empty type); verify ruled this acceptable.
+- Part 3's backlog line names the four live-only exif-block test files.
+
 ---
 
 ## Reflection
@@ -321,22 +355,19 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Tell the builder plainly that the full suite runs after its **last** code change. Its final commit (`ReadFail` as a struct, after a guard test failed) was checked on two test files only; the architect ran the full suite (2411 passed, 0 failed, 0 SKIP) before starting the verify.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Recorded in `guidance/signals.yaml`: new lesson `builder-reruns-the-full-suite-after-its-last-change` (N=1).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Already in the backlog: 2d (inventory) and part 3. Part 3's line now names the four live-only exif-block test files.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — build
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -348,4 +379,4 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only). For the project: before, the exif-block judge read 3048 ExifTool listings with no evidence ExifTool read any of them, and two empty sides agreed; after, every reading carries its type and error, 3046 are proven read as their section's type, and the two no-ifd0 sources are pinned.

@@ -490,6 +490,17 @@ signals:
     last_touched: 2026-12-19
     raised_by: claude
     notes: "New at SPEC-069 ship; watch at N=1. SPEC-070 verify round 1 P2 is a second instance (N=2): the D2 case list in walk.rs and DEC-026 named an empty (c) payload as counted, which rule 2 never counts (row U agrees); the code and tests were right. Related: a-rule-stated-in-prose-needs-its-own-test (codified), which asks for the test; this one is about the prose itself."
+  - id: builder-reruns-the-full-suite-after-its-last-change
+    type: lesson
+    summary: "A builder that fixes a late failure must re-run the full suite on the final commit, not only the files it touched; a handback's gate line is about the commit it hands over."
+    evidence: "SPEC-074 build: the full suite failed one guard test (exif_block_judge_is_the_only_copy) on a tuple alias; the builder made ReadFail a struct and re-ran two test files only. The architect ran the full suite on the final commit (2411 passed, 0 failed, 0 SKIP) before the verify. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-20
+    last_touched: 2026-12-20
+    raised_by: claude
+    notes: "New at SPEC-074 ship; watch at N=1. Handoffs can say: the last gate run is on the commit you hand back."
   - id: a-red-test-must-trip-only-its-own-check
     type: lesson
     summary: "A red test that edits the input and asserts only that the failure names a check can pass on another check's message; it must assert the target check's own line (and that no other check fired), and be shown red with that check disabled."
