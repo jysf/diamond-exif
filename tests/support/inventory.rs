@@ -540,7 +540,7 @@ fn evidence_value(stdout: &str, group: &str, name: &str) -> Result<Option<String
             )));
         }
         // The duplicate check of a listing (record and live).
-        if false && found.is_some() {
+        if found.is_some() {
             return Err(ParseError::Evidence(format!(
                 "inventory_read: two [{group}] {name} lines in one listing"
             )));
@@ -609,8 +609,27 @@ pub const INVENTORY_READ_FAILS: &[(&str, &str, &str)] = &[
 /// type, or the reading is the row of [`INVENTORY_READ_FAILS`] for `key`,
 /// field for field. The `error` of a right-typed reading is recorded, not
 /// judged. Every message starts `inventory_read:` and names the section.
-pub fn check_read(_key: &str, _expected: &str, _ev: &Evidence) -> Result<(), String> {
-    // STUB (red commit): the check is added in the next commit.
+pub fn check_read(key: &str, expected: &str, ev: &Evidence) -> Result<(), String> {
+    let right = ev.filetype == expected;
+    let row = INVENTORY_READ_FAILS.iter().find(|r| r.0 == key);
+    // The type comparison: a reading that is not the expected type needs a row.
+    if !right && row.is_none() {
+        return Err(format!(
+            "inventory_read: {key}: ExifTool read it as filetype {:?} (error {:?}), not {expected:?}, \
+             and the section is not in INVENTORY_READ_FAILS",
+            ev.filetype, ev.error
+        ));
+    }
+    // The exemption match: the row, field for field.
+    if let (false, Some(row)) = (right, row) {
+        if row.1 != ev.filetype || row.2 != ev.error {
+            return Err(format!(
+                "inventory_read: {key}: its INVENTORY_READ_FAILS row is filetype {:?} error {:?}, \
+                 but the reading is filetype {:?} error {:?}",
+                row.1, row.2, ev.filetype, ev.error
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -1156,10 +1175,31 @@ impl Section {
     /// `# error:` line. A not-run section has neither and gives `Ok(None)`.
     /// Every message starts `inventory_read:` and names the section.
     pub fn evidence(&self) -> Result<Option<Evidence>, String> {
-        // STUB (red commit): the check is added in the next commit.
+        let name = &self.name;
+        if self.outcome.is_some() {
+            // The not-run check.
+            if !self.filetype.is_empty() || !self.error.is_empty() {
+                return Err(format!(
+                    "inventory_read: {name}: a not-run section carries evidence"
+                ));
+            }
+            return Ok(None);
+        }
+        let one = |what: &str, v: &[String]| -> Result<String, String> {
+            match v {
+                // The missing-line check.
+                [] => Err(format!("inventory_read: {name}: no `# {what}:` line")),
+                [x] => Ok(x.clone()),
+                // The duplicate check of a record.
+                _ => Err(format!(
+                    "inventory_read: {name}: {} `# {what}:` lines",
+                    v.len()
+                )),
+            }
+        };
         Ok(Some(Evidence {
-            filetype: self.filetype.first().cloned().unwrap_or_default(),
-            error: self.error.first().cloned().unwrap_or_default(),
+            filetype: one("filetype", &self.filetype)?,
+            error: one("error", &self.error)?,
         }))
     }
 }

@@ -2,83 +2,165 @@
 # exiftool-version: 13.55
 # corpus: audit-tags
 ## tag-010e
+# filetype: tif
+# error: -
 IFD0	0x010e	ImageDescription
 ## tag-010f
+# filetype: tif
+# error: -
 IFD0	0x010f	Make
 ## tag-0110
+# filetype: tif
+# error: -
 IFD0	0x0110	Model
 ## tag-0131
+# filetype: tif
+# error: -
 IFD0	0x0131	Software
 ## tag-0132
+# filetype: tif
+# error: -
 IFD0	0x0132	ModifyDate
 ## tag-013b
+# filetype: tif
+# error: -
 IFD0	0x013b	Artist
 ## tag-8298
+# filetype: tif
+# error: -
 IFD0	0x8298	Copyright
 ## tag-9003
+# filetype: tif
+# error: -
 IFD0	0x9003	DateTimeOriginal
 ## tag-9004
+# filetype: tif
+# error: -
 IFD0	0x9004	CreateDate
 ## tag-9010
+# filetype: tif
+# error: -
 IFD0	0x9010	OffsetTime
 ## tag-9011
+# filetype: tif
+# error: -
 IFD0	0x9011	OffsetTimeOriginal
 ## tag-9012
+# filetype: tif
+# error: -
 IFD0	0x9012	OffsetTimeDigitized
 ## tag-9290
+# filetype: tif
+# error: -
 IFD0	0x9290	SubSecTime
 ## tag-9291
+# filetype: tif
+# error: -
 IFD0	0x9291	SubSecTimeOriginal
 ## tag-9292
+# filetype: tif
+# error: -
 IFD0	0x9292	SubSecTimeDigitized
 ## tag-9286
+# filetype: tif
+# error: -
 IFD0	0x9286	UserComment
 ## tag-927c
+# filetype: tif
+# error: -
 IFD0	0x927c	MakerNoteUnknownText
 ## tag-a420
+# filetype: tif
+# error: -
 IFD0	0xa420	ImageUniqueID
 ## tag-a430
+# filetype: tif
+# error: -
 IFD0	0xa430	OwnerName
 ## tag-a431
+# filetype: tif
+# error: -
 IFD0	0xa431	SerialNumber
 ## tag-a435
+# filetype: tif
+# error: -
 IFD0	0xa435	LensSerialNumber
 ## tag-a433
+# filetype: tif
+# error: -
 IFD0	0xa433	LensMake
 ## tag-a434
+# filetype: tif
+# error: -
 IFD0	0xa434	LensModel
 ## tag-c62f
+# filetype: tif
+# error: -
 IFD0	0xc62f	CameraSerialNumber
 ## tag-9c9b
+# filetype: tif
+# error: -
 IFD0	0x9c9b	XPTitle
 ## tag-9c9c
+# filetype: tif
+# error: -
 IFD0	0x9c9c	XPComment
 ## tag-9c9e
+# filetype: tif
+# error: -
 IFD0	0x9c9e	XPKeywords
 ## tag-9c9f
+# filetype: tif
+# error: -
 IFD0	0x9c9f	XPSubject
 ## tag-9c9d
+# filetype: tif
+# error: -
 IFD0	0x9c9d	XPAuthor
 ## tag-a436
+# filetype: tif
+# error: -
 IFD0	0xa436	ImageTitle
 ## tag-a437
+# filetype: tif
+# error: -
 IFD0	0xa437	Photographer
 ## tag-a438
+# filetype: tif
+# error: -
 IFD0	0xa438	ImageEditor
 ## tag-a439
+# filetype: tif
+# error: -
 IFD0	0xa439	CameraFirmware
 ## tag-a43a
+# filetype: tif
+# error: -
 IFD0	0xa43a	RAWDevelopingSoftware
 ## tag-a43b
+# filetype: tif
+# error: -
 IFD0	0xa43b	ImageEditingSoftware
 ## tag-a43c
+# filetype: tif
+# error: -
 IFD0	0xa43c	MetadataEditingSoftware
 ## tag-02bc
+# filetype: tif
+# error: -
 ## tag-83bb
+# filetype: tif
+# error: -
 IPTC	0x0078	Caption-Abstract
 ## tag-8649
+# filetype: tif
+# error: -
 ## tag-8773
+# filetype: tif
+# error: -
 ## tag-0201
+# filetype: tif
+# error: -
 IFD1	0x0201	ThumbnailOffset
 IFD1	0x0202	ThumbnailLength
 IFD1	-	ThumbnailImage

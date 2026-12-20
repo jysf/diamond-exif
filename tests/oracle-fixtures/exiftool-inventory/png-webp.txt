@@ -2,6 +2,8 @@
 # exiftool-version: 13.55
 # corpus: png-webp
 ## png-exif-basic-le
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -24,6 +26,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-exif-basic-be
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -46,6 +50,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-exif-gps-ne-le
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -59,6 +65,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-exif-gps-nw-le
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -72,6 +80,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-exif-gps-se-be
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -85,6 +95,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-exif-gps-sw-be
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -98,6 +110,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-ascii-edges
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -109,6 +123,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x013b	Artist
 ## png-gps-corrupt-exif-ok
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -119,6 +135,8 @@ PNG	0x000c	Interlace
 IFD0	0x010f	Make
 ExifIFD	0x8827	ISO
 ## png-ifd1-corrupt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -129,6 +147,8 @@ PNG	0x000c	Interlace
 IFD0	0x010f	Make
 IFD0	0x0112	Orientation
 ## png-exif-gps-full-le
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -155,6 +175,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-signed-float-le
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -168,6 +190,8 @@ ExifIFD	0x8822	ExposureProgram
 ExifIFD	0x920a	FocalLength
 ExifIFD	0xa002	ExifImageWidth
 ## png-signed-float-be
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -181,6 +205,8 @@ ExifIFD	0x8822	ExposureProgram
 ExifIFD	0x920a	FocalLength
 ExifIFD	0xa002	ExifImageWidth
 ## png-ifd0-next-missing
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -192,6 +218,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x0112	Orientation
 ## png-ifd0-next-two-bytes
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -203,6 +231,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x0112	Orientation
 ## png-exif-ifd-next-missing
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -214,6 +244,8 @@ IFD0	0x010f	Make
 ExifIFD	0x9000	ExifVersion
 ExifIFD	0xa002	ExifImageWidth
 ## png-ifd0-next-three-bytes
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -222,6 +254,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-exif-after-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -244,6 +278,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-exif-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -268,6 +304,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-exif-before-ihdr
+# filetype: png
+# error: -
 IFD0	0x0100	ImageWidth
 IFD0	0x0101	ImageHeight
 IFD0	0x010f	Make
@@ -290,6 +328,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-exif-prefix
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -312,6 +352,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-exif-empty
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -321,6 +363,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	eXIf
 ## png-exif-not-tiff
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -330,6 +374,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	eXIf
 ## png-exif-bad-crc
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -352,6 +398,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-two-exif-same-tag
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -362,6 +410,8 @@ PNG	0x000c	Interlace
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## png-two-exif-same-tag-reversed
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -371,6 +421,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 IFD0	0x010f	Make
 ## png-two-exif-disjoint-tags
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -380,6 +432,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 IFD0	0x010f	Make
 ## png-exif-good-then-fatal
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -391,6 +445,8 @@ PNG	-	eXIf
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## png-exif-fatal-then-good
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -402,6 +458,8 @@ PNG	-	eXIf
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## png-no-ihdr
+# filetype: png
+# error: -
 IFD0	0x0100	ImageWidth
 IFD0	0x0101	ImageHeight
 IFD0	0x010f	Make
@@ -417,6 +475,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-no-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -439,6 +499,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-length-past-eof
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -447,6 +509,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-length-80000000
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -455,6 +519,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-truncated-between-ihdr-and-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -477,6 +543,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-trailer-bytes
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -499,6 +567,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-xmp-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -508,6 +578,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP-xmp	-	CreatorTool
 ## png-xmp-itxt-compressed
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -517,6 +589,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP-xmp	-	CreatorTool
 ## png-xmp-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -526,6 +600,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP-xmp	-	CreatorTool
 ## png-xmp-ztxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -535,6 +611,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP-xmp	-	CreatorTool
 ## png-xmp-other-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -544,6 +622,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## png-xmp-lowercase-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -553,6 +633,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Xmlcomadobexmp
 ## png-xmp-itxt-flag-2
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -562,6 +644,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP
 ## png-xmp-after-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -571,6 +655,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP-xmp	-	CreatorTool
 ## png-iccp-valid
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -597,6 +683,8 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## png-iccp-bad-header
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -607,6 +695,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## png-raw-exif-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -629,6 +719,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-raw-exif-ztxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -651,6 +743,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-raw-exif-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -673,6 +767,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## png-raw-xmp-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -682,6 +778,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP-xmp	-	CreatorTool
 ## png-raw-xmp-ztxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -691,6 +789,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP-xmp	-	CreatorTool
 ## png-raw-xmp-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -700,6 +800,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP-xmp	-	CreatorTool
 ## png-exif-and-raw-exif
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -711,6 +813,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x010f	Make
 ## png-keyword-79
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -720,6 +824,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk:
 ## png-keyword-80
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -729,6 +835,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk:
 ## png-iccp-name-79
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -755,6 +863,8 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## png-iccp-name-80
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -781,6 +891,8 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## png-iccp-name-empty
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -806,6 +918,8 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## png-xmp-itxt-lang
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -815,6 +929,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMLcomadobexmp
 ## png-xmp-itxt-lang-compressed
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -824,6 +940,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMLcomadobexmp
 ## png-xmp-itxt-translated
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -833,6 +951,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP-xmp	-	CreatorTool
 ## png-xmp-itxt-lang-translated
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -842,6 +962,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMLcomadobexmp
 ## png-text-no-nul
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -851,6 +973,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	TextualData
 ## png-text-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -860,6 +984,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## png-text-empty-keyword-ztxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -869,6 +995,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## png-text-empty-keyword-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -878,6 +1006,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## png-exif-xmp-iccp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -919,6 +1049,8 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## png-text-keywords
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -959,6 +1091,8 @@ PNG	-	ModDate
 PNG	-	Modify-date
 PNG	-	MODIFY-DATE
 ## webp-exif-basic-le
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -979,6 +1113,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## webp-exif-basic-be
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -999,6 +1135,8 @@ ExifIFD	0x8827	ISO
 ExifIFD	0x9003	DateTimeOriginal
 ExifIFD	0x9204	ExposureCompensation
 ## webp-exif-gps-ne-le
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1010,6 +1148,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## webp-exif-gps-nw-le
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1021,6 +1161,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## webp-exif-gps-se-be
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1032,6 +1174,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## webp-exif-gps-sw-be
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1043,6 +1187,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## webp-ascii-edges
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1052,6 +1198,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x013b	Artist
 ## webp-gps-corrupt-exif-ok
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1060,6 +1208,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 ExifIFD	0x8827	ISO
 ## webp-ifd1-corrupt
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1068,6 +1218,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0112	Orientation
 ## webp-exif-gps-full-le
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1092,6 +1244,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## webp-signed-float-le
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1103,6 +1257,8 @@ ExifIFD	0x8822	ExposureProgram
 ExifIFD	0x920a	FocalLength
 ExifIFD	0xa002	ExifImageWidth
 ## webp-signed-float-be
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1114,6 +1270,8 @@ ExifIFD	0x8822	ExposureProgram
 ExifIFD	0x920a	FocalLength
 ExifIFD	0xa002	ExifImageWidth
 ## webp-ifd0-next-missing
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1123,6 +1281,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x0112	Orientation
 ## webp-ifd0-next-two-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1132,6 +1292,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x0112	Orientation
 ## webp-exif-ifd-next-missing
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1141,12 +1303,16 @@ IFD0	0x010f	Make
 ExifIFD	0x9000	ExifVersion
 ExifIFD	0xa002	ExifImageWidth
 ## webp-ifd0-next-three-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-exif-basic
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1155,6 +1321,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-prefix
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1163,6 +1331,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-two-same-tag
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1172,6 +1342,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x010f	Make
 ## webp-exif-two-same-tag-reversed
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1181,6 +1353,8 @@ IFD0	0x010f	Make
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-bad-then-good
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1190,6 +1364,8 @@ RIFF	-	UnknownEXIF
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-good-then-bad
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1199,6 +1375,8 @@ RIFF	-	UnknownEXIF
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-good-then-prefixed
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1208,12 +1386,16 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x010f	Make
 ## webp-exif-empty
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-exif-one-byte
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1221,6 +1403,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	UnknownEXIF
 ## webp-exif-garbage
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1228,6 +1412,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	UnknownEXIF
 ## webp-exif-flag-unset
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1236,11 +1422,15 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-no-vp8x
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-before-vp8x
+# filetype: webp
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 RIFF	0x0000	WebP_Flags
@@ -1249,6 +1439,8 @@ RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-exif-after-anim
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1257,6 +1449,8 @@ RIFF	0x0004	AnimationLoopCount
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-inside-anmf
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1264,6 +1458,8 @@ RIFF	0x0000	BackgroundColor
 RIFF	0x0004	AnimationLoopCount
 RIFF	0x000c	Duration
 ## webp-exif-anmf-then-top-level
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1271,6 +1467,8 @@ RIFF	0x000c	Duration
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-animated-three-anmf
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1280,6 +1478,8 @@ RIFF	0x000c	Duration
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-odd-padded
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1288,6 +1488,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-odd-unpadded-last
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1296,6 +1498,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-odd-unpadded-then-xmp
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1304,6 +1508,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-xmp-odd-unpadded-then-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1311,6 +1517,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 ## webp-xmp-odd-unpadded-last
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1318,6 +1526,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 ## webp-xmp-odd-padded
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1325,6 +1535,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 ## webp-exif-kind-capital-e
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1332,6 +1544,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Unknown_Exif
 ## webp-exif-kind-lower
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1339,6 +1553,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Unknown_exif
 ## webp-exif-kind-last-letter-lower
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1346,6 +1562,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Unknown_EXIf
 ## webp-xmp-basic
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1353,6 +1571,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 ## webp-xmp-nul-id
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1360,60 +1580,80 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 ## webp-xmp-empty
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-nul-id-empty
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-nul-id-1-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-nul-id-2-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-nul-id-3-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-nul-id-4-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-nul-id-5-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-nul-id-6-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-nul-id-7-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-two
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1422,6 +1662,8 @@ RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 XMP-xmp	-	CreatorTool
 ## webp-xmp-empty-then-real
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1429,12 +1671,16 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 ## webp-xmp-garbage
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-xmp-kind-lower
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1442,6 +1688,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Unknown_xmp
 ## webp-xmp-kind-dash
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1449,6 +1697,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Unknown_XMP-
 ## webp-xmp-kind-x
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1456,6 +1706,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Unknown_XMPx
 ## webp-icc-valid-flag-set
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1479,6 +1731,8 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## webp-icc-valid-flag-unset
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1502,24 +1756,32 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## webp-icc-garbage
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-icc-stub-132
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-icc-empty
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-icc-kind-lower
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1527,6 +1789,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Unknown_iccp
 ## webp-icc-valid-then-garbage
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1550,6 +1814,8 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## webp-icc-garbage-then-valid
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1573,6 +1839,8 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## webp-icc-valid-trailing-garbage
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1596,18 +1864,24 @@ ICC-header	0x0050	ProfileCreator
 ICC-header	0x0054	ProfileID
 ICC_Profile	-	ProfileDescription
 ## webp-icc-header-only
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-icc-zero-tags
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-all-three
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1634,6 +1908,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 XMP-xmp	-	CreatorTool
 ## webp-riff-size-0
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1642,6 +1918,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-riff-size-10
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1650,6 +1928,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-riff-size-small
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1658,6 +1938,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-riff-size-odd
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1666,6 +1948,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-riff-size-ffff-fff0
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1674,6 +1958,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-riff-size-exact
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1682,6 +1968,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-tail-12-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1690,6 +1978,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-tail-3-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1698,6 +1988,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-tail-1-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1706,6 +1998,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-chunk-length-past-eof
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1714,6 +2008,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-chunk-length-ffffffff
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1722,6 +2018,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-chunk-length-7fffffff
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1730,6 +2028,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-partial-header-5
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1738,6 +2038,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-partial-header-7
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1746,16 +2048,22 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-vp8x-len-0
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-vp8x-len-3
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-vp8x-len-9
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0001	ImageWidth
@@ -1763,6 +2071,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-vp8x-len-10
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1771,6 +2081,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-vp8x-len-18
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1779,6 +2091,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-vp8x-two
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1790,6 +2104,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-vp8x-short-then-full
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1798,6 +2114,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-vp8x-late
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	0x0000	WebP_Flags
@@ -1806,6 +2124,8 @@ RIFF	0x0006	ImageHeight
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-flags-all-wrong
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1814,6 +2134,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-alph-before-vp8
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1823,9 +2145,13 @@ RIFF	0x0000	AlphaCompression
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-simple-vp8-exif
+# filetype: webp
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-junk-first
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1834,6 +2160,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-exif-full-one-two
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1884,6 +2212,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## webp-exif-full-two-one
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1934,6 +2264,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## webp-exif-blocks-16
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1956,6 +2288,8 @@ IFD0	0x010f	Make
 IFD0	0x010f	Make
 IFD0	0x010f	Make
 ## webp-exif-16-then-gps
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -1998,6 +2332,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## webp-exif-make-short-later
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -2007,6 +2343,8 @@ IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x010f	Make
 ## webp-xmp-two-distinct
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -2015,6 +2353,8 @@ RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 XMP-xmp	-	CreatorTool
 ## webp-xmp-three
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -2024,6 +2364,8 @@ XMP-xmp	-	CreatorTool
 XMP-xmp	-	CreatorTool
 XMP-xmp	-	CreatorTool
 ## webp-icc-three
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -2081,12 +2423,16 @@ ICC-header3	0x0050	ProfileCreator
 ICC-header3	0x0054	ProfileID
 ICC_Profile3	-	ProfileDescription
 ## webp-null-chunk-before-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-null-chunk-tail
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -2095,6 +2441,8 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-stray-pad-then-xmp
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -2103,7 +2451,11 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 ## webp-header-20-exif-size-0
+# filetype: webp
+# error: -
 ## webp-xmp-utf8-bom
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -2111,6 +2463,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 ## webp-xmp-utf16le
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -2118,20 +2472,34 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 XMP-xmp	-	CreatorTool
 ## webp-exif-tiff-8-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-header-11-bytes
+# filetype: -
+# error: File format error
 ## webp-header-12-bytes
+# filetype: webp
+# error: -
 ## webp-header-rifx
+# filetype: -
+# error: -
 IFD0	0x010f	Make
 ## webp-header-wave
+# filetype: wav
+# error: -
 IFD0	0x010f	Make
 ## webp-header-avi
+# filetype: avi
+# error: -
 IFD0	0x010f	Make
 ## png-shape-minimal
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2140,9 +2508,17 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-signature-only
+# filetype: png
+# error: -
 ## png-shape-truncated-signature
+# filetype: txt
+# error: -
 ## png-shape-bad-signature
+# filetype: -
+# error: File format error
 ## png-shape-ihdr-only
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2151,7 +2527,11 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-iend-only
+# filetype: png
+# error: -
 ## png-shape-no-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2160,8 +2540,12 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-no-ihdr
+# filetype: png
+# error: -
 PNG	-	Comment
 ## png-shape-ihdr-len-12
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2169,6 +2553,8 @@ PNG	0x0009	ColorType
 PNG	0x000a	Compression
 PNG	0x000b	Filter
 ## png-shape-ihdr-len-14
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2177,6 +2563,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-two-ihdr
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2192,6 +2580,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-bad-crc-ihdr
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2200,6 +2590,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-bad-crc-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2209,6 +2601,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## png-shape-bad-chunk-type
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2217,6 +2611,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-private-chunk-type
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2225,6 +2621,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-length-past-eof
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2233,6 +2631,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-length-80000000
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2241,6 +2641,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-length-ffffffff
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2249,6 +2651,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-length-7fffffff-past-eof
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2257,6 +2661,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-tail-11-bytes
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2265,6 +2671,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-tail-1-byte
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2273,6 +2681,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-trailer-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2281,6 +2691,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-chunk-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2291,6 +2703,8 @@ PNG	0x000c	Interlace
 Trailer	-	Warning
 Trailer	-	ExifByteOrder
 ## png-shape-exif-chunk
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2299,6 +2713,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-exif-after-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2307,6 +2723,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-text-chunks
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2318,6 +2736,8 @@ PNG	-	Author
 PNG	-	Title
 XMP	-	TagX
 ## png-shape-iccp-and-plte
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2329,6 +2749,8 @@ PNG	-	ProfileName
 PNG	-	ICC_Profile
 PNG	-	Palette
 ## png-shape-many-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2338,6 +2760,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## png-shape-iend-with-data
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2346,6 +2770,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-empty-texts-100
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -2454,6 +2880,8 @@ PNG	-	TextualData
 PNG	-	TextualData
 PNG	-	TextualData
 ## png-shape-bad-crc-texts-1100
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3562,6 +3990,8 @@ PNG	-	TextualData
 PNG	-	TextualData
 PNG	-	TextualData
 ## png-shape-crc-vector
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3570,6 +4000,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-everything-wrong
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3578,6 +4010,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-meta-exif-before-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3586,6 +4020,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-meta-exif-with-make
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3595,6 +4031,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 IFD0	0x010f	Make
 ## png-shape-meta-exif-prefix
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3603,6 +4041,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-meta-exif-empty
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3612,6 +4052,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	eXIf
 ## png-shape-meta-exif-garbage
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3621,6 +4063,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	eXIf
 ## png-shape-meta-exif-two
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3629,6 +4073,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-meta-exif-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3639,6 +4085,8 @@ PNG	0x000c	Interlace
 Trailer	-	Warning
 Trailer	-	ExifByteOrder
 ## png-shape-meta-xmp-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3648,6 +4096,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP	-	TagX
 ## png-shape-meta-xmp-itxt-compressed
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3657,6 +4107,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMLcomadobexmp
 ## png-shape-meta-xmp-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3666,6 +4118,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP	-	TagX
 ## png-shape-meta-xmp-wrong-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3675,6 +4129,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## png-shape-meta-xmp-keyword-case
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3684,6 +4140,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Xmlcomadobexmp
 ## png-shape-meta-raw-exif-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3693,6 +4151,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	EXIF_Profile
 ## png-shape-meta-raw-xmp-ztxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3702,6 +4162,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP_Profile
 ## png-shape-meta-raw-unknown-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3711,6 +4173,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	RawProfileTypeFoo
 ## png-shape-meta-text-plain
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3721,6 +4185,8 @@ PNG	0x000c	Interlace
 PNG	-	Author
 PNG	-	Title
 ## png-shape-meta-itxt-lang
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3730,6 +4196,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Title-fr
 ## png-shape-meta-text-no-nul
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3739,6 +4207,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	TextualData
 ## png-shape-meta-text-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3748,6 +4218,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## png-shape-meta-text-keyword-80
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3757,6 +4229,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
 ## png-shape-meta-itxt-bad-flag
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3766,6 +4240,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Title
 ## png-shape-meta-itxt-truncated
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3775,6 +4251,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	InternationalText
 ## png-shape-meta-ztxt-no-method
+# filetype: png
+# error: -
 # stderr: Use of uninitialized value in addition (+) at <exiftool-lib>/Image/ExifTool/PNG.pm line 1294.
 # stderr: substr outside of string at <exiftool-lib>/Image/ExifTool/PNG.pm line 1296.
 PNG	0x0000	ImageWidth
@@ -3786,6 +4264,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	CompressedText
 ## png-shape-meta-iccp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3796,6 +4276,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## png-shape-meta-iccp-empty-name
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3805,6 +4287,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ICC_Profile
 ## png-shape-meta-iccp-no-method
+# filetype: png
+# error: -
 # stderr: Use of uninitialized value in addition (+) at <exiftool-lib>/Image/ExifTool/PNG.pm line 1294.
 # stderr: substr outside of string at <exiftool-lib>/Image/ExifTool/PNG.pm line 1296.
 PNG	0x0000	ImageWidth
@@ -3817,6 +4301,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## png-shape-meta-trailer-chunks
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3832,6 +4318,8 @@ Trailer	-	Warning
 Trailer	-	ICC_Profile
 Trailer	-	ExifByteOrder
 ## png-shape-meta-trailer-garbage
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3840,6 +4328,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-shape-meta-trailer-truncated
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3850,6 +4340,8 @@ PNG	0x000c	Interlace
 Trailer	-	Warning
 Trailer	-	Comment
 ## png-shape-meta-after-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3859,6 +4351,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## png-shape-meta-halted-after-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3869,6 +4363,8 @@ PNG	0x000c	Interlace
 PNG	-	Comment
 PNG	-	TextualData
 ## png-shape-meta-ztxt-xmp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3878,6 +4374,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP
 ## png-shape-meta-raw-lowercase
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3888,6 +4386,8 @@ PNG	0x000c	Interlace
 PNG	-	Xmlcomadobexmp
 PNG	-	EXIF_Profile
 ## png-shape-meta-long-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3897,6 +4397,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	RawProfileTypeXxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:
 ## png-shape-meta-itxt-flag-2
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3906,6 +4408,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP
 ## png-shape-meta-iccp-name-80
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3916,6 +4420,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## png-shape-meta-itxt-xmp-lang
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3925,6 +4431,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMLcomadobexmp
 ## png-shape-meta-ztxt-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3934,6 +4442,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## png-shape-meta-itxt-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -3943,52 +4453,108 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## webp-shape-minimal
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-shape-header-only
+# filetype: webp
+# error: -
 ## webp-shape-short-11
+# filetype: -
+# error: File format error
 ## webp-shape-bad-magic
+# filetype: -
+# error: File format error
 ## webp-shape-form-avi
+# filetype: avi
+# error: -
 ## webp-shape-size-exact
+# filetype: webp
+# error: -
 ## webp-shape-size-small
+# filetype: webp
+# error: -
 ## webp-shape-size-zero
+# filetype: webp
+# error: -
 ## webp-shape-size-odd
+# filetype: webp
+# error: -
 ## webp-shape-size-large
+# filetype: webp
+# error: -
 ## webp-shape-size-trailing
+# filetype: webp
+# error: -
 ## webp-shape-pad-present
+# filetype: webp
+# error: -
 XMP	-	TagX
 ## webp-shape-pad-missing-end
+# filetype: webp
+# error: -
 ## webp-shape-pad-missing-middle
+# filetype: webp
+# error: -
 ## webp-shape-chunk-past-end
+# filetype: webp
+# error: -
 ## webp-shape-tail-1-byte
+# filetype: webp
+# error: -
 ## webp-shape-tail-7-bytes
+# filetype: webp
+# error: -
 ## webp-shape-tail-partial-header
+# filetype: webp
+# error: -
 ## webp-shape-kind-exif-lower
+# filetype: webp
+# error: -
 RIFF	-	Unknown_exif
 ## webp-shape-kind-exif-mixed
+# filetype: webp
+# error: -
 RIFF	-	Unknown_Exif
 ## webp-shape-kind-xmp-lower
+# filetype: webp
+# error: -
 RIFF	-	Unknown_xmp
 ## webp-shape-kind-xmp-dash
+# filetype: webp
+# error: -
 RIFF	-	Unknown_XMP-
 ## webp-shape-kind-xmp-nul
+# filetype: webp
+# error: -
 XMP	-	TagX
 ## webp-shape-kind-iccp-lower
+# filetype: webp
+# error: -
 RIFF	-	Unknown_iccp
 ## webp-shape-vp8x-full
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-shape-vp8x-three-bytes
+# filetype: webp
+# error: -
 ## webp-shape-vp8x-misplaced
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp-shape-vp8x-first-wins
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -3998,28 +4564,40 @@ RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-shape-vp8x-nine-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 ## webp-shape-flags-clear-with-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-shape-flags-set-no-chunks
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-shape-no-vp8x-with-exif
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-shape-exif-before-vp8x
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp-shape-anmf-payload
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -4027,12 +4605,18 @@ RIFF	0x0000	BackgroundColor
 RIFF	0x0004	AnimationLoopCount
 RIFF	0x000c	Duration
 ## webp-shape-exif-after-anmf
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x000c	Duration
 ## webp-shape-junk-chunks-100
+# filetype: webp
+# error: -
 ## webp-shape-misplaced-vp8x-1100
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -7337,6 +7921,8 @@ RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp-shape-meta-riff-nested
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -7344,6 +7930,8 @@ RIFF	-	Artist
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-shape-meta-riff-appended
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -7351,6 +7939,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Artist
 ## webp-shape-meta-riff-depth-three
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -7358,6 +7948,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Artist
 ## webp-shape-meta-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -7365,62 +7957,86 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 ## webp-shape-meta-exif-prefix
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 IFD0	0x010f	Make
 ## webp-shape-meta-exif-prefix-only
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	-	UnknownEXIF
 ## webp-shape-meta-exif-empty
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp-shape-meta-exif-garbage
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	-	UnknownEXIF
 ## webp-shape-meta-exif-two
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 IFD0	0x010f	Make
 ## webp-shape-meta-exif-seventeen
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp-shape-meta-xmp
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-shape-meta-xmp-odd
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagX
 ## webp-shape-meta-xmp-two
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagA
 XMP	-	TagB
 ## webp-shape-meta-xmp-nul-id
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagX
 ## webp-shape-meta-iccp
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp-shape-meta-all-three
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -7429,20 +8045,28 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 XMP	-	TagX
 ## webp-shape-meta-flags-all-wrong
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagX
 ## webp-shape-meta-halted-after-exifs
+# filetype: webp
+# error: -
 IFD0	0x010f	Make
 XMP	-	TagX
 ## webp-shape-meta-anmf-then-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x000c	Duration
 IFD0	0x010f	Make
 ## png_chunks-bad-chunk-type
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -7451,6 +8075,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-bad-crc-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -7460,6 +8086,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## png_chunks-bad-crc-ihdr
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -7468,6 +8096,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-bad-crc-texts-1100
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8576,7 +9206,11 @@ PNG	-	TextualData
 PNG	-	TextualData
 PNG	-	TextualData
 ## png_chunks-bad-signature
+# filetype: -
+# error: File format error
 ## png_chunks-chunk-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8587,6 +9221,8 @@ PNG	0x000c	Interlace
 Trailer	-	Warning
 Trailer	-	ExifByteOrder
 ## png_chunks-crc-vector
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8595,6 +9231,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-empty-texts-100
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8703,6 +9341,8 @@ PNG	-	TextualData
 PNG	-	TextualData
 PNG	-	TextualData
 ## png_chunks-everything-wrong
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8711,6 +9351,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-exif-after-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8719,6 +9361,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-exif-chunk
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8727,6 +9371,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-iccp-and-plte
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8738,7 +9384,11 @@ PNG	-	ProfileName
 PNG	-	ICC_Profile
 PNG	-	Palette
 ## png_chunks-iend-only
+# filetype: png
+# error: -
 ## png_chunks-iend-with-data
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8747,6 +9397,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-ihdr-len-12
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8754,6 +9406,8 @@ PNG	0x0009	ColorType
 PNG	0x000a	Compression
 PNG	0x000b	Filter
 ## png_chunks-ihdr-len-14
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8762,6 +9416,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-ihdr-only
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8770,6 +9426,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-length-7fffffff-past-eof
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8778,6 +9436,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-length-80000000
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8786,6 +9446,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-length-ffffffff
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8794,6 +9456,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-length-past-eof
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8802,6 +9466,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-many-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8811,6 +9477,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## png_chunks-meta-after-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8820,6 +9488,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## png_chunks-meta-exif-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8830,6 +9500,8 @@ PNG	0x000c	Interlace
 Trailer	-	Warning
 Trailer	-	ExifByteOrder
 ## png_chunks-meta-exif-before-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8838,6 +9510,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-meta-exif-empty
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8847,6 +9521,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	eXIf
 ## png_chunks-meta-exif-garbage
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8856,6 +9532,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	eXIf
 ## png_chunks-meta-exif-prefix
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8864,6 +9542,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-meta-exif-two
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8872,6 +9552,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-meta-exif-with-make
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8881,6 +9563,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 IFD0	0x010f	Make
 ## png_chunks-meta-halted-after-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8891,6 +9575,8 @@ PNG	0x000c	Interlace
 PNG	-	Comment
 PNG	-	TextualData
 ## png_chunks-meta-iccp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8901,6 +9587,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## png_chunks-meta-iccp-empty-name
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8910,6 +9598,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ICC_Profile
 ## png_chunks-meta-iccp-name-80
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8920,6 +9610,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## png_chunks-meta-iccp-no-method
+# filetype: png
+# error: -
 # stderr: Use of uninitialized value in addition (+) at <exiftool-lib>/Image/ExifTool/PNG.pm line 1294.
 # stderr: substr outside of string at <exiftool-lib>/Image/ExifTool/PNG.pm line 1296.
 PNG	0x0000	ImageWidth
@@ -8932,6 +9624,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## png_chunks-meta-itxt-bad-flag
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8941,6 +9635,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Title
 ## png_chunks-meta-itxt-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8950,6 +9646,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## png_chunks-meta-itxt-flag-2
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8959,6 +9657,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP
 ## png_chunks-meta-itxt-lang
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8968,6 +9668,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Title-fr
 ## png_chunks-meta-itxt-truncated
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8977,6 +9679,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	InternationalText
 ## png_chunks-meta-itxt-xmp-lang
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8986,6 +9690,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMLcomadobexmp
 ## png_chunks-meta-long-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -8995,6 +9701,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	RawProfileTypeXxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:
 ## png_chunks-meta-raw-exif-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9004,6 +9712,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	EXIF_Profile
 ## png_chunks-meta-raw-lowercase
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9014,6 +9724,8 @@ PNG	0x000c	Interlace
 PNG	-	Xmlcomadobexmp
 PNG	-	EXIF_Profile
 ## png_chunks-meta-raw-unknown-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9023,6 +9735,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	RawProfileTypeFoo
 ## png_chunks-meta-raw-xmp-ztxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9032,6 +9746,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP_Profile
 ## png_chunks-meta-text-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9041,6 +9757,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## png_chunks-meta-text-keyword-80
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9050,6 +9768,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
 ## png_chunks-meta-text-no-nul
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9059,6 +9779,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	TextualData
 ## png_chunks-meta-text-plain
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9069,6 +9791,8 @@ PNG	0x000c	Interlace
 PNG	-	Author
 PNG	-	Title
 ## png_chunks-meta-trailer-chunks
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9084,6 +9808,8 @@ Trailer	-	Warning
 Trailer	-	ICC_Profile
 Trailer	-	ExifByteOrder
 ## png_chunks-meta-trailer-garbage
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9092,6 +9818,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-meta-trailer-truncated
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9102,6 +9830,8 @@ PNG	0x000c	Interlace
 Trailer	-	Warning
 Trailer	-	Comment
 ## png_chunks-meta-xmp-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9111,6 +9841,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP	-	TagX
 ## png_chunks-meta-xmp-itxt-compressed
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9120,6 +9852,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMLcomadobexmp
 ## png_chunks-meta-xmp-keyword-case
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9129,6 +9863,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Xmlcomadobexmp
 ## png_chunks-meta-xmp-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9138,6 +9874,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP	-	TagX
 ## png_chunks-meta-xmp-wrong-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9147,6 +9885,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## png_chunks-meta-ztxt-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9156,6 +9896,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## png_chunks-meta-ztxt-no-method
+# filetype: png
+# error: -
 # stderr: Use of uninitialized value in addition (+) at <exiftool-lib>/Image/ExifTool/PNG.pm line 1294.
 # stderr: substr outside of string at <exiftool-lib>/Image/ExifTool/PNG.pm line 1296.
 PNG	0x0000	ImageWidth
@@ -9167,6 +9909,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	CompressedText
 ## png_chunks-meta-ztxt-xmp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9176,6 +9920,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP
 ## png_chunks-minimal
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9184,6 +9930,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-no-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9192,8 +9940,12 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-no-ihdr
+# filetype: png
+# error: -
 PNG	-	Comment
 ## png_chunks-private-chunk-type
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9202,7 +9954,11 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-signature-only
+# filetype: png
+# error: -
 ## png_chunks-tail-1-byte
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9211,6 +9967,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-tail-11-bytes
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9219,6 +9977,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-text-chunks
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9230,6 +9990,8 @@ PNG	-	Author
 PNG	-	Title
 XMP	-	TagX
 ## png_chunks-trailer-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9238,7 +10000,11 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png_chunks-truncated-signature
+# filetype: txt
+# error: -
 ## png_chunks-two-ihdr
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -9254,6 +10020,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## webp_riff-anmf-payload
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -9261,44 +10029,76 @@ RIFF	0x0000	BackgroundColor
 RIFF	0x0004	AnimationLoopCount
 RIFF	0x000c	Duration
 ## webp_riff-bad-magic
+# filetype: -
+# error: File format error
 ## webp_riff-chunk-past-end
+# filetype: webp
+# error: -
 ## webp_riff-exif-after-anmf
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x000c	Duration
 ## webp_riff-exif-before-vp8x
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp_riff-flags-clear-with-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp_riff-flags-set-no-chunks
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp_riff-form-avi
+# filetype: avi
+# error: -
 ## webp_riff-header-only
+# filetype: webp
+# error: -
 ## webp_riff-junk-chunks-100
+# filetype: webp
+# error: -
 ## webp_riff-kind-exif-lower
+# filetype: webp
+# error: -
 RIFF	-	Unknown_exif
 ## webp_riff-kind-exif-mixed
+# filetype: webp
+# error: -
 RIFF	-	Unknown_Exif
 ## webp_riff-kind-iccp-lower
+# filetype: webp
+# error: -
 RIFF	-	Unknown_iccp
 ## webp_riff-kind-xmp-dash
+# filetype: webp
+# error: -
 RIFF	-	Unknown_XMP-
 ## webp_riff-kind-xmp-lower
+# filetype: webp
+# error: -
 RIFF	-	Unknown_xmp
 ## webp_riff-kind-xmp-nul
+# filetype: webp
+# error: -
 XMP	-	TagX
 ## webp_riff-meta-all-three
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -9307,12 +10107,16 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 XMP	-	TagX
 ## webp_riff-meta-anmf-then-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x000c	Duration
 IFD0	0x010f	Make
 ## webp_riff-meta-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -9320,48 +10124,68 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 ## webp_riff-meta-exif-empty
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp_riff-meta-exif-garbage
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	-	UnknownEXIF
 ## webp_riff-meta-exif-prefix
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 IFD0	0x010f	Make
 ## webp_riff-meta-exif-prefix-only
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	-	UnknownEXIF
 ## webp_riff-meta-exif-seventeen
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp_riff-meta-exif-two
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 IFD0	0x010f	Make
 ## webp_riff-meta-flags-all-wrong
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagX
 ## webp_riff-meta-halted-after-exifs
+# filetype: webp
+# error: -
 IFD0	0x010f	Make
 XMP	-	TagX
 ## webp_riff-meta-iccp
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp_riff-meta-riff-appended
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -9369,6 +10193,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Artist
 ## webp_riff-meta-riff-depth-three
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -9376,6 +10202,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Artist
 ## webp_riff-meta-riff-nested
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -9383,31 +10211,43 @@ RIFF	-	Artist
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp_riff-meta-xmp
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp_riff-meta-xmp-nul-id
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagX
 ## webp_riff-meta-xmp-odd
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagX
 ## webp_riff-meta-xmp-two
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagA
 XMP	-	TagB
 ## webp_riff-minimal
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp_riff-misplaced-vp8x-1100
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -12712,23 +13552,53 @@ RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp_riff-no-vp8x-with-exif
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp_riff-pad-missing-end
+# filetype: webp
+# error: -
 ## webp_riff-pad-missing-middle
+# filetype: webp
+# error: -
 ## webp_riff-pad-present
+# filetype: webp
+# error: -
 XMP	-	TagX
 ## webp_riff-short-11
+# filetype: -
+# error: File format error
 ## webp_riff-size-exact
+# filetype: webp
+# error: -
 ## webp_riff-size-large
+# filetype: webp
+# error: -
 ## webp_riff-size-odd
+# filetype: webp
+# error: -
 ## webp_riff-size-small
+# filetype: webp
+# error: -
 ## webp_riff-size-trailing
+# filetype: webp
+# error: -
 ## webp_riff-size-zero
+# filetype: webp
+# error: -
 ## webp_riff-tail-1-byte
+# filetype: webp
+# error: -
 ## webp_riff-tail-7-bytes
+# filetype: webp
+# error: -
 ## webp_riff-tail-partial-header
+# filetype: webp
+# error: -
 ## webp_riff-vp8x-first-wins
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -12738,22 +13608,32 @@ RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp_riff-vp8x-full
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## webp_riff-vp8x-misplaced
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## webp_riff-vp8x-nine-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 ## webp_riff-vp8x-three-bytes
+# filetype: webp
+# error: -
 ## audit-audit-png-empty-regions
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -12767,6 +13647,8 @@ PNG	-	ProfileName
 PNG	-	ICC_Profile
 PNG	-	Title
 ## audit-audit-png-text-time-trailer
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -12785,6 +13667,8 @@ PNG	-	ModifyDate
 PNG	-	ModifyDate
 PNG	-	Comment
 ## audit-audit-png-two-exif-regions
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -12799,12 +13683,16 @@ IFD0	0x010f	Make
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
 ## audit-audit-webp-empty-regions
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-audit-webp-exif-xmp-icc
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -12818,6 +13706,8 @@ IFD1	0x0201	ThumbnailOffset
 IFD1	0x0202	ThumbnailLength
 IFD1	-	ThumbnailImage
 ## audit-png-bad-chunk-type
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -12826,6 +13716,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-bad-crc-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -12835,6 +13727,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## audit-png-bad-crc-ihdr
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -12843,6 +13737,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-bad-crc-texts-1100
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -13951,7 +14847,11 @@ PNG	-	TextualData
 PNG	-	TextualData
 PNG	-	TextualData
 ## audit-png-bad-signature
+# filetype: -
+# error: File format error
 ## audit-png-c2pa
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -13966,6 +14866,8 @@ JUMBF	-	JUMDType
 JUMBF	-	JUMDToggles
 JUMBF	-	JUMDLabel
 ## audit-png-chunk-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -13976,6 +14878,8 @@ PNG	0x000c	Interlace
 Trailer	-	Warning
 Trailer	-	ExifByteOrder
 ## audit-png-crc-vector
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -13984,6 +14888,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-empty-texts-100
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14092,6 +14998,8 @@ PNG	-	TextualData
 PNG	-	TextualData
 PNG	-	TextualData
 ## audit-png-everything-wrong
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14100,6 +15008,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-exif-after-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14108,6 +15018,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-exif-chunk
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14116,6 +15028,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-iccp-and-plte
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14127,7 +15041,11 @@ PNG	-	ProfileName
 PNG	-	ICC_Profile
 PNG	-	Palette
 ## audit-png-iend-only
+# filetype: png
+# error: -
 ## audit-png-iend-with-data
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14136,6 +15054,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-ihdr-len-12
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14143,6 +15063,8 @@ PNG	0x0009	ColorType
 PNG	0x000a	Compression
 PNG	0x000b	Filter
 ## audit-png-ihdr-len-14
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14151,6 +15073,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-ihdr-only
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14159,6 +15083,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-length-7fffffff-past-eof
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14167,6 +15093,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-length-80000000
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14175,6 +15103,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-length-ffffffff
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14183,6 +15113,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-length-past-eof
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14191,6 +15123,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-many-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14200,6 +15134,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## audit-png-meta-after-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14209,6 +15145,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## audit-png-meta-exif-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14219,6 +15157,8 @@ PNG	0x000c	Interlace
 Trailer	-	Warning
 Trailer	-	ExifByteOrder
 ## audit-png-meta-exif-before-idat
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14227,6 +15167,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-meta-exif-empty
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14236,6 +15178,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	eXIf
 ## audit-png-meta-exif-garbage
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14245,6 +15189,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	eXIf
 ## audit-png-meta-exif-prefix
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14253,6 +15199,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-meta-exif-two
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14261,6 +15209,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-meta-exif-with-make
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14270,6 +15220,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 IFD0	0x010f	Make
 ## audit-png-meta-halted-after-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14280,6 +15232,8 @@ PNG	0x000c	Interlace
 PNG	-	Comment
 PNG	-	TextualData
 ## audit-png-meta-iccp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14290,6 +15244,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## audit-png-meta-iccp-empty-name
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14299,6 +15255,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ICC_Profile
 ## audit-png-meta-iccp-name-80
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14309,6 +15267,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## audit-png-meta-iccp-no-method
+# filetype: png
+# error: -
 # stderr: Use of uninitialized value in addition (+) at <exiftool-lib>/Image/ExifTool/PNG.pm line 1294.
 # stderr: substr outside of string at <exiftool-lib>/Image/ExifTool/PNG.pm line 1296.
 PNG	0x0000	ImageWidth
@@ -14321,6 +15281,8 @@ PNG	0x000c	Interlace
 PNG	-	ProfileName
 PNG	-	ICC_Profile
 ## audit-png-meta-itxt-bad-flag
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14330,6 +15292,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Title
 ## audit-png-meta-itxt-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14339,6 +15303,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## audit-png-meta-itxt-flag-2
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14348,6 +15314,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP
 ## audit-png-meta-itxt-lang
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14357,6 +15325,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Title-fr
 ## audit-png-meta-itxt-truncated
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14366,6 +15336,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	InternationalText
 ## audit-png-meta-itxt-xmp-lang
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14375,6 +15347,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMLcomadobexmp
 ## audit-png-meta-long-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14384,6 +15358,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	RawProfileTypeXxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:
 ## audit-png-meta-raw-exif-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14393,6 +15369,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	EXIF_Profile
 ## audit-png-meta-raw-lowercase
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14403,6 +15381,8 @@ PNG	0x000c	Interlace
 PNG	-	Xmlcomadobexmp
 PNG	-	EXIF_Profile
 ## audit-png-meta-raw-unknown-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14412,6 +15392,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	RawProfileTypeFoo
 ## audit-png-meta-raw-xmp-ztxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14421,6 +15403,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP_Profile
 ## audit-png-meta-text-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14430,6 +15414,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## audit-png-meta-text-keyword-80
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14439,6 +15425,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
 ## audit-png-meta-text-no-nul
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14448,6 +15436,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	TextualData
 ## audit-png-meta-text-plain
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14458,6 +15448,8 @@ PNG	0x000c	Interlace
 PNG	-	Author
 PNG	-	Title
 ## audit-png-meta-trailer-chunks
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14473,6 +15465,8 @@ Trailer	-	Warning
 Trailer	-	ICC_Profile
 Trailer	-	ExifByteOrder
 ## audit-png-meta-trailer-garbage
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14481,6 +15475,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-meta-trailer-truncated
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14491,6 +15487,8 @@ PNG	0x000c	Interlace
 Trailer	-	Warning
 Trailer	-	Comment
 ## audit-png-meta-xmp-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14500,6 +15498,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP	-	TagX
 ## audit-png-meta-xmp-itxt-compressed
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14509,6 +15509,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMLcomadobexmp
 ## audit-png-meta-xmp-keyword-case
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14518,6 +15520,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Xmlcomadobexmp
 ## audit-png-meta-xmp-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14527,6 +15531,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 XMP	-	TagX
 ## audit-png-meta-xmp-wrong-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14536,6 +15542,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Comment
 ## audit-png-meta-ztxt-empty-keyword
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14545,6 +15553,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Tag
 ## audit-png-meta-ztxt-no-method
+# filetype: png
+# error: -
 # stderr: Use of uninitialized value in addition (+) at <exiftool-lib>/Image/ExifTool/PNG.pm line 1294.
 # stderr: substr outside of string at <exiftool-lib>/Image/ExifTool/PNG.pm line 1296.
 PNG	0x0000	ImageWidth
@@ -14556,6 +15566,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	CompressedText
 ## audit-png-meta-ztxt-xmp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14565,6 +15577,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP
 ## audit-png-minimal
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14573,6 +15587,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-no-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14581,8 +15597,12 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-no-ihdr
+# filetype: png
+# error: -
 PNG	-	Comment
 ## audit-png-private-chunk-type
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14591,7 +15611,11 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-signature-only
+# filetype: png
+# error: -
 ## audit-png-tail-1-byte
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14600,6 +15624,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-tail-11-bytes
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14608,6 +15634,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-text-chunks
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14619,6 +15647,8 @@ PNG	-	Author
 PNG	-	Title
 XMP	-	TagX
 ## audit-png-trailer-after-iend
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14627,7 +15657,11 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-png-truncated-signature
+# filetype: txt
+# error: -
 ## audit-png-two-ihdr
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -14643,6 +15677,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## audit-webp-anmf-payload
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -14650,7 +15686,11 @@ RIFF	0x0000	BackgroundColor
 RIFF	0x0004	AnimationLoopCount
 RIFF	0x000c	Duration
 ## audit-webp-bad-magic
+# filetype: -
+# error: File format error
 ## audit-webp-c2pa
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -14661,43 +15701,73 @@ JUMBF	-	JUMDType
 JUMBF	-	JUMDToggles
 JUMBF	-	JUMDLabel
 ## audit-webp-chunk-past-end
+# filetype: webp
+# error: -
 ## audit-webp-exif-after-anmf
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x000c	Duration
 ## audit-webp-exif-before-vp8x
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## audit-webp-flags-clear-with-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-webp-flags-set-no-chunks
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-webp-form-avi
+# filetype: avi
+# error: -
 ## audit-webp-header-only
+# filetype: webp
+# error: -
 ## audit-webp-junk-chunks-100
+# filetype: webp
+# error: -
 ## audit-webp-kind-exif-lower
+# filetype: webp
+# error: -
 RIFF	-	Unknown_exif
 ## audit-webp-kind-exif-mixed
+# filetype: webp
+# error: -
 RIFF	-	Unknown_Exif
 ## audit-webp-kind-iccp-lower
+# filetype: webp
+# error: -
 RIFF	-	Unknown_iccp
 ## audit-webp-kind-xmp-dash
+# filetype: webp
+# error: -
 RIFF	-	Unknown_XMP-
 ## audit-webp-kind-xmp-lower
+# filetype: webp
+# error: -
 RIFF	-	Unknown_xmp
 ## audit-webp-kind-xmp-nul
+# filetype: webp
+# error: -
 XMP	-	TagX
 ## audit-webp-meta-all-three
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -14706,12 +15776,16 @@ RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 XMP	-	TagX
 ## audit-webp-meta-anmf-then-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x000c	Duration
 IFD0	0x010f	Make
 ## audit-webp-meta-exif
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -14719,48 +15793,68 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 IFD0	0x010f	Make
 ## audit-webp-meta-exif-empty
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## audit-webp-meta-exif-garbage
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	-	UnknownEXIF
 ## audit-webp-meta-exif-prefix
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 IFD0	0x010f	Make
 ## audit-webp-meta-exif-prefix-only
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	-	UnknownEXIF
 ## audit-webp-meta-exif-seventeen
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## audit-webp-meta-exif-two
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 IFD0	0x010f	Make
 ## audit-webp-meta-flags-all-wrong
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagX
 ## audit-webp-meta-halted-after-exifs
+# filetype: webp
+# error: -
 IFD0	0x010f	Make
 XMP	-	TagX
 ## audit-webp-meta-iccp
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-webp-meta-riff-appended
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -14768,6 +15862,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Artist
 ## audit-webp-meta-riff-depth-three
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -14775,6 +15871,8 @@ RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	-	Artist
 ## audit-webp-meta-riff-nested
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -14782,31 +15880,43 @@ RIFF	-	Artist
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-webp-meta-xmp
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-webp-meta-xmp-nul-id
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagX
 ## audit-webp-meta-xmp-odd
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagX
 ## audit-webp-meta-xmp-two
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 XMP	-	TagA
 XMP	-	TagB
 ## audit-webp-minimal
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-webp-misplaced-vp8x-1100
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -18111,23 +19221,53 @@ RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## audit-webp-no-vp8x-with-exif
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-webp-pad-missing-end
+# filetype: webp
+# error: -
 ## audit-webp-pad-missing-middle
+# filetype: webp
+# error: -
 ## audit-webp-pad-present
+# filetype: webp
+# error: -
 XMP	-	TagX
 ## audit-webp-short-11
+# filetype: -
+# error: File format error
 ## audit-webp-size-exact
+# filetype: webp
+# error: -
 ## audit-webp-size-large
+# filetype: webp
+# error: -
 ## audit-webp-size-odd
+# filetype: webp
+# error: -
 ## audit-webp-size-small
+# filetype: webp
+# error: -
 ## audit-webp-size-trailing
+# filetype: webp
+# error: -
 ## audit-webp-size-zero
+# filetype: webp
+# error: -
 ## audit-webp-tail-1-byte
+# filetype: webp
+# error: -
 ## audit-webp-tail-7-bytes
+# filetype: webp
+# error: -
 ## audit-webp-tail-partial-header
+# filetype: webp
+# error: -
 ## audit-webp-vp8x-first-wins
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
@@ -18137,22 +19277,32 @@ RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-webp-vp8x-full
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 ## audit-webp-vp8x-misplaced
+# filetype: webp
+# error: -
 RIFF	0x0001	ImageWidth
 RIFF	0x0004	AlphaIsUsed
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 RIFF	0x0006	ImageHeight
 ## audit-webp-vp8x-nine-bytes
+# filetype: webp
+# error: -
 RIFF	0x0000	WebP_Flags
 RIFF	0x0004	ImageWidth
 ## audit-webp-vp8x-three-bytes
+# filetype: webp
+# error: -
 ## png-extra-time-len-0
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18162,6 +19312,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-1
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18171,6 +19323,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-2
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18180,6 +19334,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-3
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18189,6 +19345,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-4
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18198,6 +19356,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-5
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18207,6 +19367,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-6
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18216,6 +19378,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-7
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18225,6 +19389,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-8
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18234,6 +19400,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-9
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18243,6 +19411,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-10
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18252,6 +19422,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-11
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18261,6 +19433,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-time-len-12
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18270,6 +19444,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-raw-exif-gps-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18296,6 +19472,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-extra-raw-exif-gps-ztxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18322,6 +19500,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-extra-raw-exif-gps-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18348,6 +19528,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-extra-raw-lower-exif-gps-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18374,6 +19556,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-extra-raw-lower-exif-gps-ztxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18400,6 +19584,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-extra-raw-lower-exif-gps-itxt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18426,6 +19612,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-extra-raw-lower-app1-gps-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18452,6 +19640,8 @@ GPS	0x0002	GPSLatitude
 GPS	0x0003	GPSLongitudeRef
 GPS	0x0004	GPSLongitude
 ## png-extra-raw-allcaps-exif-gps-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18461,6 +19651,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	RAWPROFILETYPEEXIF
 ## png-extra-chunk-gama
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18470,6 +19662,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Gamma
 ## png-extra-chunk-srgb
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18479,6 +19673,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	SRGBRendering
 ## png-extra-chunk-bkgd
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18488,6 +19684,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	BackgroundColor
 ## png-extra-chunk-trns
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18497,6 +19695,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Transparency
 ## png-extra-chunk-sbit
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18506,6 +19706,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	SignificantBits
 ## png-extra-chunk-offs
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18515,6 +19717,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ImageOffset
 ## png-extra-chunk-idot
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18524,6 +19728,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	AppleDataOffsets
 ## png-extra-chunk-pcal
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18533,6 +19739,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	PixelCalibration
 ## png-extra-chunk-hist
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18542,6 +19750,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	PaletteHistogram
 ## png-extra-chunk-splt
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18551,6 +19761,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	SuggestedPalette
 ## png-extra-chunk-dsig
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18560,6 +19772,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	DigitalSignature
 ## png-extra-chunk-cpip
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18569,6 +19783,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	OLEInfo
 ## png-extra-chunk-gifg
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18578,6 +19794,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	GIFGraphicControlExtension
 ## png-extra-chunk-gifx
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18587,6 +19805,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	GIFApplicationExtension
 ## png-extra-chunk-frac
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18596,6 +19816,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	FractalParameters
 ## png-extra-chunk-meta
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18605,6 +19827,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	MeTa
 ## png-extra-chunk-zxif
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18614,6 +19838,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	zxIf
 ## png-extra-chunk-txmp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18622,6 +19848,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-extra-chunk-chrm
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18638,6 +19866,8 @@ PNG	0x0005	GreenY
 PNG	0x0006	BlueX
 PNG	0x0007	BlueY
 ## png-extra-chunk-scal
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18649,6 +19879,8 @@ PNG	0x0000	SubjectUnits
 PNG	0x0001	SubjectPixelWidth
 PNG	0x0002	SubjectPixelHeight
 ## png-extra-chunk-ster
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18658,6 +19890,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	0x0000	StereoMode
 ## png-extra-chunk-vpag
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18669,6 +19903,8 @@ PNG	0x0000	VirtualImageWidth
 PNG	0x0001	VirtualImageHeight
 PNG	0x0002	VirtualPageUnits
 ## png-extra-chunk-actl
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18679,6 +19915,8 @@ PNG	0x000c	Interlace
 PNG	0x0000	AnimationFrames
 PNG	0x0001	AnimationPlays
 ## png-extra-chunk-fctl
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18687,6 +19925,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-extra-chunk-phys
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18698,6 +19938,8 @@ PNG-pHYs	0x0000	PixelsPerUnitX
 PNG-pHYs	0x0004	PixelsPerUnitY
 PNG-pHYs	0x0008	PixelUnits
 ## png-extra-chunk-cicp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18710,6 +19952,8 @@ PNG-cICP	0x0001	TransferCharacteristics
 PNG-cICP	0x0002	MatrixCoefficients
 PNG-cICP	0x0003	VideoFullRangeFlag
 ## png-extra-chunk-mdcv
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18718,6 +19962,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-extra-chunk-clli
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18726,6 +19972,8 @@ PNG	0x000a	Compression
 PNG	0x000b	Filter
 PNG	0x000c	Interlace
 ## png-extra-chunk-time
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18735,6 +19983,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ModifyDate
 ## png-extra-chunk-plte
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18744,6 +19994,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Palette
 ## png-extra-cancel-after-iend-text-plus-badtext
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18755,6 +20007,8 @@ PNG	-	TextualData
 Trailer	-	Warning
 Trailer	-	Comment
 ## png-extra-cancel-gama-plus-after-iend-text
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18766,6 +20020,8 @@ PNG	-	Gamma
 Trailer	-	Warning
 Trailer	-	Comment
 ## png-extra-kw-xmp-plus-badtext
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18776,6 +20032,8 @@ PNG	0x000c	Interlace
 PNG	-	XMP
 PNG	-	TextualData
 ## png-extra-kw-xmp
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18785,6 +20043,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	XMP
 ## png-extra-kw-palette
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18794,6 +20054,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Palette
 ## png-extra-kw-profilename
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18803,6 +20065,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ProfileName
 ## png-extra-kw-icc-profile
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18812,6 +20076,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	ICC_Profile
 ## png-extra-kw-my-profile
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18821,6 +20087,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	My_Profile
 ## png-extra-kw-exif-profile
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18830,6 +20098,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	EXIF_Profile
 ## png-extra-kw-rawprofiletypex
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18839,6 +20109,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	RawProfileTypeX
 ## png-extra-kw-raw-mixed-case
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18848,6 +20120,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	RawProfileTypeExif
 ## png-extra-kw-gamma
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth
@@ -18857,6 +20131,8 @@ PNG	0x000b	Filter
 PNG	0x000c	Interlace
 PNG	-	Gamma
 ## png-extra-kw-exif-like
+# filetype: png
+# error: -
 PNG	0x0000	ImageWidth
 PNG	0x0004	ImageHeight
 PNG	0x0008	BitDepth

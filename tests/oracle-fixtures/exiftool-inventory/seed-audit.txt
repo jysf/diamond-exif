@@ -2,9 +2,15 @@
 # exiftool-version: 13.55
 # corpus: seed-audit
 ## audit-bigtiff-magic
+# filetype: btf
+# error: -
 ## audit-copyright-only-le
+# filetype: tif
+# error: -
 IFD0	0x8298	Copyright
 ## audit-dng-identity-be
+# filetype: dng
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0111	StripOffsets
 IFD0	0x0112	Orientation
@@ -22,6 +28,8 @@ SubIFD	0x0145	TileByteCounts
 SubIFD	0xc614	UniqueCameraModel
 SubIFD	0xc634	DNGPrivateData
 ## audit-dng-identity-le
+# filetype: dng
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0111	StripOffsets
 IFD0	0x0112	Orientation
@@ -39,7 +47,11 @@ SubIFD	0x0145	TileByteCounts
 SubIFD	0xc614	UniqueCameraModel
 SubIFD	0xc634	DNGPrivateData
 ## audit-empty-marker
+# filetype: -
+# error: File is empty
 ## audit-exif-gps-and-thumbnail
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
@@ -48,6 +60,8 @@ IFD1	0x0201	ThumbnailOffset
 IFD1	0x0202	ThumbnailLength
 IFD1	-	ThumbnailImage
 ## audit-full-house-jpeg
+# filetype: jpg
+# error: -
 IFD0	0x010e	ImageDescription
 IFD0	0x010f	Make
 IFD0	0x0131	Software
@@ -63,6 +77,8 @@ IFD1	0x0202	ThumbnailLength
 XMP	-	TagX
 IPTC	0x0005	ObjectName
 ## audit-full-house-tiff
+# filetype: tif
+# error: -
 IFD0	0x010e	ImageDescription
 IFD0	0x010f	Make
 IFD0	0x0131	Software
@@ -76,11 +92,17 @@ GPS	0x0001	GPSLatitudeRef
 IFD1	0x0201	ThumbnailOffset
 IFD1	0x0202	ThumbnailLength
 ## audit-ifd1-strips
+# filetype: tif
+# error: -
 IFD0	0x010f	Make
 IFD1	0x0111	StripOffsets
 IFD1	0x0117	StripByteCounts
 ## audit-many-overlapping-ifds
+# filetype: tif
+# error: -
 ## audit-page-identity-le
+# filetype: tif
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0111	StripOffsets
 IFD0	0x0112	Orientation
@@ -95,7 +117,11 @@ GPS	0x0001	GPSLatitudeRef
 GPS	0x0002	GPSLatitude
 GPS	0x001c	GPSAreaInformation
 ## audit-png-magic
+# filetype: png
+# error: -
 ## audit-two-blocks-same-tag
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 IFD0	0x010f	Make
 ExifIFD	0x9003	DateTimeOriginal
@@ -103,12 +129,26 @@ ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
 GPS	0x0001	GPSLatitudeRef
 ## jpeg-app-after-scan
+# filetype: jpg
+# error: -
 ## jpeg-app1-len-0
+# filetype: jpg
+# error: -
 ## jpeg-app1-len-1
+# filetype: jpg
+# error: -
 ## jpeg-app1-len-2
+# filetype: jpg
+# error: -
 ## jpeg-app1-len-ffff
+# filetype: jpg
+# error: -
 ## jpeg-app1-past-eof
+# filetype: jpg
+# error: -
 ## jpeg-c2pa
+# filetype: jpg
+# error: -
 JUMBF	-	JUMDType
 JUMBF	-	JUMDToggles
 JUMBF	-	JUMDLabel
@@ -116,6 +156,8 @@ JUMBF	-	JUMDType
 JUMBF	-	JUMDToggles
 JUMBF	-	JUMDLabel
 ## jpeg-c2pa-split
+# filetype: jpg
+# error: -
 JUMBF	-	JUMDType
 JUMBF	-	JUMDToggles
 JUMBF	-	JUMDLabel
@@ -123,33 +165,67 @@ JUMBF	-	JUMDType
 JUMBF	-	JUMDToggles
 JUMBF	-	JUMDLabel
 ## jpeg-exif-after-scan
+# filetype: jpg
+# error: -
 ## jpeg-exif-and-xmp
+# filetype: jpg
+# error: -
 ## jpeg-exif-bad-tiff
+# filetype: jpg
+# error: -
 ## jpeg-exif-five-byte-payload
+# filetype: jpg
+# error: -
 ## jpeg-exif-in-jpeg
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
 ## jpeg-exif-sixth-byte-nonzero
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
 ## jpeg-extended-xmp-pair
+# filetype: jpg
+# error: -
 ## jpeg-extended-xmp-short
+# filetype: jpg
+# error: -
 ## jpeg-ff00-stray
+# filetype: jpg
+# error: -
 ## jpeg-fill-bytes
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## jpeg-icc-chunks-mismatch
+# filetype: jpg
+# error: -
 ## jpeg-icc-chunks-ok
+# filetype: jpg
+# error: -
 ## jpeg-icc-iptc-jumbf
+# filetype: jpg
+# error: -
 ## jpeg-icc-seq-zero
+# filetype: jpg
+# error: -
 ## jpeg-iptc-8bim
+# filetype: jpg
+# error: -
 Photoshop	0x0408	GridGuidesInfo
 ## jpeg-iptc-truncated-resource
+# filetype: jpg
+# error: -
 ## jpeg-jfif-after-exif-version-2
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
@@ -161,12 +237,16 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jpeg-jfif-header-cut-short
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 JFIF	0x0007	ThumbnailWidth
 ## jpeg-jfif-thumbnail
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -175,6 +255,8 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jpeg-jfif-thumbnail-declared-no-data
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -182,6 +264,8 @@ JFIF	0x0005	YResolution
 JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 ## jpeg-jfif-thumbnail-extra-bytes
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -190,6 +274,8 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jpeg-jfif-thumbnail-short
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -198,6 +284,8 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jpeg-jfif-two-segments
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -210,26 +298,44 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jpeg-jfif-zero-size-with-text
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## jpeg-jumbf-header
+# filetype: jpg
+# error: -
 ## jpeg-jumbf-short
+# filetype: jpg
+# error: -
 ## jpeg-many-ff00
+# filetype: jpg
+# error: -
 ## jpeg-many-segments
+# filetype: jpg
+# error: -
 ## jpeg-minimal
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## jpeg-no-sos
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## jpeg-progressive-two-scans
+# filetype: jpg
+# error: -
 ## jpeg-seventeen-exif
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 IFD0	0x010f	Make
 IFD0	0x010f	Make
@@ -282,11 +388,23 @@ GPS	0x0001	GPSLatitudeRef
 GPS	0x0001	GPSLatitudeRef
 GPS	0x0001	GPSLatitudeRef
 ## jpeg-signatures-under-wrong-marker
+# filetype: jpg
+# error: -
 ## jpeg-soi-only
+# filetype: -
+# error: File format error
 ## jpeg-sos-no-eoi
+# filetype: jpg
+# error: -
 ## jpeg-stray-bytes
+# filetype: jpg
+# error: -
 ## jpeg-trailer-after-eoi
+# filetype: jpg
+# error: -
 ## jpeg-two-exif
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0100	ImageWidth
 IFD0	0x0101	ImageHeight
@@ -298,8 +416,14 @@ IFD0	0x9204	ExposureCompensation
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
 ## jpeg-xmp-and-extended-xmp
+# filetype: jpg
+# error: -
 ## tiff-ascii-count-past-eof
+# filetype: tif
+# error: -
 ## tiff-ascii-shapes
+# filetype: tif
+# error: -
 IFD0	0x010e	ImageDescription
 IFD0	0x010f	Make
 IFD0	0x0110	Model
@@ -310,20 +434,32 @@ IFD0	0x8298	Copyright
 IFD0	0x9003	DateTimeOriginal
 IFD0	0x0112	Orientation
 ## tiff-chain
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD1	0x0100	ImageWidth
 IFD2	0x0100	ImageWidth
 ## tiff-chain-be
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD1	0x0100	ImageWidth
 IFD2	0x0100	ImageWidth
 ## tiff-corrupt-subifd
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## tiff-count-overflow
+# filetype: tif
+# error: -
 IFD0	0x02c0	Exif_0x02c0
 ## tiff-count-overflow-be
+# filetype: tif
+# error: -
 IFD0	0x02c0	Exif_0x02c0
 ## tiff-deep-nesting
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
@@ -337,6 +473,8 @@ SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 ## tiff-depth-limit-exact
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
@@ -347,52 +485,92 @@ SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 ## tiff-entry-budget-exact
+# filetype: tif
+# error: -
 ## tiff-entry-budget-over
+# filetype: tif
+# error: -
 ## tiff-entry-count-past-eof
+# filetype: tif
+# error: -
 ## tiff-exif-gps-interop
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
 InteropIFD	0x0100	ImageWidth
 GPS	0x0100	GPS_0x0100
 ## tiff-exif-ifd-next-word-missing
+# filetype: tif
+# error: -
 IFD0	0x010f	Make
 ExifIFD	0x9000	ExifVersion
 ExifIFD	0xa002	ExifImageWidth
 ## tiff-exif-points-at-ifd0
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
 ## tiff-gps-past-eof-exif-ok
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
 ## tiff-ifd0-offset-zero
+# filetype: -
+# error: File format error
 ## tiff-leaf-next-word
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ExifIFD	0x0100	ImageWidth
 ## tiff-malformed-subifds-tag
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD1	0x0100	ImageWidth
 ## tiff-next-past-eof
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## tiff-next-word-missing
+# filetype: tif
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x0112	Orientation
 ## tiff-next-word-three-bytes
+# filetype: tif
+# error: -
 ## tiff-next-word-two-bytes
+# filetype: tif
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0110	Model
 IFD0	0x0112	Orientation
 ## tiff-overlapping-subifds
+# filetype: tif
+# error: -
 ## tiff-payload-past-eof
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## tiff-payload-past-eof-be
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## tiff-pointer-bad-count
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## tiff-self-cycle
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD1	0x0100	ImageWidth
 ## tiff-signed-and-float
+# filetype: tif
+# error: -
 IFD0	0x0001	InteropIndex
 IFD0	0x0002	InteropVersion
 IFD0	0x0003	Exif_0x0003
@@ -404,19 +582,29 @@ IFD0	0x0008	Exif_0x0008
 IFD0	0x0009	Exif_0x0009
 IFD0	0x000a	Exif_0x000a
 ## tiff-subifd
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD1	0x0100	ImageWidth
 ## tiff-subifd-be
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 SubIFD	0x0100	ImageWidth
 SubIFD1	0x0100	ImageWidth
 ## tiff-subifds-count-over-cap
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 ## tiff-truncated-header
+# filetype: -
+# error: File format error
 ## tiff-two-hop-cycle
 # outcome: not run: exiftool 13.55 does not return on this input (unbounded memory growth, about 9 GB in 5 s); see exiftool-two-hop-cycle-does-not-return
 ## tiff-valid-be
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD0	0x0101	ImageHeight
 IFD0	0x0102	BitsPerSample
@@ -425,6 +613,8 @@ IFD0	0x0112	Orientation
 IFD0	0x011a	XResolution
 IFD0	0x9204	ExposureCompensation
 ## tiff-valid-le
+# filetype: tif
+# error: -
 IFD0	0x0100	ImageWidth
 IFD0	0x0101	ImageHeight
 IFD0	0x0102	BitsPerSample

@@ -3242,6 +3242,22 @@ fn red_replay_section_without_a_filetype() {
     assert!(err.contains("no `# filetype:` line"), "{err}");
 }
 
+/// The same check on the other line: a run section with no `# error:` line.
+/// Its filetype is right, so only the missing-line check can fail it.
+#[test]
+fn red_replay_section_without_an_error() {
+    let name = first_run_section("seed-audit", "tif");
+    let text = edit_section(
+        &inventory_corpus::record_text(&root(), "seed-audit"),
+        &name,
+        |s| s.retain(|l| !l.starts_with("# error: ")),
+    );
+    let err = load_text("seed-audit", &text).expect_err("a missing error line must fail");
+    assert!(err.contains("inventory_read:"), "{err}");
+    assert!(err.contains(&name), "{err}");
+    assert!(err.contains("no `# error:` line"), "{err}");
+}
+
 #[test]
 fn red_replay_duplicate_error() {
     let name = first_run_section("seed-jpeg_segments", "jpg");

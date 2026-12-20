@@ -2,39 +2,85 @@
 # exiftool-version: 13.55
 # corpus: seed-jpeg_segments
 ## app-after-scan
+# filetype: jpg
+# error: -
 ## app1-len-0
+# filetype: jpg
+# error: -
 ## app1-len-1
+# filetype: jpg
+# error: -
 ## app1-len-2
+# filetype: jpg
+# error: -
 ## app1-len-ffff
+# filetype: jpg
+# error: -
 ## app1-past-eof
+# filetype: jpg
+# error: -
 ## exif-after-scan
+# filetype: jpg
+# error: -
 ## exif-and-xmp
+# filetype: jpg
+# error: -
 ## exif-bad-tiff
+# filetype: jpg
+# error: -
 ## exif-five-byte-payload
+# filetype: jpg
+# error: -
 ## exif-in-jpeg
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
 ## exif-sixth-byte-nonzero
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
 ## extended-xmp-pair
+# filetype: jpg
+# error: -
 ## extended-xmp-short
+# filetype: jpg
+# error: -
 ## ff00-stray
+# filetype: jpg
+# error: -
 ## fill-bytes
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## icc-chunks-mismatch
+# filetype: jpg
+# error: -
 ## icc-chunks-ok
+# filetype: jpg
+# error: -
 ## icc-iptc-jumbf
+# filetype: jpg
+# error: -
 ## icc-seq-zero
+# filetype: jpg
+# error: -
 ## iptc-8bim
+# filetype: jpg
+# error: -
 Photoshop	0x0408	GridGuidesInfo
 ## iptc-truncated-resource
+# filetype: jpg
+# error: -
 ## jfif-after-exif-version-2
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
@@ -46,12 +92,16 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jfif-header-cut-short
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 JFIF	0x0007	ThumbnailWidth
 ## jfif-thumbnail
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -60,6 +110,8 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jfif-thumbnail-declared-no-data
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -67,6 +119,8 @@ JFIF	0x0005	YResolution
 JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 ## jfif-thumbnail-extra-bytes
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -75,6 +129,8 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jfif-thumbnail-short
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -83,6 +139,8 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jfif-two-segments
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
@@ -95,26 +153,44 @@ JFIF	0x0007	ThumbnailWidth
 JFIF	0x0008	ThumbnailHeight
 JFIF	0x0009	ThumbnailTIFF
 ## jfif-zero-size-with-text
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## jumbf-header
+# filetype: jpg
+# error: -
 ## jumbf-short
+# filetype: jpg
+# error: -
 ## many-ff00
+# filetype: jpg
+# error: -
 ## many-segments
+# filetype: jpg
+# error: -
 ## minimal
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## no-sos
+# filetype: jpg
+# error: -
 JFIF	0x0000	JFIFVersion
 JFIF	0x0002	ResolutionUnit
 JFIF	0x0003	XResolution
 JFIF	0x0005	YResolution
 ## progressive-two-scans
+# filetype: jpg
+# error: -
 ## seventeen-exif
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 IFD0	0x010f	Make
 IFD0	0x010f	Make
@@ -167,11 +243,23 @@ GPS	0x0001	GPSLatitudeRef
 GPS	0x0001	GPSLatitudeRef
 GPS	0x0001	GPSLatitudeRef
 ## signatures-under-wrong-marker
+# filetype: jpg
+# error: -
 ## soi-only
+# filetype: -
+# error: File format error
 ## sos-no-eoi
+# filetype: jpg
+# error: -
 ## stray-bytes
+# filetype: jpg
+# error: -
 ## trailer-after-eoi
+# filetype: jpg
+# error: -
 ## two-exif
+# filetype: jpg
+# error: -
 IFD0	0x010f	Make
 IFD0	0x0100	ImageWidth
 IFD0	0x0101	ImageHeight
@@ -183,3 +271,5 @@ IFD0	0x9204	ExposureCompensation
 ExifIFD	0x9003	DateTimeOriginal
 GPS	0x0001	GPSLatitudeRef
 ## xmp-and-extended-xmp
+# filetype: jpg
+# error: -
