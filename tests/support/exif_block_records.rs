@@ -448,11 +448,27 @@ pub fn parse_record(text: &str) -> Result<Record, String> {
 /// reports as a `File format error` and prints no type for. Their placed files
 /// read as `tif`. `exif_block_read_fails_is_exactly_the_failed_readings` requires
 /// this to be exactly the readings that are not read-succeeded.
-pub type ReadFail = (&'static str, &'static str, &'static str, &'static str);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadFail {
+    pub shape: &'static str,
+    pub section: &'static str,
+    pub filetype: &'static str,
+    pub error: &'static str,
+}
 
 pub const EXIF_BLOCK_READ_FAILS: [ReadFail; 2] = [
-    ("no-ifd0/le", "source", "-", "File format error"),
-    ("no-ifd0/be", "source", "-", "File format error"),
+    ReadFail {
+        shape: "no-ifd0/le",
+        section: "source",
+        filetype: "-",
+        error: "File format error",
+    },
+    ReadFail {
+        shape: "no-ifd0/be",
+        section: "source",
+        filetype: "-",
+        error: "File format error",
+    },
 ];
 
 /// The `FileTypeExtension` ExifTool must give a reading: `dng` for the source
@@ -540,13 +556,16 @@ pub fn check_reading(
     if why.is_empty() {
         return Ok(());
     }
-    match exempt.iter().find(|r| r.0 == shape && r.1 == section) {
-        Some(row) if row.2 == ft && row.3 == err => Ok(()),
+    match exempt
+        .iter()
+        .find(|r| r.shape == shape && r.section == section)
+    {
+        Some(row) if row.filetype == ft && row.error == err => Ok(()),
         Some(row) => Err(format!(
             "{who}: {}; its EXIF_BLOCK_READ_FAILS row says filetype {:?}, error {:?}",
             why.join("; "),
-            row.2,
-            row.3
+            row.filetype,
+            row.error
         )),
         None => Err(format!("{who}: not read-succeeded: {}", why.join("; "))),
     }

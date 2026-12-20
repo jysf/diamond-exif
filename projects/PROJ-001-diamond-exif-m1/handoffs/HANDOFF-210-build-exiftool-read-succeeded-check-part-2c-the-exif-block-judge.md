@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-20
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-074
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: spec/exiftool-absence-judges-2c
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-20               # YYYY-MM-DD
+  notes: "tokens_total is null: the orchestrator records it from the agent result"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -173,38 +173,66 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-2c`, no PR
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes
+- **Commits:** `fb7ab639` red (check stubbed Ok; 10 of the new tests fail), `59e2799e` green (evidence run, check, 610 re-recorded records), then a fix commit (`ReadFail` as a struct, see Deviations) with CHANGELOG and this handback.
+- **Red output:** `exif_block_read_fails_is_exactly_the_failed_readings`, `red_exempt_row_must_match`, the six `red_replay_*` (each "the edited record still passes") and the two `red_live_*` ("the live read passed a file that is not a TIFF") all failed; 15 others passed.
+
+**Evidence per AC**
+- AC1: re-record diff `6096 0`; non-evidence added lines: none (empty output); no other directory changed; `exif_block_records_replay` round-trips all 610.
+- AC2: the failed set is exactly the two `no-ifd0/{le,be}` sources (`-`, `File format error`); 3048 run sections counted. Temporary edits: an extra row, a missing row, a changed field and a moved section each fail the test.
+- AC3/AC4: the six replay red tests and `red_exempt_row_must_match` pass and are shown red below.
+- AC5: both live red tests pass with ExifTool (`txt`; `File format error`), with a control of two real files passing. Under `DIAMOND_EXIF_REQUIRE_ORACLE=1` they run; without ExifTool they use `live_gate`.
+- AC7: no judge result, omission, pin or coverage count moved (`exif_block_records_replay` and the whole suite pass unchanged).
+- AC8: see Gates.
+
+**Red-proof table** (one check disabled at a time in `exif_block_records.rs`; all other tests green)
+
+| Disabled | Tests that failed | Where |
+|---|---|---|
+| type compare (`if false && ft != expected`) | `red_replay_placed_read_as_txt`, `red_replay_dng_source_read_as_tif`, `red_replay_dng_placed_read_as_dng`, `red_live_plain_text_tif` | "edited record still passes" (live: no `txt` in message) |
+| error check (`if false && err != "-"`) | `red_replay_placed_with_an_error`, `red_live_random_bytes_tif` | "still passes"; live: no `File format error` in message (the type check still refuses it) |
+| missing line (`if false && lines.is_empty()`) | `red_replay_section_without_a_filetype` | `what` assertion: the message is the type mismatch, not "has no `# filetype:` line" |
+| duplicate (`if false && lines.len() > 1`) | `red_replay_duplicate_evidence` | "still passes" |
+| exemption match (`if true \|\| (...)`) | `red_exempt_row_must_match` | "still passes" |
+| per-section rule (`if false && (...)`) | `red_replay_dng_source_read_as_tif`, `red_replay_dng_placed_read_as_dng` (their control run) and the AC2 test | control fails: the dng sources no longer read as expected |
+
+**Call sites in `exif_block_oracle.rs` (AC6)**
+- `check_record`: `:110` replay (checked, includes the evidence), `:228` and `:231` in `must_fail` (control and edited record).
+- `parse_record`: `:115` round trip after a passing check; `:227` `must_fail` edit then check; `:292` reads a committed record to pick an edit target (then `must_fail` checks it); `:431` parses a fresh record and runs `check_read_evidence`; `:765` the AC2 sweep.
+- `record_all`: `:426` `exif_block_records_reproduce_live`: records come from `record_shape`, which runs the evidence run, are compared byte for byte, and each is checked with `check_read_evidence`.
+- `read_live`: `:616` (`judge_is_red_on_shape`) and `:1273` (the shared-fault test), both through `read_live_checked`, which runs the evidence run and `check_reading` (no exemptions) before the listing.
+- `read_live_checked`: `:907`, `:912` (the live red tests).
+- `record_shape`: only called by `record_all`. `tests/exif_block.rs` and `examples/oracle_record.rs` use the records module without loading records for judging (`oracle_record` calls `record_all`).
+
+**Timing:** `exif_block_records_reproduce_live` 4.24 s before, 9.16 s after. `just oracle-record` 3m35s.
+
+**Gates:** `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: 2410 passed, 0 SKIP lines, 1 failure (`exif_block_judge_is_the_only_copy`, my `ReadFail` tuple alias matched its forbidden 4-tuple needle); fixed by making `ReadFail` a struct; `--test exif_block` (35) and `--test exif_block_oracle` (56) re-run green. Only those two targets were re-run after the fix, not the full suite. `just lint`, `cargo +stable clippy --all-targets -- -D warnings`, `cargo fmt --check` and `just validate` pass.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records it from the agent result
+- **Estimated USD:** null
+- **Duration (minutes):** about 60
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `ReadFail` is a struct, not a tuple alias: `exif_block_judge_is_the_only_copy` forbids a `(&'static str, x4)` type in the records file.
+  - The live check lives in `read_live_checked` (returns `Err`), with `read_live` unwrapping it, so the red live tests can assert the message.
+  - The STAGE-021 backlog line was not edited (the live-only tests go on part 3's line at ship).
+- **Follow-up work identified:** none beyond 2d and part 3.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. The `exif_block_judge_is_the_only_copy` guard against 4-tuples was not mentioned.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That guard test's forbidden shapes.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run `--test exif_block` right after the first compile, not only at the full suite.

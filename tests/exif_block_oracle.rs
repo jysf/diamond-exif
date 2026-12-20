@@ -785,7 +785,14 @@ fn exif_block_read_fails_is_exactly_the_failed_readings() {
     assert!(problems.is_empty(), "{problems:#?}");
     let want: BTreeSet<(String, String, String, String)> = EXIF_BLOCK_READ_FAILS
         .iter()
-        .map(|(a, b, c, d)| (a.to_string(), b.to_string(), c.to_string(), d.to_string()))
+        .map(|r| {
+            (
+                r.shape.to_string(),
+                r.section.to_string(),
+                r.filetype.to_string(),
+                r.error.to_string(),
+            )
+        })
         .collect();
     assert_eq!(
         failed, want,
