@@ -90,6 +90,16 @@ pub fn parse_listing(stdout: &str) -> BTreeMap<String, BTreeSet<String>> {
     out
 }
 
+/// SPEC-079: the read-succeeded check on the text of a batch listing (STUB:
+/// the red commit, always `Ok(0)`).
+pub fn check_batch_read(
+    _label: &str,
+    _stdout: &str,
+    _expected: &dyn Fn(&str) -> String,
+) -> Result<usize, String> {
+    Ok(0)
+}
+
 /// The tags a file prints that the bare file does not, less the structure ones
 /// (`Unknown_*` dumps, the `File`, `System` and `ExifTool` groups).
 pub fn new_tags(listing: &BTreeSet<String>, bare: &BTreeSet<String>) -> Vec<String> {
