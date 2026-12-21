@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-21
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-079
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/exiftool-absence-judges-3d
+  pr: 126
+  completed_at: 2026-12-21         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are null: the orchestrator records both from the task notification."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -134,43 +134,81 @@ The architect fixed it in `b7535e9d`: `try_read_pass` returns
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
-
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-3d`, jysf/diamond-exif#126
+- **Completed at:** 2026-12-21
+- **All acceptance criteria met?** yes. The round 1 punch item is closed,
+  and AC1–AC5 (held in round 1) are untouched: the only code change since
+  `a73576cd` is the one line in `try_read_pass`.
+- **For `verify`:** ✅ APPROVED at `f646d80b`
+
+#### Verdict: ✅ APPROVED
+
+#### Evidence per check
+
+**1. The punch item is closed.**
+- `tests/exif_block_sweep_live.rs:278`: `try_read_pass` returns
+  `Ok((read_listing(&out.stdout), checked))`. The check keeps its own
+  `decode_lossless` text (`:274-275`), as the round 1 fix allowed.
+- `read_listing` (`:245`) is called by the reader pass again, so its doc
+  ("The reader pass's listing of ExifTool's raw stdout, decoded without
+  loss") is accurate again.
+- Shown red, in the scratch worktree `/private/tmp/claude-501/verify079b`
+  at `f646d80b`: replacing `listing(&decode_lossless(stdout))` with
+  `listing(&String::from_utf8_lossy(stdout))` in `read_listing` fails
+  `read_listing_keeps_a_non_utf8_byte` (`:551`, `assert_ne!` failed; both
+  sides `ab\u{FFFD}cd`). Reverted; worktree removed.
+- The reader pass still passes and its printed lines are unchanged: in the
+  scratch worktree, `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --test
+  exif_block_sweep_live -- --nocapture --test-threads=1` at `f646d80b`
+  and at `a73576cd` both give 28 passed, 0 failed, 1 ignored (the
+  `env_limit_child` helper, run by its own parent test), and the printed
+  output, less cargo and libtest lines, diffs identical
+  (`reader pass: 2 sources whose listing changes`;
+  `sweep: 1178 sources; ExifTool offset-carrying 24; 4 further omissions, ...`).
+
+**2. Nothing else changed in code since `a73576cd`.**
+- `git diff --name-only a73576cd..HEAD`: `tests/exif_block_sweep_live.rs`
+  (+3/-1, the fix and its comment) plus four project docs (HANDOFF-224,
+  HANDOFF-225, the SPEC-079 spec and timeline). No `src/`, no
+  `CHANGELOG.md`, no other test file.
+
+**3. Gates on HEAD (`f646d80b`).**
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` (1.90.0, in the
+  background): exit 0; 63 test binaries, 2,471 passed, 0 failed,
+  35 ignored; 0 `SKIP` lines in the log.
+- `just lint`: green (fmt, fuzz/shared rustfmt, clippy `-D warnings`).
+- `cargo +stable clippy --all-targets -- -D warnings`: green.
+- `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check`: green.
+- `just validate`: 80 artifacts valid, 358 parse.
+- Working tree clean afterwards (`fuzz/Cargo.lock` untouched).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it from the task notification)
+- **Estimated USD:** null
+- **Duration (minutes):** null (recorded by the orchestrator)
+- **Source of the number:** harness report, read by the orchestrator
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Optional, not a punch item: `try_read_pass` now decodes stdout twice
+    (once for the check, once in `read_listing`). Harmless at this size; a
+    later spec could have `read_listing` take the decoded text, if the
+    guard test is moved with it.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing; the checks were concrete and each had a command.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material; running the base and head sweeps in the scratch
+   worktree while the full suite ran kept the two builds from contending.
