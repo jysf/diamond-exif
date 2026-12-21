@@ -44,6 +44,8 @@ mod oracle_png;
 mod oracle_tiff;
 #[path = "support/oracle_webp.rs"]
 mod oracle_webp;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 #[path = "support/webp_carriers.rs"]
@@ -54,7 +56,6 @@ mod webp_shapes;
 use exif_core::policy::StripPolicy;
 use exif_core::strip;
 use i3_shapes::{carrier_shapes, rich_tiff, with, zlib_wrapped};
-use std::path::Path;
 use std::time::Duration;
 
 const REQUIRE_VAR: &str = "DIAMOND_EXIF_REQUIRE_ORACLE";
@@ -113,18 +114,22 @@ fn parse(stdout: &str) -> Vec<Tag> {
         .collect()
 }
 
-fn listing(bytes: &[u8], label: &str) -> Vec<Tag> {
+/// One reading: write the file, run ExifTool, require that it read the file as
+/// its own type with no error (SPEC-078, `read_check::check_listing_read`), then
+/// parse. Every reading in this file goes through here.
+fn try_listing(bytes: &[u8], label: &str) -> Result<Vec<Tag>, String> {
     let path = tools::temp_file_with_ext(label, "png", bytes).expect("temp file");
-    let out = run(&path);
+    let args: Vec<String> = ARGS.iter().map(|s| (*s).to_string()).collect();
+    let out = tools::run_tool_with_limit("exiftool", &args, &path, Duration::from_secs(8))
+        .unwrap_or_else(|e| panic!("exiftool on {}: {e:?}", path.display()));
     let _ = std::fs::remove_file(&path);
-    out
+    let text = tools::decode_lossless(&out.stdout);
+    read_check::check_listing_read(label, &text, oracle::Family::Png)?;
+    Ok(parse(&text))
 }
 
-fn run(path: &Path) -> Vec<Tag> {
-    let args: Vec<String> = ARGS.iter().map(|s| (*s).to_string()).collect();
-    let out = tools::run_tool_with_limit("exiftool", &args, path, Duration::from_secs(8))
-        .unwrap_or_else(|e| panic!("exiftool on {}: {e:?}", path.display()));
-    parse(&tools::decode_lossless(&out.stdout))
+fn listing(bytes: &[u8], label: &str) -> Vec<Tag> {
+    try_listing(bytes, label).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The shared judge's table (`support/i3_judge.rs`, typed from DEC-008 and
@@ -357,4 +362,112 @@ fn the_check_goes_red_on_an_unstripped_file() {
     let (name, bytes) = &grid[0];
     let before = listing(bytes, name);
     assert!(!violations(0, true, &before).is_empty(), "{name}");
+}
+
+// ── SPEC-078: the read-succeeded check on every reading ────────────────────
+/// A listing the way ExifTool prints it (`-a -u -G1 -H -s`).
+fn lines(ty: Option<&str>, errors: &[&str], warnings: &[&str]) -> String {
+    let mut s = String::from("[ExifTool]           - ExifToolVersion                 : 13.55\n");
+    for e in errors {
+        s.push_str(&format!(
+            "[ExifTool]           - Error                           : {e}\n"
+        ));
+    }
+    for w in warnings {
+        s.push_str(&format!(
+            "[ExifTool]           - Warning                         : {w}\n"
+        ));
+    }
+    if let Some(t) = ty {
+        s.push_str(&format!(
+            "[File]               - FileTypeExtension               : {t}\n"
+        ));
+    }
+    s.push_str("[PNG]       0x0000 Comment                          : Error : not a line\n");
+    s
+}
+
+fn png_check(listing: &str) -> Result<(), String> {
+    read_check::check_listing_read("unit", listing, oracle::Family::Png)
+}
+
+#[test]
+fn listing_rule_a_png_type_and_no_error_passes_as_png_and_fails_as_webp() {
+    let l = lines(Some("png"), &[], &[]);
+    assert_eq!(png_check(&l), Ok(()));
+    let e = read_check::check_listing_read("unit", &l, oracle::Family::Webp).unwrap_err();
+    assert!(
+        e.starts_with("check_read: unit:") && e.contains("png"),
+        "{e}"
+    );
+}
+
+#[test]
+fn listing_rule_no_type_line_fails() {
+    let e = png_check(&lines(None, &[], &[])).unwrap_err();
+    assert!(e.starts_with("check_read: unit:"), "{e}");
+    assert!(e.contains("no `[File] FileTypeExtension`"), "{e}");
+}
+
+#[test]
+fn listing_rule_two_type_lines_fail() {
+    let mut l = lines(Some("png"), &[], &[]);
+    l.push_str("[File]               - FileTypeExtension               : png\n");
+    let e = png_check(&l).unwrap_err();
+    assert!(e.starts_with("check_read: unit:"), "{e}");
+    assert!(e.contains("2 `[File] FileTypeExtension`"), "{e}");
+}
+
+#[test]
+fn listing_rule_a_right_type_with_an_error_line_fails() {
+    let e = png_check(&lines(Some("png"), &["File format error"], &[])).unwrap_err();
+    assert!(e.starts_with("check_read: unit:"), "{e}");
+    assert!(e.contains("File format error"), "{e}");
+}
+
+#[test]
+fn listing_rule_two_error_lines_fail() {
+    let e = png_check(&lines(Some("png"), &["a", "b"], &[])).unwrap_err();
+    assert!(e.starts_with("check_read: unit:"), "{e}");
+    assert!(e.contains("2 `[ExifTool] Error`"), "{e}");
+}
+
+#[test]
+fn listing_rule_a_warning_line_alone_does_not_fail() {
+    assert_eq!(png_check(&lines(Some("png"), &[], &["damaged"])), Ok(()));
+}
+
+/// Plain text named `.png` reads as `txt`, with no `Error` line.
+#[test]
+fn red_listing_plain_text_named_png() {
+    if !live_gate("red_listing_plain_text_named_png") {
+        return;
+    }
+    let e = try_listing(b"just some text, not a PNG\n", "red-text").unwrap_err();
+    assert!(e.starts_with("check_read: red-text:"), "{e}");
+    assert!(e.contains("txt"), "{e}");
+}
+
+/// A PNG with a bad signature has no type line and `File format error`.
+#[test]
+fn red_listing_bad_png_signature() {
+    if !live_gate("red_listing_bad_png_signature") {
+        return;
+    }
+    let mut bytes = with(&[]);
+    bytes[3] = b'X';
+    let e = try_listing(&bytes, "red-sig").unwrap_err();
+    assert!(e.starts_with("check_read: red-sig:"), "{e}");
+    assert!(e.contains("File format error"), "{e}");
+}
+
+/// The control: a real strip output reads as a PNG.
+#[test]
+fn listing_of_a_strip_output_reads() {
+    if !live_gate("listing_of_a_strip_output_reads") {
+        return;
+    }
+    let rich = with(&[oracle_png::exif_chunk(&rich_tiff())]);
+    let out = strip(&rich, StripPolicy::Everything).unwrap();
+    assert!(try_listing(out.bytes(), "control").is_ok());
 }

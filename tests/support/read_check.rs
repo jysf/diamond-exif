@@ -69,3 +69,11 @@ pub fn check_direct_live_read(
     }
     Ok(())
 }
+
+/// SPEC-078: the read check on the text of an `exiftool -a -u -G1 -H -s`
+/// listing, the one the strip live tests already make (no extra run). RED
+/// STUB: accepts everything.
+pub fn check_listing_read(label: &str, listing: &str, family: Family) -> Result<(), String> {
+    let _ = (label, listing, family);
+    Ok(())
+}
