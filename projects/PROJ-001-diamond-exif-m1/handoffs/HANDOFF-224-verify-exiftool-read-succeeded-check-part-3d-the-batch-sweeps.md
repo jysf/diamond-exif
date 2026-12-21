@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-21
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-079
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/exiftool-absence-judges-3d
+  pr: 126
+  completed_at: 2026-12-21         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes left null: the orchestrator records both from the task notification."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -73,131 +73,215 @@ spec, not against the builder's account of it. Return exactly one verdict:
 - ❌ rejected, with the reason.
 
 - **Branch:** `spec/exiftool-absence-judges-3d`, PR jysf/diamond-exif#126.
-  Do not commit code. Write only this handoff's `## Handback` and front
-  matter, then commit and push that file alone.
-- **Read first, in order:**
-  1. `AGENTS.md`;
-  2. the spec, `projects/PROJ-001-diamond-exif-m1/specs/SPEC-079-exiftool-read-succeeded-check-part-3d-the-batch-sweeps.md`;
-  3. HANDOFF-223's `## Handback`, the builder's claims and deviations;
-  4. `git diff 82fe355e...HEAD -- tests CHANGELOG.md`.
-
-## What to check
-
-1. **Every batch is checked and counted.** By grep, not from the handback:
-   - every ExifTool directory run in `tests/strip_png_sweep_live.rs`,
-     `tests/strip_webp_sweep_live.rs` and the reader pass of
-     `tests/exif_block_sweep_live.rs` goes through `check_batch_read`
-     before its listing is used;
-   - each of the six counts is asserted against the number of files
-     written, not a typed constant.
-
-   Name any ExifTool call left out, and say whether the spec puts it out of
-   scope (the writer pass, the nested-RIFF test).
-2. **The rule matches the spec.**
-   - Sections are split as `parse_listing` splits them.
-   - There is exactly one `[File]` `FileTypeExtension` line.
-   - `[ExifTool]` `Error` lines are matched by group and name.
-   - A `Warning`, a value containing `Error`, or another group's `Error`
-     tag does not count.
-   - Every failing file is collected into one message.
-   - `DNG_SOURCES` is exactly the two `c612` names.
-   - Check this against real ExifTool batch output (with `-r`, and with
-     `-n`).
-3. **The red tests are honest.** In a scratch worktree
-   (`git worktree add /private/tmp/claude-501/verify079 HEAD`):
-   - disable each check alone, as the spec lists them, including each
-     call-site check and each count assertion;
-   - confirm each test fails under its own check, at its own assertion;
-   - rule on the builder's count proof (a helper returning count − 1), and
-     on whether a dropped section would really fail each sweep.
-   - To disable a compound condition, wrap all of it:
-     `if false && (a || b)`. For a match arm, add a guard arm before it.
-     Then remove the worktree.
-4. **Nothing else moves.**
-   - The printed lines of the three files are the same at `82fe355e` and
-     at HEAD.
-   - No table, pin, shape or judge changed.
-   - `git diff --stat origin/main...HEAD -- tests/oracle-fixtures src` is
-     empty.
-5. **Gates.** The builder ran the full suite on `a46de0d6`; `076f5fd9`
-   changes only the handback. Run
-   `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` yourself in
-   the background (0 failed, 0 SKIP), plus `just lint`,
-   `cargo +stable clippy --all-targets -- -D warnings`,
-   `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate`.
-6. **Text.**
-   - The CHANGELOG, the comments and the spec are accurate.
-   - The spec lists the module docs of `tests/support/sweep.rs` and the
-     three test files as outputs, so check that each names the new check.
-
-## Toolchain and housekeeping
-
-- `export RUSTUP_TOOLCHAIN=1.90.0`, with `~/.cargo/bin` first in PATH.
-  macOS has no `timeout`: use `perl -e 'alarm N; exec @ARGV' --`.
-- ExifTool: run it, never read its source, never pass `-m`, and put an
-  alarm on every call.
-- Work in the worktree
-  `/Users/jyashinsky/PSeven/experiments/crustimg_redo_plus/diamond-exif/.claude/worktrees/exciting-williams-fc4ccd`,
-  using absolute paths. Put mutations only in the scratch worktree. Write
-  scratch files under `/private/tmp/claude-501/verify079-scratch/`.
-- Never run a bare `git stash`. Never commit `decisions/INDEX.md`. Leave
-  `fuzz/Cargo.lock` unmodified. Never kill a process you did not start.
-  Never merge or enable auto-merge. Leave no background processes.
-- Commit messages end
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-
-## Return Criteria — how to hand back
-
-1. Fill the `handback:` front matter: `status: completed`,
-   `basis: agent-result`, `pr: 126`. Set `tokens_total` and
-   `duration_minutes` to `null`, with a note that the orchestrator
-   records both.
-2. Fill `## Handback`: the verdict first, then the evidence per check, then
-   the punch list (if any).
-3. Set both statuses to `completed`. Commit and push only this file.
-4. Reply with the verdict and a short summary.
-
----
-
-## Handback
-
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+  Do not commit code. Write only this handoff's `## Handback
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-3d`, jysf/diamond-exif#126
+- **Completed at:** 2026-12-21
+- **All acceptance criteria met?** Yes, AC1 to AC5 all hold. One guard
+  regression outside the spec's list is on the punch list below.
+- **For `verify`:** ⚠ PUNCH LIST (one item), verified at `4f5a6942`.
+
+#### Verdict: ⚠ PUNCH LIST
+
+1. **`tests/exif_block_sweep_live.rs:274-276`: the reader pass no longer
+   goes through `read_listing`, so the guard on lossless decoding no longer
+   covers it.**
+   - Before (`82fe355e`), the reader pass called `read_listing(&out.stdout)`.
+     `read_listing_keeps_a_non_utf8_byte` (`:547`) guarded that decode.
+   - Now `try_read_pass` decodes inline (`decode_lossless`, then
+     `listing(&text)`). `read_listing` (`:245`) is called only by its own
+     unit test, and its doc ("The reader pass's listing") is no longer true.
+   - Measured:
+     - at HEAD, replacing `:274` with
+       `String::from_utf8_lossy(&out.stdout).into_owned()` leaves
+       `exif_block_sweep_live` green (28 passed);
+     - at `82fe355e`, the same lossy decode in `read_listing` turns
+       `read_listing_keeps_a_non_utf8_byte` red.
+   - So one fault an earlier spec (SPEC-051) guarded against now escapes. This is the
+     `from_utf8_lossy` fault that AGENTS.md §15 names.
+   - **Fix:** make the listing come from the guarded function, for example
+     `Ok((read_listing(&out.stdout), checked))` at `:276` (the check can keep
+     its own `text`), or make `try_read_pass` call one shared decode-and-list
+     function that the unit test also calls. Then show it red again: a lossy
+     decode in that function must fail `read_listing_keeps_a_non_utf8_byte`.
+   - This changes no printed line. The listing is the same.
+
+#### Evidence per check
+
+**1. Every batch is checked and counted (grep, not from the handback).**
+- Every `run_tool_with_limit("exiftool", …)` in the three files:
+  - PNG: `:247`, inside `try_exiftool_over`, which calls
+    `check_batch_read` (`:250`). It serves `a/` and `b/` (`:299`) and the
+    keyword batch (`:553`).
+  - WebP: `:151`, inside `try_sweep_listing`, which calls
+    `check_batch_read` (`:154`). It is called at `:183`.
+  - exif-block: `:272`, inside `try_read_pass`, which calls
+    `check_batch_read` (`:275`). It serves `in/` and `zero/` (`:409`).
+- Left out, and out of scope by the spec:
+  - the writer pass (`exif_block_sweep_live.rs:343`);
+  - the nested-RIFF test (`strip_webp_sweep_live.rs:273`).
+  - `exiftool_listx` reads no file.
+- Every count is computed from what was written, not typed as a constant:
+  - PNG `a/` and `b/`: `1 + codes.len() * shapes_here` (`:303-307`);
+  - keyword batch: `1 + table.len() * forms.len()` (`:555`);
+  - WebP: `1 + codes.len() * SHAPES.len()` (`:186`);
+  - reader pass: `keys.len()` (`:411`).
+- The printed lines give the numbers:
+  - PNG: 2913 codes × 5 + 1 = 14,566 per batch;
+  - keyword batch: 22 × 3 + 1 = 67;
+  - WebP: 2700 × 8 + 1 = 21,601;
+  - reader pass: 1,178 per directory.
+  - All of them match the spec's measured numbers.
+
+**2. The rule matches the spec.**
+- `check_batch_read` (`tests/support/sweep.rs:127`) names sections and splits
+  lines exactly as `parse_listing` does:
+  - the name is `rsplit('/')`;
+  - then `[`, `]`, ` : ` (or `:`), and the last whitespace word.
+- It requires exactly one `[File] FileTypeExtension` line, and matches
+  `[ExifTool] Error` by group and name.
+- It collects every failing section into one `check_read:` message and
+  returns the section count.
+- `DNG_SOURCES` is exactly `["exif_c612.tif", "interop_c612.tif"]`
+  (`exif_block_sweep_live.rs:251`), with the `DNGVersion` comment.
+- Run against real ExifTool 13.55 batch output: one directory of a good PNG,
+  text named `.png`, a bad signature, an empty file, a truncated PNG, a PNG
+  named `.webp`, a TIFF whose Artist is `Error`, and `sub/inner.png`. It was
+  run three ways: `-a -u -G1 -s`, with `-r`, and `-a -G1 -s -n -u`.
+  - The helper failed exactly the empty file (`File is empty`, no type) and
+    the bad signature (`File format error`, no type).
+  - Where `png` was expected for every file, it also failed the `tif` and
+    `txt` files.
+  - The truncated PNG's `[ExifTool] Warning` passed. The Artist value
+    `Error` passed.
+  - With `-r`, `sub/inner.png` was named `inner.png` and counted (8 files).
+  - `-n` prints upper-case types (`PNG`, `TIF`, `TXT`).
+  - A one-file directory still prints its `========` header.
+
+**3. The red tests are honest.**
+- Setup:
+  - scratch worktree at `4f5a6942`;
+  - each fault applied alone, then reverted with `git checkout`;
+  - `DIAMOND_EXIF_REQUIRE_ORACLE=1`;
+  - the `batch` filter on the three files, or each whole file where a
+    sweep is involved.
+- Each fault and the tests that went red:
+
+| Disabled | Red (and where) |
+|---|---|
+| type comparison: `if false && (*one != want)` | `batch_read_fails_a_wrong_type_naming_the_file`, `…_honours_the_per_file_expected_type`, `…_names_every_failing_file_in_one_message`, `red_batch_text_named_tif`, `red_batch_tif_where_dng_is_expected` (`unwrap_err` on `Ok`), `red_batch_text_named_png`, `red_batch_png_named_webp` |
+| missing type: `[] if true => {}` before the `[]` arm | `batch_read_fails_a_section_with_no_type_line`, `…_matches_by_group_and_name_not_by_text`, `…_names_every_failing_file_in_one_message` |
+| doubled type: `_ if true => {}` before `many` | `batch_read_fails_a_section_with_two_type_lines` only |
+| error check: `if false && (!self.errors.is_empty())` | `batch_read_fails_a_section_with_an_error_line`, `…_names_every_failing_file_in_one_message`, `red_batch_bad_png_signature` |
+| collect every failure (push only the first) | `batch_read_names_every_failing_file_in_one_message`, `…_honours_the_per_file_expected_type` |
+| `DNG_SOURCES`: `if false && (…)`, so `TIF` everywhere | `batch_read_honours_the_per_file_expected_type`, `red_batch_tif_where_dng_is_expected`, `batch_of_real_sources_is_read_and_counted`, and the sweep `exiftool_offset_tags_are_all_omitted` (2 of 1,178 read `DNG`) |
+| PNG call-site check (section count instead) | `red_batch_text_named_png`, `red_batch_bad_png_signature` |
+| WebP call-site check | `red_batch_png_named_webp` |
+| reader-pass call-site check | `red_batch_tif_where_dng_is_expected`, `red_batch_text_named_tif` |
+
+- The red tests match the builder's table row for row. Each fails at its
+  own assertion.
+- One slip was mine. My first missing-type mutation put the guard after the
+  `[]` arm, where it is unreachable and nothing went red. Placed before the
+  arm, as specified, it gives the row above.
+
+**The counts.**
+- The builder proved the count assertions by making the helper return
+  count − 1. That shows each assertion fires, but the fault is artificial.
+- I planted a realistic one instead: the helper drops its final `judge`, so
+  the last section is never checked.
+- With all count assertions on, each first assertion fails at its own
+  message:
+  - `batch a` (14565 vs 14566);
+  - `keyword batch` (66 vs 67);
+  - `the sweep` (21600 vs 21601);
+  - `…/in` (1177 vs 1178).
+- With the `a/` and `in/` assertions disabled, `batch b` and `…/zero` fail
+  (1 short each).
+- With all six assertions disabled, all four sweeps pass. So the count
+  assertions are the only guard against a skipped check.
+- **Would a dropped section fail each sweep?** I removed the last
+  `========` section before both the check and the listing (ExifTool
+  omitting a file), with all count assertions disabled.
+  - Every sweep still failed, through the existing `no listing for …`
+    lookups:
+    - `00603_8.png` (type sweep);
+    - `009_1.png` (keyword sweep);
+    - `00311_5.webp` (WebP sweep);
+    - `exif_afc0.tif` (reader pass).
+  - So a file ExifTool omits fails each sweep either way. The new counts
+    add cover for a check that skips a section.
+- The builder's count proof is valid, and the realistic fault confirms it.
+
+**4. Nothing else moves.**
+- `git diff --stat origin/main...HEAD -- tests/oracle-fixtures src` is empty.
+- The only lines removed from `tests/` since `82fe355e` are the replaced
+  call sites and imports. Their arguments (`-a -u -G1 -s`, `-r`,
+  `-a -G1 -s -n -u`) and limits (900, 120, 240 and 300 s) are unchanged.
+- No table, pin, shape or judge changed.
+- I ran each file with `--nocapture` at `82fe355e` and at `4f5a6942`. The
+  printed lines are identical: PNG 7, WebP 3, exif-block 4 (the writer pass
+  `1178 sources; 26 refused (22 with No size tag), 2 changed, 1 lost, 1149
+  unchanged`, the reader pass `2 sources whose listing changes`, and the
+  sweep `offset-carrying 24`).
+- Tests passed per file:
+  - PNG 18 → 21;
+  - WebP 17 → 19;
+  - exif-block 16 → 28.
+- Times, before → after:
+  - PNG 37.9 → 33.2 s;
+  - WebP 28.5 → 21.8 s;
+  - exif-block 6.9 → 7.0 s.
+  - The machine was loaded by the parallel full suite, so these times are
+    noisy.
+
+**5. Gates (my own runs, on `4f5a6942`).**
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: exit 0, 63
+  binaries, 2471 passed, 0 failed, 35 ignored, 0 `SKIP` lines.
+- `just lint`, `cargo +stable clippy --all-targets -- -D warnings`,
+  `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate` all pass.
+- `just decisions-audit --changed` flags DEC-001, 003, 007, 013, 023 and 024,
+  all because of `CHANGELOG.md`. This is advisory. The change keeps DEC-023's
+  no-`-m` rule.
+
+**6. Text.**
+- The CHANGELOG entry is accurate: counts, names, test-only.
+- The module docs of `tests/support/sweep.rs` and of all three test files
+  each name `check_batch_read`.
+- The comments match the code, except `read_listing`'s doc, which is
+  punch-list item 1.
+- The cost entry for the build cycle is present in the spec.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records it from the task
+  notification.
+- **Estimated USD:** null
+- **Duration (minutes):** null. The orchestrator records it.
+- **Source of the number:** harness report, taken by the orchestrator.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none beyond the builder's listed ones, which I
+  accept. Inlining the reader pass's decode caused punch-list item 1.
+- **Follow-up work identified:** none beyond the punch list and part 3e.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. "Show each call site's count red" has no natural
+   test-data fault, so I had to choose a planted fault (a skipped final
+   section).
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Yes. When a refactor moves a call, the guards of earlier specs on that
+   call should come along, and the verify brief could list them. Here the
+   SPEC-051 lossless-decode test stayed green while the path it guarded
+   moved out from under it.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Grep every function the diff stops calling (here `read_listing`)
+   before running any mutation. That is how the regression showed up.
