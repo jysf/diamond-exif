@@ -273,7 +273,9 @@ fn try_read_pass(dir: &std::path::Path, limit: Duration) -> Result<Listed, Strin
         .map_err(|e| format!("exiftool reader pass: {e:?}"))?;
     let text = decode_lossless(&out.stdout);
     let checked = check_batch_read(&dir.display().to_string(), &text, &expected_type)?;
-    Ok((listing(&text), checked))
+    // The listing comes from `read_listing`, so its lossless decode stays
+    // under `read_listing_keeps_a_non_utf8_byte` (SPEC-051).
+    Ok((read_listing(&out.stdout), checked))
 }
 
 fn args(list: &[&str]) -> Vec<String> {
