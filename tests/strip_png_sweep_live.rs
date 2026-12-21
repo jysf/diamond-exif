@@ -30,6 +30,13 @@
 //! is not found. That gap is accepted and named here; it is not closed by
 //! reading ExifTool's source (it is run, never read).
 //!
+//! **Read check (SPEC-079).** Each batch is checked before it is used:
+//! `sweep::check_batch_read` requires every section of the three ExifTool runs
+//! (the type sweep's `a/` and `b/`, and the keyword sweep) to read as `png` with
+//! no `Error`, and each call site asserts the number of files checked equals the
+//! number it wrote. So a file ExifTool did not read cannot count as "decodes
+//! nothing".
+//!
 //! Live only, never replayed: the answer is about the installed ExifTool.
 //! Without it each test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`.

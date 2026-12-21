@@ -22,6 +22,11 @@
 //! tag names pinned there. So a code ExifTool decodes that the strip does not
 //! know about turns this red, whoever forgot it.
 //!
+//! **Read check (SPEC-079).** `sweep::check_batch_read` requires every section of
+//! the ExifTool run to read as `webp` with no `Error`, and the sweep asserts the
+//! number of files checked equals the number it wrote, so a file ExifTool did
+//! not read cannot count as "prints nothing".
+//!
 //! Live only, never replayed: the answer is about the installed ExifTool.
 //! Without it the test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`. ExifTool is run, never read or linked.

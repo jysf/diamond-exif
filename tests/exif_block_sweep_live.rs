@@ -27,6 +27,12 @@
 //! documented extras (`tests/support/exif_block_sweep_tables.rs`). A new
 //! ExifTool that adds an offset tag fails this test.
 //!
+//! **Read check (SPEC-079).** The reader pass checks each of its two runs
+//! (`in/` and `zero/`) with `sweep::check_batch_read`: every file reads as `TIF`
+//! (`DNG` for the two [`DNG_SOURCES`]) with no `Error`, and the count checked is
+//! asserted equal to the number of sources, so an unread source and its unread
+//! zeroed copy cannot compare equal as "not offset-carrying".
+//!
 //! Live only, never replayed, never red-proofed (that is SPEC-026). Without
 //! ExifTool the test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
