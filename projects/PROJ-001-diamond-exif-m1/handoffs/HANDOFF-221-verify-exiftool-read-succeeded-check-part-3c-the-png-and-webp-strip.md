@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-20
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-078
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 40
+  branch: spec/exiftool-absence-judges-3c
+  pr: 125
+  completed_at: 2026-12-20         # YYYY-MM-DD
+  notes: "tokens_total not exposed to the verifier; the orchestrator records it from the task notification. Duration is an estimate."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -157,38 +157,137 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-3c`, jysf/diamond-exif#125
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes (AC1–AC5); one comment is stale (punch list below).
+- **For `verify`:** ⚠ PUNCH LIST (one item, comment-only), reviewed at `a2e96a8c`.
+
+**Verdict: ⚠ PUNCH LIST.** The code, the rule and the red tests are correct
+and honest; the only finding is the stale module doc of `read_check.rs`.
+
+**Check 1, every reading is checked.** By grep at `a2e96a8c`: there is no
+`run(` left; the ExifTool calls are `strip_png_live.rs:123` and
+`strip_webp_live.rs:165`, each inside `try_listing` and followed by
+`check_listing_read` before `parse`, and `strip_webp_live.rs:945`, the flags
+test's own `-s3 -RIFF:WebP_Flags` call (excluded by the spec). Every other
+reading calls `listing` (png :167, :178, :342, :363; webp :300, :304, :325,
+:360, :388, :389, :833, :849, :859, :873, :895, :907, :913), which is
+`try_listing(..).unwrap_or_else(|e| panic!("{e}"))`. Mutation (the check
+requires `txt` instead of the family's type): every live test in both files
+fails, except the two red tests that expect an `Err` and still get one
+(`red_listing_bad_png_signature`, `red_listing_png_named_webp`) and the flags
+test (no listing). png 8 failed, webp 7 failed.
+
+**Check 2, the rule matches the spec.** Exactly one `[File]`
+`FileTypeExtension` line; `[ExifTool]` `Error` lines matched by the split
+group and name (the same split as `parse`); no line gives `-`, two fail; the
+decision is `oracle::read_succeeded` with no exemption. Real ExifTool 13.55
+listings, fed to the helper from a scratch test: a PNG whose `tEXt`
+`Comment` is `Error : boom : x` and with a `tEXt` keyword `Error` (ExifTool
+prints `[PNG] - Error : Error`) passes as png; plain text named `.png` fails
+naming `"txt"`; a bad signature fails with no type line and names
+`File format error`; a PNG named `.webp` fails as webp naming `"png"` and
+passes as png; `\x89PNG` plus garbage (two `[ExifTool] Warning` lines) passes.
+A text-search mutation (`line.contains("Error")`) fails three unit tests.
+
+**Check 3, the red tests are honest** (scratch worktree, one check disabled
+at a time, both files run under `DIAMOND_EXIF_REQUIRE_ORACLE=1`):
+
+| Disabled | Fails (file:line of the failing assertion) |
+|---|---|
+| type comparison (`read_succeeded(family.ext(), ..)`) | png `listing_rule_a_png_type…` :398, `red_listing_plain_text_named_png` :446; webp `red_listing_png_named_webp` :983, `red_listing_plain_text_named_webp` :972 |
+| missing-type check (`[] if true => family.ext()`) | png `listing_rule_no_type_line_fails` :407 only |
+| doubled-type check (`[first, ..] if true => *first`) | png `listing_rule_two_type_lines_fail` :416 only |
+| error check (`[_one] => "-"`) | png `listing_rule_a_right_type_with_an_error_line_fails` :423 only |
+| doubled-error check (`[first, ..] if true => *first`) | png `listing_rule_two_error_lines_fail` :432 only |
+| the call in png `try_listing` | png `red_listing_plain_text_named_png` :446, `red_listing_bad_png_signature` :459; webp all pass |
+| the call in webp `try_listing` | webp `red_listing_plain_text_named_webp` :972, `red_listing_png_named_webp` :983; png all pass |
+
+Each test fails at its own assertion. Rulings:
+- `red_listing_bad_png_signature` caught by both the missing-type and the
+  error check: **accepted.** Confirmed: with the missing-type check off it
+  passes through the error check, and with the error check off it passes
+  through the missing-type check. That is what the measured shape gives (no
+  type line and an `Error`), and the spec asks for this file. Each of the two
+  checks is isolated by its own unit test, and the live test is shown red by
+  removing the call.
+- the AC2 unit tests in `strip_png_live.rs`: **accepted.** The spec allows
+  "a test file that includes it", and putting them there avoids running them
+  in the 13 other binaries that include `read_check.rs`.
+- Not caught by any test, and not required by AC2: dropping the group from
+  the `Error` match (`name == "Error"` only) survives. It would only make the
+  check stricter: a `[PNG] Error` tag would then fail a reading. It is not a
+  false pass. Optional: add a `[PNG] - Error : Error` line to the unit
+  fixture `lines()`.
+- The scratch worktree `/private/tmp/claude-501/verify078` was removed and
+  pruned.
+
+**Check 4, nothing else moves.** Printed counts, with `--nocapture` and
+`DIAMOND_EXIF_REQUIRE_ORACLE=1`, are the same at `537b7c27` and at `a2e96a8c`:
+- PNG: case grid 3720, carrier shapes 210, fixtures 339 non-vacuous tag checks;
+- WebP: pinned 26 files, 124 strips, 6 refusals, 1488 checks; carrier rows
+  134 files, 670 strips, 670 checks; case grid 415 files, 2075 untouched
+  checks. The builder's AC4 left out this last line, but it does not change.
+
+The diff touches only `listing`/`run` (folded into `try_listing`), the
+module line and the new tests. The judges, `has_error` and the shapes are
+unchanged (no `tests/support` file but `read_check.rs` changed).
+`git diff --stat origin/main...HEAD -- tests/oracle-fixtures` is empty.
+`just decisions-audit --changed` flags DEC-013 and DEC-024 (advisory). The
+change is test-only and consistent with both.
+
+**Check 5, gates (on `a2e96a8c`).**
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` (1.90.0): exit 0,
+  2454 passed, 0 failed, 0 SKIP lines.
+- `just lint`: exit 0.
+- `cargo +stable clippy --all-targets -- -D warnings`: exit 0.
+- `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check`: exit 0.
+- `just validate`: exit 0 (79 artifacts).
+
+**Check 6, text.** The CHANGELOG entry is accurate: the rule, no extra run,
+no table, the red tests, and no record or count change. The doc comments on
+`check_listing_read` and `try_listing` are accurate. The spec matches the
+code; its `run(path)` line citations describe the code before the change,
+and `run` is now folded into `try_listing`. The builder records this. One
+stale comment: the punch list item below.
+
+**Punch list**
+
+1. `tests/support/read_check.rs:1-10`. The module doc still describes only
+   the `-T` record check. It says "the read-succeeded check on a `-T`
+   record", "The rule is `oracle::check_evidence` … or exactly the record's
+   `READ_FAILS` row", and lists only the `-T` judges as includers. The file
+   now also holds `check_listing_read`, which applies `read_succeeded` with
+   no `READ_FAILS` row to an `-a -u -G1 -H -s` listing, and
+   `strip_png_live` and `strip_webp_live` include it. **Fix:** extend the
+   last sentence, for example: "…for bytes with no record; SPEC-078 adds
+   [`check_listing_read`], `read_succeeded` with no exemption on the
+   `-a -u -G1 -H -s` listing of the PNG and WebP strip live tests)". This is
+   a comment-only change; the existing gates suffice.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The verifier's token count is not available to it; the orchestrator records it from the task notification.
+- **Estimated USD:** null
+- **Duration (minutes):** about 40 (estimate)
+- **Source of the number:** none available to the verifier (harness report, to the orchestrator)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none in the code. The handback's AC4 omits the WebP case-grid line (415 files, 2075 untouched checks), which is unchanged.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none beyond parts 3d and 3e. Optional: pin the group part of the `Error` match with a `[PNG] Error` line in the unit fixture.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The `if false && (…)` recipe does not fit `match` arms: `many if false` makes the match non-exhaustive and does not compile. I disabled the arms with a guard arm placed before them, such as `[first, ..] if true => *first`.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Probe real ExifTool listings first: a `tEXt` keyword `Error` prints `[PNG] Error`, which is the real case for matching by group. I would have asked for it in AC2.
