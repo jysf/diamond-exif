@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null
+  tokens_total: 176057
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 28
   branch: spec/exiftool-absence-judges-3d
   pr: null
   completed_at: 2026-12-21
-  notes: "tokens_total and duration_minutes are null: the orchestrator records both (per the handoff's return criteria)."
-  synced_at: null
+  notes: "From the final task-notification usage: 176,057 subagent tokens, 1,659,531 ms (27.7 min, rounded up to 28)."
+  synced_at: 2026-12-21
 ---
 
 # HANDOFF-223: ExifTool read-succeeded check, part 3d: the batch sweeps (SPEC-079) (build)
