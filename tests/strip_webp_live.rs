@@ -74,6 +74,8 @@ mod oracle_png;
 mod oracle_tiff;
 #[path = "support/oracle_webp.rs"]
 mod oracle_webp;
+#[path = "support/read_check.rs"]
+mod read_check;
 #[path = "support/tools.rs"]
 mod tools;
 #[path = "support/webp_carriers.rs"]
@@ -87,7 +89,6 @@ use i3_judge::{Cat, ALL_CATS};
 use i3_shapes::rich_tiff;
 use oracle_tiff as t;
 use std::collections::BTreeSet;
-use std::path::Path;
 use std::time::Duration;
 use webp_carriers::Row;
 
@@ -155,18 +156,22 @@ fn parse(stdout: &str) -> Vec<Tag> {
         .collect()
 }
 
-fn listing(bytes: &[u8], label: &str) -> Vec<Tag> {
+/// One reading: write the file, run ExifTool, require that it read the file as
+/// its own type with no error (SPEC-078, `read_check::check_listing_read`), then
+/// parse. Every reading in this file goes through here.
+fn try_listing(bytes: &[u8], label: &str) -> Result<Vec<Tag>, String> {
     let path = tools::temp_file_with_ext(label, "webp", bytes).expect("temp file");
-    let out = run(&path);
+    let args: Vec<String> = ARGS.iter().map(|s| (*s).to_string()).collect();
+    let out = tools::run_tool_with_limit("exiftool", &args, &path, Duration::from_secs(8))
+        .unwrap_or_else(|e| panic!("exiftool on {}: {e:?}", path.display()));
     let _ = std::fs::remove_file(&path);
-    out
+    let text = tools::decode_lossless(&out.stdout);
+    read_check::check_listing_read(label, &text, oracle::Family::Webp)?;
+    Ok(parse(&text))
 }
 
-fn run(path: &Path) -> Vec<Tag> {
-    let args: Vec<String> = ARGS.iter().map(|s| (*s).to_string()).collect();
-    let out = tools::run_tool_with_limit("exiftool", &args, path, Duration::from_secs(8))
-        .unwrap_or_else(|e| panic!("exiftool on {}: {e:?}", path.display()));
-    parse(&tools::decode_lossless(&out.stdout))
+fn listing(bytes: &[u8], label: &str) -> Vec<Tag> {
+    try_listing(bytes, label).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn keys(tags: &[Tag]) -> BTreeSet<String> {
@@ -955,4 +960,38 @@ fn no_vp8x_prints_a_flag_for_a_chunk_the_strip_removed() {
         after.iter().all(|f| f & u32::from(all) == 0),
         "a flag survives: {after:?}"
     );
+}
+
+// ── SPEC-078: the read-succeeded check on every reading ────────────────────
+/// Plain text named `.webp` reads as `txt`, with no `Error` line.
+#[test]
+fn red_listing_plain_text_named_webp() {
+    if !live_gate("red_listing_plain_text_named_webp") {
+        return;
+    }
+    let e = try_listing(b"just some text, not a WebP\n", "red-text").unwrap_err();
+    assert!(e.starts_with("check_read: red-text:"), "{e}");
+    assert!(e.contains("txt"), "{e}");
+}
+
+/// A valid PNG named `.webp` reads as `png`.
+#[test]
+fn red_listing_png_named_webp() {
+    if !live_gate("red_listing_png_named_webp") {
+        return;
+    }
+    let e = try_listing(&i3_shapes::with(&[]), "red-png").unwrap_err();
+    assert!(e.starts_with("check_read: red-png:"), "{e}");
+    assert!(e.contains("\"png\""), "{e}");
+}
+
+/// The control: a real strip output reads as a WebP.
+#[test]
+fn listing_of_a_strip_output_reads() {
+    if !live_gate("listing_of_a_strip_output_reads") {
+        return;
+    }
+    let rich = exif_file(1, webp_shapes::FLAG_EXIF);
+    let out = strip(&rich, StripPolicy::Everything).unwrap();
+    assert!(try_listing(out.bytes(), "control").is_ok());
 }
