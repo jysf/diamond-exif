@@ -6,19 +6,19 @@
 task:
   id: SPEC-078
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 25
       recorded_at: 2026-12-20
       notes: "From the final task-notification usage: 134,723 subagent tokens, 1,473,588 ms (24.6 min, rounded up to 25). The builder estimated about 60 min."
+    - cycle: verify
+      handoff: HANDOFF-221
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 125719
+      estimated_usd: null
+      duration_minutes: 16
+      recorded_at: 2026-12-20
+      notes: "From the final task-notification usage: 125,719 subagent tokens, 922,703 ms (15.4 min, rounded up to 16)."
   totals:
-    tokens_total: 134723
+    tokens_total: 260442
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-078: ExifTool read-succeeded check, part 3c: the PNG and WebP strip live tests

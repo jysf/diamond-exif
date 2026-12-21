@@ -7,7 +7,9 @@
 //! because the mutation probes copy `oracle.rs` into a crate that has no
 //! `tools`. Test support only (`#[path]`-included by the five `-T` parity
 //! judges; SPEC-076 adds the judges outside part 1 and
-//! [`check_direct_live_read`], for bytes with no record).
+//! [`check_direct_live_read`], for bytes with no record; SPEC-078 adds
+//! [`check_listing_read`], `oracle::read_succeeded` with no exemption on the
+//! `-a -u -G1 -H -s` listing of the PNG and WebP strip live tests).
 
 #![allow(dead_code)]
 
