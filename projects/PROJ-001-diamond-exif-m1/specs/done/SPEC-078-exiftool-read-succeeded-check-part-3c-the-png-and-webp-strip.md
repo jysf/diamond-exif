@@ -6,19 +6,19 @@
 task:
   id: SPEC-078
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,31 @@ cost:
       duration_minutes: 16
       recorded_at: 2026-12-20
       notes: "From the final task-notification usage: 125,719 subagent tokens, 922,703 ms (15.4 min, rounded up to 16)."
+    - cycle: verify
+      handoff: HANDOFF-222
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 79188
+      estimated_usd: null
+      duration_minutes: 14
+      recorded_at: 2026-12-21
+      notes: "From the final task-notification usage: 79,188 subagent tokens, 785,140 ms (13.1 min, rounded up to 14)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-21
+      notes: "Main-loop, not separately metered (design, its 2732-reading measurement and probes, the round 1 doc fix and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 260442
+    tokens_total: 339630
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 4
+shipped_at: 2026-12-21
 ---
 
 # SPEC-078: ExifTool read-succeeded check, part 3c: the PNG and WebP strip live tests
@@ -209,10 +230,10 @@ shown red in each file.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, every reading is checked:** a grep shows that every `run(` call
+- [x] **AC1, every reading is checked:** a grep shows that every `run(` call
   in both files is inside `try_listing`, and that the flags test is the only
   other ExifTool call. List them in the handback.
-- [ ] **AC2, the helper's rule:** unit tests on listing text with no
+- [x] **AC2, the helper's rule:** unit tests on listing text with no
   ExifTool:
   - one `png` type line and no `Error` line passes as `Family::Png`;
   - it fails as `Family::Webp`;
@@ -221,7 +242,7 @@ shown red in each file.
   - a right type with an `Error` line fails;
   - two `Error` lines fail;
   - a `[ExifTool] Warning` line alone does not fail.
-- [ ] **AC3, red, live, through `try_listing`:**
+- [x] **AC3, red, live, through `try_listing`:**
   - in `strip_png_live.rs`: plain text fails, naming `txt`; a PNG with a bad
     signature fails, naming `File format error`;
   - in `strip_webp_live.rs`: plain text fails, naming `txt`; a valid PNG
@@ -231,10 +252,10 @@ shown red in each file.
 
   These tests skip loudly without ExifTool and fail under
   `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
-- [ ] **AC4, nothing else moves:** every test in both files passes, and the
+- [x] **AC4, nothing else moves:** every test in both files passes, and the
   printed counts (the PNG non-vacuous tag checks; the WebP checked, stripped
   and refused counts) are the same before and after. Report both.
-- [ ] **AC5, gates:**
+- [x] **AC5, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes **on
     the commit handed back**, with 0 failed and 0 SKIP;
   - `just lint` and `cargo +stable clippy --all-targets -- -D warnings`
@@ -275,6 +296,19 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
 - **ExifTool:** run it, never read its source, never pass `-m`, and put an
   alarm on every call.
 
+
+## Changed at build
+
+- `run` is folded into `try_listing` in each file; `listing` panics on its error.
+- The seven AC2 unit tests live in `tests/strip_png_live.rs`, not `read_check.rs`, so they run once instead of in all 15 binaries that include it (verify accepted).
+- `red_listing_bad_png_signature` is caught by both the missing-type and the error check (its file prints no type line and `File format error`); each check is isolated by its own unit test (verify accepted).
+- Counts unchanged: PNG 3720 / 210 / 339 checks; WebP pinned 1488 (26 files, 124 strips, 6 refusals), carrier rows 670, case grid 2075 untouched checks. Times: PNG 5.7 s to 5.6 s; WebP 19.4 s to 19.1 s.
+
+## Changed at verify round 1
+
+- Punch item (text only): the module doc of `tests/support/read_check.rs` still described only the `-T` check; it now names `check_listing_read` (`5b3d836e`). Round 2 approved.
+- Verify's note, recorded and not changed: no test pins the `[ExifTool]` group on the `Error` match (a `[PNG] - Error : Error` line in the unit fixture would); dropping it could only cause false failures.
+
 ---
 
 ## Reflection
@@ -282,22 +316,19 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — When a spec extends a shared support file, list its module doc in Outputs. The design named the new function but not the doc that lists what the file holds, and that cost a second verify round.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No new signal: one text-only miss.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No: 3d and 3e are in the backlog.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -309,4 +340,4 @@ To disable a compound condition, wrap all of it: `if false && (a || b)`.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only). For the project: before, the PNG and WebP strip live tests counted an output ExifTool could not read as clean, since it printed nothing; now all 2732 readings must be the file's own type with no error, and plain text, a bad PNG signature and a PNG named `.webp` are each shown red.

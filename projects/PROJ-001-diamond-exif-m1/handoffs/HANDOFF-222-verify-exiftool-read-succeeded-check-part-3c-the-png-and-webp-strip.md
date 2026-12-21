@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 79188              # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 25
+  duration_minutes: 14
   branch: spec/exiftool-absence-judges-3c
   pr: 125
   completed_at: 2026-12-20         # YYYY-MM-DD
-  notes: "tokens_total null: the verifier subagent has no token count of its own; the orchestrator records it from the agent result."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 79,188 subagent tokens, 785,140 ms (13.1 min, rounded up to 14)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-21
 ---
 
 # HANDOFF-222: ExifTool read-succeeded check, part 3c: the PNG and WebP strip live tests (SPEC-078) (verify, round 2)
