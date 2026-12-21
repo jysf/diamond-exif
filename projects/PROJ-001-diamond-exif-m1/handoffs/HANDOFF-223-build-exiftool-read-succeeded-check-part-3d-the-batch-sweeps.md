@@ -215,6 +215,17 @@ All use `live_gate`.
 (Wall time for the three runs, including compile: 41/24/7 s before,
 41/28/7 s after.) The checks add about 1 s each: one pass over the stdout.
 
+### Gates
+
+- `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`, run on commit
+  `a46de0d6` (the build handback commit, which was pushed before the run): 63
+  test binaries, 2471 passed, 0 failed, 35 ignored, 0 `SKIP` lines.
+- `just lint` (fmt, fuzz-shared rustfmt, clippy `-D warnings`),
+  `cargo +stable clippy --all-targets -- -D warnings`,
+  `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate` pass.
+- One commit follows the suite run: it adds only this "Gates" paragraph to
+  the handoff (no code, no test, no spec change).
+
 ### Red proofs
 
 Each row: only that check disabled, then restored (`git checkout`), run on the
