@@ -42,6 +42,8 @@
 mod exif_block_judge;
 #[path = "support/exif_block_place.rs"]
 mod exif_block_place;
+#[path = "support/exif_block_records.rs"]
+mod exif_block_records;
 #[path = "support/exif_block_shapes.rs"]
 mod exif_block_shapes;
 #[path = "support/oracle_tiff.rs"]
@@ -62,6 +64,7 @@ use std::time::Duration;
 
 use exif_block_judge::{judge, listing, omitted_of, read_block_text, Line};
 use exif_block_place::place;
+use exif_block_records::BatchCheck;
 use exif_block_shapes::{policy_shapes, Expect, Shape};
 use exif_core::audit::{categorize, Category};
 use exif_core::reader::ByteOrder;
@@ -69,6 +72,10 @@ use exif_core::tiff::IfdKind;
 use exif_core::write::{exif_block, BlockOptions, ExifBlock, OmitReason};
 use exif_core::StripPolicy;
 use sweep::{live_gate, Scratch};
+
+/// One shape's ExifTool reading: its index, the listing text, and the
+/// read-succeeded check (SPEC-077).
+type Read = (usize, Result<String, String>, Result<BatchCheck, String>);
 
 /// The eight categories a tag in the Exif, Interop or GPS IFD can have and
 /// ExifTool prints (the shape holds one tag of each).
@@ -271,10 +278,10 @@ fn run(label: &str) -> (Vec<Case>, BTreeMap<String, Vec<Line>>) {
     // One ExifTool run per shape (its source and its ten placed files), on a few
     // threads, each with a time limit.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().min(8));
-    let results: Vec<(usize, Result<String, String>)> = std::thread::scope(|scope| {
+    let results: Vec<Read> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
             .map(|w| {
-                let (files_by_case, dir) = (&files_by_case, &scratch.0);
+                let (files_by_case, dir, cases) = (&files_by_case, &scratch.0, &cases);
                 scope.spawn(move || {
                     files_by_case
                         .iter()
@@ -284,8 +291,15 @@ fn run(label: &str) -> (Vec<Case>, BTreeMap<String, Vec<Line>>) {
                         .map(|(n, files)| {
                             let paths: Vec<_> = files.iter().map(|f| dir.join(f)).collect();
                             let Some((last, rest)) = paths.split_last() else {
-                                return (n, Err("no files".to_string()));
+                                return (
+                                    n,
+                                    Err("no files".to_string()),
+                                    Err("no files".to_string()),
+                                );
                             };
+                            // SPEC-077: every file read as its expected type, first.
+                            let checked =
+                                exif_block_records::check_live_batch(&cases[n].name, &paths);
                             let r = read_block_text(|selectors| {
                                 let mut a = selectors.to_vec();
                                 a.extend(rest.iter().map(|p| p.display().to_string()));
@@ -298,7 +312,7 @@ fn run(label: &str) -> (Vec<Case>, BTreeMap<String, Vec<Line>>) {
                                 .map(|o| o.stdout)
                                 .map_err(|e| format!("{e:?}"))
                             });
-                            (n, r)
+                            (n, r, checked)
                         })
                         .collect::<Vec<_>>()
                 })
@@ -310,12 +324,28 @@ fn run(label: &str) -> (Vec<Case>, BTreeMap<String, Vec<Line>>) {
             .collect()
     });
     let mut listed: BTreeMap<String, Vec<Line>> = BTreeMap::new();
-    for (n, r) in results {
+    let mut read_checked = 0usize;
+    for (n, r, checked) in results {
+        match checked {
+            Ok(c) => {
+                read_checked += c.checked;
+                // No policy file or source is a `no-ifd0` shape: no row is used.
+                assert!(
+                    c.by_row.is_empty(),
+                    "shape {n} {}: passed through an EXIF_BLOCK_READ_FAILS row: {:?}",
+                    cases[n].name,
+                    c.by_row
+                );
+            }
+            Err(e) => panic!("shape {n} {}: {e}", cases[n].name),
+        }
         match r {
             Ok(text) => listed.extend(listing(&text)),
             Err(e) => panic!("shape {n} {}: exiftool: {e}", cases[n].name),
         }
     }
+    let written: usize = files_by_case.iter().map(Vec::len).sum();
+    assert_eq!(read_checked, written, "files given to the read check");
     (cases, listed)
 }
 
@@ -522,7 +552,7 @@ fn policy_judge_is_red_on_a_malformed_emptied_exif_ifd() {
     }
     let (cases, listed) = run("block-policy-live-iv");
     let scratch = Scratch::new("block-policy-live-iv-copies");
-    let mut red = 0usize;
+    let (mut red, mut read_checked) = (0usize, 0usize);
     for Case { n, name, placed } in &cases {
         let emptied: Vec<&Placed> = placed.iter().filter(|p| p.emptied).collect();
         if emptied.is_empty() {
@@ -548,6 +578,12 @@ fn policy_judge_is_red_on_a_malformed_emptied_exif_ifd() {
             paths.push(path);
         }
         let (last, rest) = paths.split_last().expect("a copy");
+        // SPEC-077: the copies are read as `tif` with no error, first.
+        let c = exif_block_records::check_live_batch(name, &paths)
+            .unwrap_or_else(|e| panic!("shape {n} {name}: {e}"));
+        assert_eq!(c.checked, paths.len(), "shape {n} {name}: files checked");
+        assert!(c.by_row.is_empty(), "shape {n} {name}: {:?}", c.by_row);
+        read_checked += c.checked;
         let text = read_block_text(|selectors| {
             let mut a = selectors.to_vec();
             a.extend(rest.iter().map(|p| p.display().to_string()));
@@ -576,4 +612,5 @@ fn policy_judge_is_red_on_a_malformed_emptied_exif_ifd() {
     }
     println!("{red} malformed emptied files shown red");
     assert_eq!(red, 56);
+    assert_eq!(read_checked, 56, "files given to the read check");
 }

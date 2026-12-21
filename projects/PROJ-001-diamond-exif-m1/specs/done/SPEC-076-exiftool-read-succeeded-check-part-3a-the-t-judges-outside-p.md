@@ -6,19 +6,19 @@
 task:
   id: SPEC-076
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,31 @@ cost:
       duration_minutes: 32
       recorded_at: 2026-12-20
       notes: "From the final task-notification usage: 215,597 subagent tokens, 1,905,553 ms (31.8 min, rounded up to 32). One agent over three legs (two stops for architect decisions on seed reading); the usage was cumulative (180,193 then 187,464 then 215,597), so the last is the total."
+    - cycle: verify
+      handoff: HANDOFF-217
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 177085
+      estimated_usd: null
+      duration_minutes: 20
+      recorded_at: 2026-12-20
+      notes: "From the final task-notification usage: 177,085 subagent tokens, 1,196,045 ms (19.9 min, rounded up to 20); the agent estimated about 45 before the orchestrator recorded it."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-20
+      notes: "Main-loop, not separately metered (design, the two build-time decisions and ship are counted in STAGE-021's orchestration cost at its close). PR #123 merged before this ship commit, which lands on the next branch."
   totals:
-    tokens_total: 215597
+    tokens_total: 392682
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-20
 ---
 
 # SPEC-076: ExifTool read-succeeded check, part 3a: the -T judges outside part 1
@@ -236,34 +257,34 @@ its pinned `READ_FAILS` row. This is shown red per file.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, replay, per file:** with one record's `# filetype:` edited in
+- [x] **AC1, replay, per file:** with one record's `# filetype:` edited in
   memory to `txt`, the loader of each of `audit_heic_oracle`,
   `audit_png_webp_oracle`, `budget_oracle`, `mutation_oracle` (TIFF and
   JPEG), `png_mutation_oracle`, `webp_mutation_oracle` and
   `heic_mutation_oracle` fails with a `check_read:` message naming the
   record.
-- [ ] **AC2, a pinned row is still exact:** in `audit_heic_oracle`,
+- [x] **AC2, a pinned row is still exact:** in `audit_heic_oracle`,
   `heic-seed-brand-avif` loads; with its `# error:` edited to `x` it fails,
   naming it.
-- [ ] **AC3, the direct live check:**
+- [x] **AC3, the direct live check:**
   - `check_direct_live_read` given a plain-text file named `.png` fails,
     naming `txt`;
   - given 256 fixed pseudo-random bytes named `.webp`, it fails;
   - both tests skip loudly without ExifTool and fail under
     `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
-- [ ] **AC4, writer mutants:** a W3 run whose record has a section's
+- [x] **AC4, writer mutants:** a W3 run whose record has a section's
   `# filetype:` edited fails with an `i3_read:` message; the live output
   evidence is checked (shown by the red proof).
-- [ ] **AC5, every reading is checked:** a grep shows that every
+- [x] **AC5, every reading is checked:** a grep shows that every
   `tools::parse_record`, `run_exiftool`, `run_exiftool_full`,
   `i3_records::parse_record` and `read_bytes` use in the 3a files goes
   through a check, except the `audit_png_webp_oracle` keyword and
   raw-profile tests (Non-Goals) and `budget_oracle`'s `check_dir`, which
   only hashes records. List each in the handback.
-- [ ] **AC6, nothing else moves:** no judge result, pin, count or mutant
+- [x] **AC6, nothing else moves:** no judge result, pin, count or mutant
   outcome changes; no record changes
   (`git diff --stat origin/main -- tests/oracle-fixtures` is empty).
-- [ ] **AC7, gates:**
+- [x] **AC7, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes **on
     the final commit**, with 0 failed and 0 SKIP;
   - `just lint` and `cargo +stable clippy --all-targets -- -D warnings`
@@ -294,6 +315,19 @@ compound condition, wrap all of it: `if false && (a || b)`.
 - **ExifTool:** run it, never read its source, never pass `-m`, and put an
   alarm on every call.
 
+
+## Changed at build
+
+- `png-seed-bad-signature` read live from a `.png` copy gives `File format error`; its record (extensionless seed) says `Unknown file type`. The architect's first answer (read every seed from its committed file) broke HEIC `ftyp-empty` (`mov`) and WebP `bad-magic`/`short-11`. Adopted: live presence reads each input exactly as `examples/oracle_record.rs` did (PNG seeds from the committed file via `Case.source`; WebP/HEIC seeds and fixtures from extension-named copies). No `READ_FAILS` row or record changed.
+- An extra red test, `red_writer_mutant_output_read` (the only red proof of the live-output check); its `txt` assert is case-insensitive because the I3 evidence prints `TXT`.
+- `writer_mutants::run` wraps new `run_on_record` and `read_output` functions.
+- Live presence times: HEIC 44.70 s to 41.21 s; PNG/WebP 36.65 s to 31.79 s.
+
+## Changed at ship
+
+- PR #123 was merged before the ship commit; this commit is the first on the 3b branch.
+- Verify's notes, left as is: the seed comment cites recorder `:441-455` (the loop header) where the read is at `:460-461`.
+
 ---
 
 ## Reflection
@@ -301,22 +335,19 @@ compound condition, wrap all of it: `if false && (a || b)`.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Before designing a live check that compares to a record, read how the recorder made that record (file name, extension, copy or original). The build stopped twice on it: once because a `.png` copy reads differently from the extensionless seed, and once because my first fix (read every seed from its file) ignored that WebP and HEIC seeds are recorded from extension-named copies. Also: chain a splice script's commit with `&&` only after the script, so a failed replacement cannot commit a template (`c67d92c5`).
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Recorded in `guidance/signals.yaml`: new lesson `a-live-check-reads-the-file-as-the-recorder-did` (N=1).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — 3b–3e are in the backlog.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — build
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -328,4 +359,4 @@ compound condition, wrap all of it: `if false && (a || b)`.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only). For the project: before, the audit-presence, budget and mutation judges used ExifTool's `-T` answers (committed and live) without checking that ExifTool read the file, so asserts like "prints nothing" on a truncated cut could pass on an unread file; after, every one of their readings is checked, live runs against their records, and 13 red tests show each check.

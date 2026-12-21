@@ -490,6 +490,17 @@ signals:
     last_touched: 2026-12-19
     raised_by: claude
     notes: "New at SPEC-069 ship; watch at N=1. SPEC-070 verify round 1 P2 is a second instance (N=2): the D2 case list in walk.rs and DEC-026 named an empty (c) payload as counted, which rule 2 never counts (row U agrees); the code and tests were right. Related: a-rule-stated-in-prose-needs-its-own-test (codified), which asks for the test; this one is about the prose itself."
+  - id: a-live-check-reads-the-file-as-the-recorder-did
+    type: lesson
+    summary: "A live check that compares ExifTool's answer to a committed record must read the file exactly as the recorder did (original or copy, and the copy's extension); ExifTool's type and Error depend on the file name."
+    evidence: "SPEC-076 build stopped twice: png-seed-bad-signature reads 'File format error' as .png but 'Unknown file type' extensionless (its record); reading every seed from its file then broke HEIC ftyp-empty ('mov') and two WebP seeds. Fixed by mirroring examples/oracle_record.rs per family. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-20
+    last_touched: 2026-12-20
+    raised_by: claude
+    notes: "New at SPEC-076 ship; watch at N=1. Design can cite the recorder's read for each live site."
   - id: a-design-probe-matches-the-field-not-the-text
     type: lesson
     summary: "A design measurement reads the field it counts (the tag column of an ExifTool line), never a text search over the line; a value can contain the word being counted."
@@ -511,7 +522,18 @@ signals:
     first_flagged: 2026-12-20
     last_touched: 2026-12-20
     raised_by: claude
-    notes: "New at SPEC-074 ship; watch at N=1. Handoffs can say: the last gate run is on the commit you hand back."
+    notes: "New at SPEC-074 ship; watch at N=1. Handoffs can say: the last gate run is on the commit you hand back. SPEC-077 build (2026-12-20): a data point, not counted: the full suite ran on 84f61550 and the hand-back head 5cd9c483 changed only the handback's gate line; verify re-ran it on 2cad9159."
+  - id: an-exactness-check-on-an-empty-set-needs-a-count
+    type: lesson
+    summary: "A check that a run used exactly an expected set of exemptions passes when the check is never called if that set is empty; pair it with a count of the items checked, so skipping the call fails."
+    evidence: "SPEC-077 build: the design required each run's table-passed set to equal the expected one (two no-ifd0 sources per grid run, empty for the policy and malformed runs); the builder added a files-checked count because a skipped helper call in a policy run would otherwise pass. Verify confirmed each call-site disablement fails only through the count where the set is empty. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-20
+    last_touched: 2026-12-20
+    raised_by: claude
+    notes: "New at SPEC-077 ship; watch at N=1. Caught at build, not by the design."
   - id: a-red-test-must-trip-only-its-own-check
     type: lesson
     summary: "A red test that edits the input and asserts only that the failure names a check can pass on another check's message; it must assert the target check's own line (and that no other check fired), and be shown red with that check disabled."
