@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-20
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-078
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                     # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 60
+  branch: spec/exiftool-absence-judges-3c
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-20               # YYYY-MM-DD
+  notes: "tokens_total not available to the implementer; the orchestrator records it. duration is an estimate."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -168,10 +168,30 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-3c`, no PR.
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes
+- **Commits:** `e955904d` red (check_listing_read stubbed to Ok); `2018d1ee` green; `0cc819b4` changelog. **The full suite ran on `0cc819b4`.** The only commit after it is this handback (markdown and spec/handoff front matter, no code).
+- **Red output (e955904d):** strip_png_live 7 failed (the five `listing_rule_*` that need a failure, `red_listing_plain_text_named_png`, `red_listing_bad_png_signature`); strip_webp_live 2 failed (`red_listing_plain_text_named_webp`, `red_listing_png_named_webp`). Controls and the warning unit test passed.
+- **AC1:** `run(` no longer exists. ExifTool calls: `strip_png_live.rs:123` and `strip_webp_live.rs:165`, both inside `try_listing`, followed by `check_listing_read`; `strip_webp_live.rs:945` is the flags test's own `-s3 -RIFF:WebP_Flags` call (out of part 3). `listing` is `try_listing(..).unwrap_or_else(|e| panic!("{e}"))` and every reading calls `listing`.
+- **AC2:** seven unit tests in `strip_png_live.rs` (`listing_rule_*`, no ExifTool needed; the helper lives in `tests/support/read_check.rs`). They include an `Error` inside a value (not an Error line).
+- **AC3:** the six red/control tests named in the spec pass under `DIAMOND_EXIF_REQUIRE_ORACLE=1`, and skip loudly without ExifTool (live_gate).
+- **AC4 counts and times, before (stub) and after, identical:** PNG 210 carrier-shape, 339 fixtures, 3720 case-grid tag checks, 5.7 s before and 5.6 s after; WebP 26 pinned files, 124 strips, 6 refusals, 1488 checks; carrier rows 134 files, 670 strips, 670 checks; 19.4 s before and 19.1 s after.
+- **AC5:** `cargo test --no-fail-fast` with `DIAMOND_EXIF_REQUIRE_ORACLE=1` on `0cc819b4`: exit 0, 2454 passed, 0 failed, 0 SKIP lines. `just lint`, `cargo +stable clippy --all-targets -- -D warnings`, `cargo fmt --check` (1.90.0) and `just validate` pass.
+
+**Red-proof table** (one check disabled at a time; both live files run):
+
+| Disabled | Failing tests |
+|---|---|
+| type comparison (`read_succeeded` `filetype == family.ext()` -> `true`) | png: `listing_rule_a_png_type_and_no_error_passes_as_png_and_fails_as_webp`, `red_listing_plain_text_named_png`; webp: `red_listing_png_named_webp`, `red_listing_plain_text_named_webp` |
+| missing-type check (`[]` arm yields the family type) | png: `listing_rule_no_type_line_fails` only |
+| doubled-type check (`if false &&` guard, falls through to `many[0]`) | png: `listing_rule_two_type_lines_fail` only |
+| error check (one Error line ignored) | png: `listing_rule_a_right_type_with_an_error_line_fails` only |
+| doubled-error check | png: `listing_rule_two_error_lines_fail` only |
+| the call in png `try_listing` | `red_listing_plain_text_named_png`, `red_listing_bad_png_signature` |
+| the call in webp `try_listing` | `red_listing_plain_text_named_webp`, `red_listing_png_named_webp` |
+
+Each failure was at its own assertion. Every restore was a `git checkout tests`; the tree was clean after.
 
 ### Cost self-report
 
@@ -179,27 +199,27 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: not exposed to the implementer; the orchestrator records it
+- **Estimated USD:** null
+- **Duration (minutes):** about 60 (estimate)
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
   - `DEC-NNN` — <title> (if any)
 - **Deviations from spec:**
-  - [list]
+  - None. Notes: (1) the bad-PNG-signature red test is caught by both the missing-type and the error check (its message names the error either way), so only the unit tests isolate those two checks; (2) the AC2 unit tests sit in `strip_png_live.rs`, not in `read_check.rs`, so they run once rather than in every binary that includes it; (3) `listing` now has no separate `run` function (folded into `try_listing`).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - None (parts 3d and 3e remain).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Prove the bad-signature red test against its own check by using a file that yields an Error but a type line, if one exists.
