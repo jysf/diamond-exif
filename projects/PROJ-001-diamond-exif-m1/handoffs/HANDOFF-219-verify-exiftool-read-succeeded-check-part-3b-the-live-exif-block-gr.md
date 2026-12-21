@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 137695             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 45
+  duration_minutes: 21
   branch: spec/exiftool-absence-judges-3b
   pr: 124
   completed_at: 2026-12-20         # YYYY-MM-DD
-  notes: "tokens_total is null: the verifier sees no token count of its own; the orchestrator records it from the task-notification usage. Verdict at 2cad9159."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 137,695 subagent tokens, 1,210,241 ms (20.2 min, rounded up to 21)."
+  synced_at: 2026-12-20
 ---
 
 # HANDOFF-219: ExifTool read-succeeded check, part 3b: the live exif-block grid and policy tests (SPEC-077) (verify)

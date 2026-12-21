@@ -6,19 +6,19 @@
 task:
   id: SPEC-077
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,31 @@ cost:
       duration_minutes: 22
       recorded_at: 2026-12-20
       notes: "From the final task-notification usage: 135,213 subagent tokens, 1,310,105 ms (21.8 min, rounded up to 22)."
+    - cycle: verify
+      handoff: HANDOFF-219
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 137695
+      estimated_usd: null
+      duration_minutes: 21
+      recorded_at: 2026-12-20
+      notes: "From the final task-notification usage: 137,695 subagent tokens, 1,210,241 ms (20.2 min, rounded up to 21)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-20
+      notes: "Main-loop, not separately metered (design, its 6568-reading measurement and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 135213
+    tokens_total: 272908
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-20
 ---
 
 # SPEC-077: ExifTool read-succeeded check, part 3b: the live exif-block grid and policy tests
@@ -194,13 +215,13 @@ its expected type with no error, unless it is one of the two pinned
 
 ## Acceptance Criteria
 
-- [ ] **AC1, every batch is checked:** a grep shows that each of the three
+- [x] **AC1, every batch is checked:** a grep shows that each of the three
   `read_block_text` call sites in the two files goes through the batch
   helper before the listing is judged. List them in the handback.
-- [ ] **AC2, the table is used exactly:** each grid run's table-passed set
+- [x] **AC2, the table is used exactly:** each grid run's table-passed set
   is exactly the two `no-ifd0` sources; each policy run's and the malformed
   batch's is empty.
-- [ ] **AC3, red, through the helper:**
+- [x] **AC3, red, through the helper:**
   - a batch whose source is plain text named `.tif` fails, naming the
     shape, `source` and `txt`;
   - a placed file of 256 fixed pseudo-random bytes fails, naming its
@@ -211,10 +232,10 @@ its expected type with no error, unless it is one of the two pinned
 
   These tests skip loudly without ExifTool and fail under
   `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
-- [ ] **AC4, nothing else moves:** the grid and policy counts (shapes,
+- [x] **AC4, nothing else moves:** the grid and policy counts (shapes,
   compared, with-entries, converted, judged) and every judge result are
   unchanged.
-- [ ] **AC5, gates:**
+- [x] **AC5, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes **on
     the final commit**, with 0 failed and 0 SKIP;
   - `just lint` and `cargo +stable clippy --all-targets -- -D warnings`
@@ -245,6 +266,20 @@ compound condition, wrap all of it: `if false && (a || b)`.
 - **ExifTool:** run it, never read its source, never pass `-m`, and put an
   alarm on every call.
 
+
+## Changed at build
+
+- The helper is two functions: `check_batch_evidence` (takes the evidence map, so the missing-row red test can drive it) and `check_live_batch` (runs `evidence_run`, then checks).
+- Each run also asserts its files-checked count (2926 per grid run, 132 per policy run, 56 malformed). The design asked only for the exact table-passed set; where that set is empty (the policy and malformed runs), a skipped helper call would pass without the count. Verify ruled it needed.
+- Times: `exif_block_live` 11.9 s to 22.0 s; `exif_block_policy_live` 1.05 s to 1.86 s.
+- The builder's last full-suite run was on `84f61550`; the hand-back head `5cd9c483` changes only the handback's gate line (checked by the architect). Verify re-ran it on `2cad9159`: 2442 passed, 0 failed, 0 SKIP.
+
+## Changed at ship
+
+- This branch also carries SPEC-076's ship commit (`38804b4a`).
+- Verify's note, left as is: the comments "One ExifTool run per shape" (`tests/exif_block_live.rs:162`, `tests/exif_block_policy_live.rs:278`) now sit above code that makes two runs per shape; the SPEC-077 comment at each call says so.
+- Verify's note: the grid asserts thresholds, not its exact counts (976, 1952, 1660/1656), so AC4's "unchanged" there rests on unchanged code, identical `--nocapture` output at base and head, and the 2926 files-checked assertion.
+
 ---
 
 ## Reflection
@@ -252,22 +287,19 @@ compound condition, wrap all of it: `if false && (a || b)`.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Write the count with the exactness rule. The design required the exact table-passed set, which is empty for the policy and malformed runs, so a skipped check would have passed; the builder added the files-checked count.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Recorded in `guidance/signals.yaml`: new lesson `an-exactness-check-on-an-empty-set-needs-a-count` (N=1), and a data point on `builder-reruns-the-full-suite-after-its-last-change` (a docs-only commit after the run; not counted).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No: 3c, 3d and 3e are in the backlog.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — build
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -279,4 +311,4 @@ compound condition, wrap all of it: `if false && (a || b)`.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only). For the project: before, the live exif-block grid and policy tests judged ExifTool listings without checking that ExifTool read the file, so an unread source and an unread placed file agreed; now all 6568 readings are checked, and only the two pinned `no-ifd0` sources pass by a table row.
