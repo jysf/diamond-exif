@@ -6,19 +6,19 @@
 task:
   id: SPEC-079
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,31 @@ cost:
       duration_minutes: 17
       recorded_at: 2026-12-21
       notes: "From the final task-notification usage: 184,788 subagent tokens, 999,833 ms (16.7 min, rounded up to 17)."
+    - cycle: verify
+      handoff: HANDOFF-225
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 89351
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-22
+      notes: "From the final task-notification usage: 89,351 subagent tokens, 734,418 ms (12.24 min, rounded up to 13)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-22
+      notes: "Main-loop, not separately metered (frame, design, the round 1 fix b7535e9d and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 360845
+    tokens_total: 450196
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 4
+shipped_at: 2026-12-22
 ---
 
 # SPEC-079: ExifTool read-succeeded check, part 3d: the batch sweeps
@@ -228,12 +249,12 @@ Each check is shown red, and each batch is counted.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, every batch is checked and counted:** a grep shows each of the
+- [x] **AC1, every batch is checked and counted:** a grep shows each of the
   six batch runs (PNG `a/`, `b/` and keywords; WebP; reader `in/` and
   `zero/`) goes through `check_batch_read`, with its count asserted. List
   them in the handback with their counts. They must match the measured
   numbers.
-- [ ] **AC2, the helper's rule:** unit tests on listing text with no
+- [x] **AC2, the helper's rule:** unit tests on listing text with no
   ExifTool, in `tests/exif_block_sweep_live.rs`'s unit-test section (so
   they run once, not in all seven binaries that include `sweep.rs`):
   - two sections of the right type pass and count 2;
@@ -247,7 +268,7 @@ Each check is shown red, and each batch is counted.
   - two failing sections are both named in one message;
   - the per-file `expected` closure is honoured (`DNG` for one name, `TIF`
     for another).
-- [ ] **AC3, red, live, through the `try_*` functions:**
+- [x] **AC3, red, live, through the `try_*` functions:**
   - **PNG:** a directory of a bare PNG and plain text named `.png` fails,
     naming the text file and `txt`; a PNG with a bad signature fails,
     naming `File format error`.
@@ -259,9 +280,9 @@ Each check is shown red, and each batch is counted.
 
   These tests skip loudly without ExifTool and fail under
   `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
-- [ ] **AC4, nothing else moves:** every test in the three files passes, and
+- [x] **AC4, nothing else moves:** every test in the three files passes, and
   each printed line is the same before and after. Report both.
-- [ ] **AC5, gates:**
+- [x] **AC5, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes **on
     the commit handed back**, with 0 failed and 0 SKIP;
   - `just lint` and `cargo +stable clippy --all-targets -- -D warnings`
@@ -299,6 +320,33 @@ For a match arm, add a guard arm before it.
 - **ExifTool:** run it, never read its source, never pass `-m`, and put an
   alarm on every call.
 
+
+## Changed at build
+
+- Each `try_*` function returns the listing together with its checked count,
+  so the count asserts sit beside the existing ones without a second run.
+- The red commit (`952d763f`, a stub helper) failed the sweeps as well as the
+  new tests, as the design expected; green is `3e51400c`.
+- The WebP red test uses a 67-byte `TINY_PNG` const (a real PNG named
+  `.webp`), not a fixture file.
+- The builder added an assert on the group field of the error line beyond the
+  design's list; it holds on every batch.
+- Each per-batch count assert was proved by running with the count minus one;
+  every one failed alone.
+- Times: PNG 37.33 → 38.27 s, WebP 23.18 → 24.74 s, exif-block 6.90 → 7.12 s.
+- The full suite ran on `a46de0d6`; `076f5fd9` after it is docs only.
+
+## Changed at verify round 1
+
+- One punch item: `try_read_pass` decoded the reader-pass stdout inline instead
+  of through `read_listing`, so SPEC-051's guard
+  `read_listing_keeps_a_non_utf8_byte` no longer covered that pass. Fixed in
+  `b7535e9d`: the listing comes from `read_listing` again; the guard was shown
+  red by swapping its decode for `from_utf8_lossy`.
+- Round 2 (HANDOFF-225) approved at `f646d80b`: guard red shown again, printed
+  lines identical, full suite 2471 passed, 0 failed, 0 SKIP. Its note that
+  `try_read_pass` now decodes stdout twice (harmless) is recorded, not changed.
+
 ---
 
 ## Reflection
@@ -306,22 +354,23 @@ For a match arm, add a guard arm before it.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Name the guarded helpers a call site already goes through in the design
+   (here `read_listing`, guarded since SPEC-051), and require the refactor to
+   keep them; the build routed around one while adding the check.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Yes, recorded: lesson `a-refactor-keeps-its-call-sites-guards` (N=1) in
+   `/guidance/signals.yaml`.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — 3e (`exif_block_order_sweep_live`) is already in STAGE-021's backlog; no
+   new spec.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -333,4 +382,6 @@ For a match arm, add a guard arm before it.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only); the six batch sweeps now check that
+   ExifTool read all 75,156 files as the expected type with no Error, and count
+   them, where before an unread file passed as decoding nothing.
