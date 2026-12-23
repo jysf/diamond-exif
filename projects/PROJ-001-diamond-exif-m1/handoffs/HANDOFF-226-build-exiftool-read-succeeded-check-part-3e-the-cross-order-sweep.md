@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null
+  estimated_usd: null
   duration_minutes: null
-  branch: null
+  branch: spec/exiftool-absence-judges-3e
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  completed_at: 2026-12-23
+  notes: "tokens_total and duration_minutes are null: the orchestrator records both."
+  synced_at: null
 ---
 
 # HANDOFF-226: ExifTool read-succeeded check, part 3e: the cross-order sweep (SPEC-080) (build)
@@ -176,38 +175,96 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-3e`, no PR
+- **Completed at:** 2026-12-23
+- **All acceptance criteria met?** yes
+- **Commits:**
+  - `fcf3fe13` red: readings plumbing, `check_reading`/`expected_type` stubbed, all tests;
+  - green commit "check every sweep and rule-case file was read as its expected type";
+  - `7232155d` CHANGELOG;
+  - the handback commit (this file, the spec's timeline and cycle only).
+
+**Red (fcf3fe13):** 7 failed (`read_check_expected_type_follows_dngversion`,
+`_fails_a_wrong_type`, `_fails_an_error`, `_fails_a_missing_type`,
+`red_read_wrong_expected_type_fails`, `red_read_empty_file_fails`,
+`red_read_plain_text_fails`); the other `read_check_*` tests and the control pass
+with the stub, as they should.
+
+**AC evidence**
+
+- AC1: the sweep calls `check_reading` for `be` and `le` of every pair and
+  asserts `checked == pairs.len() * 2` and `dng == 180`; `rule_cases` checks the
+  source and placed output of every case and asserts `checked == cases.len() * 2`.
+  Printed (new lines; none of the old lines changed):
+  `read check: 112896 files read as their expected type with no error (180 DNG)`
+  and `rule cases read check: 1248 files read as TIF with no error`.
+- AC2: nine `read_check_*` unit tests with no ExifTool (two TIF pass; TXT fails
+  naming the file and `"TXT"`; absent type fails; `File format error` fails naming
+  it; Warning passes; value containing `Error` and `IFD0:Error` pass; tag map
+  unchanged; `expected_type` cases).
+- AC3: `red_read_plain_text_fails` (`"TXT"`), `red_read_empty_file_fails`
+  (`File is empty`), `red_read_wrong_expected_type_fails` (`"TIF"`), and control
+  `read_check_control_reads_a_tif_and_a_dng` (`Ok(2)`), all through `try_read`
+  and `live_gate`.
+- AC4: before and after printed lines are identical (the three old lines);
+  before `finished in 28.89s` (18 passed, 1 ignored), after `27.60s` (30 passed,
+  1 ignored):
+  - `sweep: 1176 keys, 56448 pairs (112896 files); 1544 pairs differ; sensitive set 724 triples (Exif 356, Interop 356, GPS 12); less rule cases 710 (Exif 351, Interop 351, GPS 8); table 782 triples, of which 72 not seen by the sweep`
+  - `sensitive but never converted, by the plan's own omissions or refusal: []`
+  - `rule cases: 14 places, 624 cases (624 pairs: source and placed output); 0 differ`
+- AC5: see Gates.
+
+**Red proofs** (one check disabled at a time, file run; reverted after each):
+
+| Disabled | Failed tests |
+|---|---|
+| type comparison (`filetype == expected` -> `true`) | `read_check_fails_a_wrong_type`, `read_check_fails_a_missing_type` (an absent type is also a type mismatch), `red_read_plain_text_fails`, `red_read_wrong_expected_type_fails` |
+| missing-type case (treat `-` as a match) | `read_check_fails_a_missing_type` only |
+| error check (`error == "-"` -> `true`) | `read_check_fails_an_error` only |
+| `expected_type` DNG rule (always TIF) | `read_check_expected_type_follows_dngversion`; sweep (`180 problems`) |
+| NUL exception dropped | `read_check_expected_type_follows_dngversion`; sweep (`12 problems`) |
+| sweep call skips one file | sweep, at the `read-checked` count assertion |
+| rule-case call skips one file | sweep (which runs `rule_cases`), at its `read-checked` count assertion |
+| sweep count minus one | sweep, at its count assertion |
+| rule-case count minus one | sweep, at its count assertion |
+| 180 DNG assertion (179) | sweep, at `files expected DNG` (left 180, right 179) |
+
+Notes: `red_read_empty_file_fails` is not tripped by the type or error proofs
+alone because an empty file fails on both. The two `expected_type` proofs reach
+the sweep through its `problems` assertion before the 180 count (that is how
+the sweep catches a wrong type); the 180 assertion is shown by its own proof.
+
+**Gates:** `cargo fmt --check`, `just lint` and
+`cargo +stable clippy --all-targets -- -D warnings` pass. The full suite and
+`just validate`: see below.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records it
+- **Estimated USD:** null
+- **Duration (minutes):** null; the orchestrator records it
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The count lines are printed as two new `println!`s; no existing line moved.
+  - `parse_json` returns `(Listing, Readings)`; the type aliases `Tags`,
+    `Listing`, `Readings` and consts `TIF`/`DNG` are added.
+  - The sweep's check failures travel in the existing `missing` vector (prefixed
+    `check_read:`), and are not re-prefixed `no listing for`.
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing; "a missing type must fail" overlaps the type-comparison proof
+   (both fail the missing-type test), which I noted in the table.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — `cargo fmt` reflows long `assert_eq!` lines, so red-proof patterns must be
+   matched after formatting.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the proof script against the formatted source from the start.
