@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/exiftool-absence-judges-3e
+  pr: 127
+  completed_at: 2026-12-23         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are null: the orchestrator records both from the agent result."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -164,38 +164,138 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/exiftool-absence-judges-3e`, jysf/diamond-exif#127
+- **Completed at:** 2026-12-23
+- **All acceptance criteria met?** yes
+- **For `verify`:** ✅ APPROVED (at `58c982f2`)
+
+**1. Every file is checked and counted (AC1).** A grep of
+`tests/exif_block_order_sweep_live.rs` finds two ExifTool runners:
+`exiftool_json` (`:390`, the only per-file run) and `exiftool_listx` (the
+`-listx` table document, not a file read; unchanged). `parse_json` is called
+only in `read_all` (`:451` batch, `:461` per-file fallback), plus the unit
+tests. `read_all` is called by the sweep (`:579`), `rule_cases` (`:825`) and
+`try_read` (`:945`). Each of the three calls `check_reading` for every file
+it names (`:594`, `:838`, `:952`), and a missing reading is a
+`check_read: no reading for` failure. `checked` is counted per file written
+(`be` and `le` of each pair; `src` and `out` of each case) and asserted equal
+to `pairs.len() * 2` (`:633`) and `cases.len() * 2` (`:883`). The `DNG`
+count comes from `expected_type` over the stored values, and only the 180 is
+pinned (`:640`). My run at HEAD printed
+`read check: 112896 files read as their expected type with no error (180 DNG)`
+and `rule cases read check: 1248 files read as TIF with no error`.
+
+**2. The rule matches the spec.** `Reading` is built (`:295`) before the
+`retain` (`:301`), from `obj.get("File:FileTypeExtension")` and
+`obj.get("ExifTool:Error")`, so keys are matched by their whole text and
+values are never searched. `expected_type` (`:352`) is the measured rule:
+0xC612, ifd 0 or 1, and not type 2 starting with a NUL. The tag maps,
+`differences` and the rule-case comparison are unchanged in the diff. I ran
+my own ExifTool 13.55 probes (`-j -n -b -a -G1 -u`, alarmed, no `-m`), then
+put the same files through `try_read` with a temporary scratch test:
+
+| File (named `.tif`) | ExifTool type / error | `try_read` |
+|---|---|---|
+| text | `"TXT"` / - | Err, names `"TXT"` |
+| empty | - / `"File is empty"` | Err, names the error |
+| 4 bytes `MM\0*` | - / `"File format error"` | Err, names the error |
+| one-entry IFD0 0x0131 `abc` | `"TIF"` | Ok(1), expected TIF |
+| Exif 0xC612 type 2 `\0\x02\0\x02` | `"TIF"` (DNGVersion `""`) | Ok(1), `expected_type` gives TIF |
+| Exif 0xC612 type 2 `1.4\0` | `"DNG"` | Ok(1), `expected_type` gives DNG |
+| Exif 0xC612 type 1 `1 4 0 0` | `"DNG"` | Ok(1), `expected_type` gives DNG |
+
+**3. The red tests are honest.** Each fault was planted alone in a scratch
+worktree (`git worktree add --detach`, now removed), and the file was run
+under `DIAMOND_EXIF_REQUIRE_ORACLE=1`:
+
+| Fault | Red (assertion) |
+|---|---|
+| type comparison → `true` | `read_check_fails_a_wrong_type` (:985), `_fails_a_missing_type` (:994), `red_read_plain_text_fails` (:1073), `red_read_wrong_expected_type_fails` (:1099) |
+| absent type counts as a match | `read_check_fails_a_missing_type` only |
+| error check → `true` | `read_check_fails_an_error` only |
+| `expected_type` always TIF | `read_check_expected_type_follows_dngversion` (:1042); sweep `180 problems` (:630) |
+| NUL exception dropped | unit test (:1045); sweep `12 problems` (:630) |
+| sweep skips one file | sweep count (:636), 112895 vs 112896 |
+| rule cases skip one file | rule-case count (:884), 1247 vs 1248 |
+| sweep count − 1 | sweep count (:635) |
+| rule-case count − 1 | rule-case count (:883) |
+| 180 → 179 | `files expected DNG` (:640) |
+| *own:* reading taken after the `retain` | 8 red: every passing read check, the control, both red tests and the sweep, each with `read as type -` |
+| *own:* fallback forced and readings dropped | all three `red_read_*` red, with `check_read: no reading for …` (a dropped reading fails loudly) |
+| *own:* fallback forced, readings kept | control green (the fallback plumbing works) |
+| *own:* `json_text` made lossy | `json_text_refuses_a_non_utf8_byte` (:933) |
+
+Each fault trips only its own check. The overlaps are inherent: an absent
+type is also a type mismatch, and the sweep catches a wrong `expected_type`
+at `problems` before the 180 count, which has its own proof.
+
+**4. Guards kept.** Both `read_all` paths still use
+`exiftool_json` → `json_text` (`:413`) → the complete-array check →
+`parse_json`. Nothing decodes output inline. The diff stops calling no
+function: `parse_json(&text)` keeps both call sites, and only the
+destructuring changed.
+
+**5. Nothing else moves (AC4).** Before (`60026850`) and after (`58c982f2`),
+the old printed lines are identical, and HEAD only adds the two read-check
+lines:
+- `sweep: 1176 keys, 56448 pairs (112896 files); 1544 pairs differ; sensitive set 724 triples (Exif 356, Interop 356, GPS 12); less rule cases 710 (Exif 351, Interop 351, GPS 8); table 782 triples, of which 72 not seen by the sweep`
+- `sensitive but never converted, by the plan's own omissions or refusal: []`
+- `rule cases: 14 places, 624 cases (624 pairs: source and placed output); 0 differ`
+
+Before: 18 passed, 1 ignored, 36.56 s. After: 30 passed, 1 ignored,
+39.69 s. `git diff 60026850..HEAD` touches only the test file, `CHANGELOG.md`
+and project docs. `src/`, `tests/oracle-fixtures` and `fuzz/` are untouched.
+No table, pin, shape, judge or tolerance changed.
+
+**6. Gates (my runs on `58c982f2`).**
+`DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passed: 2483
+passed, 0 failed, 35 ignored, 0 SKIP lines. `just lint`,
+`cargo +stable clippy --all-targets -- -D warnings`,
+`RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate` (81
+artifacts) also passed.
+
+**7. Text.** The module doc paragraph, the `parse_json`, `check_reading` and
+`expected_type` comments (the latter cites DNGVersion and the 180/12
+counts), and the CHANGELOG entry all match the code and the measured counts.
+
+**Non-blocking observations (no fix required for this spec):**
+- In both runs, `checked += 1` comes before the reading lookup. A fault that
+  skipped only the `check_reading` call, and not the loop iteration, would
+  keep the count. No test can catch that today, because every file passes,
+  so the count proves iterations, not calls. That meets the spec as written.
+  A future hardening could count inside the lookup's `Some` arm.
+- Pre-existing, not changed here: `json_text_refuses_a_non_utf8_byte` tests
+  the helper, not its call site. Replacing `json_text(&out.stdout)?` at
+  `:413` with `String::from_utf8_lossy` stays green. That call site is
+  guarded only by review and grep, as the SPEC-079 lesson says.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records it from the agent result
+- **Estimated USD:** null
+- **Duration (minutes):** null; the orchestrator records it
+- **Source of the number:** harness report (the orchestrator's agent result)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none found. The builder's listed deviations
+  (type aliases, `TIF`/`DNG` consts, check failures carried in `missing` with
+  their own prefix) are within the spec.
+- **Follow-up work identified:** optional, a call-site guard for
+  `json_text` in `exiftool_json`. That is a pre-existing gap, so it is not
+  STAGE-021 3e scope.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — "Skip one file" in the red proofs could mean skipping the iteration
+   (count goes red) or only the call (nothing can go red). I tested the
+   first and noted the second.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Script every fault with one runner from the start, as I did, and
+   reuse a single scratch target dir for the before and after runs.
