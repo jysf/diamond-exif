@@ -235,8 +235,10 @@ the sweep through its `problems` assertion before the 180 count (that is how
 the sweep catches a wrong type); the 180 assertion is shown by its own proof.
 
 **Gates:** `cargo fmt --check`, `just lint` and
-`cargo +stable clippy --all-targets -- -D warnings` pass. The full suite and
-`just validate`: see below.
+`cargo +stable clippy --all-targets -- -D warnings` pass. `just validate` passes (81 artifacts). The full suite
+(`DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`) ran on `b228a629`:
+2483 passed, 0 failed, 35 ignored, 0 SKIP lines. The one commit after it only
+records this line in this handoff (no code).
 
 ### Cost self-report
 
