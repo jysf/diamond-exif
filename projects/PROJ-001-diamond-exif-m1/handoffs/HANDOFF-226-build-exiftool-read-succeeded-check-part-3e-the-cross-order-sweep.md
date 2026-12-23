@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null
+  tokens_total: 130219
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 26
   branch: spec/exiftool-absence-judges-3e
   pr: null
   completed_at: 2026-12-23
-  notes: "tokens_total and duration_minutes are null: the orchestrator records both."
-  synced_at: null
+  notes: "From the final task-notification usage: 130,219 subagent tokens, 1,559,313 ms (25.99 min, rounded up to 26)."
+  synced_at: 2026-12-23
 ---
 
 # HANDOFF-226: ExifTool read-succeeded check, part 3e: the cross-order sweep (SPEC-080) (build)
