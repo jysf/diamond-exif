@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-23
-  status: pending                  # pending | accepted | completed | rejected
+  status: accepted                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-080
@@ -61,100 +61,99 @@ handback:
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
-# HANDOFF-227: <Task Title — same as the spec's title>
+# HANDOFF-227: ExifTool read-succeeded check, part 3e: the cross-order sweep (SPEC-080) (verify)
 
 ## Delegation Summary
 
-One sentence: `<from_agent>` (acting as `<from_role>`) hands `SPEC-080`
-to `<to_agent>` (acting as `<to_role>`) for the **`<cycle>`** cycle.
+`claude-opus-5-5` (architect) hands SPEC-080 to an independent
+`claude-opus-5-5` verifier. You did not write this code. Judge it against the
+spec, not against the builder's account of it. Return exactly one verdict:
+- ✅ approved;
+- ⚠ a punch list, each item with file:line and the fix;
+- ❌ rejected, with the reason.
 
-## Context the Receiving Agent Needs
+- **Branch:** `spec/exiftool-absence-judges-3e`, PR jysf/diamond-exif#127.
+  Do not commit code. Write only this handoff's Handback section and its
+  `handback:` front matter, then commit and push that alone.
+- **Read first, in order:**
+  1. `AGENTS.md`;
+  2. the whole spec,
+     `projects/PROJ-001-diamond-exif-m1/specs/SPEC-080-exiftool-read-succeeded-check-part-3e-the-cross-order-sweep.md`.
+     Its "Measured at design", "The rule" and Acceptance Criteria are what
+     you verify;
+  3. the diff: `git diff 60026850..HEAD` (the design commit is
+     `60026850`; the code is in `tests/exif_block_order_sweep_live.rs`);
+  4. the build handback in
+     `projects/PROJ-001-diamond-exif-m1/handoffs/HANDOFF-226-build-exiftool-read-succeeded-check-part-3e-the-cross-order-sweep.md`,
+     as a claim to check, not as evidence.
 
-The receiving agent MUST read these before starting work. Keep the
-list tight, but don't omit anything necessary.
+## What to check
 
-### Primary
+1. **Every file is checked and counted.** Find every ExifTool run in the
+   file (grep, not the handback), and every use of `parse_json` and
+   `read_all`. Show that each file the sweep and `rule_cases` read goes
+   through `check_reading`, and that the counts (112,896 with 180 `DNG`;
+   1,248) are computed from what was written, not typed in, except the
+   pinned 180.
+2. **The rule matches the spec.**
+   - The reading is taken before the `File:` keys are dropped.
+   - The keys are matched by whole key text.
+   - `expected_type` is the measured rule.
+   - The tag maps and every comparison are unchanged.
+   - Check it against real ExifTool 13.55 output that you produce yourself.
+     Include at least: a text file, an empty file and a 4-byte `MM\0*` file
+     named `.tif`; a real one-entry source; and a 0xC612 source of type 2
+     whose value starts with a NUL.
+3. **The red tests are honest.** In a scratch worktree, plant each fault the
+   spec's Red proofs list gives, one at a time. Show which tests go red, at
+   which assertion, and that each trips only its own check. Add at least one
+   realistic fault of your own, for example a reading taken after the
+   `retain`, or a fallback path in `read_all` that drops readings.
+4. **Guards kept.** Every ExifTool run still goes through `exiftool_json`
+   and `json_text`, then `parse_json`. Show that
+   `json_text_refuses_a_non_utf8_byte` still guards the path: a lossy
+   decode in `json_text`'s use must turn it red. Grep for any function the
+   diff stopped calling (the lesson `a-refactor-keeps-its-call-sites-guards`,
+   from SPEC-079).
+5. **Nothing else moves.** Compare the printed lines before (`60026850`) and
+   after. Check that no table, pin, shape, judge or tolerance changed, and
+   that `src/` and `tests/oracle-fixtures` are untouched.
+6. **Gates, your own runs on HEAD.**
+   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast`: 0 failed and
+     0 SKIP lines;
+   - `just lint`, `cargo +stable clippy --all-targets -- -D warnings`,
+     `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` and `just validate`.
+7. **Text.** The CHANGELOG entry, the module doc and the comments match the
+   code.
 
-- **Project brief:** `./projects/PROJ-001-<slug>/brief.md`
-- **Stage:** `./projects/PROJ-001-<slug>/stages/STAGE-021-<slug>.md`
-- **Spec:** `./projects/PROJ-001-<slug>/specs/SPEC-080-<slug>.md`
-- **Reviewer brief (OPTIONAL, verify handoffs):** `./guidance/agents/<lens>.md` —
-  pick a lens if this review should look at one thing hard. Omit for a
-  general review; see `./guidance/agents/README.md`.
-- **Toolchain brief:** `./guidance/toolchain-brief.md` — this repo's test
-  framework, lint quirks, runtime globals and gotchas. Read it; it exists so a
-  cold agent doesn't rediscover them (DEC-004 rule 5).
+## Toolchain and housekeeping
 
-### Decisions that apply
-
-- `DEC-NNN` — <one-line summary of why this matters here>
-- `DEC-MMM` — <one-line summary>
-
-### Constraints that apply
-
-Check `./guidance/constraints.yaml` for full text. These constraints
-apply to the paths touched by this task:
-
-- `constraint-id-1` — <one-line summary>
-- `constraint-id-2` — <one-line summary>
-
-### Prior related work
-
-- `HANDOFF-YYY` — <one-line summary, if relevant>
-- `PR #NNN` — <link, if relevant>
-
-## Expected Deliverables
-
-*(For a `verify` handoff, replace this block with the verify contract below.)*
-
-- Code changes implementing SPEC-080's Acceptance Criteria.
-- All failing tests in SPEC-080 now passing.
-- Any new tests required to cover edge cases.
-- A PR against `main` from branch `feat/spec-XXX-<slug>`.
-- PR description referencing: this handoff ID, the spec ID, the stage
-  ID, the project ID, all referenced `DEC-*`, and any new `DEC-*`
-  created during implementation.
-
-### If `cycle: verify` — the verify contract
-
-You are **not** the agent that implemented this. Review it cold.
-
-- Acceptance criteria met? Tests actually pass? Build reflection answered
-  honestly (*"nothing was unclear"* is suspicious)?
-- Decision drift — run `just decisions-audit --changed`.
-- Constraint violations; non-trivial choices missing a `DEC-*`.
-- For any criterion claiming **runtime behavior** (a component registers, a hook
-  fires, a binary resolves on PATH, a config takes effect), confirm the
-  *behavioral* surface was exercised — not just the shape validated. That is the
-  defect class that escapes (AGENTS.md §12).
-- Output exactly ONE of: ✅ APPROVED / ⚠ PUNCH LIST / ❌ REJECTED.
-
-## Out of Scope
-
-Explicit list of what this handoff does NOT include. If the receiving agent
-thinks any of these need to happen, they should create a new spec in
-the stage's backlog, not expand this handoff.
-
-- ...
+- `export RUSTUP_TOOLCHAIN=1.90.0`, with `~/.cargo/bin` first in PATH.
+  macOS has no `timeout`: use `perl -e 'alarm N; exec @ARGV' --`.
+- ExifTool 13.55: run it, never read its source, never pass `-m`, and put
+  an alarm on every call.
+- The worktree is
+  `/Users/jyashinsky/PSeven/experiments/crustimg_redo_plus/diamond-exif/.claude/worktrees/exciting-williams-fc4ccd`.
+  Plant faults only in a scratch worktree under
+  `/private/tmp/claude-501/spec080-verify/` (`git worktree add --detach`),
+  and remove it when done. Use absolute paths, and never `cd` to the main
+  repository.
+- Never run a bare `git stash`. Never commit `decisions/INDEX.md`. Leave
+  `fuzz/Cargo.lock` unmodified. Never kill a process you did not start.
+  Never merge or enable auto-merge. Leave no background processes.
+- The full suite takes about 12 minutes; run it in the background.
+- Commit messages end
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Return Criteria — how to hand back
 
-**Completing this handoff means filling in the `handback:` front-matter block
-above AND the `## Handback` section below.** An unfilled handback is an
-incomplete cycle, and `just handback-sync` will tell the orchestrator so.
-
-On success:
-1. Fill the `handback:` front-matter — **including a real `tokens_total`**.
-2. Fill the `## Handback` section (the reflection is part of it, not optional).
-3. Set `handoff.status` → `completed` and `handback.status` → `completed`.
-4. Open a PR (build) or return your verdict (verify).
-
-If you cannot complete the task:
-1. Fill the `## Handback` section with what was done and what blocked you.
-2. Set `handoff.status` → `rejected`, `handback.status` → `blocked`.
-3. **Still report your token usage** — blocked work costs money too.
-4. Set the spec's `task.blocked: true` and add a question to
-   `/guidance/questions.yaml`.
+1. Fill the `handback:` front matter: `status`, `agent`,
+   `basis: agent-result`, `branch`, `pr: 127` and `completed_at`. Set
+   `tokens_total` and `duration_minutes` to `null`, with a note that the
+   orchestrator records both.
+2. Fill the Handback section below: the verdict first, then the evidence
+   for each check above, the cost self-report, drift and the reflection.
+3. Commit only this handoff, and push.
 
 ---
 
