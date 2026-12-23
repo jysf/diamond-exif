@@ -40,6 +40,14 @@
 //! Every ExifTool run carries an alarm (`perl -e 'alarm N; exec @ARGV'`; macOS
 //! has no `timeout`), and no run is given `-m` (DEC-023).
 //!
+//! Read-succeeded check (SPEC-080): `parse_json` also returns each file's
+//! `File:FileTypeExtension` and `ExifTool:Error`, and every file of the sweep
+//! (112,896, of which 180 must read DNG: DNGVersion 0xC612 in the Exif and
+//! Interop IFD, unless an ASCII value starting with a NUL) and of the rule
+//! cases (1,248, all TIF) must read as its expected type with no error. Without
+//! it an unread pair compares equal and counts as not sensitive, and an unread
+//! placed output passes against an unread source.
+//!
 //! Live only, never replayed, never red-proofed (that is SPEC-026). Without
 //! ExifTool the test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
@@ -326,8 +334,13 @@ const DNG: &str = "\"DNG\"";
 /// An unread pair compares equal on both sides, so without this it would count
 /// as "not sensitive", and an unread placed output would pass.
 fn check_reading(name: &str, reading: &Reading, expected: &str) -> Option<String> {
-    let _ = (name, reading, expected);
-    None
+    if reading.filetype == expected && reading.error == "-" {
+        return None;
+    }
+    Some(format!(
+        "check_read: {name}: read as type {}, expected {expected}, error {}",
+        reading.filetype, reading.error
+    ))
 }
 
 /// The type ExifTool must read `value`, the stored value of one swept file, as.
@@ -337,8 +350,11 @@ fn check_reading(name: &str, reading: &Reading, expected: &str) -> Option<String
 /// DNG (2 IFDs, 90 files each), and 12 more (type 2, payloads cfa, oecf and
 /// dsd, both orders, both IFDs) read TIF. Everything else reads TIF.
 fn expected_type((ifd, tag, ty): Triple, value: &[u8]) -> &'static str {
-    let _ = (ifd, tag, ty, value);
-    TIF
+    if tag == 0xC612 && matches!(ifd, 0 | 1) && !(ty == 2 && value.first() == Some(&0)) {
+        DNG
+    } else {
+        TIF
+    }
 }
 
 /// The decoded length of a `"base64:..."` JSON string, or `None` for any other
@@ -560,10 +576,25 @@ fn cross_order_sweep_matches_byte_order_table() {
             .iter()
             .flat_map(|p| ["be", "le"].map(|s| scratch.0.join(format!("{}_{s}.tif", stem(p)))))
             .collect();
-        let (listed, _readings, failed) = read_all(&paths);
+        let (listed, readings, failed) = read_all(&paths);
         let mut sensitive: Vec<(Triple, String)> = Vec::new();
         let mut missing: Vec<String> = Vec::new();
+        let (mut checked, mut dng) = (0usize, 0usize);
         for p in chunk.iter() {
+            // Each file must be read as its expected type with no error, or an
+            // unread pair would compare equal and count as not sensitive.
+            for (suffix, value) in [("be", &p.be_value), ("le", &p.le_value)] {
+                let name = format!("{}_{suffix}.tif", stem(p));
+                let expected = expected_type(p.triple, value);
+                checked += 1;
+                if expected == DNG {
+                    dng += 1;
+                }
+                match readings.get(&name) {
+                    Some(r) => missing.extend(check_reading(&name, r, expected)),
+                    None => missing.push(format!("check_read: no reading for {name}")),
+                }
+            }
             let (be, le) = (
                 listed.get(&format!("{}_be.tif", stem(p))),
                 listed.get(&format!("{}_le.tif", stem(p))),
@@ -577,20 +608,40 @@ fn cross_order_sweep_matches_byte_order_table() {
                 sensitive.push((p.triple, format!("{} {}", stem(p), d.join("; "))));
             }
         }
-        (sensitive, missing, failed)
+        (sensitive, missing, failed, checked, dng)
     });
     let mut differing: Vec<(Triple, String)> = Vec::new();
     let mut problems: Vec<String> = Vec::new();
-    for (s, m, f) in results {
+    let (mut checked, mut dng) = (0usize, 0usize);
+    for (s, m, f, c, d) in results {
         differing.extend(s);
-        problems.extend(m.into_iter().map(|m| format!("no listing for {m}")));
+        // A listing with no pair, or a failed read check.
+        problems.extend(m.into_iter().map(|m| {
+            if m.starts_with("check_read:") {
+                m
+            } else {
+                format!("no listing for {m}")
+            }
+        }));
         problems.extend(f);
+        checked += c;
+        dng += d;
     }
     assert!(
         problems.is_empty(),
         "{} problems: {problems:#?}",
         problems.len()
     );
+    assert_eq!(
+        checked,
+        pairs.len() * 2,
+        "every file of every pair must be read-checked"
+    );
+    assert_eq!(
+        dng, 180,
+        "files expected DNG: DNGVersion in the Exif and Interop IFD"
+    );
+    println!("read check: {checked} files read as their expected type with no error ({dng} DNG)");
     assert_eq!(
         keys * 48,
         pairs.len(),
@@ -771,13 +822,23 @@ fn rule_cases(dir: &Path) {
             .iter()
             .flat_map(|(a, b)| [a.clone(), b.clone()])
             .collect();
-        let (listed, _readings, failed) = read_all(&files);
+        let (listed, readings, failed) = read_all(&files);
         let mut bad: Vec<String> = failed;
+        let mut checked = 0usize;
         for (src, out) in chunk.iter() {
             let name = |p: &PathBuf| {
                 p.file_name()
                     .map_or(String::new(), |n| n.to_string_lossy().into_owned())
             };
+            // Both files must be read as TIF with no error, or an unread placed
+            // output would pass against an unread source.
+            for p in [src, out] {
+                checked += 1;
+                match readings.get(&name(p)) {
+                    Some(r) => bad.extend(check_reading(&name(p), r, TIF)),
+                    None => bad.push(format!("check_read: no reading for {}", name(p))),
+                }
+            }
             let (Some(a), Some(b)) = (listed.get(&name(src)), listed.get(&name(out))) else {
                 bad.push(format!("no listing for {}", name(src)));
                 continue;
@@ -803,9 +864,10 @@ fn rule_cases(dir: &Path) {
                 }
             }
         }
-        bad
+        (bad, checked)
     });
-    let bad: Vec<String> = results.into_iter().flatten().collect();
+    let checked: usize = results.iter().map(|(_, c)| c).sum();
+    let bad: Vec<String> = results.into_iter().flat_map(|(b, _)| b).collect();
     println!(
         "rule cases: {} places, {} cases ({} pairs: source and placed output); {} differ",
         combos.len(),
@@ -818,6 +880,12 @@ fn rule_cases(dir: &Path) {
         "{} rule-case differences: {bad:#?}",
         bad.len()
     );
+    assert_eq!(
+        checked,
+        cases.len() * 2,
+        "every source and placed output must be read-checked"
+    );
+    println!("rule cases read check: {checked} files read as TIF with no error");
 }
 
 /// The tolerance comes from the library's own plan, not from a list: tags the
