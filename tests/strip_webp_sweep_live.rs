@@ -22,6 +22,11 @@
 //! tag names pinned there. So a code ExifTool decodes that the strip does not
 //! know about turns this red, whoever forgot it.
 //!
+//! **Read check (SPEC-079).** `sweep::check_batch_read` requires every section of
+//! the ExifTool run to read as `webp` with no `Error`, and the sweep asserts the
+//! number of files checked equals the number it wrote, so a file ExifTool did
+//! not read cannot count as "prints nothing".
+//!
 //! Live only, never replayed: the answer is about the installed ExifTool.
 //! Without it the test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`. ExifTool is run, never read or linked.
@@ -35,9 +40,12 @@ mod webp_carriers;
 #[path = "support/webp_shapes.rs"]
 mod webp_shapes;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
-use sweep::{exiftool_listx, listx_ids, live_gate, new_tags, parse_listing, unexplained, Scratch};
+use sweep::{
+    check_batch_read, exiftool_listx, listx_ids, live_gate, new_tags, parse_listing, unexplained,
+    Scratch,
+};
 use webp_carriers::Payload;
 
 /// Codes with a rule of their own in the strip (not table rows): `EXIF`, the
@@ -129,6 +137,24 @@ fn known_codes() -> BTreeSet<[u8; 4]> {
     known
 }
 
+/// A parsed listing and the number of files checked.
+type Listed = (BTreeMap<String, BTreeSet<String>>, usize);
+
+/// SPEC-079: the one ExifTool run over `dir` (`-a -u -G1 -s -r`), its listing
+/// and the number of files checked: every section must be read as a WebP with
+/// no error before the listing is used.
+fn try_sweep_listing(dir: &std::path::Path, limit: Duration) -> Result<Listed, String> {
+    let args: Vec<String> = ["-a", "-u", "-G1", "-s", "-r"]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    let out = tools::run_tool_with_limit("exiftool", &args, dir, limit)
+        .map_err(|e| format!("exiftool over the sweep: {e:?}"))?;
+    let text = tools::decode_lossless(&out.stdout);
+    let checked = check_batch_read(&dir.display().to_string(), &text, &|_| "webp".to_string())?;
+    Ok((parse_listing(&text), checked))
+}
+
 /// The sweep: every candidate code in every shape, one ExifTool run.
 #[test]
 fn every_code_exiftool_knows_is_in_the_table_or_prints_nothing() {
@@ -153,13 +179,15 @@ fn every_code_exiftool_knows_is_in_the_table_or_prints_nothing() {
         webp_shapes::riff(&[webp_shapes::vp8l()]),
     )
     .expect("write bare");
-    let args: Vec<String> = ["-a", "-u", "-G1", "-s", "-r"]
-        .iter()
-        .map(|s| (*s).to_string())
-        .collect();
-    let out = tools::run_tool_with_limit("exiftool", &args, &scratch.0, Duration::from_secs(240))
-        .unwrap_or_else(|e| panic!("exiftool over the sweep: {e:?}"));
-    let listing = parse_listing(&tools::decode_lossless(&out.stdout));
+    let (listing, checked) =
+        try_sweep_listing(&scratch.0, Duration::from_secs(240)).unwrap_or_else(|e| panic!("{e}"));
+    // SPEC-079: every file written was checked (the bare file and every
+    // code in every shape).
+    assert_eq!(
+        checked,
+        1 + codes.len() * SHAPES.len(),
+        "the sweep: files checked"
+    );
     let bare = listing.get("bare.webp").cloned().expect("the bare file");
     assert!(!bare.is_empty(), "the bare file printed nothing");
 
@@ -256,4 +284,51 @@ fn the_nested_riff_file_prints_a_tag_the_bare_file_does_not() {
     let mut known = known_codes();
     known.remove(b"RIFF");
     assert!(unexplained(b"RIFF", &tags, &known, &STRUCTURE).is_some());
+}
+
+// ── SPEC-079: the read check on the batch, red and control ─────────────────
+
+/// A 1x1 PNG, for a PNG named `.webp`.
+const TINY_PNG: [u8; 67] = [
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+    0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+    0x42, 0x60, 0x82,
+];
+
+/// A PNG named `.webp` in the batch reads as `png`.
+#[test]
+fn red_batch_png_named_webp() {
+    if !live_gate("red_batch_png_named_webp") {
+        return;
+    }
+    let scratch = Scratch::new("webp-red-png");
+    std::fs::write(
+        scratch.0.join("bare.webp"),
+        webp_shapes::riff(&[webp_shapes::vp8l()]),
+    )
+    .expect("write");
+    std::fs::write(scratch.0.join("imposter.webp"), TINY_PNG).expect("write");
+    let e = try_sweep_listing(&scratch.0, Duration::from_secs(30)).unwrap_err();
+    assert!(e.starts_with("check_read:"), "{e}");
+    assert!(e.contains("imposter.webp") && e.contains("\"png\""), "{e}");
+    assert!(!e.contains("bare.webp"), "{e}");
+}
+
+/// The control: a small directory of real WebPs passes, with its count.
+#[test]
+fn batch_of_real_webps_is_read_and_counted() {
+    if !live_gate("batch_of_real_webps_is_read_and_counted") {
+        return;
+    }
+    let scratch = Scratch::new("webp-control");
+    let bare = webp_shapes::riff(&[webp_shapes::vp8l()]);
+    std::fs::write(scratch.0.join("bare.webp"), &bare).expect("write");
+    std::fs::write(scratch.0.join("one.webp"), file_of(b"EXIF", "tiff")).expect("write");
+    std::fs::write(scratch.0.join("two.webp"), file_of(b"ICCP", "zeros")).expect("write");
+    let (listing, checked) =
+        try_sweep_listing(&scratch.0, Duration::from_secs(30)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(checked, 3);
+    assert_eq!(listing.len(), 3);
 }

@@ -534,6 +534,17 @@ signals:
     last_touched: 2026-12-20
     raised_by: claude
     notes: "New at SPEC-077 ship; watch at N=1. Caught at build, not by the design."
+  - id: a-refactor-keeps-its-call-sites-guards
+    type: lesson
+    summary: "When a change rewrites a call site that went through a guarded helper, it must keep going through that helper; decoding or parsing inline drops the helper's existing tests from covering that path, and nothing fails."
+    evidence: "SPEC-079 build: adding the batch check to the exif-block reader pass, try_read_pass decoded ExifTool's stdout inline instead of through read_listing, so SPEC-051's guard read_listing_keeps_a_non_utf8_byte no longer covered the reader pass. All tests passed; verify round 1 found it by reading the diff, and the fix (b7535e9d) was shown red through the guard. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-22
+    last_touched: 2026-12-22
+    raised_by: claude
+    notes: "New at SPEC-079 ship; watch at N=1. Caught at verify; the design did not name the guarded helper."
   - id: a-red-test-must-trip-only-its-own-check
     type: lesson
     summary: "A red test that edits the input and asserts only that the failure names a check can pass on another check's message; it must assert the target check's own line (and that no other check fired), and be shown red with that check disabled."

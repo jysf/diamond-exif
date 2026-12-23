@@ -27,6 +27,12 @@
 //! documented extras (`tests/support/exif_block_sweep_tables.rs`). A new
 //! ExifTool that adds an offset tag fails this test.
 //!
+//! **Read check (SPEC-079).** The reader pass checks each of its two runs
+//! (`in/` and `zero/`) with `sweep::check_batch_read`: every file reads as `TIF`
+//! (`DNG` for the two [`DNG_SOURCES`]) with no `Error`, and the count checked is
+//! asserted equal to the number of sources, so an unread source and its unread
+//! zeroed copy cannot compare equal as "not offset-carrying".
+//!
 //! Live only, never replayed, never red-proofed (that is SPEC-026). Without
 //! ExifTool the test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
@@ -49,7 +55,7 @@ use exif_block_sweep_tables::{
     WRITER_NO_SIZE_TAG,
 };
 use exif_core::write::{exif_block, BlockIfd, BlockOptions, OmitReason};
-use sweep::{exiftool_listx, live_gate, Scratch};
+use sweep::{check_batch_read, exiftool_listx, live_gate, Scratch};
 
 /// Where the mini-IFD sits: 4 KiB into the file.
 const TARGET: u32 = 4096;
@@ -240,6 +246,38 @@ fn read_listing(stdout: &[u8]) -> BTreeMap<String, BTreeSet<String>> {
     listing(&decode_lossless(stdout))
 }
 
+/// The two sources that ExifTool reads as DNG, not TIFF (SPEC-079): they sweep
+/// tag 0xC612, `DNGVersion`, so the reading is correct, not a failure.
+const DNG_SOURCES: [&str; 2] = ["exif_c612.tif", "interop_c612.tif"];
+
+/// The type ExifTool must read `name` as. The reader pass passes `-n`, so the
+/// types are upper case.
+fn expected_type(name: &str) -> String {
+    if DNG_SOURCES.contains(&name) {
+        "DNG"
+    } else {
+        "TIF"
+    }
+    .to_string()
+}
+
+/// A parsed reader-pass listing and the number of files checked.
+type Listed = (BTreeMap<String, BTreeSet<String>>, usize);
+
+/// SPEC-079: the reader pass over `dir` (`-a -G1 -s -n -u`), its listing and
+/// the number of files checked: every section must be read as its expected
+/// type with no error before the listing is used.
+fn try_read_pass(dir: &std::path::Path, limit: Duration) -> Result<Listed, String> {
+    let read_args = args(&["-a", "-G1", "-s", "-n", "-u"]);
+    let out = tools::run_tool_with_limit("exiftool", &read_args, dir, limit)
+        .map_err(|e| format!("exiftool reader pass: {e:?}"))?;
+    let text = decode_lossless(&out.stdout);
+    let checked = check_batch_read(&dir.display().to_string(), &text, &expected_type)?;
+    // The listing comes from `read_listing`, so its lossless decode stays
+    // under `read_listing_keeps_a_non_utf8_byte` (SPEC-051).
+    Ok((read_listing(&out.stdout), checked))
+}
+
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_string()).collect()
 }
@@ -369,11 +407,11 @@ fn exiftool_offset_tags_are_all_omitted() {
     );
 
     // Reader pass.
-    let read_args = args(&["-a", "-G1", "-s", "-n", "-u"]);
     let read = |dir: &std::path::Path| {
-        let out = tools::run_tool_with_limit("exiftool", &read_args, dir, limit)
-            .unwrap_or_else(|e| panic!("exiftool reader pass: {e:?}"));
-        read_listing(&out.stdout)
+        let (listed, checked) = try_read_pass(dir, limit).unwrap_or_else(|e| panic!("{e}"));
+        // SPEC-079: every source written to the directory was checked.
+        assert_eq!(checked, keys.len(), "{}: files checked", dir.display());
+        listed
     };
     let (before, after) = (read(&input), read(&zeroed));
     let mut moved: BTreeSet<Key> = BTreeSet::new();
@@ -513,4 +551,192 @@ fn read_listing_keeps_a_non_utf8_byte() {
     assert_ne!(read_listing(&ff), read_listing(&fe));
     // The control: the same bytes twice give equal listings.
     assert_eq!(read_listing(&ff), read_listing(&ff));
+}
+
+// ── SPEC-079: the read check on the reader pass, red and control ───────────
+
+/// `source((Exif, 0x0131))` named as a 0xC612 source reads as `TIF`, not the
+/// `DNG` the table expects of that name.
+#[test]
+fn red_batch_tif_where_dng_is_expected() {
+    if !live_gate("red_batch_tif_where_dng_is_expected") {
+        return;
+    }
+    let scratch = Scratch::new("block-red-dng");
+    std::fs::write(
+        scratch.0.join("exif_c612.tif"),
+        source((Kind::Exif, 0x0131)),
+    )
+    .expect("write");
+    let e = try_read_pass(&scratch.0, Duration::from_secs(30)).unwrap_err();
+    assert!(e.starts_with("check_read:"), "{e}");
+    assert!(
+        e.contains("exif_c612.tif") && e.contains("TIF") && e.contains("DNG"),
+        "{e}"
+    );
+}
+
+/// Plain text named like a source has no TIFF reading.
+#[test]
+fn red_batch_text_named_tif() {
+    if !live_gate("red_batch_text_named_tif") {
+        return;
+    }
+    let scratch = Scratch::new("block-red-text");
+    std::fs::write(scratch.0.join("exif_0131.tif"), b"plain text, not a TIFF\n").expect("write");
+    let e = try_read_pass(&scratch.0, Duration::from_secs(30)).unwrap_err();
+    assert!(e.starts_with("check_read:"), "{e}");
+    assert!(e.contains("exif_0131.tif"), "{e}");
+}
+
+/// The control: real sources pass, the two DNG ones as `DNG`, with the count.
+#[test]
+fn batch_of_real_sources_is_read_and_counted() {
+    if !live_gate("batch_of_real_sources_is_read_and_counted") {
+        return;
+    }
+    let scratch = Scratch::new("block-control");
+    for key in [
+        (Kind::Exif, 0x0131),
+        (Kind::Gps, 0x0001),
+        (Kind::Exif, 0xC612),
+        (Kind::Interop, 0xC612),
+    ] {
+        std::fs::write(scratch.0.join(file_name(key)), source(key)).expect("write");
+    }
+    let (listed, checked) =
+        try_read_pass(&scratch.0, Duration::from_secs(30)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(checked, 4);
+    assert_eq!(listed.len(), 4);
+}
+
+// ── SPEC-079: unit tests of `sweep::check_batch_read` (no ExifTool) ────────
+// They live here so they run once, not in all seven binaries that include
+// `sweep.rs`.
+
+/// One `========` section of a batch listing.
+fn section(name: &str, lines: &[&str]) -> String {
+    let mut out = format!("======== dir/{name}\n");
+    for l in lines {
+        out.push_str(l);
+        out.push('\n');
+    }
+    out
+}
+
+const TIF_LINE: &str = "[File]          FileTypeExtension               : TIF";
+const DNG_LINE: &str = "[File]          FileTypeExtension               : DNG";
+const ERROR_LINE: &str = "[ExifTool]      Error                           : File format error";
+
+fn check(text: &str) -> Result<usize, String> {
+    check_batch_read("batch", text, &|_| "TIF".to_string())
+}
+
+#[test]
+fn batch_read_passes_two_sections_and_counts_them() {
+    let text = [section("a.tif", &[TIF_LINE]), section("b.tif", &[TIF_LINE])].concat();
+    assert_eq!(check(&text), Ok(2));
+}
+
+#[test]
+fn batch_read_fails_a_wrong_type_naming_the_file() {
+    let text = [section("a.tif", &[TIF_LINE]), section("b.tif", &[DNG_LINE])].concat();
+    let e = check(&text).unwrap_err();
+    assert!(e.starts_with("check_read:") && e.contains("batch"), "{e}");
+    assert!(e.contains("b.tif") && e.contains("DNG"), "{e}");
+    assert!(!e.contains("a.tif"), "{e}");
+}
+
+#[test]
+fn batch_read_fails_a_section_with_no_type_line() {
+    let text = [
+        section("a.tif", &[TIF_LINE]),
+        section(
+            "b.tif",
+            &["[IFD0]          Artist                          : x"],
+        ),
+    ]
+    .concat();
+    let e = check(&text).unwrap_err();
+    assert!(e.starts_with("check_read:") && e.contains("b.tif"), "{e}");
+    assert!(!e.contains("a.tif"), "{e}");
+}
+
+#[test]
+fn batch_read_fails_a_section_with_two_type_lines() {
+    let text = section("a.tif", &[TIF_LINE, TIF_LINE]);
+    let e = check(&text).unwrap_err();
+    assert!(e.starts_with("check_read:") && e.contains("a.tif"), "{e}");
+}
+
+#[test]
+fn batch_read_fails_a_section_with_an_error_line() {
+    let text = section("a.tif", &[TIF_LINE, ERROR_LINE]);
+    let e = check(&text).unwrap_err();
+    assert!(
+        e.contains("a.tif") && e.contains("File format error"),
+        "{e}"
+    );
+}
+
+#[test]
+fn batch_read_lets_a_warning_line_pass() {
+    let warning = "[ExifTool]      Warning                         : Bad IFD";
+    assert_eq!(check(&section("a.tif", &[TIF_LINE, warning])), Ok(1));
+}
+
+#[test]
+fn batch_read_matches_by_group_and_name_not_by_text() {
+    // A value that says `Error`, and a tag named `Error` of another group,
+    // are neither an `[ExifTool] Error` line.
+    let says_error = "[IFD0]          Artist                          : [ExifTool] Error : x";
+    let png_error = "[PNG]           Error                           : not an ExifTool error";
+    let text = section("a.tif", &[TIF_LINE, says_error, png_error]);
+    assert_eq!(check(&text), Ok(1));
+    // And a type line in another group, or a value that says it, is not one.
+    let other_group = "[IFD0]          FileTypeExtension               : TIF";
+    let says_type = "[IFD0]          Comment    : [File] FileTypeExtension : TIF";
+    let e = check(&section("a.tif", &[other_group, says_type])).unwrap_err();
+    assert!(e.contains("a.tif"), "{e}");
+}
+
+#[test]
+fn batch_read_names_every_failing_file_in_one_message() {
+    let text = [
+        section("a.tif", &[DNG_LINE]),
+        section("b.tif", &[TIF_LINE]),
+        section("c.tif", &[TIF_LINE, ERROR_LINE]),
+        section("d.tif", &[]),
+    ]
+    .concat();
+    let e = check(&text).unwrap_err();
+    assert!(
+        e.contains("a.tif") && e.contains("c.tif") && e.contains("d.tif"),
+        "{e}"
+    );
+    assert!(!e.contains("b.tif"), "{e}");
+}
+
+#[test]
+fn batch_read_honours_the_per_file_expected_type() {
+    let text = [
+        section("exif_c612.tif", &[DNG_LINE]),
+        section("exif_0131.tif", &[TIF_LINE]),
+    ]
+    .concat();
+    assert_eq!(check_batch_read("batch", &text, &expected_type), Ok(2));
+    // The same listing with the types swapped is two failures.
+    let swapped = [
+        section("exif_c612.tif", &[TIF_LINE]),
+        section("exif_0131.tif", &[DNG_LINE]),
+    ]
+    .concat();
+    let e = check_batch_read("batch", &swapped, &expected_type).unwrap_err();
+    assert!(
+        e.contains("exif_c612.tif") && e.contains("exif_0131.tif"),
+        "{e}"
+    );
+    // A name of both directories' DNG sources.
+    assert_eq!(expected_type("interop_c612.tif"), "DNG");
+    assert_eq!(expected_type("gps_c612.tif"), "TIF");
 }

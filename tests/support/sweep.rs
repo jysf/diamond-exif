@@ -4,6 +4,10 @@
 //! verdict unchanged; `unexplained` takes the known set and the pinned
 //! structure list as arguments, so each container brings its own.
 //!
+//! SPEC-079 adds [`check_batch_read`], the read-succeeded check of the three
+//! batch sweeps (the PNG type and keyword sweeps, the WebP sweep and the
+//! reader pass of the Exif block sweep).
+//!
 //! Test support only. `#[path]`-included after `tools.rs`. ExifTool is run,
 //! never read or linked.
 
@@ -88,6 +92,107 @@ pub fn parse_listing(stdout: &str) -> BTreeMap<String, BTreeSet<String>> {
             .insert(format!("{group}:{tag}"));
     }
     out
+}
+
+/// One `========` section of a batch listing while it is read: the file name
+/// and the values of its `[File] FileTypeExtension` and `[ExifTool] Error` lines.
+struct Section<'a> {
+    name: &'a str,
+    types: Vec<&'a str>,
+    errors: Vec<&'a str>,
+}
+
+impl Section<'_> {
+    /// Why the section is not a successful reading as `want`, or `None`.
+    fn problem(&self, want: &str) -> Option<String> {
+        let mut why: Vec<String> = Vec::new();
+        match self.types.as_slice() {
+            [] => why.push("no `[File] FileTypeExtension` line".to_string()),
+            [one] => {
+                if *one != want {
+                    why.push(format!("type {one:?}, expected {want:?}"));
+                }
+            }
+            many => why.push(format!("{} type lines {many:?}", many.len())),
+        }
+        if !self.errors.is_empty() {
+            why.push(format!("`[ExifTool] Error` {:?}", self.errors));
+        }
+        (!why.is_empty()).then(|| why.join(", "))
+    }
+}
+
+/// SPEC-079: the read check on the text of a batch listing, an `exiftool -a
+/// -G1 -s` run over a directory that prints one `======== path` section per
+/// file. Every section needs exactly one `[File] FileTypeExtension` line whose
+/// value is `expected(file name)` and no `[ExifTool] Error` line.
+///
+/// Sections are named by the part of the path after the last `/`, as
+/// [`parse_listing`] does; lines are split the way it splits them (`[Group]`,
+/// then the tag ID and name, then ` : value`), so a value that says `Error` or
+/// a tag named `Error` of another group is not an `Error` line. One pass. Every
+/// failing section is collected into one `Err` that starts `check_read:` and
+/// names `label`, each file, its type lines and its `Error` values; otherwise
+/// the number of sections checked is returned, for the caller to compare with
+/// the number of files it wrote. `Warning` lines are not recorded.
+pub fn check_batch_read(
+    label: &str,
+    stdout: &str,
+    expected: &dyn Fn(&str) -> String,
+) -> Result<usize, String> {
+    let mut failures: Vec<String> = Vec::new();
+    let mut checked = 0usize;
+    let mut judge = |section: &Section<'_>| {
+        checked += 1;
+        if let Some(why) = section.problem(&expected(section.name)) {
+            failures.push(format!("{}: {why}", section.name));
+        }
+    };
+    let mut current: Option<Section<'_>> = None;
+    for line in stdout.lines() {
+        if let Some(path) = line.strip_prefix("======== ") {
+            if let Some(done) = current.take() {
+                judge(&done);
+            }
+            current = Some(Section {
+                name: path.rsplit('/').next().unwrap_or(path),
+                types: Vec::new(),
+                errors: Vec::new(),
+            });
+            continue;
+        }
+        let Some(section) = current.as_mut() else {
+            continue;
+        };
+        let Some(rest) = line.strip_prefix('[') else {
+            continue;
+        };
+        let Some((group, rest)) = rest.split_once(']') else {
+            continue;
+        };
+        let Some((left, value)) = rest.split_once(" : ").or_else(|| rest.split_once(':')) else {
+            continue;
+        };
+        let Some(name) = left.split_whitespace().last() else {
+            continue;
+        };
+        if group == "File" && name == "FileTypeExtension" {
+            section.types.push(value.trim());
+        } else if group == "ExifTool" && name == "Error" {
+            section.errors.push(value.trim());
+        }
+    }
+    if let Some(done) = current.take() {
+        judge(&done);
+    }
+    if failures.is_empty() {
+        return Ok(checked);
+    }
+    Err(format!(
+        "check_read: {label}: ExifTool did not read {} of {checked} files as expected: {}",
+        failures.len(),
+        failures.join("; ")
+    ))
 }
 
 /// The tags a file prints that the bare file does not, less the structure ones

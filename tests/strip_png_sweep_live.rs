@@ -30,6 +30,13 @@
 //! is not found. That gap is accepted and named here; it is not closed by
 //! reading ExifTool's source (it is run, never read).
 //!
+//! **Read check (SPEC-079).** Each batch is checked before it is used:
+//! `sweep::check_batch_read` requires every section of the three ExifTool runs
+//! (the type sweep's `a/` and `b/`, and the keyword sweep) to read as `png` with
+//! no `Error`, and each call site asserts the number of files checked equals the
+//! number it wrote. So a file ExifTool did not read cannot count as "decodes
+//! nothing".
+//!
 //! Live only, never replayed: the answer is about the installed ExifTool.
 //! Without it each test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
@@ -61,7 +68,10 @@ use std::time::Duration;
 
 use exif_core::audit::{text_keyword_category, Category};
 use i3_judge::Cat;
-use sweep::{exiftool_listx, listx_ids, live_gate, new_tags, parse_listing, unexplained, Scratch};
+use sweep::{
+    check_batch_read, exiftool_listx, listx_ids, live_gate, new_tags, parse_listing, unexplained,
+    Scratch,
+};
 
 /// The PNG chunk types ExifTool decodes through a subdirectory, which `-listx`
 /// does not print (DEC-023 rule 6; measured at design, 2026-11-24).
@@ -226,14 +236,26 @@ fn file_of(code: &[u8; 4], shape: &str) -> Vec<u8> {
     i3_shapes::with(&[oracle_png::chunk(code, &shape_bytes(shape))])
 }
 
-fn exiftool_over(dir: &std::path::Path, limit: Duration) -> BTreeMap<String, BTreeSet<String>> {
+/// The listing of one ExifTool run over `dir` and the number of files it
+/// checked (SPEC-079): every section must be read as a PNG with no error before
+/// the listing is used.
+fn try_exiftool_over(dir: &std::path::Path, limit: Duration) -> Result<Listed, String> {
     let args: Vec<String> = ["-a", "-u", "-G1", "-s"]
         .iter()
         .map(|s| (*s).to_string())
         .collect();
     let out = tools::run_tool_with_limit("exiftool", &args, dir, limit)
-        .unwrap_or_else(|e| panic!("exiftool over {}: {e:?}", dir.display()));
-    parse_listing(&tools::decode_lossless(&out.stdout))
+        .map_err(|e| format!("exiftool over {}: {e:?}", dir.display()))?;
+    let text = tools::decode_lossless(&out.stdout);
+    let checked = check_batch_read(&dir.display().to_string(), &text, &|_| "png".to_string())?;
+    Ok((parse_listing(&text), checked))
+}
+
+/// A parsed listing and the number of files checked.
+type Listed = (BTreeMap<String, BTreeSet<String>>, usize);
+
+fn exiftool_over(dir: &std::path::Path, limit: Duration) -> Listed {
+    try_exiftool_over(dir, limit).unwrap_or_else(|e| panic!("{e}"))
 }
 
 // ── the type sweep ──────────────────────────────────────────────────────────
@@ -274,7 +296,15 @@ fn type_sweep() -> &'static TypeSweep {
         let mut listing = BTreeMap::new();
         let mut bares = Vec::new();
         for d in dirs {
-            let mut one = exiftool_over(&scratch.0.join(d), Duration::from_secs(900));
+            let (mut one, checked) = exiftool_over(&scratch.0.join(d), Duration::from_secs(900));
+            // SPEC-079: every file written to the batch was checked (the bare
+            // file and `codes x` the shapes of this batch).
+            let shapes_here = (0..SHAPES.len()).filter(|s| dirs[s / 5] == d).count();
+            assert_eq!(
+                checked,
+                1 + codes.len() * shapes_here,
+                "batch {d}: files checked"
+            );
             let bare = one.remove("bare.png").expect("the bare file");
             assert!(!bare.is_empty(), "the bare file printed nothing");
             bares.push(bare);
@@ -520,7 +550,13 @@ fn keyword_rows() -> &'static KeywordSweep {
                 .expect("write");
             }
         }
-        let mut listing = exiftool_over(&scratch.0, Duration::from_secs(120));
+        let (mut listing, checked) = exiftool_over(&scratch.0, Duration::from_secs(120));
+        // SPEC-079: the bare file and every keyword in every chunk form.
+        assert_eq!(
+            checked,
+            1 + table.len() * forms.len(),
+            "keyword batch: files checked"
+        );
         let bare = listing.remove("bare.png").expect("the bare file");
         let mut rows = Vec::new();
         for (i, (id, _)) in table.iter().enumerate() {
@@ -605,4 +641,61 @@ fn the_keyword_sweep_goes_red_on_a_missing_row() {
         "AC9 red (keyword sweep): without the Make row in the judge: {}",
         red.first().cloned().unwrap_or_default()
     );
+}
+
+// ── SPEC-079: the read check on the batches, red and control ───────────────
+
+/// Plain text named `.png` in a batch reads as `txt`, with no `Error` line.
+#[test]
+fn red_batch_text_named_png() {
+    if !live_gate("red_batch_text_named_png") {
+        return;
+    }
+    let scratch = Scratch::new("png-red-text");
+    std::fs::write(scratch.0.join("bare.png"), i3_shapes::with(&[])).expect("write");
+    std::fs::write(scratch.0.join("notes.png"), b"plain text, not a PNG\n").expect("write");
+    let e = try_exiftool_over(&scratch.0, Duration::from_secs(30)).unwrap_err();
+    assert!(e.starts_with("check_read:"), "{e}");
+    assert!(e.contains("notes.png") && e.contains("txt"), "{e}");
+    assert!(!e.contains("bare.png"), "{e}");
+}
+
+/// A PNG with a bad signature has no type line and `File format error`.
+#[test]
+fn red_batch_bad_png_signature() {
+    if !live_gate("red_batch_bad_png_signature") {
+        return;
+    }
+    let scratch = Scratch::new("png-red-sig");
+    std::fs::write(scratch.0.join("bare.png"), i3_shapes::with(&[])).expect("write");
+    let mut bad = i3_shapes::with(&[]);
+    bad[3] = b'X';
+    std::fs::write(scratch.0.join("broken.png"), bad).expect("write");
+    let e = try_exiftool_over(&scratch.0, Duration::from_secs(30)).unwrap_err();
+    assert!(e.starts_with("check_read:"), "{e}");
+    assert!(
+        e.contains("broken.png") && e.contains("File format error"),
+        "{e}"
+    );
+}
+
+/// The control: a small directory of real PNGs passes, with its count.
+#[test]
+fn batch_of_real_pngs_is_read_and_counted() {
+    if !live_gate("batch_of_real_pngs_is_read_and_counted") {
+        return;
+    }
+    let scratch = Scratch::new("png-control");
+    std::fs::write(scratch.0.join("bare.png"), i3_shapes::with(&[])).expect("write");
+    for (i, code) in [b"tEXt", b"zTXt"].iter().enumerate() {
+        std::fs::write(
+            scratch.0.join(format!("c{i}.png")),
+            file_of(code, "keyword"),
+        )
+        .expect("write");
+    }
+    let (listing, checked) =
+        try_exiftool_over(&scratch.0, Duration::from_secs(30)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(checked, 3);
+    assert_eq!(listing.len(), 3);
 }
