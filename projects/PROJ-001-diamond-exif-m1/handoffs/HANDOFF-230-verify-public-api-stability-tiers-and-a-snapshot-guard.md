@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result             # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/public-api-review
+  pr: 128
+  completed_at: 2026-12-24         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes left null: the orchestrator records both."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -153,38 +153,56 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** spec/public-api-review, jysf/diamond-exif#128
+- **Completed at:** 2026-12-24
+- **All acceptance criteria met?** yes
+- **For `verify`:** ✅ APPROVED (at bd1c5b34)
+
+**Evidence per check**
+
+1. **The item is fixed.**
+   - `scripts/api-snapshot.sh:609` and `:626` copy `R.refs` into `generic_refs` right after the generics and where-clause are rendered. `R.start(path)` at `:602` resets the refs first, so the copy holds only the item's own bound types. `:622` and `:630` pass the copy to `emit`.
+   - I planted each fault alone in a scratch worktree, regenerated the snapshot, then ran `--check`:
+     - `pub struct VStruct<T: Into<crate::tiff::Ifd>>(pub u8, PhantomData<T>)` in `policy`: `TIER VIOLATION: stable struct exif_core::policy::VStruct names unstable type exif_core::tiff::Ifd`, exit 1. Write mode also exited 1.
+     - `pub enum VEnum<T> where T: Into<tiff::Ifd>` in `policy`, with `use crate::tiff;` added so it compiles: `TIER VIOLATION: stable enum exif_core::policy::VEnum names unstable type exif_core::tiff::Ifd`, exit 1.
+2. **No false positives, nothing else moves.**
+   - `scripts/api-snapshot.sh --check` on HEAD: matches (1481 lines), exit 0.
+   - `git diff d746274f..HEAD -- api src` is empty, and `git diff d746274f..HEAD --stat` lists no `.rs` file.
+   - I planted `pub struct OkA<T: Into<crate::policy::StripSpec>>` and `pub enum OkB<T> where T: Clone + Into<crate::error::Error>`. Write mode exited 0 and recorded both with their bounds. `--check` exited 0 with no violation.
+3. **Red-proof case 10 is honest.**
+   - `just api-check-red-proof` on HEAD: control green, 10 of 10 rejected, and case 10 names `exif_core::policy::RedProofGeneric`, `exif_core::tiff::Ifd` and `TIER VIOLATION`.
+   - Case 10 regenerates the copy's snapshot and dies if the struct is not recorded. `api-check-red-proof.sh:150` fails the case if `SNAPSHOT DIFFERS` appears, so only the tier check can make it pass.
+   - In the scratch worktree I put `scripts/api-snapshot.sh` back to its d746274f version and changed nothing else. The red proof then gave control green, cases 1 to 9 ok, and `FAIL case 10: ... --check PASSED (exit 0)`, "1 of 10 cases did not go red", exit 1. Case 10 failed and no other case did.
+   - The script header (`:5`, `:11`, `:13`, case 10 listed at `:26`), the `app.just` comment and the CHANGELOG `### API` entry all say ten. The other uses of "nine" in the CHANGELOG are about other specs.
+4. **Gates on HEAD (bd1c5b34), RUSTUP_TOOLCHAIN=1.90.0.**
+   - `just api-check`: exit 0.
+   - `just api-check-red-proof`: exit 0.
+   - `just lint`: exit 0.
+   - `cargo fmt --check`: exit 0.
+   - `just validate`: exit 0 (82 artifacts).
+   - `shellcheck -x` on both scripts: clean.
+   - I removed the scratch worktree under `/private/tmp/claude-501/spec081-reverify/`. The working tree was clean before this handback.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records it.
+- **Estimated USD:** null
+- **Duration (minutes):** null. The orchestrator records it.
+- **Source of the number:** none available (basis: agent-result)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
+- **Follow-up work identified:** none. The generator has no `trait` or `union` branch to check, because the crate has no public trait or union. If either is ever added, it needs the same care for generic refs.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing much. The `VEnum` fault as written (`tiff::Ifd`) does not compile in `policy` without `use crate::tiff;`. I added the import.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would plant the fault with a full `crate::` path from the start.
