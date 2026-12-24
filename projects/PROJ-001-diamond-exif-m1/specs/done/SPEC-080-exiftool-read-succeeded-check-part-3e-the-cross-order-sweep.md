@@ -6,19 +6,19 @@
 task:
   id: SPEC-080
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,31 @@ cost:
       duration_minutes: 26
       recorded_at: 2026-12-23
       notes: "From the final task-notification usage: 130,219 subagent tokens, 1,559,313 ms (25.99 min, rounded up to 26)."
+    - cycle: verify
+      handoff: HANDOFF-227
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 125719
+      estimated_usd: null
+      duration_minutes: 15
+      recorded_at: 2026-12-23
+      notes: "From the final task-notification usage: 125,719 subagent tokens, 884,952 ms (14.75 min, rounded up to 15)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-23
+      notes: "Main-loop, not separately metered (frame, design measurement and ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
-    tokens_total: 130219
+    tokens_total: 255938
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-23
 ---
 
 # SPEC-080: ExifTool read-succeeded check, part 3e: the cross-order sweep
@@ -249,11 +270,11 @@ no error. Each check is shown red, and both runs are counted.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, both runs are checked and counted:** a grep shows the sweep and
+- [x] **AC1, both runs are checked and counted:** a grep shows the sweep and
   `rule_cases` call `check_reading` for every file, with the counts
   asserted (112,896 with 180 `DNG`; 1,248). Report the printed counts in the
   handback.
-- [ ] **AC2, the rule, unit tests with no ExifTool** (named
+- [x] **AC2, the rule, unit tests with no ExifTool** (named
   `read_check_*`):
   - JSON for two files of type `"TIF"` and no error gives two passing
     readings;
@@ -272,7 +293,7 @@ no error. Each check is shown red, and both runs are counted.
       starting `1`;
     - `"\"TIF\""` for `(0, 0xC612, 2)` with a value starting `0`, for
       `(2, 0x001B, 7)`, and for `(0, 0x0131, 2)`.
-- [ ] **AC3, red, live, through `try_read`:**
+- [x] **AC3, red, live, through `try_read`:**
   - plain text named `.tif` fails, naming `"TXT"`;
   - an empty file named `.tif` fails, naming `"File is empty"`;
   - a one-entry source of 0x0131 named as the sweep names it, with an
@@ -283,10 +304,10 @@ no error. Each check is shown red, and both runs are counted.
 
   These tests skip loudly without ExifTool and fail under
   `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
-- [ ] **AC4, nothing else moves:** every test in the file passes, and the
+- [x] **AC4, nothing else moves:** every test in the file passes, and the
   sweep's and the rule cases' printed lines are the same before and after.
   Report both.
-- [ ] **AC5, gates:**
+- [x] **AC5, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes **on
     the commit handed back**, with 0 failed and 0 SKIP. Rerun it after your
     last code change;
@@ -326,6 +347,36 @@ its own check (`a-red-test-must-trip-only-its-own-check`).
 - The file takes about 36 s with ExifTool; the full suite takes about
   12 min.
 
+
+## Changed at build
+
+- `parse_json` returns `(Listing, Readings)`, with type aliases and `TIF` /
+  `DNG` constants; the tag maps are unchanged.
+- The sweep's read-check failures travel in its existing `missing` vector,
+  kept under their `check_read:` prefix rather than re-prefixed
+  `no listing for`.
+- Two new printed lines give the counts (`read check: 112896 files ...
+  (180 DNG)`, `rule cases read check: 1248 files ...`); the three existing
+  lines are unchanged.
+- The red commit (`fcf3fe13`) failed 7 tests; green is `e9103b7e`. The
+  file's time went from 28.89 s to 27.60 s.
+- The full suite ran on `b228a629` (2483 passed, 0 failed, 0 SKIP);
+  `6fe5d74e` after it is docs only.
+
+## Changed at verify
+
+- Approved in round 1 (HANDOFF-227) at `58c982f2`. The verifier planted
+  every listed fault, and four of its own: the reading taken after the
+  `retain`, the per-file fallback dropping readings, the fallback keeping
+  them (a green control), and a lossy `json_text`.
+- Two observations, recorded and not changed:
+  1. Each file is counted before its reading is looked up, so a fault that
+     skipped only the `check_reading` call would keep the count right.
+     Counting inside the lookup would close it.
+  2. Predates this spec: a lossy decode written into `exiftool_json` in
+     place of its `json_text` call keeps every test green, because the
+     guard tests the helper, not its call site.
+
 ---
 
 ## Reflection
@@ -333,22 +384,23 @@ its own check (`a-red-test-must-trip-only-its-own-check`).
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Say where a count is taken: a count that goes up beside the check, not
+   inside it, proves the loop ran but not that each check did.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No new signal. The verifier's second observation (a guard on a helper
+   does not guard its call site) is noted against
+   `a-refactor-keeps-its-call-sites-guards` without changing its N.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. 3e closes the read-succeeded series; the two
+   observations are optional follow-ups for STAGE-021's close.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — none
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -360,4 +412,7 @@ its own check (`a-red-test-must-trip-only-its-own-check`).
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none for library users (test-only); the cross-order sweep now checks
+   that ExifTool read all 112,896 sweep files (180 as DNG) and 1,248
+   rule-case files as their expected type with no Error, where before an
+   unread pair counted as not sensitive.
