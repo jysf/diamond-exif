@@ -89,10 +89,20 @@ cost:
       duration_minutes: 16
       recorded_at: 2026-12-24
       notes: "From the final task-notification usage: 160447 subagent tokens, 947125 ms (15.8 min, rounded up to 16)."
+    - cycle: verify
+      handoff: HANDOFF-230
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 88429
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-24
+      notes: "From the final task-notification usage: 88429 subagent tokens, 137593 ms (2.3 min, rounded up to 3)."
   totals:
-    tokens_total: 355265
+    tokens_total: 443694
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-081: Public API stability tiers and a snapshot guard
