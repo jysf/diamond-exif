@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 160447             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 16
   branch: spec/public-api-review
   pr: 128
   completed_at: 2026-12-24         # YYYY-MM-DD
-  notes: "Verified at 453f66ac. tokens_total and duration_minutes are null: the orchestrator records both from the task notification."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 160447 subagent tokens, 947125 ms (15.8 min, rounded up to 16)."
+  synced_at: 2026-12-24
 ---
 
 # HANDOFF-229: Public API stability tiers and a snapshot guard (SPEC-081) (verify)
