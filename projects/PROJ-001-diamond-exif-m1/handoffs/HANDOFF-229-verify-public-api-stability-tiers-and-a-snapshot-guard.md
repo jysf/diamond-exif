@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/public-api-review
+  pr: 128
+  completed_at: 2026-12-24         # YYYY-MM-DD
+  notes: "Verified at 453f66ac. tokens_total and duration_minutes are null: the orchestrator records both from the task notification."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -205,38 +205,110 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** spec/public-api-review, jysf/diamond-exif#128
+- **Completed at:** 2026-12-24
+- **All acceptance criteria met?** yes as written (AC1-AC5), with one gap in the tier check against "The rule" point 2 (punch item 1).
+- **For `verify`:** ⚠ PUNCH LIST (at 453f66ac): one item.
+
+**Punch list**
+
+1. `scripts/api-snapshot.sh:619` and `:626`. The tier check skips the generics and where-clauses of structs and enums, because both `emit("struct", ...)` and `emit("enum", ...)` pass `[]` as refs. A planted `pub struct VStruct<T: Into<crate::tiff::Ifd>>(pub u8, PhantomData<T>)` in `policy` (stable) wrote `stable struct exif_core::policy::VStruct: <T: core::convert::Into<exif_core::tiff::Ifd>> (private fields)`, and `--check` passed with exit 0. A `pub enum VEnum<T> where T: Into<crate::tiff::Ifd>` did the same. No current item hits this, because the crate has no generic types with bounds. **Fix:** right after `generics = ...` at `:606` and `:622`, add `generic_refs = list(R.refs)`. For the struct, `emit_fields` calls `R.start` and resets the refs, so the copy is needed. Then pass `generic_refs` instead of `[]` at `:619` and `:626`. Optionally add a case 7b to `api-check-red-proof.sh` with the planted struct.
+
+**Evidence per check**
+
+1. **Snapshot complete and true.**
+   - I built rustdoc JSON myself (nightly-2026-07-11, format_version 60, 3886 index entries) into a separate target. I wrote an independent lister: a BFS over public modules, following `use`, with canonical path = defined path if reachable, else the shortest.
+   - (tier, kind, path) sets: 1015 = 1015, identical. `use` targets were included. The only difference was a bug in my own lister, which tiered root-level `mod` lines as stable.
+   - Trait impls: 466 = 466, identical per (trait, type), once generics were stripped.
+   - Sorted, no duplicates, 1481 lines: 760 stable, 721 unstable. Per-kind counts match the build handback exactly.
+   - `ByteOrder`/`IfdKind`: all 29 lines naming them at their own path are `stable`. The 3 `unstable` lines are `tiff::Container::byte_order`, `ifd_of_kind` and `Ifd::kind`, which are unstable methods that name them. That is correct.
+   - No `unstable` line lies outside the six modules, and no `stable` line lies inside them except the two types.
+   - All 8 root re-exports have `use` lines. DEC-027's context table says 6, but its tier list names 8.
+   - `scripts/api-snapshot.sh` rewrites the file byte-for-byte (`git status` clean after a write).
+2. **Signatures.** 20 compared with source, all faithful:
+   - `exif_block` (`fn<'a>`, `&'a [u8]`);
+   - `read_with` (`&'a mut Vec`);
+   - `write_into` (`&mut [u8]`, `Result<()>`);
+   - `EditPlan::patch` (`&mut self`);
+   - `validate`, `apply`, `sanitize`, `render_csv`, `status_of` (`FileResult<'_>`);
+   - `findings_in` (`impl Iterator<Item = &Finding<'a>>`);
+   - `Category::ALL` (assoc-const `[Category; 16]`);
+   - `heic_box_category` (`[u8; 4]`);
+   - `IsoBox::usertype` (`Option<&'a [u8; 16]>`);
+   - `HeicExifBlock::container` (`Result<&Container<'a>, &Error>`);
+   - `payload_range` (`Option<Range<usize>>`);
+   - `error::Result` (`<T> = Result<T, Error>`);
+   - variants `ItemKind::Tag{..}` and `ContainerKind::Unsupported(..)`;
+   - consts.
+
+   Forms the crate does not use, in planted functions: const generics, lifetime bounds, where-clauses, `fn` pointers, `dyn Trait + Send`, `Fn(&u8) -> u8` sugar, `*const`, tuples and `<I as Iterator>::Item`. All rendered correctly. rustdoc merges inline bounds into the where-clause, and the renderer reproduces that faithfully.
+
+   An unhandled form is an error: I replaced `status_of`'s input type in the JSON with a `pat` type. The output was `ERROR: exif_core::report::status_of: type form 'pat' that the renderer does not handle`, exit 2, and no file was written. Every `ty`/`args`/`bound`/`gparam`/`where` branch ends in `self.err`.
+3. **Red proof and planted faults.**
+   - Red proof in a scratch worktree: control green, 9/9 red, each naming its item.
+   - Mutations: case 4 (`impl Into<StripSpec>`) is a genuine stable signature change. Case 5 adds a variant. Case 6 changes the field's rendered type through an alias, which still tests that a field-type change shows. Each still tests what the spec meant.
+   - My faults, one at a time, each run with `--check` against the committed snapshot:
+     - `&FileResult` to `&mut`: red;
+     - `&[FileEntry]` to `&[FileEntry; 4]`: red;
+     - `&BlockOptions` to `&'a BlockOptions`: red;
+     - `&'a mut Vec` to `&'a Vec`: red;
+     - a generic bound `T: Clone` to `T: Copy` (against a regenerated snapshot): red;
+     - root `Error` retargeted to `write::StripError as Error`: red (`-stable use exif_core::Error: exif_core::error::Error`);
+     - root `Result` retargeted to `core::result::Result`: red ("re-export ... names an item outside this crate");
+     - `StripSpec::is_subset_of` narrowed to `pub(crate)`: red;
+     - `#[non_exhaustive]` removed from `StripPolicy`: red;
+     - new stable `fn(Option<&tiff::Ifd>) -> Result<(), [tiff::Entry; 2]>` with the snapshot regenerated: write mode wrote the file and exited 1, and `--check` printed "matches" but exited 1 with TIER VIOLATION for both `tiff::Ifd` and `tiff::Entry`;
+     - `impl From<&tiff::Ifd> for StripSpec`: TIER VIOLATION.
+   - Gap found: generic bounds on structs and enums (punch item 1).
+   - A same-name retarget of `write::ExifBlock` to `jpeg::ExifBlock` did not compile, so the root retarget stands in for it.
+4. **Tier rule for `use`.** A stable `use` targeting an unstable item is a tier violation. This is consistent with DEC-027: it would put an unstable item at a stable path, which is a promise DEC-027 reserves for an amendment. No current line hits it: no stable `use` targets one of the six modules. Write mode writes and then fails, and `--check` fails on a violation even when the snapshot matches (both shown in check 3).
+5. **Format pin.** With `API_SNAPSHOT_EXPECT_FORMAT_VERSION=59`, the run fails with "format_version is 60 (found), but this script expects 59", exit 1. Set to 60, it passes. Nothing in `ci.yml`, `app.just` or `justfile` sets either override variable. The red proof sets it per command (`env`), not exported. So a normal run cannot be affected, unless someone deliberately exports it.
+6. **Drift from the spec text.**
+   - `use` lines use `: `, not `=`: keep the code, since it follows the spec's own line shape `<path>[: <signature>]`, and amend the spec's example.
+   - `#[non_exhaustive]`, `(private fields)`/`(private variants)` and variant discriminants: keep them, because removing any is a breaking change and my removal of `#[non_exhaustive]` was caught only through them. Add them to the spec's rule.
+   - Skipping `StructuralPartialEq`: keep it. It is a derive artefact, and the `PartialEq` line remains. Record it in the spec.
+   - All three are spec-text updates for ship. None goes on the punch list.
+7. **Docs, recipes, CI.**
+   - The six module paragraphs, the two types' "Stable (DEC-027)" notes and the crate `# Stability` section say what the spec's point 3 says. "pin one exactly" is kept at `src/lib.rs:3`.
+   - `cargo doc --no-deps`: 0 warnings, the same as at `f78597fc`, and `RUSTDOCFLAGS='-D warnings'` is clean.
+   - `just api-snapshot`, `api-check` and `api-check-red-proof` all run.
+   - The `api` job, parsed as YAML: `ubuntu-latest`; `dtolnay/rust-toolchain@master` with `toolchain: nightly-2026-07-11`; `--check`, then the red proof; and a comment that matches the spec. `@master` with a `toolchain:` input is that action's documented form for an arbitrary toolchain. Every other job also uses a branch ref (`@stable`, `@nightly`, `@1.90.0`), so it is acceptable.
+   - The CHANGELOG `### API` entry and the toolchain-brief line are accurate.
+8. **Nothing else moves.** `git diff f78597fc..HEAD -- src` has only `//!`/`///` lines. `Cargo.lock` and `fuzz/Cargo.lock` are untouched. No item was renamed, hidden or moved: the snapshot's paths equal my independent walk.
+9. **Gates, my runs on 453f66ac.**
+   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` (1.90.0): 63 binaries, 2483 passed, 0 failed, 35 ignored, 0 SKIP lines, EXIT=0.
+   - `just lint`, `cargo +stable clippy --all-targets -- -D warnings`, `cargo fmt --check` (1.90.0) and `just validate`: all pass.
+   - `just api-check` and `just api-check-red-proof`: pass.
+   - `shellcheck -x scripts/api-*.sh`: clean. Without `-x` there is only SC1091 (info) on sourcing `_lib.sh`, which `lint-red-proof.sh` has too.
+   - Both scripts use `set -euo pipefail`.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it from the task notification)
+- **Estimated USD:** null
+- **Duration (minutes):** null (the orchestrator records it)
+- **Source of the number:** harness report, recorded by the orchestrator
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** the builder's five deviations, judged:
+  - the flags and discriminants: keep, and amend the spec;
+  - the `StructuralPartialEq` skip: keep, and amend the spec;
+  - the `use` tier rule: consistent with DEC-027, keep;
+  - write-then-fail: needed by case 7, keep;
+  - compiling mutations for cases 4, 5 and 6: they still test what the spec meant.
+
+  Also: the `use` separator is `: `, not the spec's `=`, so amend the spec's example.
+- **Follow-up work identified:** none beyond punch item 1.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing much. "Retarget a root re-export to an item of the same name" has no natural candidate in this crate, because no two root-exportable items share a name, so I used an alias.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Whether the tier check covers type-level generics and bounds, not only function signatures. The spec's "a stable line's signature" implies it does, and the code does not.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Plant the renderer's unused forms (generics, bounds, `dyn`, fn pointers) on struct and enum declarations as well as on functions from the start. That is where the gap was.
