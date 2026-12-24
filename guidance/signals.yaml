@@ -544,7 +544,7 @@ signals:
     first_flagged: 2026-12-22
     last_touched: 2026-12-22
     raised_by: claude
-    notes: "New at SPEC-079 ship; watch at N=1. Caught at verify; the design did not name the guarded helper."
+    notes: "New at SPEC-079 ship; watch at N=1. Caught at verify; the design did not name the guarded helper. SPEC-080 (no count change): the design named the guards and the build kept them; its verifier noted that a guard on a helper does not guard the call site (a lossy decode inline in exiftool_json passes every test), which predates SPEC-080."
   - id: a-red-test-must-trip-only-its-own-check
     type: lesson
     summary: "A red test that edits the input and asserts only that the failure names a check can pass on another check's message; it must assert the target check's own line (and that no other check fired), and be shown red with that check disabled."

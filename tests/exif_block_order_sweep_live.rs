@@ -40,6 +40,14 @@
 //! Every ExifTool run carries an alarm (`perl -e 'alarm N; exec @ARGV'`; macOS
 //! has no `timeout`), and no run is given `-m` (DEC-023).
 //!
+//! Read-succeeded check (SPEC-080): `parse_json` also returns each file's
+//! `File:FileTypeExtension` and `ExifTool:Error`, and every file of the sweep
+//! (112,896, of which 180 must read DNG: DNGVersion 0xC612 in the Exif and
+//! Interop IFD, unless an ASCII value starting with a NUL) and of the rule
+//! cases (1,248, all TIF) must read as its expected type with no error. Without
+//! it an unread pair compares equal and counts as not sensitive, and an unread
+//! placed output passes against an unread source.
+//!
 //! Live only, never replayed, never red-proofed (that is SPEC-026). Without
 //! ExifTool the test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
@@ -236,9 +244,14 @@ fn table_ids(xml: &str, table: &str) -> BTreeSet<u16> {
 /// `SourceFile` after the last `/`) and its `Group:Tag` keys with each value's
 /// raw JSON text. `System`, `File` and `SourceFile` are dropped: directory
 /// times, sizes and the file's own name.
-fn parse_json(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
+///
+/// Each file's `File:FileTypeExtension` and `ExifTool:Error` are taken before
+/// the `File:` keys go (SPEC-080), whole-key matches only, never a search in
+/// values.
+fn parse_json(text: &str) -> (Listing, Readings) {
     let b = text.as_bytes();
     let mut files = BTreeMap::new();
+    let mut readings = BTreeMap::new();
     let mut i = 0usize;
     while let Some(c) = b.get(i) {
         if *c != b'{' {
@@ -279,6 +292,11 @@ fn parse_json(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
                 s.rsplit('/').next().unwrap_or("").to_string()
             })
             .unwrap_or_default();
+        let raw = |key: &str| obj.get(key).cloned().unwrap_or_else(|| "-".to_string());
+        let reading = Reading {
+            filetype: raw("File:FileTypeExtension"),
+            error: raw("ExifTool:Error"),
+        };
         // ExifTool's version and the byte-order marker differ by construction.
         obj.retain(|k, _| {
             !k.starts_with("System:")
@@ -286,9 +304,57 @@ fn parse_json(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
                 && k != "ExifTool:ExifToolVersion"
                 && !k.ends_with(":ExifByteOrder")
         });
+        readings.insert(name.clone(), reading);
         files.insert(name, obj);
     }
-    files
+    (files, readings)
+}
+
+/// One file's `Group:Tag` keys, each with its value's raw JSON text.
+type Tags = BTreeMap<String, String>;
+/// Every file of a listing, by name.
+type Listing = BTreeMap<String, Tags>;
+/// Every file's reading, by name.
+type Readings = BTreeMap<String, Reading>;
+
+/// How ExifTool read one file (SPEC-080): the raw JSON text of its
+/// `File:FileTypeExtension` and of its `ExifTool:Error`, `-` when absent.
+#[derive(Debug, PartialEq, Eq)]
+struct Reading {
+    filetype: String,
+    error: String,
+}
+
+/// The JSON text of the types `-j -n` prints, quotes included.
+const TIF: &str = "\"TIF\"";
+const DNG: &str = "\"DNG\"";
+
+/// `None` when ExifTool read `name` as `expected` (JSON text, with quotes) with
+/// no error; otherwise the message, naming the file, its type and its error.
+/// An unread pair compares equal on both sides, so without this it would count
+/// as "not sensitive", and an unread placed output would pass.
+fn check_reading(name: &str, reading: &Reading, expected: &str) -> Option<String> {
+    if reading.filetype == expected && reading.error == "-" {
+        return None;
+    }
+    Some(format!(
+        "check_read: {name}: read as type {}, expected {expected}, error {}",
+        reading.filetype, reading.error
+    ))
+}
+
+/// The type ExifTool must read `value`, the stored value of one swept file, as.
+/// DNGVersion (0xC612) in the Exif or Interop IFD makes ExifTool read a DNG,
+/// unless the value is ASCII starting with a NUL: it reads that as an empty
+/// string and sees no DNG. At design: 180 of the sweep's 112,896 files read
+/// DNG (2 IFDs, 90 files each), and 12 more (type 2, payloads cfa, oecf and
+/// dsd, both orders, both IFDs) read TIF. Everything else reads TIF.
+fn expected_type((ifd, tag, ty): Triple, value: &[u8]) -> &'static str {
+    if tag == 0xC612 && matches!(ifd, 0 | 1) && !(ty == 2 && value.first() == Some(&0)) {
+        DNG
+    } else {
+        TIF
+    }
 }
 
 /// The decoded length of a `"base64:..."` JSON string, or `None` for any other
@@ -379,19 +445,27 @@ fn par<T: Sync, R: Send>(jobs: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
 /// A listing of `paths` (a batch under a long alarm; on a failure, one file
 /// at a time under the 8 s alarm, so one hung file is named and does not take
 /// the batch with it). Failures are returned as `(file, why)`.
-fn read_all(paths: &[PathBuf]) -> (BTreeMap<String, BTreeMap<String, String>>, Vec<String>) {
+fn read_all(paths: &[PathBuf]) -> (Listing, Readings, Vec<String>) {
     match exiftool_json(paths, 120) {
-        Ok(text) => (parse_json(&text), Vec::new()),
+        Ok(text) => {
+            let (listing, readings) = parse_json(&text);
+            (listing, readings, Vec::new())
+        }
         Err(_) => {
             let mut all = BTreeMap::new();
+            let mut readings = BTreeMap::new();
             let mut failed = Vec::new();
             for p in paths {
                 match exiftool_json(std::slice::from_ref(p), 8) {
-                    Ok(text) => all.extend(parse_json(&text)),
+                    Ok(text) => {
+                        let (listing, read) = parse_json(&text);
+                        all.extend(listing);
+                        readings.extend(read);
+                    }
                     Err(e) => failed.push(format!("{}: {e}", p.display())),
                 }
             }
-            (all, failed)
+            (all, readings, failed)
         }
     }
 }
@@ -502,10 +576,25 @@ fn cross_order_sweep_matches_byte_order_table() {
             .iter()
             .flat_map(|p| ["be", "le"].map(|s| scratch.0.join(format!("{}_{s}.tif", stem(p)))))
             .collect();
-        let (listed, failed) = read_all(&paths);
+        let (listed, readings, failed) = read_all(&paths);
         let mut sensitive: Vec<(Triple, String)> = Vec::new();
         let mut missing: Vec<String> = Vec::new();
+        let (mut checked, mut dng) = (0usize, 0usize);
         for p in chunk.iter() {
+            // Each file must be read as its expected type with no error, or an
+            // unread pair would compare equal and count as not sensitive.
+            for (suffix, value) in [("be", &p.be_value), ("le", &p.le_value)] {
+                let name = format!("{}_{suffix}.tif", stem(p));
+                let expected = expected_type(p.triple, value);
+                checked += 1;
+                if expected == DNG {
+                    dng += 1;
+                }
+                match readings.get(&name) {
+                    Some(r) => missing.extend(check_reading(&name, r, expected)),
+                    None => missing.push(format!("check_read: no reading for {name}")),
+                }
+            }
             let (be, le) = (
                 listed.get(&format!("{}_be.tif", stem(p))),
                 listed.get(&format!("{}_le.tif", stem(p))),
@@ -519,20 +608,40 @@ fn cross_order_sweep_matches_byte_order_table() {
                 sensitive.push((p.triple, format!("{} {}", stem(p), d.join("; "))));
             }
         }
-        (sensitive, missing, failed)
+        (sensitive, missing, failed, checked, dng)
     });
     let mut differing: Vec<(Triple, String)> = Vec::new();
     let mut problems: Vec<String> = Vec::new();
-    for (s, m, f) in results {
+    let (mut checked, mut dng) = (0usize, 0usize);
+    for (s, m, f, c, d) in results {
         differing.extend(s);
-        problems.extend(m.into_iter().map(|m| format!("no listing for {m}")));
+        // A listing with no pair, or a failed read check.
+        problems.extend(m.into_iter().map(|m| {
+            if m.starts_with("check_read:") {
+                m
+            } else {
+                format!("no listing for {m}")
+            }
+        }));
         problems.extend(f);
+        checked += c;
+        dng += d;
     }
     assert!(
         problems.is_empty(),
         "{} problems: {problems:#?}",
         problems.len()
     );
+    assert_eq!(
+        checked,
+        pairs.len() * 2,
+        "every file of every pair must be read-checked"
+    );
+    assert_eq!(
+        dng, 180,
+        "files expected DNG: DNGVersion in the Exif and Interop IFD"
+    );
+    println!("read check: {checked} files read as their expected type with no error ({dng} DNG)");
     assert_eq!(
         keys * 48,
         pairs.len(),
@@ -713,13 +822,23 @@ fn rule_cases(dir: &Path) {
             .iter()
             .flat_map(|(a, b)| [a.clone(), b.clone()])
             .collect();
-        let (listed, failed) = read_all(&files);
+        let (listed, readings, failed) = read_all(&files);
         let mut bad: Vec<String> = failed;
+        let mut checked = 0usize;
         for (src, out) in chunk.iter() {
             let name = |p: &PathBuf| {
                 p.file_name()
                     .map_or(String::new(), |n| n.to_string_lossy().into_owned())
             };
+            // Both files must be read as TIF with no error, or an unread placed
+            // output would pass against an unread source.
+            for p in [src, out] {
+                checked += 1;
+                match readings.get(&name(p)) {
+                    Some(r) => bad.extend(check_reading(&name(p), r, TIF)),
+                    None => bad.push(format!("check_read: no reading for {}", name(p))),
+                }
+            }
             let (Some(a), Some(b)) = (listed.get(&name(src)), listed.get(&name(out))) else {
                 bad.push(format!("no listing for {}", name(src)));
                 continue;
@@ -745,9 +864,10 @@ fn rule_cases(dir: &Path) {
                 }
             }
         }
-        bad
+        (bad, checked)
     });
-    let bad: Vec<String> = results.into_iter().flatten().collect();
+    let checked: usize = results.iter().map(|(_, c)| c).sum();
+    let bad: Vec<String> = results.into_iter().flat_map(|(b, _)| b).collect();
     println!(
         "rule cases: {} places, {} cases ({} pairs: source and placed output); {} differ",
         combos.len(),
@@ -760,6 +880,12 @@ fn rule_cases(dir: &Path) {
         "{} rule-case differences: {bad:#?}",
         bad.len()
     );
+    assert_eq!(
+        checked,
+        cases.len() * 2,
+        "every source and placed output must be read-checked"
+    );
+    println!("rule cases read check: {checked} files read as TIF with no error");
 }
 
 /// The tolerance comes from the library's own plan, not from a list: tags the
@@ -809,4 +935,181 @@ fn json_text_refuses_a_non_utf8_byte() {
         err.contains(&format!("offset {offset}")),
         "the error does not name offset {offset}: {err}"
     );
+}
+
+// ── the read-succeeded check (SPEC-080) ─────────────────────────────────────
+
+/// Read `paths` through `read_all` and check each against `expected(name)`.
+/// The count of files checked, or every failure.
+fn try_read(paths: &[PathBuf], expected: &dyn Fn(&str) -> &'static str) -> Result<usize, String> {
+    let (_, readings, failed) = read_all(paths);
+    let mut problems = failed;
+    for p in paths {
+        let name = p
+            .file_name()
+            .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        match readings.get(&name) {
+            Some(r) => problems.extend(check_reading(&name, r, expected(&name))),
+            None => problems.push(format!("check_read: no reading for {name}")),
+        }
+    }
+    if problems.is_empty() {
+        Ok(paths.len())
+    } else {
+        Err(problems.join("; "))
+    }
+}
+
+fn reading_of(json: &str, name: &str) -> Reading {
+    let (_, mut readings) = parse_json(json);
+    readings.remove(name).expect("a reading for the file")
+}
+
+#[test]
+fn read_check_passes_two_tif_files() {
+    let json = r#"[{"SourceFile": "/d/a.tif", "File:FileTypeExtension": "TIF", "IFD0:Artist": "x"},
+{"SourceFile": "/d/b.tif", "File:FileTypeExtension": "TIF"}]"#;
+    let (_, readings) = parse_json(json);
+    assert_eq!(readings.len(), 2);
+    for (name, r) in &readings {
+        assert_eq!(check_reading(name, r, TIF), None, "{name}");
+    }
+}
+
+#[test]
+fn read_check_fails_a_wrong_type() {
+    let r = reading_of(
+        r#"[{"SourceFile": "/d/a.tif", "File:FileTypeExtension": "TXT"}]"#,
+        "a.tif",
+    );
+    let m = check_reading("a.tif", &r, TIF).expect("TXT is not TIF");
+    assert!(m.starts_with("check_read:"), "{m}");
+    assert!(m.contains("a.tif") && m.contains("\"TXT\""), "{m}");
+}
+
+#[test]
+fn read_check_fails_a_missing_type() {
+    let r = reading_of(r#"[{"SourceFile": "/d/a.tif"}]"#, "a.tif");
+    assert_eq!(r.filetype, "-");
+    let m = check_reading("a.tif", &r, TIF).expect("no type is not TIF");
+    assert!(m.starts_with("check_read:") && m.contains("a.tif"), "{m}");
+}
+
+#[test]
+fn read_check_fails_an_error() {
+    let r = reading_of(
+        r#"[{"SourceFile": "/d/a.tif", "File:FileTypeExtension": "TIF", "ExifTool:Error": "File format error"}]"#,
+        "a.tif",
+    );
+    let m = check_reading("a.tif", &r, TIF).expect("an error fails");
+    assert!(m.starts_with("check_read:"), "{m}");
+    assert!(
+        m.contains("a.tif") && m.contains("File format error"),
+        "{m}"
+    );
+}
+
+#[test]
+fn read_check_passes_a_warning() {
+    let r = reading_of(
+        r#"[{"SourceFile": "/d/a.tif", "File:FileTypeExtension": "TIF", "ExifTool:Warning": "Bad IFD"}]"#,
+        "a.tif",
+    );
+    assert_eq!(check_reading("a.tif", &r, TIF), None);
+}
+
+#[test]
+fn read_check_matches_whole_keys_not_values() {
+    // A value containing Error, and a tag of another group named Error.
+    let r = reading_of(
+        r#"[{"SourceFile": "/d/a.tif", "File:FileTypeExtension": "TIF", "IFD0:Artist": "ExifTool:Error", "IFD0:Error": "x"}]"#,
+        "a.tif",
+    );
+    assert_eq!(r.error, "-");
+    assert_eq!(check_reading("a.tif", &r, TIF), None);
+}
+
+#[test]
+fn read_check_leaves_the_tag_map_unchanged() {
+    let json = r#"[{"SourceFile": "/d/a.tif", "System:FileSize": "1", "File:FileTypeExtension": "TIF", "ExifTool:Error": "e", "IFD0:Artist": "x"}]"#;
+    let (files, _) = parse_json(json);
+    let keys: Vec<&String> = files["a.tif"].keys().collect();
+    assert_eq!(keys, ["ExifTool:Error", "IFD0:Artist"]);
+}
+
+#[test]
+fn read_check_expected_type_follows_dngversion() {
+    assert_eq!(expected_type((0, 0xC612, 1), &[1, 4, 0, 0]), DNG);
+    assert_eq!(expected_type((1, 0xC612, 2), b"1.4\0"), DNG);
+    // ASCII starting with a NUL: ExifTool sees no DNG.
+    assert_eq!(expected_type((0, 0xC612, 2), &[0, 2, 0, 2]), TIF);
+    assert_eq!(expected_type((2, 0x001B, 7), &[0, 1]), TIF);
+    assert_eq!(expected_type((0, 0x0131, 2), b"abc\0"), TIF);
+}
+
+/// A source with one 0x0131 ASCII entry, or one 0xC612 BYTE entry.
+fn tiny_source(tag: u16) -> Vec<u8> {
+    let (ty, value) = if tag == 0xC612 {
+        (1u16, vec![1u8, 4, 0, 0])
+    } else {
+        (2, b"abc\0".to_vec())
+    };
+    one_entry_source(
+        true,
+        "exif",
+        Enc { be: true }.ent(tag, ty, value.len() as u32, value),
+    )
+}
+
+#[test]
+fn red_read_plain_text_fails() {
+    let test = "red_read_plain_text_fails";
+    if !live_gate(test) {
+        return;
+    }
+    let scratch = Scratch::new("read-text");
+    let p = scratch.0.join("t.tif");
+    std::fs::write(&p, b"just some plain text, not a TIFF\n").expect("write");
+    let e = try_read(&[p], &|_| TIF).expect_err("text is not a TIFF");
+    assert!(e.contains("\"TXT\""), "{e}");
+}
+
+#[test]
+fn red_read_empty_file_fails() {
+    let test = "red_read_empty_file_fails";
+    if !live_gate(test) {
+        return;
+    }
+    let scratch = Scratch::new("read-empty");
+    let p = scratch.0.join("e.tif");
+    std::fs::write(&p, b"").expect("write");
+    let e = try_read(&[p], &|_| TIF).expect_err("an empty file is not read");
+    assert!(e.contains("File is empty"), "{e}");
+}
+
+#[test]
+fn red_read_wrong_expected_type_fails() {
+    let test = "red_read_wrong_expected_type_fails";
+    if !live_gate(test) {
+        return;
+    }
+    let scratch = Scratch::new("read-wrong");
+    let p = scratch.0.join("0_0131_2_0_be.tif");
+    std::fs::write(&p, tiny_source(0x0131)).expect("write");
+    let e = try_read(&[p], &|_| DNG).expect_err("a TIF read is not a DNG");
+    assert!(e.contains("\"TIF\""), "{e}");
+}
+
+#[test]
+fn read_check_control_reads_a_tif_and_a_dng() {
+    let test = "read_check_control_reads_a_tif_and_a_dng";
+    if !live_gate(test) {
+        return;
+    }
+    let scratch = Scratch::new("read-control");
+    let (a, b) = (scratch.0.join("a_0131.tif"), scratch.0.join("b_c612.tif"));
+    std::fs::write(&a, tiny_source(0x0131)).expect("write");
+    std::fs::write(&b, tiny_source(0xC612)).expect("write");
+    let expected = |n: &str| if n.starts_with("b_") { DNG } else { TIF };
+    assert_eq!(try_read(&[a, b], &expected), Ok(2));
 }
