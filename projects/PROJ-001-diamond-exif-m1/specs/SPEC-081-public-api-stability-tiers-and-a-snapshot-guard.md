@@ -85,8 +85,8 @@ accidental change to it." Today nothing records which public items are
 promised, and no test notices a change to any of them.
 
 On 2026-12-23, jysf chose two stability tiers and a committed snapshot as
-the guard. DEC-027 (drafted with this spec, `status: proposed` until jysf
-accepts it) records the tiers and what "stable" promises while the version
+the guard. DEC-027 (drafted with this spec; jysf accepted it on 2026-12-23)
+records the tiers and what "stable" promises while the version
 is 0.x. This spec builds what the DEC needs: the snapshot, the check, its red
 proofs, a CI job, and the module docs.
 
@@ -256,7 +256,7 @@ signature that names an unstable type. Each failure is shown red.
 
 - Renaming, hiding or moving any item.
 - cargo-semver-checks.
-- Accepting DEC-027. jysf does that.
+- Changing DEC-027 (jysf accepted it on 2026-12-23).
 - CI for macOS or Windows (the next STAGE-021 spec).
 - The CLI's own surface (`src/bin`).
 
