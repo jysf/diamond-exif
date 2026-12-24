@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: spec/public-api-review
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-23               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are null: the orchestrator records both."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -178,38 +178,36 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** spec/public-api-review (no PR opened)
+- **Completed at:** 2026-12-23
+- **All acceptance criteria met?** yes
+- **Commits:** 0bd6dba5 (red: red proof plus stub generator, control fails), 7b6ae74d (green: generator, snapshot, docs, recipes, CI job, CHANGELOG, toolchain brief), then one docs-only handback commit.
+- **AC1:** api/exif-core.txt, 1481 lines, sorted (`LC_ALL=C sort -c`), exactly what the script writes; 760 stable, 721 unstable. Per kind (stable/unstable): mod 5/10, use 39/43, struct 23/36, enum 29/16, variant 245/109, field 56/7, fn 19/8, method 80/224, const 4/59, assoc-const 2/0, type 1/0, impl 257/209. Methods of re-exported items are listed (`write::ExifBlock::byte_order`, `write`, `len`...). `reader::ByteOrder` and `tiff::IfdKind` lines are `stable`.
+- **AC2:** `--check` passes on HEAD; a hand edit (`strip` renamed in the file) fails with SNAPSHOT DIFFERS and the diff.
+- **AC3:** control passes, 9 of 9 red, each naming its item (output in the report).
+- **AC4:** six module docs, two type docs, crate `# Stability`, `api` job in ci.yml; `RUSTDOCFLAGS='-D warnings' cargo doc --no-deps` clean.
+- **AC5:** full suite `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` on commit 7b6ae74d: 2483 passed, 0 failed, 0 SKIP (35 pre-existing ignored, 63 binaries). `just lint`, `cargo +stable clippy --all-targets -- -D warnings`, `cargo fmt --check` (1.90.0) and `just validate` pass. The handback commit after it changes only this handoff and the spec timeline/front matter.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it)
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Struct, enum and variant lines carry `#[non_exhaustive]` and `(private fields)` / `(private variants)` flags, and variant lines carry their fields and any discriminant, because removing them is a breaking change.
+  - The compiler marker `core::marker::StructuralPartialEq` impls are skipped (derive artefact).
+  - A stable `use` line whose target is unstable is also a tier violation.
+  - In write mode the generator writes the snapshot, then fails if the tier check fails (needed by red-proof case 7).
+  - Mutations 4, 5 and 6 are chosen to compile (rustdoc fails on a type error): 4 uses `impl Into<StripSpec>`, 6 uses a type alias.
+- **Follow-up work identified:** none
 
-### Reflection (3 questions, short answers)
+### Reflection
 
-1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
-2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
-3. **If you did this task again, what would you do differently?**
-   — <answer>
+1. **What was unclear?** — Whether a `use` and trait-impl lines count in the 744; the counts match the JSON once re-exports are followed.
+2. **Constraint not listed?** — That mutations must compile, since rustdoc aborts on type errors.
+3. **Do differently?** — Probe which mutations compile before writing the red proof.
