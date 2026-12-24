@@ -604,6 +604,9 @@ for item_id, path in sorted(canon.items(), key=lambda kv: kv[1]):
     if kind == "struct":
         sk = inner["kind"]
         generics = R.generics(inner["generics"]) + R.where_clause(inner["generics"])
+        # Copied now: emit_fields restarts R.refs, and the tier check must see
+        # the types the struct's own bounds and where-clause name.
+        generic_refs = list(R.refs)
         flags = attr_flags(item)
         if sk == "unit":
             hidden = False
@@ -616,14 +619,15 @@ for item_id, path in sorted(canon.items(), key=lambda kv: kv[1]):
             R.err("struct kind of an unhandled form: %s" % list(sk))
         if hidden:
             flags.append("(private fields)")
-        emit("struct", path, " ".join(([generics] if generics else []) + flags), [])
+        emit("struct", path, " ".join(([generics] if generics else []) + flags), generic_refs)
         emit_impls(path, inner["impls"])
     elif kind == "enum":
         generics = R.generics(inner["generics"]) + R.where_clause(inner["generics"])
+        generic_refs = list(R.refs)  # copied before each variant restarts R.refs
         flags = attr_flags(item)
         if inner["has_stripped_variants"]:
             flags.append("(private variants)")
-        emit("enum", path, " ".join(([generics] if generics else []) + flags), [])
+        emit("enum", path, " ".join(([generics] if generics else []) + flags), generic_refs)
         for vid in inner["variants"]:
             vitem = index[str(vid)]
             vpath = path + "::" + vitem["name"]

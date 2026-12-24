@@ -125,7 +125,7 @@ api-snapshot:
 api-check:
     ./scripts/api-snapshot.sh --check
 
-# Proves the guard bites: control green, then nine planted changes (an addition,
+# Proves the guard bites: control green, then ten planted changes (an addition,
 # a removal and a signature change in each tier, a stable signature naming an
 # unstable type, a removed trait impl, a wrong rustdoc format version) must each
 # fail --check naming the item. Runs in a temp copy.

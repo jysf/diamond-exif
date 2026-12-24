@@ -2,15 +2,15 @@
 # scripts/api-check-red-proof.sh — proves the public-API guard (SPEC-081,
 # DEC-027) actually bites: `scripts/api-snapshot.sh --check` must pass on an
 # unmutated copy of the crate (the CONTROL), and must fail, naming the item,
-# on each of nine changes planted alone in a COPY (constraint
+# on each of ten changes planted alone in a COPY (constraint
 # `oracle-must-be-shown-red` applied to a gate). Modelled on
 # scripts/lint-red-proof.sh: the working tree is never mutated.
 #
 # Why the control comes first: a red from a mutated copy proves nothing unless
 # the unmutated copy is green under the same command. Without it, a copy that
-# could not build rustdoc JSON at all would "fail" all nine cases.
+# could not build rustdoc JSON at all would "fail" all ten cases.
 #
-# The nine cases (each applied alone, to a fresh copy, and each must compile,
+# The ten cases (each applied alone, to a fresh copy, and each must compile,
 # because a copy that does not build fails for the wrong reason):
 #   1. a new `pub fn` in `policy`                          (stable tier)
 #   2. a new `pub fn` in `heic`                            (unstable tier)
@@ -23,6 +23,8 @@
 #   8. `derive(Clone)` removed from `write::Stripped`      (a trait impl gone)
 #   9. a `format_version` other than 60                    (via the override
 #      variable that only this script sets)
+#  10. a new stable generic struct bounded by `tiff::Ifd`  (tier check only, as
+#      case 7, through a struct's generics rather than a fn signature)
 #
 # Each case must fail with a message that NAMES the item; "failed somehow" is
 # not enough (DEC-009's lesson, repeated here).
@@ -107,6 +109,13 @@ mutate_8() {
     replace_once "${COPY}/src/write/mod.rs" $'#[derive(Debug, Clone, PartialEq, Eq)]\n#[non_exhaustive]\npub struct Stripped {' $'#[derive(Debug, PartialEq, Eq)]\n#[non_exhaustive]\npub struct Stripped {'
 }
 mutate_9() { :; }   # no source change: the override variable does it
+mutate_10() {
+    append_to "${COPY}/src/policy.rs" $'\n/// Red-proof: a stable struct whose bound names an unstable type.\npub struct RedProofGeneric<T: Into<crate::tiff::Ifd>>(core::marker::PhantomData<T>);'
+    # As case 7: regenerate in the copy so only the tier check can reject it.
+    (cd "$COPY" && ./scripts/api-snapshot.sh) > "${WORK_DIR}/regen.log" 2>&1 || true
+    grep -q 'RedProofGeneric' "${COPY}/api/exif-core.txt" \
+        || die "case 10: regenerating the copy's snapshot did not record the planted struct; log: $(cat "${WORK_DIR}/regen.log")"
+}
 
 FAILED=0
 CASES=0
@@ -138,7 +147,7 @@ run_case() {
         FAILED=$((FAILED + 1))
         return
     fi
-    if [ "$n" = 7 ] && grep -qF 'SNAPSHOT DIFFERS' "$out"; then
+    if { [ "$n" = 7 ] || [ "$n" = 10 ]; } && grep -qF 'SNAPSHOT DIFFERS' "$out"; then
         echo "${RED}FAIL${RESET} case ${n}: ${label}: the snapshot differed, so a diff, not the tier check, could have caught it"
         FAILED=$((FAILED + 1))
         return
@@ -166,6 +175,7 @@ run_case 6 "heic::Extent::offset type changed (unstable)" 'exif_core::heic::Exte
 run_case 7 "stable fn taking &tiff::Ifd, snapshot regenerated (tier check only)" 'exif_core::policy::red_proof_unstable' 'exif_core::tiff::Ifd' 'TIER VIOLATION'
 run_case 8 "derive(Clone) removed from write::Stripped (stable)" 'core::clone::Clone for exif_core::write::Stripped'
 run_case 9 "format_version override (expects 61, rustdoc writes 60)" 'format_version' '60' '61'
+run_case 10 "stable struct bounded by tiff::Ifd, snapshot regenerated (tier check only)" 'exif_core::policy::RedProofGeneric' 'exif_core::tiff::Ifd' 'TIER VIOLATION'
 
 if [ "$FAILED" -ne 0 ]; then
     die "${FAILED} of ${CASES} cases did not go red. The API guard does not bite."
