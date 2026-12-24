@@ -1,5 +1,9 @@
 //! A panic-free, zero-copy WebP RIFF chunk walker (SPEC-030, DEC-019).
 //!
+//! **Unstable until M2 (DEC-027).** This module is public, but its items carry no
+//! stability promise: they may change in any 0.x release. `api/exif-core.txt` lists
+//! every one, and CI fails on a change that does not update that file.
+//!
 //! A WebP is a 12-byte header (`RIFF`, a little-endian size, `WEBP`) followed
 //! by chunks: a four-character code, a 4-byte little-endian size, the data and,
 //! when the size is odd, one pad byte. [`Webp::parse`] returns the ordered

@@ -1,0 +1,1481 @@
+stable assoc-const exif_core::audit::Category::ALL: [exif_core::audit::Category; 16]
+stable assoc-const exif_core::policy::StripPolicy::PRESETS: [exif_core::policy::StripPolicy; 5]
+stable const exif_core::audit::C2PA_STORE_UUID: [u8; 16]
+stable const exif_core::audit::MAX_INVENTORY_ITEMS: usize
+stable const exif_core::report::EXCERPT_MAX: usize
+stable const exif_core::write::DEFAULT_MAX_BLOCK_LEN: u32
+stable enum exif_core::audit::Category: #[non_exhaustive]
+stable enum exif_core::audit::ContainerKind: #[non_exhaustive]
+stable enum exif_core::audit::Disposition
+stable enum exif_core::audit::ItemKind
+stable enum exif_core::audit::RegionKind: #[non_exhaustive]
+stable enum exif_core::audit::Severity
+stable enum exif_core::audit::Sniffed: #[non_exhaustive]
+stable enum exif_core::error::Error: #[non_exhaustive]
+stable enum exif_core::policy::StripPolicy: #[non_exhaustive]
+stable enum exif_core::reader::ByteOrder
+stable enum exif_core::report::FailReason
+stable enum exif_core::report::FileResult: <'a>
+stable enum exif_core::report::Format
+stable enum exif_core::report::Status: #[non_exhaustive]
+stable enum exif_core::tiff::IfdKind: #[non_exhaustive]
+stable enum exif_core::write::BlockCheck: #[non_exhaustive]
+stable enum exif_core::write::BlockError: #[non_exhaustive]
+stable enum exif_core::write::BlockIfd: #[non_exhaustive]
+stable enum exif_core::write::Check: #[non_exhaustive]
+stable enum exif_core::write::Edit: #[non_exhaustive]
+stable enum exif_core::write::OmitReason: #[non_exhaustive]
+stable enum exif_core::write::PatchKind: #[non_exhaustive]
+stable enum exif_core::write::PlanError: #[non_exhaustive]
+stable enum exif_core::write::RemovalKind: #[non_exhaustive]
+stable enum exif_core::write::ScrubReason: #[non_exhaustive]
+stable enum exif_core::write::StripError: #[non_exhaustive]
+stable enum exif_core::write::UnbuildableReason: #[non_exhaustive]
+stable enum exif_core::write::UneditableReason: #[non_exhaustive]
+stable enum exif_core::write::UnstrippableReason: #[non_exhaustive]
+stable field exif_core::audit::Counts::kept: usize
+stable field exif_core::audit::Counts::kept_unread: usize
+stable field exif_core::audit::Counts::removed: usize
+stable field exif_core::audit::EmbeddedSummary::holds: exif_core::policy::StripSpec
+stable field exif_core::audit::EmbeddedSummary::length: usize
+stable field exif_core::audit::EmbeddedSummary::offset: usize
+stable field exif_core::audit::EmbeddedSummary::starts_with_ffd8: bool
+stable field exif_core::audit::Finding::at: exif_core::audit::Item<'a>
+stable field exif_core::audit::Finding::category: exif_core::audit::Category
+stable field exif_core::audit::Finding::embedded: core::option::Option<exif_core::audit::EmbeddedSummary>
+stable field exif_core::audit::Finding::item: core::option::Option<usize>
+stable field exif_core::audit::Finding::thumbnail: core::option::Option<exif_core::audit::ThumbnailRange>
+stable field exif_core::audit::Health::clean: bool
+stable field exif_core::audit::Health::exif_issues: usize
+stable field exif_core::audit::Health::failed_blocks: usize
+stable field exif_core::audit::Health::inventory_truncated: bool
+stable field exif_core::audit::Health::jpeg_issues: usize
+stable field exif_core::audit::Origin::after_scan: bool
+stable field exif_core::audit::Origin::block: core::option::Option<usize>
+stable field exif_core::audit::Origin::segment: core::option::Option<usize>
+stable field exif_core::audit::ThumbnailRange::range: core::option::Option<(u32, u32)>
+stable field exif_core::audit::ThumbnailRange::starts_with_ffd8: bool
+stable field exif_core::report::FileEntry::label: &'a [u8]
+stable field exif_core::report::FileEntry::result: exif_core::report::FileResult<'a>
+stable field exif_core::report::RenderOptions::inventory: bool
+stable field exif_core::report::RenderOptions::policy: core::option::Option<exif_core::policy::StripPolicy>
+stable field exif_core::report::RenderOptions::values: bool
+stable field exif_core::report::Summary::by_category: [(exif_core::audit::Category, usize); 16]
+stable field exif_core::report::Summary::failed: usize
+stable field exif_core::report::Summary::files: usize
+stable field exif_core::report::Summary::findings: usize
+stable field exif_core::report::Summary::issues: usize
+stable field exif_core::report::Summary::max_severity: core::option::Option<exif_core::audit::Severity>
+stable field exif_core::report::Summary::ok: usize
+stable field exif_core::report::Summary::reliable_files: usize
+stable field exif_core::report::Summary::residual_findings: core::option::Option<usize>
+stable field exif_core::report::Summary::unreadable: usize
+stable field exif_core::report::Summary::unreliable_files: usize
+stable field exif_core::report::Summary::unsupported: usize
+stable field exif_core::write::EntryRecord::block: usize
+stable field exif_core::write::EntryRecord::count: u32
+stable field exif_core::write::EntryRecord::field_type: u16
+stable field exif_core::write::EntryRecord::ifd: exif_core::tiff::IfdKind
+stable field exif_core::write::EntryRecord::ifd_index: usize
+stable field exif_core::write::EntryRecord::offset: usize
+stable field exif_core::write::EntryRecord::tag: u16
+stable field exif_core::write::PatchRecord::kind: exif_core::write::PatchKind
+stable field exif_core::write::PatchRecord::len: usize
+stable field exif_core::write::PatchRecord::offset: usize
+stable field exif_core::write::Removal::category: exif_core::audit::Category
+stable field exif_core::write::Removal::kind: exif_core::write::RemovalKind
+stable field exif_core::write::Removal::len: usize
+stable field exif_core::write::Removal::offset: usize
+stable field exif_core::write::ScrubRecord::len: usize
+stable field exif_core::write::ScrubRecord::offset: usize
+stable field exif_core::write::ScrubRecord::reason: exif_core::write::ScrubReason
+stable fn exif_core::audit::audit: fn(&[u8]) -> exif_core::audit::FileAudit<'_>
+stable fn exif_core::audit::categorize: fn(exif_core::tiff::IfdKind, u16) -> core::option::Option<exif_core::audit::Category>
+stable fn exif_core::audit::heic_box_category: fn([u8; 4]) -> exif_core::audit::Category
+stable fn exif_core::audit::is_c2pa_store: fn(&[u8]) -> bool
+stable fn exif_core::audit::preview: fn(&exif_core::audit::FileAudit<'_>, exif_core::policy::StripPolicy) -> exif_core::audit::Preview
+stable fn exif_core::audit::region_category: fn(exif_core::audit::RegionKind) -> exif_core::audit::Category
+stable fn exif_core::audit::sniff: fn(&[u8]) -> exif_core::audit::Sniffed
+stable fn exif_core::audit::text_keyword_category: fn(&[u8]) -> exif_core::audit::Category
+stable fn exif_core::policy::may_hold: fn(exif_core::audit::Category) -> exif_core::policy::StripSpec
+stable fn exif_core::report::render: fn(exif_core::report::Format, &[exif_core::report::FileEntry<'_>], &exif_core::report::RenderOptions) -> alloc::string::String
+stable fn exif_core::report::render_csv: fn(&[exif_core::report::FileEntry<'_>], &exif_core::report::RenderOptions) -> alloc::string::String
+stable fn exif_core::report::render_json: fn(&[exif_core::report::FileEntry<'_>], &exif_core::report::RenderOptions) -> alloc::string::String
+stable fn exif_core::report::render_text: fn(&[exif_core::report::FileEntry<'_>], &exif_core::report::RenderOptions) -> alloc::string::String
+stable fn exif_core::report::safe_text: fn(&[u8]) -> alloc::string::String
+stable fn exif_core::report::status_of: fn(&exif_core::report::FileResult<'_>) -> exif_core::report::Status
+stable fn exif_core::report::summarize: fn(&[exif_core::report::FileEntry<'_>], &exif_core::report::RenderOptions) -> exif_core::report::Summary
+stable fn exif_core::write::exif_block: fn<'a>(&'a [u8], &exif_core::write::BlockOptions) -> core::result::Result<exif_core::write::ExifBlock<'a>, exif_core::write::BlockError>
+stable fn exif_core::write::sanitize: fn(&[u8], exif_core::policy::StripPolicy) -> core::result::Result<alloc::vec::Vec<u8>, exif_core::write::StripError>
+stable fn exif_core::write::strip: fn(&[u8], exif_core::policy::StripPolicy) -> core::result::Result<exif_core::write::Stripped, exif_core::write::StripError>
+stable impl core::clone::Clone for exif_core::audit::Category
+stable impl core::clone::Clone for exif_core::audit::ContainerKind
+stable impl core::clone::Clone for exif_core::audit::Counts
+stable impl core::clone::Clone for exif_core::audit::Disposition
+stable impl core::clone::Clone for exif_core::audit::EmbeddedSummary
+stable impl core::clone::Clone for exif_core::audit::FileAudit<'a>
+stable impl core::clone::Clone for exif_core::audit::Finding<'a>
+stable impl core::clone::Clone for exif_core::audit::Health
+stable impl core::clone::Clone for exif_core::audit::Item<'a>
+stable impl core::clone::Clone for exif_core::audit::ItemKind
+stable impl core::clone::Clone for exif_core::audit::Origin
+stable impl core::clone::Clone for exif_core::audit::Preview
+stable impl core::clone::Clone for exif_core::audit::RegionKind
+stable impl core::clone::Clone for exif_core::audit::Severity
+stable impl core::clone::Clone for exif_core::audit::Sniffed
+stable impl core::clone::Clone for exif_core::audit::ThumbnailRange
+stable impl core::clone::Clone for exif_core::error::Error
+stable impl core::clone::Clone for exif_core::policy::StripPolicy
+stable impl core::clone::Clone for exif_core::policy::StripSpec
+stable impl core::clone::Clone for exif_core::reader::ByteOrder
+stable impl core::clone::Clone for exif_core::report::FailReason
+stable impl core::clone::Clone for exif_core::report::FileEntry<'a>
+stable impl core::clone::Clone for exif_core::report::FileResult<'a>
+stable impl core::clone::Clone for exif_core::report::Format
+stable impl core::clone::Clone for exif_core::report::RenderOptions
+stable impl core::clone::Clone for exif_core::report::ReportBuilder
+stable impl core::clone::Clone for exif_core::report::Status
+stable impl core::clone::Clone for exif_core::report::Summary
+stable impl core::clone::Clone for exif_core::tiff::IfdKind
+stable impl core::clone::Clone for exif_core::write::BlockCheck
+stable impl core::clone::Clone for exif_core::write::BlockError
+stable impl core::clone::Clone for exif_core::write::BlockIfd
+stable impl core::clone::Clone for exif_core::write::BlockOptions
+stable impl core::clone::Clone for exif_core::write::Check
+stable impl core::clone::Clone for exif_core::write::Edit
+stable impl core::clone::Clone for exif_core::write::EditPlan
+stable impl core::clone::Clone for exif_core::write::EntryRecord
+stable impl core::clone::Clone for exif_core::write::ExifBlock<'a>
+stable impl core::clone::Clone for exif_core::write::Omission
+stable impl core::clone::Clone for exif_core::write::OmitReason
+stable impl core::clone::Clone for exif_core::write::PatchKind
+stable impl core::clone::Clone for exif_core::write::PatchRecord
+stable impl core::clone::Clone for exif_core::write::PlanError
+stable impl core::clone::Clone for exif_core::write::Removal
+stable impl core::clone::Clone for exif_core::write::RemovalKind
+stable impl core::clone::Clone for exif_core::write::ScrubReason
+stable impl core::clone::Clone for exif_core::write::ScrubRecord
+stable impl core::clone::Clone for exif_core::write::StripError
+stable impl core::clone::Clone for exif_core::write::Stripped
+stable impl core::clone::Clone for exif_core::write::UnbuildableReason
+stable impl core::clone::Clone for exif_core::write::UneditableReason
+stable impl core::clone::Clone for exif_core::write::UnstrippableReason
+stable impl core::cmp::Eq for exif_core::audit::Category
+stable impl core::cmp::Eq for exif_core::audit::ContainerKind
+stable impl core::cmp::Eq for exif_core::audit::Counts
+stable impl core::cmp::Eq for exif_core::audit::Disposition
+stable impl core::cmp::Eq for exif_core::audit::EmbeddedSummary
+stable impl core::cmp::Eq for exif_core::audit::Finding<'a>
+stable impl core::cmp::Eq for exif_core::audit::Health
+stable impl core::cmp::Eq for exif_core::audit::Item<'a>
+stable impl core::cmp::Eq for exif_core::audit::ItemKind
+stable impl core::cmp::Eq for exif_core::audit::Origin
+stable impl core::cmp::Eq for exif_core::audit::Preview
+stable impl core::cmp::Eq for exif_core::audit::RegionKind
+stable impl core::cmp::Eq for exif_core::audit::Severity
+stable impl core::cmp::Eq for exif_core::audit::Sniffed
+stable impl core::cmp::Eq for exif_core::audit::ThumbnailRange
+stable impl core::cmp::Eq for exif_core::error::Error
+stable impl core::cmp::Eq for exif_core::policy::StripPolicy
+stable impl core::cmp::Eq for exif_core::policy::StripSpec
+stable impl core::cmp::Eq for exif_core::reader::ByteOrder
+stable impl core::cmp::Eq for exif_core::report::FailReason
+stable impl core::cmp::Eq for exif_core::report::Format
+stable impl core::cmp::Eq for exif_core::report::RenderOptions
+stable impl core::cmp::Eq for exif_core::report::Status
+stable impl core::cmp::Eq for exif_core::report::Summary
+stable impl core::cmp::Eq for exif_core::tiff::IfdKind
+stable impl core::cmp::Eq for exif_core::write::BlockCheck
+stable impl core::cmp::Eq for exif_core::write::BlockError
+stable impl core::cmp::Eq for exif_core::write::BlockIfd
+stable impl core::cmp::Eq for exif_core::write::BlockOptions
+stable impl core::cmp::Eq for exif_core::write::Check
+stable impl core::cmp::Eq for exif_core::write::Edit
+stable impl core::cmp::Eq for exif_core::write::EditPlan
+stable impl core::cmp::Eq for exif_core::write::EntryRecord
+stable impl core::cmp::Eq for exif_core::write::Omission
+stable impl core::cmp::Eq for exif_core::write::OmitReason
+stable impl core::cmp::Eq for exif_core::write::PatchKind
+stable impl core::cmp::Eq for exif_core::write::PatchRecord
+stable impl core::cmp::Eq for exif_core::write::PlanError
+stable impl core::cmp::Eq for exif_core::write::Removal
+stable impl core::cmp::Eq for exif_core::write::RemovalKind
+stable impl core::cmp::Eq for exif_core::write::ScrubReason
+stable impl core::cmp::Eq for exif_core::write::ScrubRecord
+stable impl core::cmp::Eq for exif_core::write::StripError
+stable impl core::cmp::Eq for exif_core::write::Stripped
+stable impl core::cmp::Eq for exif_core::write::UnbuildableReason
+stable impl core::cmp::Eq for exif_core::write::UneditableReason
+stable impl core::cmp::Eq for exif_core::write::UnstrippableReason
+stable impl core::cmp::Ord for exif_core::audit::Severity
+stable impl core::cmp::PartialEq for exif_core::audit::Category
+stable impl core::cmp::PartialEq for exif_core::audit::ContainerKind
+stable impl core::cmp::PartialEq for exif_core::audit::Counts
+stable impl core::cmp::PartialEq for exif_core::audit::Disposition
+stable impl core::cmp::PartialEq for exif_core::audit::EmbeddedSummary
+stable impl core::cmp::PartialEq for exif_core::audit::Finding<'a>
+stable impl core::cmp::PartialEq for exif_core::audit::Health
+stable impl core::cmp::PartialEq for exif_core::audit::Item<'a>
+stable impl core::cmp::PartialEq for exif_core::audit::ItemKind
+stable impl core::cmp::PartialEq for exif_core::audit::Origin
+stable impl core::cmp::PartialEq for exif_core::audit::Preview
+stable impl core::cmp::PartialEq for exif_core::audit::RegionKind
+stable impl core::cmp::PartialEq for exif_core::audit::Severity
+stable impl core::cmp::PartialEq for exif_core::audit::Sniffed
+stable impl core::cmp::PartialEq for exif_core::audit::ThumbnailRange
+stable impl core::cmp::PartialEq for exif_core::error::Error
+stable impl core::cmp::PartialEq for exif_core::policy::StripPolicy
+stable impl core::cmp::PartialEq for exif_core::policy::StripSpec
+stable impl core::cmp::PartialEq for exif_core::reader::ByteOrder
+stable impl core::cmp::PartialEq for exif_core::report::FailReason
+stable impl core::cmp::PartialEq for exif_core::report::Format
+stable impl core::cmp::PartialEq for exif_core::report::RenderOptions
+stable impl core::cmp::PartialEq for exif_core::report::Status
+stable impl core::cmp::PartialEq for exif_core::report::Summary
+stable impl core::cmp::PartialEq for exif_core::tiff::IfdKind
+stable impl core::cmp::PartialEq for exif_core::write::BlockCheck
+stable impl core::cmp::PartialEq for exif_core::write::BlockError
+stable impl core::cmp::PartialEq for exif_core::write::BlockIfd
+stable impl core::cmp::PartialEq for exif_core::write::BlockOptions
+stable impl core::cmp::PartialEq for exif_core::write::Check
+stable impl core::cmp::PartialEq for exif_core::write::Edit
+stable impl core::cmp::PartialEq for exif_core::write::EditPlan
+stable impl core::cmp::PartialEq for exif_core::write::EntryRecord
+stable impl core::cmp::PartialEq for exif_core::write::Omission
+stable impl core::cmp::PartialEq for exif_core::write::OmitReason
+stable impl core::cmp::PartialEq for exif_core::write::PatchKind
+stable impl core::cmp::PartialEq for exif_core::write::PatchRecord
+stable impl core::cmp::PartialEq for exif_core::write::PlanError
+stable impl core::cmp::PartialEq for exif_core::write::Removal
+stable impl core::cmp::PartialEq for exif_core::write::RemovalKind
+stable impl core::cmp::PartialEq for exif_core::write::ScrubReason
+stable impl core::cmp::PartialEq for exif_core::write::ScrubRecord
+stable impl core::cmp::PartialEq for exif_core::write::StripError
+stable impl core::cmp::PartialEq for exif_core::write::Stripped
+stable impl core::cmp::PartialEq for exif_core::write::UnbuildableReason
+stable impl core::cmp::PartialEq for exif_core::write::UneditableReason
+stable impl core::cmp::PartialEq for exif_core::write::UnstrippableReason
+stable impl core::cmp::PartialOrd for exif_core::audit::Severity
+stable impl core::default::Default for exif_core::policy::StripSpec
+stable impl core::default::Default for exif_core::report::RenderOptions
+stable impl core::default::Default for exif_core::write::BlockOptions
+stable impl core::default::Default for exif_core::write::EditPlan
+stable impl core::error::Error for exif_core::error::Error
+stable impl core::error::Error for exif_core::write::BlockError
+stable impl core::error::Error for exif_core::write::PlanError
+stable impl core::error::Error for exif_core::write::StripError
+stable impl core::fmt::Debug for exif_core::audit::Category
+stable impl core::fmt::Debug for exif_core::audit::ContainerKind
+stable impl core::fmt::Debug for exif_core::audit::Counts
+stable impl core::fmt::Debug for exif_core::audit::Disposition
+stable impl core::fmt::Debug for exif_core::audit::EmbeddedSummary
+stable impl core::fmt::Debug for exif_core::audit::FileAudit<'a>
+stable impl core::fmt::Debug for exif_core::audit::Finding<'a>
+stable impl core::fmt::Debug for exif_core::audit::Health
+stable impl core::fmt::Debug for exif_core::audit::Item<'_>
+stable impl core::fmt::Debug for exif_core::audit::ItemKind
+stable impl core::fmt::Debug for exif_core::audit::Origin
+stable impl core::fmt::Debug for exif_core::audit::Preview
+stable impl core::fmt::Debug for exif_core::audit::RegionKind
+stable impl core::fmt::Debug for exif_core::audit::Severity
+stable impl core::fmt::Debug for exif_core::audit::Sniffed
+stable impl core::fmt::Debug for exif_core::audit::ThumbnailRange
+stable impl core::fmt::Debug for exif_core::error::Error
+stable impl core::fmt::Debug for exif_core::policy::StripPolicy
+stable impl core::fmt::Debug for exif_core::policy::StripSpec
+stable impl core::fmt::Debug for exif_core::reader::ByteOrder
+stable impl core::fmt::Debug for exif_core::report::FailReason
+stable impl core::fmt::Debug for exif_core::report::FileEntry<'a>
+stable impl core::fmt::Debug for exif_core::report::FileResult<'a>
+stable impl core::fmt::Debug for exif_core::report::Format
+stable impl core::fmt::Debug for exif_core::report::RenderOptions
+stable impl core::fmt::Debug for exif_core::report::ReportBuilder
+stable impl core::fmt::Debug for exif_core::report::Status
+stable impl core::fmt::Debug for exif_core::report::Summary
+stable impl core::fmt::Debug for exif_core::tiff::IfdKind
+stable impl core::fmt::Debug for exif_core::write::BlockCheck
+stable impl core::fmt::Debug for exif_core::write::BlockError
+stable impl core::fmt::Debug for exif_core::write::BlockIfd
+stable impl core::fmt::Debug for exif_core::write::BlockOptions
+stable impl core::fmt::Debug for exif_core::write::Check
+stable impl core::fmt::Debug for exif_core::write::Edit
+stable impl core::fmt::Debug for exif_core::write::EditPlan
+stable impl core::fmt::Debug for exif_core::write::EntryRecord
+stable impl core::fmt::Debug for exif_core::write::ExifBlock<'a>
+stable impl core::fmt::Debug for exif_core::write::Omission
+stable impl core::fmt::Debug for exif_core::write::OmitReason
+stable impl core::fmt::Debug for exif_core::write::PatchKind
+stable impl core::fmt::Debug for exif_core::write::PatchRecord
+stable impl core::fmt::Debug for exif_core::write::PlanError
+stable impl core::fmt::Debug for exif_core::write::Removal
+stable impl core::fmt::Debug for exif_core::write::RemovalKind
+stable impl core::fmt::Debug for exif_core::write::ScrubReason
+stable impl core::fmt::Debug for exif_core::write::ScrubRecord
+stable impl core::fmt::Debug for exif_core::write::StripError
+stable impl core::fmt::Debug for exif_core::write::Stripped
+stable impl core::fmt::Debug for exif_core::write::UnbuildableReason
+stable impl core::fmt::Debug for exif_core::write::UneditableReason
+stable impl core::fmt::Debug for exif_core::write::UnstrippableReason
+stable impl core::fmt::Display for exif_core::error::Error
+stable impl core::fmt::Display for exif_core::write::BlockCheck
+stable impl core::fmt::Display for exif_core::write::BlockError
+stable impl core::fmt::Display for exif_core::write::BlockIfd
+stable impl core::fmt::Display for exif_core::write::Omission
+stable impl core::fmt::Display for exif_core::write::OmitReason
+stable impl core::fmt::Display for exif_core::write::PlanError
+stable impl core::fmt::Display for exif_core::write::StripError
+stable impl core::fmt::Display for exif_core::write::UnbuildableReason
+stable impl core::hash::Hash for exif_core::audit::Category
+stable impl core::hash::Hash for exif_core::audit::Severity
+stable impl core::hash::Hash for exif_core::policy::StripSpec
+stable impl core::marker::Copy for exif_core::audit::Category
+stable impl core::marker::Copy for exif_core::audit::ContainerKind
+stable impl core::marker::Copy for exif_core::audit::Counts
+stable impl core::marker::Copy for exif_core::audit::Disposition
+stable impl core::marker::Copy for exif_core::audit::EmbeddedSummary
+stable impl core::marker::Copy for exif_core::audit::Finding<'a>
+stable impl core::marker::Copy for exif_core::audit::Health
+stable impl core::marker::Copy for exif_core::audit::Item<'a>
+stable impl core::marker::Copy for exif_core::audit::ItemKind
+stable impl core::marker::Copy for exif_core::audit::Origin
+stable impl core::marker::Copy for exif_core::audit::RegionKind
+stable impl core::marker::Copy for exif_core::audit::Severity
+stable impl core::marker::Copy for exif_core::audit::Sniffed
+stable impl core::marker::Copy for exif_core::audit::ThumbnailRange
+stable impl core::marker::Copy for exif_core::policy::StripPolicy
+stable impl core::marker::Copy for exif_core::policy::StripSpec
+stable impl core::marker::Copy for exif_core::reader::ByteOrder
+stable impl core::marker::Copy for exif_core::report::FailReason
+stable impl core::marker::Copy for exif_core::report::Format
+stable impl core::marker::Copy for exif_core::report::RenderOptions
+stable impl core::marker::Copy for exif_core::report::Status
+stable impl core::marker::Copy for exif_core::tiff::IfdKind
+stable impl core::marker::Copy for exif_core::write::BlockCheck
+stable impl core::marker::Copy for exif_core::write::BlockIfd
+stable impl core::marker::Copy for exif_core::write::Check
+stable impl core::marker::Copy for exif_core::write::EntryRecord
+stable impl core::marker::Copy for exif_core::write::Omission
+stable impl core::marker::Copy for exif_core::write::OmitReason
+stable impl core::marker::Copy for exif_core::write::PatchKind
+stable impl core::marker::Copy for exif_core::write::PatchRecord
+stable impl core::marker::Copy for exif_core::write::Removal
+stable impl core::marker::Copy for exif_core::write::RemovalKind
+stable impl core::marker::Copy for exif_core::write::ScrubReason
+stable impl core::marker::Copy for exif_core::write::ScrubRecord
+stable impl core::marker::Copy for exif_core::write::UnbuildableReason
+stable impl core::marker::Copy for exif_core::write::UneditableReason
+stable impl core::marker::Copy for exif_core::write::UnstrippableReason
+stable method exif_core::audit::Category::is_block: fn(self) -> bool
+stable method exif_core::audit::Category::name: fn(self) -> &'static str
+stable method exif_core::audit::Category::severity: fn(self) -> exif_core::audit::Severity
+stable method exif_core::audit::ContainerKind::strippable: fn(self) -> bool
+stable method exif_core::audit::Disposition::name: fn(self) -> &'static str
+stable method exif_core::audit::FileAudit::findings: fn(&self) -> &[exif_core::audit::Finding<'a>]
+stable method exif_core::audit::FileAudit::findings_in: fn(&self, exif_core::audit::Category) -> impl core::iter::traits::iterator::Iterator<Item = &exif_core::audit::Finding<'a>>
+stable method exif_core::audit::FileAudit::health: fn(&self) -> &exif_core::audit::Health
+stable method exif_core::audit::FileAudit::items: fn(&self) -> &[exif_core::audit::Item<'a>]
+stable method exif_core::audit::FileAudit::kind: fn(&self) -> exif_core::audit::ContainerKind
+stable method exif_core::audit::FileAudit::max_severity: fn(&self) -> core::option::Option<exif_core::audit::Severity>
+stable method exif_core::audit::Item::kind: fn(&self) -> exif_core::audit::ItemKind
+stable method exif_core::audit::Item::origin: fn(&self) -> exif_core::audit::Origin
+stable method exif_core::audit::Item::value: fn(&self) -> core::option::Option<&'a [u8]>
+stable method exif_core::audit::Preview::counts: fn(&self) -> exif_core::audit::Counts
+stable method exif_core::audit::Preview::disposition: fn(&self, usize) -> core::option::Option<exif_core::audit::Disposition>
+stable method exif_core::audit::Preview::dispositions: fn(&self) -> &[exif_core::audit::Disposition]
+stable method exif_core::audit::Preview::policy: fn(&self) -> exif_core::policy::StripPolicy
+stable method exif_core::audit::Preview::reliable: fn(&self) -> bool
+stable method exif_core::audit::Preview::residual_findings: fn(&self) -> usize
+stable method exif_core::audit::Preview::residual_severity: fn(&self) -> core::option::Option<exif_core::audit::Severity>
+stable method exif_core::audit::Preview::strippable: fn(&self) -> bool
+stable method exif_core::audit::Severity::name: fn(self) -> &'static str
+stable method exif_core::policy::StripPolicy::name: fn(self) -> &'static str
+stable method exif_core::policy::StripPolicy::spec: fn(self) -> exif_core::policy::StripSpec
+stable method exif_core::policy::StripSpec::all: fn() -> exif_core::policy::StripSpec
+stable method exif_core::policy::StripSpec::categories: fn(self) -> impl core::iter::traits::iterator::Iterator<Item = exif_core::audit::Category>
+stable method exif_core::policy::StripSpec::contains: fn(self, exif_core::audit::Category) -> bool
+stable method exif_core::policy::StripSpec::exclude: fn(self, exif_core::audit::Category) -> exif_core::policy::StripSpec
+stable method exif_core::policy::StripSpec::include: fn(self, exif_core::audit::Category) -> exif_core::policy::StripSpec
+stable method exif_core::policy::StripSpec::intersects: fn(self, exif_core::policy::StripSpec) -> bool
+stable method exif_core::policy::StripSpec::is_empty: fn(self) -> bool
+stable method exif_core::policy::StripSpec::is_subset_of: fn(self, exif_core::policy::StripSpec) -> bool
+stable method exif_core::policy::StripSpec::len: fn(self) -> usize
+stable method exif_core::policy::StripSpec::none: const fn() -> exif_core::policy::StripSpec
+stable method exif_core::report::FailReason::name: fn(self) -> &'static str
+stable method exif_core::report::Format::name: fn(self) -> &'static str
+stable method exif_core::report::ReportBuilder::add: fn(&mut self, &exif_core::report::FileEntry<'_>)
+stable method exif_core::report::ReportBuilder::finish: fn(self) -> alloc::string::String
+stable method exif_core::report::ReportBuilder::is_empty: fn(&self) -> bool
+stable method exif_core::report::ReportBuilder::len: fn(&self) -> usize
+stable method exif_core::report::ReportBuilder::new: fn(exif_core::report::Format, exif_core::report::RenderOptions) -> exif_core::report::ReportBuilder
+stable method exif_core::report::ReportBuilder::summary: fn(&self) -> exif_core::report::Summary
+stable method exif_core::report::Status::name: fn(self) -> &'static str
+stable method exif_core::write::BlockOptions::byte_order: fn(&self) -> core::option::Option<exif_core::reader::ByteOrder>
+stable method exif_core::write::BlockOptions::max_len: fn(&self) -> u32
+stable method exif_core::write::BlockOptions::new: fn() -> Self
+stable method exif_core::write::BlockOptions::policy: fn(&self) -> core::option::Option<exif_core::policy::StripPolicy>
+stable method exif_core::write::BlockOptions::with_byte_order: fn(self, exif_core::reader::ByteOrder) -> Self
+stable method exif_core::write::BlockOptions::with_max_len: fn(self, u32) -> Self
+stable method exif_core::write::BlockOptions::with_policy: fn(self, exif_core::policy::StripPolicy) -> Self
+stable method exif_core::write::EditPlan::apply: fn(&self, &[u8]) -> core::result::Result<alloc::vec::Vec<u8>, exif_core::write::PlanError>
+stable method exif_core::write::EditPlan::edits: fn(&self) -> &[exif_core::write::Edit]
+stable method exif_core::write::EditPlan::is_empty: fn(&self) -> bool
+stable method exif_core::write::EditPlan::merged_removals: fn(&self, usize) -> core::result::Result<alloc::vec::Vec<core::ops::range::Range<usize>>, exif_core::write::PlanError>
+stable method exif_core::write::EditPlan::new: fn() -> exif_core::write::EditPlan
+stable method exif_core::write::EditPlan::output_offset: fn(&self, usize, usize) -> core::option::Option<usize>
+stable method exif_core::write::EditPlan::patch: fn(&mut self, usize, &[u8])
+stable method exif_core::write::EditPlan::remove: fn(&mut self, core::ops::range::Range<usize>)
+stable method exif_core::write::EditPlan::removed_len: fn(&self, usize) -> core::result::Result<usize, exif_core::write::PlanError>
+stable method exif_core::write::EditPlan::validate: fn(&self, usize) -> core::result::Result<(), exif_core::write::PlanError>
+stable method exif_core::write::ExifBlock::byte_order: fn(&self) -> exif_core::reader::ByteOrder
+stable method exif_core::write::ExifBlock::exif_position: fn(&self) -> core::option::Option<u32>
+stable method exif_core::write::ExifBlock::gps_position: fn(&self) -> core::option::Option<u32>
+stable method exif_core::write::ExifBlock::is_empty: fn(&self) -> bool
+stable method exif_core::write::ExifBlock::len: fn(&self) -> u32
+stable method exif_core::write::ExifBlock::omissions: fn(&self) -> &[exif_core::write::Omission]
+stable method exif_core::write::ExifBlock::source_byte_order: fn(&self) -> exif_core::reader::ByteOrder
+stable method exif_core::write::ExifBlock::write: fn(&self, u32) -> core::result::Result<alloc::vec::Vec<u8>, exif_core::write::BlockError>
+stable method exif_core::write::ExifBlock::write_into: fn(&self, u32, &mut [u8]) -> core::result::Result<(), exif_core::write::BlockError>
+stable method exif_core::write::Omission::field_type: fn(&self) -> u16
+stable method exif_core::write::Omission::ifd: fn(&self) -> exif_core::write::BlockIfd
+stable method exif_core::write::Omission::reason: fn(&self) -> exif_core::write::OmitReason
+stable method exif_core::write::Omission::tag: fn(&self) -> u16
+stable method exif_core::write::Stripped::bytes: fn(&self) -> &[u8]
+stable method exif_core::write::Stripped::entries: fn(&self) -> &[exif_core::write::EntryRecord]
+stable method exif_core::write::Stripped::into_bytes: fn(self) -> alloc::vec::Vec<u8>
+stable method exif_core::write::Stripped::patches: fn(&self) -> &[exif_core::write::PatchRecord]
+stable method exif_core::write::Stripped::removals: fn(&self) -> &[exif_core::write::Removal]
+stable method exif_core::write::Stripped::scrubs: fn(&self) -> &[exif_core::write::ScrubRecord]
+stable mod exif_core::audit
+stable mod exif_core::error
+stable mod exif_core::policy
+stable mod exif_core::report
+stable mod exif_core::write
+stable struct exif_core::audit::Counts
+stable struct exif_core::audit::EmbeddedSummary
+stable struct exif_core::audit::FileAudit: <'a> (private fields)
+stable struct exif_core::audit::Finding: <'a>
+stable struct exif_core::audit::Health
+stable struct exif_core::audit::Item: <'a> (private fields)
+stable struct exif_core::audit::Origin
+stable struct exif_core::audit::Preview: (private fields)
+stable struct exif_core::audit::ThumbnailRange
+stable struct exif_core::policy::StripSpec: (private fields)
+stable struct exif_core::report::FileEntry: <'a>
+stable struct exif_core::report::RenderOptions
+stable struct exif_core::report::ReportBuilder: (private fields)
+stable struct exif_core::report::Summary
+stable struct exif_core::write::BlockOptions: #[non_exhaustive] (private fields)
+stable struct exif_core::write::EditPlan: #[non_exhaustive] (private fields)
+stable struct exif_core::write::EntryRecord: #[non_exhaustive]
+stable struct exif_core::write::ExifBlock: <'a> #[non_exhaustive] (private fields)
+stable struct exif_core::write::Omission: #[non_exhaustive] (private fields)
+stable struct exif_core::write::PatchRecord: #[non_exhaustive]
+stable struct exif_core::write::Removal: #[non_exhaustive]
+stable struct exif_core::write::ScrubRecord: #[non_exhaustive]
+stable struct exif_core::write::Stripped: #[non_exhaustive] (private fields)
+stable type exif_core::error::Result: <T> = core::result::Result<T, exif_core::error::Error>
+stable use exif_core::Error: exif_core::error::Error
+stable use exif_core::Result: exif_core::error::Result
+stable use exif_core::StripError: exif_core::write::StripError
+stable use exif_core::StripPolicy: exif_core::policy::StripPolicy
+stable use exif_core::StripSpec: exif_core::policy::StripSpec
+stable use exif_core::Stripped: exif_core::write::Stripped
+stable use exif_core::audit::C2PA_STORE_UUID: exif_core::audit::C2PA_STORE_UUID
+stable use exif_core::audit::Category: exif_core::audit::Category
+stable use exif_core::audit::Counts: exif_core::audit::Counts
+stable use exif_core::audit::Disposition: exif_core::audit::Disposition
+stable use exif_core::audit::Preview: exif_core::audit::Preview
+stable use exif_core::audit::Severity: exif_core::audit::Severity
+stable use exif_core::audit::Sniffed: exif_core::audit::Sniffed
+stable use exif_core::audit::categorize: exif_core::audit::categorize
+stable use exif_core::audit::heic_box_category: exif_core::audit::heic_box_category
+stable use exif_core::audit::is_c2pa_store: exif_core::audit::is_c2pa_store
+stable use exif_core::audit::preview: exif_core::audit::preview
+stable use exif_core::audit::region_category: exif_core::audit::region_category
+stable use exif_core::audit::sniff: exif_core::audit::sniff
+stable use exif_core::audit::text_keyword_category: exif_core::audit::text_keyword_category
+stable use exif_core::report::render_csv: exif_core::report::render_csv
+stable use exif_core::report::render_json: exif_core::report::render_json
+stable use exif_core::report::render_text: exif_core::report::render_text
+stable use exif_core::report::safe_text: exif_core::report::safe_text
+stable use exif_core::sanitize: exif_core::write::sanitize
+stable use exif_core::strip: exif_core::write::strip
+stable use exif_core::write::BlockCheck: exif_core::write::BlockCheck
+stable use exif_core::write::BlockError: exif_core::write::BlockError
+stable use exif_core::write::BlockIfd: exif_core::write::BlockIfd
+stable use exif_core::write::BlockOptions: exif_core::write::BlockOptions
+stable use exif_core::write::DEFAULT_MAX_BLOCK_LEN: exif_core::write::DEFAULT_MAX_BLOCK_LEN
+stable use exif_core::write::Edit: exif_core::write::Edit
+stable use exif_core::write::EditPlan: exif_core::write::EditPlan
+stable use exif_core::write::ExifBlock: exif_core::write::ExifBlock
+stable use exif_core::write::Omission: exif_core::write::Omission
+stable use exif_core::write::OmitReason: exif_core::write::OmitReason
+stable use exif_core::write::PlanError: exif_core::write::PlanError
+stable use exif_core::write::UnbuildableReason: exif_core::write::UnbuildableReason
+stable use exif_core::write::exif_block: exif_core::write::exif_block
+stable variant exif_core::audit::Category::Authorship
+stable variant exif_core::audit::Category::CameraModel
+stable variant exif_core::audit::Category::DeviceId
+stable variant exif_core::audit::Category::EmbeddedImage
+stable variant exif_core::audit::Category::FreeText
+stable variant exif_core::audit::Category::Gps
+stable variant exif_core::audit::Category::Icc
+stable variant exif_core::audit::Category::Iptc
+stable variant exif_core::audit::Category::Jumbf
+stable variant exif_core::audit::Category::MakerNote
+stable variant exif_core::audit::Category::OtherSegment
+stable variant exif_core::audit::Category::Rights
+stable variant exif_core::audit::Category::Software
+stable variant exif_core::audit::Category::Thumbnail
+stable variant exif_core::audit::Category::Timestamps
+stable variant exif_core::audit::Category::Xmp
+stable variant exif_core::audit::ContainerKind::Heic
+stable variant exif_core::audit::ContainerKind::Jpeg
+stable variant exif_core::audit::ContainerKind::Png
+stable variant exif_core::audit::ContainerKind::Tiff
+stable variant exif_core::audit::ContainerKind::Unsupported: (exif_core::audit::Sniffed)
+stable variant exif_core::audit::ContainerKind::Webp
+stable variant exif_core::audit::Disposition::Kept
+stable variant exif_core::audit::Disposition::KeptUnread
+stable variant exif_core::audit::Disposition::Removed
+stable variant exif_core::audit::ItemKind::Region: { kind: exif_core::audit::RegionKind, segment: usize, len: usize }
+stable variant exif_core::audit::ItemKind::Tag: { ifd: exif_core::tiff::IfdKind, ifd_index: usize, tag: u16, field_type: u16, count: u32 }
+stable variant exif_core::audit::RegionKind::C2pa
+stable variant exif_core::audit::RegionKind::Carrier
+stable variant exif_core::audit::RegionKind::Comment
+stable variant exif_core::audit::RegionKind::EmbeddedImage
+stable variant exif_core::audit::RegionKind::ExtendedXmp
+stable variant exif_core::audit::RegionKind::Icc
+stable variant exif_core::audit::RegionKind::Iptc
+stable variant exif_core::audit::RegionKind::JfifThumbnail
+stable variant exif_core::audit::RegionKind::Jumbf
+stable variant exif_core::audit::RegionKind::OtherApp
+stable variant exif_core::audit::RegionKind::OtherChunk
+stable variant exif_core::audit::RegionKind::RawProfile
+stable variant exif_core::audit::RegionKind::Text
+stable variant exif_core::audit::RegionKind::Time
+stable variant exif_core::audit::RegionKind::Trailer
+stable variant exif_core::audit::RegionKind::Xmp
+stable variant exif_core::audit::Severity::High
+stable variant exif_core::audit::Severity::Low
+stable variant exif_core::audit::Severity::Medium
+stable variant exif_core::audit::Sniffed::BigTiff
+stable variant exif_core::audit::Sniffed::Empty
+stable variant exif_core::audit::Sniffed::Gif
+stable variant exif_core::audit::Sniffed::Heic
+stable variant exif_core::audit::Sniffed::Jpeg
+stable variant exif_core::audit::Sniffed::Png
+stable variant exif_core::audit::Sniffed::Tiff
+stable variant exif_core::audit::Sniffed::Unknown
+stable variant exif_core::audit::Sniffed::Webp
+stable variant exif_core::error::Error::BadBoxSize: { box_type: [u8; 4], size: u64, at: usize }
+stable variant exif_core::error::Error::BadChunkCrc: { stored: u32, computed: u32 }
+stable variant exif_core::error::Error::BadChunkLength: { length: u32 }
+stable variant exif_core::error::Error::BadChunkType: { chunk_type: [u8; 4] }
+stable variant exif_core::error::Error::BadFtyp: { length: usize, at: usize }
+stable variant exif_core::error::Error::BadIccpChunk: { at: usize }
+stable variant exif_core::error::Error::BadIhdr: { length: u32 }
+stable variant exif_core::error::Error::BadIlocField: { field: &'static str, size: u8, at: usize }
+stable variant exif_core::error::Error::BadPointerCount: { tag: u16, count: u32 }
+stable variant exif_core::error::Error::BadSegmentLength: { marker: u8, length: u16 }
+stable variant exif_core::error::Error::BadTextChunk: { at: usize }
+stable variant exif_core::error::Error::BadVp8x: { length: u32 }
+stable variant exif_core::error::Error::ChunkFlagMismatch: { flag: &'static str, declared: bool }
+stable variant exif_core::error::Error::CyclicIfd: { offset: u32 }
+stable variant exif_core::error::Error::DuplicateItem: { item_id: u32, box_type: [u8; 4], at: usize }
+stable variant exif_core::error::Error::EmptyItem: { item_id: u32 }
+stable variant exif_core::error::Error::ExifOffsetOutOfRange: { item_id: u32, offset: u32, len: usize }
+stable variant exif_core::error::Error::ExtentOutOfRange: { item_id: u32, construction_method: u8, base_offset: u64, offset: u64, length: u64, limit: u64, at: usize }
+stable variant exif_core::error::Error::ExtraExif: { at: usize }
+stable variant exif_core::error::Error::ExtraMeta: { at: usize }
+stable variant exif_core::error::Error::FragmentedItem: { item_id: u32, pieces: usize }
+stable variant exif_core::error::Error::IccChunkMismatch: { at: usize }
+stable variant exif_core::error::Error::IfdDepthExceeded: { limit: u32 }
+stable variant exif_core::error::Error::ImproperExifHeader: { at: usize }
+stable variant exif_core::error::Error::ItemCountMismatch: { declared: u32, found: usize, at: usize }
+stable variant exif_core::error::Error::ItemTooLarge: { item_id: u32, needed: u64, budget: u64 }
+stable variant exif_core::error::Error::MetadataWithoutVp8x
+stable variant exif_core::error::Error::MisplacedVp8x: { at: usize }
+stable variant exif_core::error::Error::MissingEoi
+stable variant exif_core::error::Error::MissingExifOffset: { item_id: u32 }
+stable variant exif_core::error::Error::MissingIend
+stable variant exif_core::error::Error::MissingIhdr
+stable variant exif_core::error::Error::MissingMeta
+stable variant exif_core::error::Error::MissingPad: { at: usize }
+stable variant exif_core::error::Error::MissingSos
+stable variant exif_core::error::Error::MissingTag: { tag: u16 }
+stable variant exif_core::error::Error::MpfImageNotJpeg: { at: usize, index: usize }
+stable variant exif_core::error::Error::MpfImageOutsideInput: { at: usize, index: usize }
+stable variant exif_core::error::Error::MpfMalformed: { at: usize }
+stable variant exif_core::error::Error::NextIfdPointerMissing: { at: usize, len: usize }
+stable variant exif_core::error::Error::NoItemExtents: { item_id: u32 }
+stable variant exif_core::error::Error::NonCanonicalChunkId: { chunk_id: [u8; 4], at: usize }
+stable variant exif_core::error::Error::NonstandardIlocFieldSize: { field: &'static str, size: u8, at: usize }
+stable variant exif_core::error::Error::NotIsobmff: { mark: [u8; 4] }
+stable variant exif_core::error::Error::NotJpeg: { mark: [u8; 2] }
+stable variant exif_core::error::Error::NotPng: { mark: [u8; 8] }
+stable variant exif_core::error::Error::NotTiff: { mark: [u8; 2] }
+stable variant exif_core::error::Error::NotWebp: { mark: [u8; 12] }
+stable variant exif_core::error::Error::OffsetOutOfRange: { offset: u32 }
+stable variant exif_core::error::Error::ProtectedItem: { item_id: u32, protection_index: u16 }
+stable variant exif_core::error::Error::RegionTooShort: { what: &'static str, at: usize, need: usize, have: usize }
+stable variant exif_core::error::Error::RiffSizeMismatch: { declared: u32, actual: usize }
+stable variant exif_core::error::Error::StrayBytes: { at: usize, len: usize }
+stable variant exif_core::error::Error::TagTooLarge: { tag: u16, count: u32, limit: usize }
+stable variant exif_core::error::Error::TooManyBoxes: { limit: usize }
+stable variant exif_core::error::Error::TooManyChunks: { limit: usize }
+stable variant exif_core::error::Error::TooManyEntries: { limit: usize }
+stable variant exif_core::error::Error::TooManyExifBlocks: { item_id: u32, cap: usize }
+stable variant exif_core::error::Error::TooManyIfds: { limit: usize }
+stable variant exif_core::error::Error::TooManyIssues: { limit: usize }
+stable variant exif_core::error::Error::TooManyItems: { limit: usize }
+stable variant exif_core::error::Error::TooManyMpfImages: { at: usize, limit: usize }
+stable variant exif_core::error::Error::TooManyRegions: { limit: usize }
+stable variant exif_core::error::Error::TooManySegments: { limit: usize }
+stable variant exif_core::error::Error::Truncated: { at: usize, len: usize }
+stable variant exif_core::error::Error::UnexpectedFieldType: { tag: u16, field_type: u16 }
+stable variant exif_core::error::Error::UnreadMetadataBox: { box_type: [u8; 4], offset: usize }
+stable variant exif_core::error::Error::UnsupportedBoxVersion: { box_type: [u8; 4], version: u8, at: usize }
+stable variant exif_core::error::Error::UnsupportedItemLocation: { item_id: u32, construction_method: u8, data_reference_index: u16 }
+stable variant exif_core::error::Error::UnsupportedTiffVersion: { version: u16 }
+stable variant exif_core::error::Error::ValueOverflow: { tag: u16 }
+stable variant exif_core::policy::StripPolicy::All
+stable variant exif_core::policy::StripPolicy::AllPii
+stable variant exif_core::policy::StripPolicy::Custom: (exif_core::policy::StripSpec)
+stable variant exif_core::policy::StripPolicy::Everything
+stable variant exif_core::policy::StripPolicy::Gps
+stable variant exif_core::policy::StripPolicy::GpsAndDevice
+stable variant exif_core::reader::ByteOrder::Big
+stable variant exif_core::reader::ByteOrder::Little
+stable variant exif_core::report::FailReason::NotRegularFile
+stable variant exif_core::report::FailReason::Other
+stable variant exif_core::report::FailReason::TooLarge
+stable variant exif_core::report::FailReason::Unreadable
+stable variant exif_core::report::FileResult::Audited: (exif_core::audit::FileAudit<'a>)
+stable variant exif_core::report::FileResult::Failed: { reason: exif_core::report::FailReason, detail: &'a [u8] }
+stable variant exif_core::report::Format::Csv
+stable variant exif_core::report::Format::Json
+stable variant exif_core::report::Format::Text
+stable variant exif_core::report::Status::Failed
+stable variant exif_core::report::Status::Issues
+stable variant exif_core::report::Status::Ok
+stable variant exif_core::report::Status::Unreadable
+stable variant exif_core::report::Status::Unsupported
+stable variant exif_core::tiff::IfdKind::Chain
+stable variant exif_core::tiff::IfdKind::Exif
+stable variant exif_core::tiff::IfdKind::Gps
+stable variant exif_core::tiff::IfdKind::Ifd0
+stable variant exif_core::tiff::IfdKind::Ifd1
+stable variant exif_core::tiff::IfdKind::Interop
+stable variant exif_core::tiff::IfdKind::Sub
+stable variant exif_core::write::BlockCheck::Entries
+stable variant exif_core::write::BlockCheck::Length
+stable variant exif_core::write::BlockCheck::Omissions
+stable variant exif_core::write::BlockCheck::Parse
+stable variant exif_core::write::BlockCheck::Policy
+stable variant exif_core::write::BlockCheck::Positions
+stable variant exif_core::write::BlockError::BadBase: { base: u32 }
+stable variant exif_core::write::BlockError::BufferLength: { expected: u32, got: usize }
+stable variant exif_core::write::BlockError::OverBudget: { needed: u64, budget: u32 }
+stable variant exif_core::write::BlockError::Source: (exif_core::error::Error)
+stable variant exif_core::write::BlockError::Unbuildable: { reason: exif_core::write::UnbuildableReason }
+stable variant exif_core::write::BlockError::VerifyFailed: { check: exif_core::write::BlockCheck }
+stable variant exif_core::write::BlockIfd::Exif
+stable variant exif_core::write::BlockIfd::Gps
+stable variant exif_core::write::BlockIfd::Interop
+stable variant exif_core::write::Check::Entries
+stable variant exif_core::write::Check::Idempotent
+stable variant exif_core::write::Check::Kept
+stable variant exif_core::write::Check::MpfFields
+stable variant exif_core::write::Check::Preview
+stable variant exif_core::write::Check::Scan
+stable variant exif_core::write::Check::Scrubbed
+stable variant exif_core::write::Check::Walk
+stable variant exif_core::write::Edit::Patch: { offset: usize, bytes: alloc::vec::Vec<u8> }
+stable variant exif_core::write::Edit::Remove: (core::ops::range::Range<usize>)
+stable variant exif_core::write::OmitReason::ByteOrder
+stable variant exif_core::write::OmitReason::MakerNote
+stable variant exif_core::write::OmitReason::OffsetCarrying
+stable variant exif_core::write::OmitReason::Policy: { category: exif_core::audit::Category }
+stable variant exif_core::write::OmitReason::UnknownType
+stable variant exif_core::write::PatchKind::ChunkCrc
+stable variant exif_core::write::PatchKind::IfdTable
+stable variant exif_core::write::PatchKind::MpfField
+stable variant exif_core::write::PatchKind::RiffSize
+stable variant exif_core::write::PatchKind::Scrub
+stable variant exif_core::write::PatchKind::Vp8xFlags
+stable variant exif_core::write::PlanError::InvertedRange: { start: usize, end: usize }
+stable variant exif_core::write::PlanError::OutsideInput: { start: usize, len: usize }
+stable variant exif_core::write::PlanError::PatchInsideRemoval: { offset: usize }
+stable variant exif_core::write::PlanError::PatchesOverlap: { offset: usize }
+stable variant exif_core::write::RemovalKind::Carrier
+stable variant exif_core::write::RemovalKind::Comment
+stable variant exif_core::write::RemovalKind::EmbeddedImage
+stable variant exif_core::write::RemovalKind::Exif
+stable variant exif_core::write::RemovalKind::ExtendedXmp
+stable variant exif_core::write::RemovalKind::Icc
+stable variant exif_core::write::RemovalKind::Iptc
+stable variant exif_core::write::RemovalKind::Jfif
+stable variant exif_core::write::RemovalKind::Jumbf
+stable variant exif_core::write::RemovalKind::MpfIndex
+stable variant exif_core::write::RemovalKind::OtherApp
+stable variant exif_core::write::RemovalKind::OtherChunk
+stable variant exif_core::write::RemovalKind::RawProfile
+stable variant exif_core::write::RemovalKind::Text
+stable variant exif_core::write::RemovalKind::Time
+stable variant exif_core::write::RemovalKind::Trailer
+stable variant exif_core::write::RemovalKind::Xmp
+stable variant exif_core::write::ScrubReason::EntryValue
+stable variant exif_core::write::ScrubReason::IfdTable
+stable variant exif_core::write::ScrubReason::Thumbnail
+stable variant exif_core::write::StripError::MpfNotIndexed: { offset: usize }
+stable variant exif_core::write::StripError::NotJpeg
+stable variant exif_core::write::StripError::Overlap: { offset: usize }
+stable variant exif_core::write::StripError::Uneditable: { reason: exif_core::write::UneditableReason, offset: usize }
+stable variant exif_core::write::StripError::Unstrippable: { reason: exif_core::write::UnstrippableReason, offset: usize }
+stable variant exif_core::write::StripError::Unsupported: { kind: exif_core::audit::ContainerKind }
+stable variant exif_core::write::StripError::VerifyFailed: { check: exif_core::write::Check }
+stable variant exif_core::write::UnbuildableReason::BrokenPointer: { tag: u16 }
+stable variant exif_core::write::UnbuildableReason::DuplicatePointer: { tag: u16 }
+stable variant exif_core::write::UnbuildableReason::DuplicateTag: { ifd: exif_core::write::BlockIfd, tag: u16 }
+stable variant exif_core::write::UnbuildableReason::UnreadableValue: { ifd: exif_core::write::BlockIfd, tag: u16 }
+stable variant exif_core::write::UnbuildableReason::WalkHalted
+stable variant exif_core::write::UneditableReason::AfterScan
+stable variant exif_core::write::UneditableReason::BlockNotClean
+stable variant exif_core::write::UneditableReason::ChainAfterThumbnail
+stable variant exif_core::write::UneditableReason::EmptiedIfd
+stable variant exif_core::write::UneditableReason::HiddenPointer
+stable variant exif_core::write::UneditableReason::InventoryTruncated
+stable variant exif_core::write::UneditableReason::NestedIfd
+stable variant exif_core::write::UneditableReason::PayloadUnreadable
+stable variant exif_core::write::UneditableReason::PointerNotInParent
+stable variant exif_core::write::UneditableReason::SharedBytes
+stable variant exif_core::write::UneditableReason::ThumbnailNotLocated
+stable variant exif_core::write::UneditableReason::TooManyExifSegments
+stable variant exif_core::write::UnstrippableReason::BadSegmentLength
+stable variant exif_core::write::UnstrippableReason::ChunkPastEnd
+stable variant exif_core::write::UnstrippableReason::RangeOverflow
+stable variant exif_core::write::UnstrippableReason::TooManyIssues
+stable variant exif_core::write::UnstrippableReason::TooManyMpfImages
+stable variant exif_core::write::UnstrippableReason::TooManySegments
+unstable const exif_core::heic::MAX_HEIC_BOXES: usize
+unstable const exif_core::heic::MAX_HEIC_EXTENTS: usize
+unstable const exif_core::heic::MAX_HEIC_ISSUES: usize
+unstable const exif_core::heic::MAX_HEIC_ITEMS: usize
+unstable const exif_core::heic::metadata::MAX_HEIC_EXIF_BLOCKS: usize
+unstable const exif_core::jpeg::MAX_EXIF_BLOCKS: usize
+unstable const exif_core::jpeg::MAX_JPEG_ISSUES: usize
+unstable const exif_core::jpeg::MAX_JPEG_METADATA_ISSUES: usize
+unstable const exif_core::jpeg::MAX_JPEG_SEGMENTS: usize
+unstable const exif_core::jpeg::MAX_MPF_IMAGES: usize
+unstable const exif_core::png::MAX_PNG_CHUNKS: usize
+unstable const exif_core::png::MAX_PNG_EXIF_BLOCKS: usize
+unstable const exif_core::png::MAX_PNG_ISSUES: usize
+unstable const exif_core::png::MAX_PNG_REGIONS: usize
+unstable const exif_core::png::MAX_PNG_TRAILER_CHUNKS: usize
+unstable const exif_core::tiff::MAX_IFDS: usize
+unstable const exif_core::tiff::MAX_IFD_DEPTH: u32
+unstable const exif_core::tiff::MAX_ISSUES: usize
+unstable const exif_core::tiff::MAX_TAG_VALUES: usize
+unstable const exif_core::tiff::tags::ARTIST: u16
+unstable const exif_core::tiff::tags::BITS_PER_SAMPLE: u16
+unstable const exif_core::tiff::tags::COMPRESSION: u16
+unstable const exif_core::tiff::tags::COPYRIGHT: u16
+unstable const exif_core::tiff::tags::DATE_TIME: u16
+unstable const exif_core::tiff::tags::DATE_TIME_ORIGINAL: u16
+unstable const exif_core::tiff::tags::EXIF_IFD: u16
+unstable const exif_core::tiff::tags::GPS_INFO: u16
+unstable const exif_core::tiff::tags::IMAGE_DESCRIPTION: u16
+unstable const exif_core::tiff::tags::IMAGE_LENGTH: u16
+unstable const exif_core::tiff::tags::IMAGE_WIDTH: u16
+unstable const exif_core::tiff::tags::INTEROP_IFD: u16
+unstable const exif_core::tiff::tags::MAKE: u16
+unstable const exif_core::tiff::tags::MODEL: u16
+unstable const exif_core::tiff::tags::NEW_SUBFILE_TYPE: u16
+unstable const exif_core::tiff::tags::ORIENTATION: u16
+unstable const exif_core::tiff::tags::PHOTOMETRIC: u16
+unstable const exif_core::tiff::tags::ROWS_PER_STRIP: u16
+unstable const exif_core::tiff::tags::SAMPLES_PER_PIXEL: u16
+unstable const exif_core::tiff::tags::SOFTWARE: u16
+unstable const exif_core::tiff::tags::STRIP_BYTE_COUNTS: u16
+unstable const exif_core::tiff::tags::STRIP_OFFSETS: u16
+unstable const exif_core::tiff::tags::SUB_IFDS: u16
+unstable const exif_core::tiff::tags::X_RESOLUTION: u16
+unstable const exif_core::tiff::types::TYPE_ASCII: u16
+unstable const exif_core::tiff::types::TYPE_BYTE: u16
+unstable const exif_core::tiff::types::TYPE_DOUBLE: u16
+unstable const exif_core::tiff::types::TYPE_FLOAT: u16
+unstable const exif_core::tiff::types::TYPE_IFD: u16
+unstable const exif_core::tiff::types::TYPE_LONG: u16
+unstable const exif_core::tiff::types::TYPE_RATIONAL: u16
+unstable const exif_core::tiff::types::TYPE_SBYTE: u16
+unstable const exif_core::tiff::types::TYPE_SHORT: u16
+unstable const exif_core::tiff::types::TYPE_SLONG: u16
+unstable const exif_core::tiff::types::TYPE_SRATIONAL: u16
+unstable const exif_core::tiff::types::TYPE_SSHORT: u16
+unstable const exif_core::tiff::types::TYPE_UNDEFINED: u16
+unstable const exif_core::webp::MAX_WEBP_CHUNKS: usize
+unstable const exif_core::webp::MAX_WEBP_EXIF_BLOCKS: usize
+unstable const exif_core::webp::MAX_WEBP_ISSUES: usize
+unstable enum exif_core::heic::BoxKind: #[non_exhaustive]
+unstable enum exif_core::heic::metadata::AnyHeicIssue: <'a> #[non_exhaustive]
+unstable enum exif_core::heic::metadata::HeicRegion: <'a> #[non_exhaustive]
+unstable enum exif_core::heic::metadata::HeicSource: #[non_exhaustive]
+unstable enum exif_core::jpeg::AnyIssue: <'a> #[non_exhaustive]
+unstable enum exif_core::jpeg::Region: <'a> #[non_exhaustive]
+unstable enum exif_core::jpeg::SegmentKind: #[non_exhaustive]
+unstable enum exif_core::png::AnyPngIssue: <'a> #[non_exhaustive]
+unstable enum exif_core::png::ChunkClass: #[non_exhaustive]
+unstable enum exif_core::png::ChunkKind: #[non_exhaustive]
+unstable enum exif_core::png::PngRegion: <'a> #[non_exhaustive]
+unstable enum exif_core::tiff::issue::Link: #[non_exhaustive]
+unstable enum exif_core::webp::AnyWebpIssue: <'a> #[non_exhaustive]
+unstable enum exif_core::webp::ChunkClass: #[non_exhaustive]
+unstable enum exif_core::webp::ChunkKind: #[non_exhaustive]
+unstable enum exif_core::webp::WebpRegion: <'a> #[non_exhaustive]
+unstable field exif_core::heic::Extent::index: core::option::Option<u64>
+unstable field exif_core::heic::Extent::length: u64
+unstable field exif_core::heic::Extent::offset: u64
+unstable field exif_core::tiff::types::SRational::den: i32
+unstable field exif_core::tiff::types::SRational::num: i32
+unstable field exif_core::tiff::types::URational::den: u32
+unstable field exif_core::tiff::types::URational::num: u32
+unstable fn exif_core::heic::metadata::read: fn(&[u8]) -> core::result::Result<exif_core::heic::metadata::HeicMetadata<'_>, exif_core::error::Error>
+unstable fn exif_core::heic::metadata::read_with: fn<'a>(&'a [u8], &'a mut alloc::vec::Vec<u8>) -> core::result::Result<exif_core::heic::metadata::HeicMetadata<'a>, exif_core::error::Error>
+unstable fn exif_core::jpeg::read: fn(&[u8]) -> core::result::Result<exif_core::jpeg::JpegMetadata<'_>, exif_core::error::Error>
+unstable fn exif_core::png::chunk_class: fn([u8; 4]) -> core::option::Option<exif_core::png::ChunkClass>
+unstable fn exif_core::png::read: fn(&[u8]) -> core::result::Result<exif_core::png::PngMetadata<'_>, exif_core::error::Error>
+unstable fn exif_core::tiff::entry_budget: fn(usize) -> usize
+unstable fn exif_core::webp::chunk_class: fn([u8; 4], &[u8]) -> core::option::Option<exif_core::webp::ChunkClass>
+unstable fn exif_core::webp::read: fn(&[u8]) -> core::result::Result<exif_core::webp::WebpMetadata<'_>, exif_core::error::Error>
+unstable impl core::clone::Clone for exif_core::heic::BoxKind
+unstable impl core::clone::Clone for exif_core::heic::Extent
+unstable impl core::clone::Clone for exif_core::heic::Ftyp<'a>
+unstable impl core::clone::Clone for exif_core::heic::Heic<'a>
+unstable impl core::clone::Clone for exif_core::heic::HeicIssue
+unstable impl core::clone::Clone for exif_core::heic::IsoBox<'a>
+unstable impl core::clone::Clone for exif_core::heic::ItemInfo<'a>
+unstable impl core::clone::Clone for exif_core::heic::ItemLocation
+unstable impl core::clone::Clone for exif_core::heic::ItemRef<'a>
+unstable impl core::clone::Clone for exif_core::heic::Meta<'a>
+unstable impl core::clone::Clone for exif_core::heic::metadata::AnyHeicIssue<'a>
+unstable impl core::clone::Clone for exif_core::heic::metadata::HeicExifBlock<'a>
+unstable impl core::clone::Clone for exif_core::heic::metadata::HeicMetadata<'a>
+unstable impl core::clone::Clone for exif_core::heic::metadata::HeicRegion<'a>
+unstable impl core::clone::Clone for exif_core::heic::metadata::HeicSource
+unstable impl core::clone::Clone for exif_core::jpeg::AnyIssue<'a>
+unstable impl core::clone::Clone for exif_core::jpeg::ExifBlock<'a>
+unstable impl core::clone::Clone for exif_core::jpeg::Jpeg<'a>
+unstable impl core::clone::Clone for exif_core::jpeg::JpegIssue
+unstable impl core::clone::Clone for exif_core::jpeg::JpegMetadata<'a>
+unstable impl core::clone::Clone for exif_core::jpeg::MpfEntry
+unstable impl core::clone::Clone for exif_core::jpeg::MpfIndex
+unstable impl core::clone::Clone for exif_core::jpeg::Region<'a>
+unstable impl core::clone::Clone for exif_core::jpeg::Segment<'a>
+unstable impl core::clone::Clone for exif_core::jpeg::SegmentKind
+unstable impl core::clone::Clone for exif_core::png::AnyPngIssue<'a>
+unstable impl core::clone::Clone for exif_core::png::Chunk<'a>
+unstable impl core::clone::Clone for exif_core::png::ChunkClass
+unstable impl core::clone::Clone for exif_core::png::ChunkKind
+unstable impl core::clone::Clone for exif_core::png::Png<'a>
+unstable impl core::clone::Clone for exif_core::png::PngExifBlock<'a>
+unstable impl core::clone::Clone for exif_core::png::PngIssue
+unstable impl core::clone::Clone for exif_core::png::PngMetadata<'a>
+unstable impl core::clone::Clone for exif_core::png::PngRegion<'a>
+unstable impl core::clone::Clone for exif_core::tiff::Container<'a>
+unstable impl core::clone::Clone for exif_core::tiff::Entry
+unstable impl core::clone::Clone for exif_core::tiff::Ifd
+unstable impl core::clone::Clone for exif_core::tiff::issue::Link
+unstable impl core::clone::Clone for exif_core::tiff::issue::ParseIssue
+unstable impl core::clone::Clone for exif_core::tiff::types::Ascii<'a>
+unstable impl core::clone::Clone for exif_core::tiff::types::SRational
+unstable impl core::clone::Clone for exif_core::tiff::types::URational
+unstable impl core::clone::Clone for exif_core::webp::AnyWebpIssue<'a>
+unstable impl core::clone::Clone for exif_core::webp::Chunk<'a>
+unstable impl core::clone::Clone for exif_core::webp::ChunkClass
+unstable impl core::clone::Clone for exif_core::webp::ChunkKind
+unstable impl core::clone::Clone for exif_core::webp::Vp8x
+unstable impl core::clone::Clone for exif_core::webp::Webp<'a>
+unstable impl core::clone::Clone for exif_core::webp::WebpExifBlock<'a>
+unstable impl core::clone::Clone for exif_core::webp::WebpIssue
+unstable impl core::clone::Clone for exif_core::webp::WebpMetadata<'a>
+unstable impl core::clone::Clone for exif_core::webp::WebpRegion<'a>
+unstable impl core::cmp::Eq for exif_core::heic::BoxKind
+unstable impl core::cmp::Eq for exif_core::heic::Extent
+unstable impl core::cmp::Eq for exif_core::heic::Ftyp<'a>
+unstable impl core::cmp::Eq for exif_core::heic::Heic<'a>
+unstable impl core::cmp::Eq for exif_core::heic::HeicIssue
+unstable impl core::cmp::Eq for exif_core::heic::IsoBox<'a>
+unstable impl core::cmp::Eq for exif_core::heic::ItemInfo<'a>
+unstable impl core::cmp::Eq for exif_core::heic::ItemLocation
+unstable impl core::cmp::Eq for exif_core::heic::ItemRef<'a>
+unstable impl core::cmp::Eq for exif_core::heic::Meta<'a>
+unstable impl core::cmp::Eq for exif_core::heic::metadata::HeicRegion<'a>
+unstable impl core::cmp::Eq for exif_core::heic::metadata::HeicSource
+unstable impl core::cmp::Eq for exif_core::jpeg::JpegIssue
+unstable impl core::cmp::Eq for exif_core::jpeg::MpfEntry
+unstable impl core::cmp::Eq for exif_core::jpeg::SegmentKind
+unstable impl core::cmp::Eq for exif_core::png::Chunk<'a>
+unstable impl core::cmp::Eq for exif_core::png::ChunkClass
+unstable impl core::cmp::Eq for exif_core::png::ChunkKind
+unstable impl core::cmp::Eq for exif_core::png::Png<'a>
+unstable impl core::cmp::Eq for exif_core::png::PngIssue
+unstable impl core::cmp::Eq for exif_core::png::PngRegion<'a>
+unstable impl core::cmp::Eq for exif_core::tiff::Entry
+unstable impl core::cmp::Eq for exif_core::tiff::issue::Link
+unstable impl core::cmp::Eq for exif_core::tiff::issue::ParseIssue
+unstable impl core::cmp::Eq for exif_core::tiff::types::Ascii<'a>
+unstable impl core::cmp::Eq for exif_core::tiff::types::SRational
+unstable impl core::cmp::Eq for exif_core::tiff::types::URational
+unstable impl core::cmp::Eq for exif_core::webp::Chunk<'a>
+unstable impl core::cmp::Eq for exif_core::webp::ChunkClass
+unstable impl core::cmp::Eq for exif_core::webp::ChunkKind
+unstable impl core::cmp::Eq for exif_core::webp::Vp8x
+unstable impl core::cmp::Eq for exif_core::webp::Webp<'a>
+unstable impl core::cmp::Eq for exif_core::webp::WebpIssue
+unstable impl core::cmp::Eq for exif_core::webp::WebpRegion<'a>
+unstable impl core::cmp::PartialEq for exif_core::heic::BoxKind
+unstable impl core::cmp::PartialEq for exif_core::heic::Extent
+unstable impl core::cmp::PartialEq for exif_core::heic::Ftyp<'a>
+unstable impl core::cmp::PartialEq for exif_core::heic::Heic<'a>
+unstable impl core::cmp::PartialEq for exif_core::heic::HeicIssue
+unstable impl core::cmp::PartialEq for exif_core::heic::IsoBox<'a>
+unstable impl core::cmp::PartialEq for exif_core::heic::ItemInfo<'a>
+unstable impl core::cmp::PartialEq for exif_core::heic::ItemLocation
+unstable impl core::cmp::PartialEq for exif_core::heic::ItemRef<'a>
+unstable impl core::cmp::PartialEq for exif_core::heic::Meta<'a>
+unstable impl core::cmp::PartialEq for exif_core::heic::metadata::HeicRegion<'a>
+unstable impl core::cmp::PartialEq for exif_core::heic::metadata::HeicSource
+unstable impl core::cmp::PartialEq for exif_core::jpeg::JpegIssue
+unstable impl core::cmp::PartialEq for exif_core::jpeg::MpfEntry
+unstable impl core::cmp::PartialEq for exif_core::jpeg::SegmentKind
+unstable impl core::cmp::PartialEq for exif_core::png::Chunk<'a>
+unstable impl core::cmp::PartialEq for exif_core::png::ChunkClass
+unstable impl core::cmp::PartialEq for exif_core::png::ChunkKind
+unstable impl core::cmp::PartialEq for exif_core::png::Png<'a>
+unstable impl core::cmp::PartialEq for exif_core::png::PngIssue
+unstable impl core::cmp::PartialEq for exif_core::png::PngRegion<'a>
+unstable impl core::cmp::PartialEq for exif_core::tiff::Entry
+unstable impl core::cmp::PartialEq for exif_core::tiff::issue::Link
+unstable impl core::cmp::PartialEq for exif_core::tiff::issue::ParseIssue
+unstable impl core::cmp::PartialEq for exif_core::tiff::types::Ascii<'a>
+unstable impl core::cmp::PartialEq for exif_core::tiff::types::SRational
+unstable impl core::cmp::PartialEq for exif_core::tiff::types::URational
+unstable impl core::cmp::PartialEq for exif_core::webp::Chunk<'a>
+unstable impl core::cmp::PartialEq for exif_core::webp::ChunkClass
+unstable impl core::cmp::PartialEq for exif_core::webp::ChunkKind
+unstable impl core::cmp::PartialEq for exif_core::webp::Vp8x
+unstable impl core::cmp::PartialEq for exif_core::webp::Webp<'a>
+unstable impl core::cmp::PartialEq for exif_core::webp::WebpIssue
+unstable impl core::cmp::PartialEq for exif_core::webp::WebpRegion<'a>
+unstable impl core::fmt::Debug for exif_core::heic::BoxKind
+unstable impl core::fmt::Debug for exif_core::heic::Extent
+unstable impl core::fmt::Debug for exif_core::heic::Ftyp<'a>
+unstable impl core::fmt::Debug for exif_core::heic::Heic<'a>
+unstable impl core::fmt::Debug for exif_core::heic::HeicIssue
+unstable impl core::fmt::Debug for exif_core::heic::IsoBox<'a>
+unstable impl core::fmt::Debug for exif_core::heic::ItemInfo<'a>
+unstable impl core::fmt::Debug for exif_core::heic::ItemLocation
+unstable impl core::fmt::Debug for exif_core::heic::ItemRef<'a>
+unstable impl core::fmt::Debug for exif_core::heic::Meta<'a>
+unstable impl core::fmt::Debug for exif_core::heic::metadata::AnyHeicIssue<'a>
+unstable impl core::fmt::Debug for exif_core::heic::metadata::HeicExifBlock<'a>
+unstable impl core::fmt::Debug for exif_core::heic::metadata::HeicMetadata<'a>
+unstable impl core::fmt::Debug for exif_core::heic::metadata::HeicRegion<'a>
+unstable impl core::fmt::Debug for exif_core::heic::metadata::HeicSource
+unstable impl core::fmt::Debug for exif_core::jpeg::AnyIssue<'a>
+unstable impl core::fmt::Debug for exif_core::jpeg::ExifBlock<'a>
+unstable impl core::fmt::Debug for exif_core::jpeg::Jpeg<'a>
+unstable impl core::fmt::Debug for exif_core::jpeg::JpegIssue
+unstable impl core::fmt::Debug for exif_core::jpeg::JpegMetadata<'a>
+unstable impl core::fmt::Debug for exif_core::jpeg::MpfEntry
+unstable impl core::fmt::Debug for exif_core::jpeg::MpfIndex
+unstable impl core::fmt::Debug for exif_core::jpeg::Region<'a>
+unstable impl core::fmt::Debug for exif_core::jpeg::Segment<'a>
+unstable impl core::fmt::Debug for exif_core::jpeg::SegmentKind
+unstable impl core::fmt::Debug for exif_core::png::AnyPngIssue<'a>
+unstable impl core::fmt::Debug for exif_core::png::Chunk<'a>
+unstable impl core::fmt::Debug for exif_core::png::ChunkClass
+unstable impl core::fmt::Debug for exif_core::png::ChunkKind
+unstable impl core::fmt::Debug for exif_core::png::Png<'a>
+unstable impl core::fmt::Debug for exif_core::png::PngExifBlock<'a>
+unstable impl core::fmt::Debug for exif_core::png::PngIssue
+unstable impl core::fmt::Debug for exif_core::png::PngMetadata<'a>
+unstable impl core::fmt::Debug for exif_core::png::PngRegion<'a>
+unstable impl core::fmt::Debug for exif_core::tiff::Container<'a>
+unstable impl core::fmt::Debug for exif_core::tiff::Entry
+unstable impl core::fmt::Debug for exif_core::tiff::Ifd
+unstable impl core::fmt::Debug for exif_core::tiff::issue::Link
+unstable impl core::fmt::Debug for exif_core::tiff::issue::ParseIssue
+unstable impl core::fmt::Debug for exif_core::tiff::types::Ascii<'a>
+unstable impl core::fmt::Debug for exif_core::tiff::types::SRational
+unstable impl core::fmt::Debug for exif_core::tiff::types::URational
+unstable impl core::fmt::Debug for exif_core::webp::AnyWebpIssue<'a>
+unstable impl core::fmt::Debug for exif_core::webp::Chunk<'a>
+unstable impl core::fmt::Debug for exif_core::webp::ChunkClass
+unstable impl core::fmt::Debug for exif_core::webp::ChunkKind
+unstable impl core::fmt::Debug for exif_core::webp::Vp8x
+unstable impl core::fmt::Debug for exif_core::webp::Webp<'a>
+unstable impl core::fmt::Debug for exif_core::webp::WebpExifBlock<'a>
+unstable impl core::fmt::Debug for exif_core::webp::WebpIssue
+unstable impl core::fmt::Debug for exif_core::webp::WebpMetadata<'a>
+unstable impl core::fmt::Debug for exif_core::webp::WebpRegion<'a>
+unstable impl core::fmt::Display for exif_core::heic::HeicIssue
+unstable impl core::fmt::Display for exif_core::jpeg::JpegIssue
+unstable impl core::fmt::Display for exif_core::jpeg::SegmentKind
+unstable impl core::fmt::Display for exif_core::png::PngIssue
+unstable impl core::fmt::Display for exif_core::tiff::issue::Link
+unstable impl core::fmt::Display for exif_core::tiff::issue::ParseIssue
+unstable impl core::fmt::Display for exif_core::webp::WebpIssue
+unstable impl core::marker::Copy for exif_core::heic::BoxKind
+unstable impl core::marker::Copy for exif_core::heic::Extent
+unstable impl core::marker::Copy for exif_core::heic::Ftyp<'a>
+unstable impl core::marker::Copy for exif_core::heic::IsoBox<'a>
+unstable impl core::marker::Copy for exif_core::heic::ItemInfo<'a>
+unstable impl core::marker::Copy for exif_core::heic::ItemRef<'a>
+unstable impl core::marker::Copy for exif_core::heic::metadata::AnyHeicIssue<'a>
+unstable impl core::marker::Copy for exif_core::heic::metadata::HeicRegion<'a>
+unstable impl core::marker::Copy for exif_core::heic::metadata::HeicSource
+unstable impl core::marker::Copy for exif_core::jpeg::AnyIssue<'a>
+unstable impl core::marker::Copy for exif_core::jpeg::MpfEntry
+unstable impl core::marker::Copy for exif_core::jpeg::Region<'a>
+unstable impl core::marker::Copy for exif_core::jpeg::Segment<'a>
+unstable impl core::marker::Copy for exif_core::jpeg::SegmentKind
+unstable impl core::marker::Copy for exif_core::png::AnyPngIssue<'a>
+unstable impl core::marker::Copy for exif_core::png::Chunk<'a>
+unstable impl core::marker::Copy for exif_core::png::ChunkClass
+unstable impl core::marker::Copy for exif_core::png::ChunkKind
+unstable impl core::marker::Copy for exif_core::png::PngRegion<'a>
+unstable impl core::marker::Copy for exif_core::tiff::Entry
+unstable impl core::marker::Copy for exif_core::tiff::issue::Link
+unstable impl core::marker::Copy for exif_core::tiff::types::Ascii<'a>
+unstable impl core::marker::Copy for exif_core::tiff::types::SRational
+unstable impl core::marker::Copy for exif_core::tiff::types::URational
+unstable impl core::marker::Copy for exif_core::webp::AnyWebpIssue<'a>
+unstable impl core::marker::Copy for exif_core::webp::Chunk<'a>
+unstable impl core::marker::Copy for exif_core::webp::ChunkClass
+unstable impl core::marker::Copy for exif_core::webp::ChunkKind
+unstable impl core::marker::Copy for exif_core::webp::Vp8x
+unstable impl core::marker::Copy for exif_core::webp::WebpRegion<'a>
+unstable method exif_core::heic::Extent::absolute: fn(&self) -> core::option::Option<u64>
+unstable method exif_core::heic::Ftyp::compatible_brands: fn(&self) -> impl core::iter::traits::iterator::Iterator<Item = [u8; 4]> + 'a
+unstable method exif_core::heic::Ftyp::major_brand: fn(&self) -> [u8; 4]
+unstable method exif_core::heic::Ftyp::minor_version: fn(&self) -> u32
+unstable method exif_core::heic::Heic::boxes: fn(&self) -> &[exif_core::heic::IsoBox<'a>]
+unstable method exif_core::heic::Heic::ftyp: fn(&self) -> core::option::Option<exif_core::heic::Ftyp<'a>>
+unstable method exif_core::heic::Heic::is_clean: fn(&self) -> bool
+unstable method exif_core::heic::Heic::issues: fn(&self) -> &[exif_core::heic::HeicIssue]
+unstable method exif_core::heic::Heic::metas: fn(&self) -> &[exif_core::heic::Meta<'a>]
+unstable method exif_core::heic::Heic::parse: fn(&'a [u8]) -> core::result::Result<exif_core::heic::Heic<'a>, exif_core::error::Error>
+unstable method exif_core::heic::Heic::parse_strict: fn(&'a [u8]) -> core::result::Result<exif_core::heic::Heic<'a>, exif_core::error::Error>
+unstable method exif_core::heic::Heic::trailer: fn(&self) -> &'a [u8]
+unstable method exif_core::heic::HeicIssue::error: fn(&self) -> &exif_core::error::Error
+unstable method exif_core::heic::HeicIssue::offset: fn(&self) -> usize
+unstable method exif_core::heic::IsoBox::box_type: fn(&self) -> [u8; 4]
+unstable method exif_core::heic::IsoBox::depth: fn(&self) -> u8
+unstable method exif_core::heic::IsoBox::header_len: fn(&self) -> usize
+unstable method exif_core::heic::IsoBox::kind: fn(&self) -> exif_core::heic::BoxKind
+unstable method exif_core::heic::IsoBox::offset: fn(&self) -> usize
+unstable method exif_core::heic::IsoBox::parent: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::heic::IsoBox::payload: fn(&self) -> &'a [u8]
+unstable method exif_core::heic::IsoBox::range: fn(&self) -> core::ops::range::Range<usize>
+unstable method exif_core::heic::IsoBox::usertype: fn(&self) -> core::option::Option<&'a [u8; 16]>
+unstable method exif_core::heic::ItemInfo::box_index: fn(&self) -> usize
+unstable method exif_core::heic::ItemInfo::content_encoding: fn(&self) -> core::option::Option<&'a [u8]>
+unstable method exif_core::heic::ItemInfo::content_type: fn(&self) -> core::option::Option<&'a [u8]>
+unstable method exif_core::heic::ItemInfo::infe_version: fn(&self) -> u8
+unstable method exif_core::heic::ItemInfo::item_id: fn(&self) -> u32
+unstable method exif_core::heic::ItemInfo::item_type: fn(&self) -> core::option::Option<[u8; 4]>
+unstable method exif_core::heic::ItemInfo::name: fn(&self) -> &'a [u8]
+unstable method exif_core::heic::ItemInfo::protection_index: fn(&self) -> u16
+unstable method exif_core::heic::ItemLocation::base_offset: fn(&self) -> u64
+unstable method exif_core::heic::ItemLocation::construction_method: fn(&self) -> u8
+unstable method exif_core::heic::ItemLocation::data_reference_index: fn(&self) -> u16
+unstable method exif_core::heic::ItemLocation::entry_offset: fn(&self) -> usize
+unstable method exif_core::heic::ItemLocation::extents: fn(&self) -> &[exif_core::heic::Extent]
+unstable method exif_core::heic::ItemLocation::item_id: fn(&self) -> u32
+unstable method exif_core::heic::ItemRef::box_index: fn(&self) -> usize
+unstable method exif_core::heic::ItemRef::from_id: fn(&self) -> u32
+unstable method exif_core::heic::ItemRef::reference_type: fn(&self) -> [u8; 4]
+unstable method exif_core::heic::ItemRef::to_bytes: fn(&self) -> &'a [u8]
+unstable method exif_core::heic::ItemRef::to_ids: fn(&self) -> impl core::iter::traits::iterator::Iterator<Item = u32> + 'a
+unstable method exif_core::heic::Meta::box_index: fn(&self) -> usize
+unstable method exif_core::heic::Meta::handler: fn(&self) -> core::option::Option<[u8; 4]>
+unstable method exif_core::heic::Meta::idat: fn(&self) -> core::option::Option<&'a [u8]>
+unstable method exif_core::heic::Meta::ipma: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::heic::Meta::items: fn(&self) -> &[exif_core::heic::ItemInfo<'a>]
+unstable method exif_core::heic::Meta::locations: fn(&self) -> &[exif_core::heic::ItemLocation]
+unstable method exif_core::heic::Meta::primary_item: fn(&self) -> core::option::Option<u32>
+unstable method exif_core::heic::Meta::properties: fn(&self) -> &[usize]
+unstable method exif_core::heic::Meta::references: fn(&self) -> &[exif_core::heic::ItemRef<'a>]
+unstable method exif_core::heic::Meta::version: fn(&self) -> u8
+unstable method exif_core::heic::metadata::HeicExifBlock::container: fn(&self) -> core::result::Result<&exif_core::tiff::Container<'a>, &exif_core::error::Error>
+unstable method exif_core::heic::metadata::HeicExifBlock::item_id: fn(&self) -> core::option::Option<u32>
+unstable method exif_core::heic::metadata::HeicExifBlock::joined: fn(&self) -> bool
+unstable method exif_core::heic::metadata::HeicExifBlock::meta: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::heic::metadata::HeicExifBlock::source: fn(&self) -> exif_core::heic::metadata::HeicSource
+unstable method exif_core::heic::metadata::HeicExifBlock::tiff: fn(&self) -> &'a [u8]
+unstable method exif_core::heic::metadata::HeicExifBlock::tiff_at: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::heic::metadata::HeicMetadata::exif: fn(&self) -> core::option::Option<&exif_core::tiff::Container<'a>>
+unstable method exif_core::heic::metadata::HeicMetadata::exif_blocks: fn(&self) -> &[exif_core::heic::metadata::HeicExifBlock<'a>]
+unstable method exif_core::heic::metadata::HeicMetadata::heic: fn(&self) -> &exif_core::heic::Heic<'a>
+unstable method exif_core::heic::metadata::HeicMetadata::heic_issues: fn(&self) -> &[exif_core::heic::HeicIssue]
+unstable method exif_core::heic::metadata::HeicMetadata::is_clean: fn(&self) -> bool
+unstable method exif_core::heic::metadata::HeicMetadata::issues: fn(&self) -> impl core::iter::traits::iterator::Iterator<Item = exif_core::heic::metadata::AnyHeicIssue<'_>>
+unstable method exif_core::heic::metadata::HeicMetadata::regions: fn(&self) -> &[exif_core::heic::metadata::HeicRegion<'a>]
+unstable method exif_core::heic::metadata::HeicMetadata::unread_boxes: fn(&self) -> usize
+unstable method exif_core::heic::metadata::HeicMetadata::unread_items: fn(&self) -> usize
+unstable method exif_core::heic::metadata::HeicRegion::data: fn(&self) -> &'a [u8]
+unstable method exif_core::heic::metadata::HeicRegion::meta: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::jpeg::ExifBlock::container: fn(&self) -> core::result::Result<&exif_core::tiff::Container<'a>, &exif_core::error::Error>
+unstable method exif_core::jpeg::ExifBlock::segment: fn(&self) -> usize
+unstable method exif_core::jpeg::ExifBlock::tiff: fn(&self) -> &'a [u8]
+unstable method exif_core::jpeg::ExifBlock::tiff_at: fn(&self) -> usize
+unstable method exif_core::jpeg::Jpeg::eoi_offset: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::jpeg::Jpeg::is_clean: fn(&self) -> bool
+unstable method exif_core::jpeg::Jpeg::issues: fn(&self) -> &[exif_core::jpeg::JpegIssue]
+unstable method exif_core::jpeg::Jpeg::parse: fn(&'a [u8]) -> core::result::Result<exif_core::jpeg::Jpeg<'a>, exif_core::error::Error>
+unstable method exif_core::jpeg::Jpeg::parse_strict: fn(&'a [u8]) -> core::result::Result<exif_core::jpeg::Jpeg<'a>, exif_core::error::Error>
+unstable method exif_core::jpeg::Jpeg::scan_region: fn(&self) -> core::option::Option<&'a [u8]>
+unstable method exif_core::jpeg::Jpeg::segments: fn(&self) -> &[exif_core::jpeg::Segment<'a>]
+unstable method exif_core::jpeg::Jpeg::trailer: fn(&self) -> &'a [u8]
+unstable method exif_core::jpeg::JpegIssue::error: fn(&self) -> &exif_core::error::Error
+unstable method exif_core::jpeg::JpegIssue::offset: fn(&self) -> usize
+unstable method exif_core::jpeg::JpegMetadata::exif: fn(&self) -> core::option::Option<&exif_core::tiff::Container<'a>>
+unstable method exif_core::jpeg::JpegMetadata::exif_blocks: fn(&self) -> &[exif_core::jpeg::ExifBlock<'a>]
+unstable method exif_core::jpeg::JpegMetadata::is_clean: fn(&self) -> bool
+unstable method exif_core::jpeg::JpegMetadata::issues: fn(&self) -> impl core::iter::traits::iterator::Iterator<Item = exif_core::jpeg::AnyIssue<'_>>
+unstable method exif_core::jpeg::JpegMetadata::jpeg: fn(&self) -> &exif_core::jpeg::Jpeg<'a>
+unstable method exif_core::jpeg::JpegMetadata::jpeg_issues: fn(&self) -> &[exif_core::jpeg::JpegIssue]
+unstable method exif_core::jpeg::JpegMetadata::mpf: fn(&self) -> core::option::Option<&exif_core::jpeg::MpfIndex>
+unstable method exif_core::jpeg::JpegMetadata::regions: fn(&self) -> &[exif_core::jpeg::Region<'a>]
+unstable method exif_core::jpeg::MpfEntry::index: fn(&self) -> usize
+unstable method exif_core::jpeg::MpfEntry::offset: fn(&self) -> u32
+unstable method exif_core::jpeg::MpfEntry::offset_field: fn(&self) -> usize
+unstable method exif_core::jpeg::MpfEntry::region: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::jpeg::MpfEntry::size: fn(&self) -> u32
+unstable method exif_core::jpeg::MpfEntry::size_field: fn(&self) -> usize
+unstable method exif_core::jpeg::MpfIndex::big_endian: fn(&self) -> bool
+unstable method exif_core::jpeg::MpfIndex::entries: fn(&self) -> &[exif_core::jpeg::MpfEntry]
+unstable method exif_core::jpeg::MpfIndex::header_start: fn(&self) -> usize
+unstable method exif_core::jpeg::MpfIndex::segment: fn(&self) -> usize
+unstable method exif_core::jpeg::Region::data: fn(&self) -> &'a [u8]
+unstable method exif_core::jpeg::Region::segment: fn(&self) -> usize
+unstable method exif_core::jpeg::Segment::after_scan: fn(&self) -> bool
+unstable method exif_core::jpeg::Segment::kind: fn(&self) -> exif_core::jpeg::SegmentKind
+unstable method exif_core::jpeg::Segment::marker: fn(&self) -> u8
+unstable method exif_core::jpeg::Segment::offset: fn(&self) -> usize
+unstable method exif_core::jpeg::Segment::payload: fn(&self) -> &'a [u8]
+unstable method exif_core::jpeg::Segment::range: fn(&self) -> core::option::Option<core::ops::range::Range<usize>>
+unstable method exif_core::png::Chunk::after_idat: fn(&self) -> bool
+unstable method exif_core::png::Chunk::chunk_type: fn(&self) -> [u8; 4]
+unstable method exif_core::png::Chunk::crc_ok: fn(&self) -> bool
+unstable method exif_core::png::Chunk::data: fn(&self) -> &'a [u8]
+unstable method exif_core::png::Chunk::kind: fn(&self) -> exif_core::png::ChunkKind
+unstable method exif_core::png::Chunk::offset: fn(&self) -> usize
+unstable method exif_core::png::Chunk::range: fn(&self) -> core::ops::range::Range<usize>
+unstable method exif_core::png::Chunk::stored_crc: fn(&self) -> u32
+unstable method exif_core::png::Png::chunks: fn(&self) -> &[exif_core::png::Chunk<'a>]
+unstable method exif_core::png::Png::iend_offset: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::png::Png::is_clean: fn(&self) -> bool
+unstable method exif_core::png::Png::issues: fn(&self) -> &[exif_core::png::PngIssue]
+unstable method exif_core::png::Png::parse: fn(&'a [u8]) -> core::result::Result<exif_core::png::Png<'a>, exif_core::error::Error>
+unstable method exif_core::png::Png::parse_strict: fn(&'a [u8]) -> core::result::Result<exif_core::png::Png<'a>, exif_core::error::Error>
+unstable method exif_core::png::Png::trailer: fn(&self) -> &'a [u8]
+unstable method exif_core::png::PngExifBlock::after_idat: fn(&self) -> bool
+unstable method exif_core::png::PngExifBlock::after_iend: fn(&self) -> bool
+unstable method exif_core::png::PngExifBlock::container: fn(&self) -> core::result::Result<&exif_core::tiff::Container<'a>, &exif_core::error::Error>
+unstable method exif_core::png::PngExifBlock::offset: fn(&self) -> usize
+unstable method exif_core::png::PngExifBlock::tiff: fn(&self) -> &'a [u8]
+unstable method exif_core::png::PngExifBlock::tiff_at: fn(&self) -> usize
+unstable method exif_core::png::PngIssue::error: fn(&self) -> &exif_core::error::Error
+unstable method exif_core::png::PngIssue::offset: fn(&self) -> usize
+unstable method exif_core::png::PngMetadata::exif: fn(&self) -> core::option::Option<&exif_core::tiff::Container<'a>>
+unstable method exif_core::png::PngMetadata::exif_blocks: fn(&self) -> &[exif_core::png::PngExifBlock<'a>]
+unstable method exif_core::png::PngMetadata::is_clean: fn(&self) -> bool
+unstable method exif_core::png::PngMetadata::issues: fn(&self) -> impl core::iter::traits::iterator::Iterator<Item = exif_core::png::AnyPngIssue<'_>>
+unstable method exif_core::png::PngMetadata::png: fn(&self) -> &exif_core::png::Png<'a>
+unstable method exif_core::png::PngMetadata::png_issues: fn(&self) -> &[exif_core::png::PngIssue]
+unstable method exif_core::png::PngMetadata::regions: fn(&self) -> &[exif_core::png::PngRegion<'a>]
+unstable method exif_core::png::PngRegion::after_idat: fn(&self) -> bool
+unstable method exif_core::png::PngRegion::after_iend: fn(&self) -> bool
+unstable method exif_core::png::PngRegion::data: fn(&self) -> &'a [u8]
+unstable method exif_core::png::PngRegion::offset: fn(&self) -> usize
+unstable method exif_core::tiff::Container::ascii: fn(&self, &exif_core::tiff::Entry) -> core::result::Result<exif_core::tiff::types::Ascii<'a>, exif_core::error::Error>
+unstable method exif_core::tiff::Container::byte_order: fn(&self) -> exif_core::reader::ByteOrder
+unstable method exif_core::tiff::Container::entry_count: fn(&self) -> usize
+unstable method exif_core::tiff::Container::floats: fn(&self, &exif_core::tiff::Entry) -> core::result::Result<alloc::vec::Vec<f64>, exif_core::error::Error>
+unstable method exif_core::tiff::Container::ifd0: fn(&self) -> core::option::Option<&exif_core::tiff::Ifd>
+unstable method exif_core::tiff::Container::ifd0_offset: fn(&self) -> u32
+unstable method exif_core::tiff::Container::ifd_of_kind: fn(&self, exif_core::tiff::IfdKind) -> core::option::Option<&exif_core::tiff::Ifd>
+unstable method exif_core::tiff::Container::ifds: fn(&self) -> &[exif_core::tiff::Ifd]
+unstable method exif_core::tiff::Container::is_clean: fn(&self) -> bool
+unstable method exif_core::tiff::Container::issues: fn(&self) -> &[exif_core::tiff::issue::ParseIssue]
+unstable method exif_core::tiff::Container::parse: fn(&'a [u8]) -> core::result::Result<exif_core::tiff::Container<'a>, exif_core::error::Error>
+unstable method exif_core::tiff::Container::parse_strict: fn(&'a [u8]) -> core::result::Result<exif_core::tiff::Container<'a>, exif_core::error::Error>
+unstable method exif_core::tiff::Container::payload: fn(&self, &exif_core::tiff::Entry) -> core::result::Result<&'a [u8], exif_core::error::Error>
+unstable method exif_core::tiff::Container::payload_range: fn(&self, &exif_core::tiff::Entry) -> core::option::Option<core::ops::range::Range<usize>>
+unstable method exif_core::tiff::Container::required_scalar: fn(&self, &exif_core::tiff::Ifd, u16) -> core::result::Result<u32, exif_core::error::Error>
+unstable method exif_core::tiff::Container::scalar: fn(&self, &exif_core::tiff::Ifd, u16) -> core::result::Result<core::option::Option<u32>, exif_core::error::Error>
+unstable method exif_core::tiff::Container::sints: fn(&self, &exif_core::tiff::Entry) -> core::result::Result<alloc::vec::Vec<i32>, exif_core::error::Error>
+unstable method exif_core::tiff::Container::srationals: fn(&self, &exif_core::tiff::Entry) -> core::result::Result<alloc::vec::Vec<exif_core::tiff::types::SRational>, exif_core::error::Error>
+unstable method exif_core::tiff::Container::uints: fn(&self, &exif_core::tiff::Entry) -> core::result::Result<alloc::vec::Vec<u32>, exif_core::error::Error>
+unstable method exif_core::tiff::Container::urationals: fn(&self, &exif_core::tiff::Entry) -> core::result::Result<alloc::vec::Vec<exif_core::tiff::types::URational>, exif_core::error::Error>
+unstable method exif_core::tiff::Container::values: fn(&self, &exif_core::tiff::Ifd, u16) -> core::result::Result<alloc::vec::Vec<u32>, exif_core::error::Error>
+unstable method exif_core::tiff::Entry::byte_len: fn(&self) -> core::option::Option<u64>
+unstable method exif_core::tiff::Entry::count: fn(&self) -> u32
+unstable method exif_core::tiff::Entry::field_type: fn(&self) -> u16
+unstable method exif_core::tiff::Entry::tag: fn(&self) -> u16
+unstable method exif_core::tiff::Entry::value_at: fn(&self) -> usize
+unstable method exif_core::tiff::Ifd::depth: fn(&self) -> u32
+unstable method exif_core::tiff::Ifd::entries: fn(&self) -> &[exif_core::tiff::Entry]
+unstable method exif_core::tiff::Ifd::entry: fn(&self, u16) -> core::option::Option<&exif_core::tiff::Entry>
+unstable method exif_core::tiff::Ifd::has: fn(&self, u16) -> bool
+unstable method exif_core::tiff::Ifd::kind: fn(&self) -> exif_core::tiff::IfdKind
+unstable method exif_core::tiff::Ifd::next: fn(&self) -> u32
+unstable method exif_core::tiff::Ifd::next_at: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::tiff::Ifd::offset: fn(&self) -> u32
+unstable method exif_core::tiff::Ifd::parent: fn(&self) -> core::option::Option<usize>
+unstable method exif_core::tiff::Ifd::table_range: fn(&self) -> core::option::Option<core::ops::range::Range<usize>>
+unstable method exif_core::tiff::issue::ParseIssue::error: fn(&self) -> &exif_core::error::Error
+unstable method exif_core::tiff::issue::ParseIssue::from_ifd: fn(&self) -> usize
+unstable method exif_core::tiff::issue::ParseIssue::link: fn(&self) -> exif_core::tiff::issue::Link
+unstable method exif_core::tiff::issue::ParseIssue::offset: fn(&self) -> core::option::Option<u32>
+unstable method exif_core::tiff::types::Ascii::as_bytes: fn(&self) -> &'a [u8]
+unstable method exif_core::tiff::types::Ascii::is_terminated: fn(&self) -> bool
+unstable method exif_core::tiff::types::Ascii::rest: fn(&self) -> &'a [u8]
+unstable method exif_core::tiff::types::Ascii::to_str: fn(&self) -> core::result::Result<&'a str, core::str::error::Utf8Error>
+unstable method exif_core::tiff::types::Ascii::to_string_lossy: fn(&self) -> alloc::borrow::Cow<'a, str>
+unstable method exif_core::webp::Chunk::data: fn(&self) -> &'a [u8]
+unstable method exif_core::webp::Chunk::fourcc: fn(&self) -> [u8; 4]
+unstable method exif_core::webp::Chunk::kind: fn(&self) -> exif_core::webp::ChunkKind
+unstable method exif_core::webp::Chunk::offset: fn(&self) -> usize
+unstable method exif_core::webp::Chunk::range: fn(&self) -> core::ops::range::Range<usize>
+unstable method exif_core::webp::Vp8x::canvas_height: fn(&self) -> u32
+unstable method exif_core::webp::Vp8x::canvas_width: fn(&self) -> u32
+unstable method exif_core::webp::Vp8x::flags: fn(&self) -> u8
+unstable method exif_core::webp::Vp8x::has_alpha: fn(&self) -> bool
+unstable method exif_core::webp::Vp8x::has_exif: fn(&self) -> bool
+unstable method exif_core::webp::Vp8x::has_icc: fn(&self) -> bool
+unstable method exif_core::webp::Vp8x::has_xmp: fn(&self) -> bool
+unstable method exif_core::webp::Vp8x::is_animated: fn(&self) -> bool
+unstable method exif_core::webp::Webp::chunks: fn(&self) -> &[exif_core::webp::Chunk<'a>]
+unstable method exif_core::webp::Webp::declared_size: fn(&self) -> u32
+unstable method exif_core::webp::Webp::is_clean: fn(&self) -> bool
+unstable method exif_core::webp::Webp::issues: fn(&self) -> &[exif_core::webp::WebpIssue]
+unstable method exif_core::webp::Webp::parse: fn(&'a [u8]) -> core::result::Result<exif_core::webp::Webp<'a>, exif_core::error::Error>
+unstable method exif_core::webp::Webp::parse_strict: fn(&'a [u8]) -> core::result::Result<exif_core::webp::Webp<'a>, exif_core::error::Error>
+unstable method exif_core::webp::Webp::vp8x: fn(&self) -> core::option::Option<exif_core::webp::Vp8x>
+unstable method exif_core::webp::WebpExifBlock::container: fn(&self) -> core::result::Result<&exif_core::tiff::Container<'a>, &exif_core::error::Error>
+unstable method exif_core::webp::WebpExifBlock::offset: fn(&self) -> usize
+unstable method exif_core::webp::WebpExifBlock::tiff: fn(&self) -> &'a [u8]
+unstable method exif_core::webp::WebpExifBlock::tiff_at: fn(&self) -> usize
+unstable method exif_core::webp::WebpIssue::error: fn(&self) -> &exif_core::error::Error
+unstable method exif_core::webp::WebpIssue::offset: fn(&self) -> usize
+unstable method exif_core::webp::WebpMetadata::exif: fn(&self) -> core::option::Option<&exif_core::tiff::Container<'a>>
+unstable method exif_core::webp::WebpMetadata::exif_blocks: fn(&self) -> &[exif_core::webp::WebpExifBlock<'a>]
+unstable method exif_core::webp::WebpMetadata::is_clean: fn(&self) -> bool
+unstable method exif_core::webp::WebpMetadata::issues: fn(&self) -> impl core::iter::traits::iterator::Iterator<Item = exif_core::webp::AnyWebpIssue<'_>>
+unstable method exif_core::webp::WebpMetadata::regions: fn(&self) -> &[exif_core::webp::WebpRegion<'a>]
+unstable method exif_core::webp::WebpMetadata::webp: fn(&self) -> &exif_core::webp::Webp<'a>
+unstable method exif_core::webp::WebpMetadata::webp_issues: fn(&self) -> &[exif_core::webp::WebpIssue]
+unstable method exif_core::webp::WebpRegion::data: fn(&self) -> &'a [u8]
+unstable method exif_core::webp::WebpRegion::offset: fn(&self) -> usize
+unstable mod exif_core::heic
+unstable mod exif_core::heic::metadata
+unstable mod exif_core::jpeg
+unstable mod exif_core::png
+unstable mod exif_core::reader
+unstable mod exif_core::tiff
+unstable mod exif_core::tiff::issue
+unstable mod exif_core::tiff::tags
+unstable mod exif_core::tiff::types
+unstable mod exif_core::webp
+unstable struct exif_core::heic::Extent: #[non_exhaustive] (private fields)
+unstable struct exif_core::heic::Ftyp: <'a> (private fields)
+unstable struct exif_core::heic::Heic: <'a> (private fields)
+unstable struct exif_core::heic::HeicIssue: #[non_exhaustive] (private fields)
+unstable struct exif_core::heic::IsoBox: <'a> (private fields)
+unstable struct exif_core::heic::ItemInfo: <'a> (private fields)
+unstable struct exif_core::heic::ItemLocation: (private fields)
+unstable struct exif_core::heic::ItemRef: <'a> (private fields)
+unstable struct exif_core::heic::Meta: <'a> (private fields)
+unstable struct exif_core::heic::metadata::HeicExifBlock: <'a> (private fields)
+unstable struct exif_core::heic::metadata::HeicMetadata: <'a> (private fields)
+unstable struct exif_core::jpeg::ExifBlock: <'a> (private fields)
+unstable struct exif_core::jpeg::Jpeg: <'a> (private fields)
+unstable struct exif_core::jpeg::JpegIssue: #[non_exhaustive] (private fields)
+unstable struct exif_core::jpeg::JpegMetadata: <'a> (private fields)
+unstable struct exif_core::jpeg::MpfEntry: (private fields)
+unstable struct exif_core::jpeg::MpfIndex: (private fields)
+unstable struct exif_core::jpeg::Segment: <'a> (private fields)
+unstable struct exif_core::png::Chunk: <'a> (private fields)
+unstable struct exif_core::png::Png: <'a> (private fields)
+unstable struct exif_core::png::PngExifBlock: <'a> (private fields)
+unstable struct exif_core::png::PngIssue: #[non_exhaustive] (private fields)
+unstable struct exif_core::png::PngMetadata: <'a> (private fields)
+unstable struct exif_core::tiff::Container: <'a> (private fields)
+unstable struct exif_core::tiff::Entry: (private fields)
+unstable struct exif_core::tiff::Ifd: (private fields)
+unstable struct exif_core::tiff::issue::ParseIssue: #[non_exhaustive] (private fields)
+unstable struct exif_core::tiff::types::Ascii: <'a> (private fields)
+unstable struct exif_core::tiff::types::SRational
+unstable struct exif_core::tiff::types::URational
+unstable struct exif_core::webp::Chunk: <'a> (private fields)
+unstable struct exif_core::webp::Vp8x: (private fields)
+unstable struct exif_core::webp::Webp: <'a> (private fields)
+unstable struct exif_core::webp::WebpExifBlock: <'a> (private fields)
+unstable struct exif_core::webp::WebpIssue: #[non_exhaustive] (private fields)
+unstable struct exif_core::webp::WebpMetadata: <'a> (private fields)
+unstable use exif_core::heic::HeicIssue: exif_core::heic::HeicIssue
+unstable use exif_core::jpeg::AnyIssue: exif_core::jpeg::AnyIssue
+unstable use exif_core::jpeg::ExifBlock: exif_core::jpeg::ExifBlock
+unstable use exif_core::jpeg::JpegIssue: exif_core::jpeg::JpegIssue
+unstable use exif_core::jpeg::JpegMetadata: exif_core::jpeg::JpegMetadata
+unstable use exif_core::jpeg::MAX_EXIF_BLOCKS: exif_core::jpeg::MAX_EXIF_BLOCKS
+unstable use exif_core::jpeg::MAX_JPEG_METADATA_ISSUES: exif_core::jpeg::MAX_JPEG_METADATA_ISSUES
+unstable use exif_core::jpeg::MAX_MPF_IMAGES: exif_core::jpeg::MAX_MPF_IMAGES
+unstable use exif_core::jpeg::MpfEntry: exif_core::jpeg::MpfEntry
+unstable use exif_core::jpeg::MpfIndex: exif_core::jpeg::MpfIndex
+unstable use exif_core::jpeg::Region: exif_core::jpeg::Region
+unstable use exif_core::jpeg::read: exif_core::jpeg::read
+unstable use exif_core::png::AnyPngIssue: exif_core::png::AnyPngIssue
+unstable use exif_core::png::ChunkClass: exif_core::png::ChunkClass
+unstable use exif_core::png::MAX_PNG_EXIF_BLOCKS: exif_core::png::MAX_PNG_EXIF_BLOCKS
+unstable use exif_core::png::MAX_PNG_REGIONS: exif_core::png::MAX_PNG_REGIONS
+unstable use exif_core::png::MAX_PNG_TRAILER_CHUNKS: exif_core::png::MAX_PNG_TRAILER_CHUNKS
+unstable use exif_core::png::PngExifBlock: exif_core::png::PngExifBlock
+unstable use exif_core::png::PngIssue: exif_core::png::PngIssue
+unstable use exif_core::png::PngMetadata: exif_core::png::PngMetadata
+unstable use exif_core::png::PngRegion: exif_core::png::PngRegion
+unstable use exif_core::png::chunk_class: exif_core::png::chunk_class
+unstable use exif_core::png::read: exif_core::png::read
+unstable use exif_core::tiff::Ascii: exif_core::tiff::types::Ascii
+unstable use exif_core::tiff::Link: exif_core::tiff::issue::Link
+unstable use exif_core::tiff::ParseIssue: exif_core::tiff::issue::ParseIssue
+unstable use exif_core::tiff::SRational: exif_core::tiff::types::SRational
+unstable use exif_core::tiff::TYPE_ASCII: exif_core::tiff::types::TYPE_ASCII
+unstable use exif_core::tiff::TYPE_DOUBLE: exif_core::tiff::types::TYPE_DOUBLE
+unstable use exif_core::tiff::TYPE_FLOAT: exif_core::tiff::types::TYPE_FLOAT
+unstable use exif_core::tiff::TYPE_SBYTE: exif_core::tiff::types::TYPE_SBYTE
+unstable use exif_core::tiff::TYPE_SLONG: exif_core::tiff::types::TYPE_SLONG
+unstable use exif_core::tiff::TYPE_SSHORT: exif_core::tiff::types::TYPE_SSHORT
+unstable use exif_core::tiff::URational: exif_core::tiff::types::URational
+unstable use exif_core::webp::AnyWebpIssue: exif_core::webp::AnyWebpIssue
+unstable use exif_core::webp::ChunkClass: exif_core::webp::ChunkClass
+unstable use exif_core::webp::MAX_WEBP_EXIF_BLOCKS: exif_core::webp::MAX_WEBP_EXIF_BLOCKS
+unstable use exif_core::webp::WebpExifBlock: exif_core::webp::WebpExifBlock
+unstable use exif_core::webp::WebpIssue: exif_core::webp::WebpIssue
+unstable use exif_core::webp::WebpMetadata: exif_core::webp::WebpMetadata
+unstable use exif_core::webp::WebpRegion: exif_core::webp::WebpRegion
+unstable use exif_core::webp::chunk_class: exif_core::webp::chunk_class
+unstable use exif_core::webp::read: exif_core::webp::read
+unstable variant exif_core::heic::BoxKind::Colr
+unstable variant exif_core::heic::BoxKind::Free
+unstable variant exif_core::heic::BoxKind::Ftyp
+unstable variant exif_core::heic::BoxKind::Hdlr
+unstable variant exif_core::heic::BoxKind::Idat
+unstable variant exif_core::heic::BoxKind::Iinf
+unstable variant exif_core::heic::BoxKind::Iloc
+unstable variant exif_core::heic::BoxKind::Ilst
+unstable variant exif_core::heic::BoxKind::Infe
+unstable variant exif_core::heic::BoxKind::Ipco
+unstable variant exif_core::heic::BoxKind::Ipma
+unstable variant exif_core::heic::BoxKind::Iprp
+unstable variant exif_core::heic::BoxKind::Iref
+unstable variant exif_core::heic::BoxKind::Keys
+unstable variant exif_core::heic::BoxKind::Mdat
+unstable variant exif_core::heic::BoxKind::Mdia
+unstable variant exif_core::heic::BoxKind::Meco
+unstable variant exif_core::heic::BoxKind::Meta
+unstable variant exif_core::heic::BoxKind::Minf
+unstable variant exif_core::heic::BoxKind::Moof
+unstable variant exif_core::heic::BoxKind::Moov
+unstable variant exif_core::heic::BoxKind::Other
+unstable variant exif_core::heic::BoxKind::Pitm
+unstable variant exif_core::heic::BoxKind::Traf
+unstable variant exif_core::heic::BoxKind::Trak
+unstable variant exif_core::heic::BoxKind::Udta
+unstable variant exif_core::heic::BoxKind::Uuid
+unstable variant exif_core::heic::metadata::AnyHeicIssue::Exif: { block: usize, issue: &'a exif_core::tiff::issue::ParseIssue }
+unstable variant exif_core::heic::metadata::AnyHeicIssue::Heic: (&'a exif_core::heic::HeicIssue)
+unstable variant exif_core::heic::metadata::HeicRegion::Icc: { meta: usize, offset: usize, colour_type: [u8; 4], data: &'a [u8] }
+unstable variant exif_core::heic::metadata::HeicRegion::Jumbf: { offset: usize, data: &'a [u8] }
+unstable variant exif_core::heic::metadata::HeicRegion::Xmp: { meta: usize, item_id: u32, data: &'a [u8], encoding: core::option::Option<&'a [u8]>, joined: bool }
+unstable variant exif_core::heic::metadata::HeicRegion::XmpBox: { offset: usize, box_type: [u8; 4], data: &'a [u8] }
+unstable variant exif_core::heic::metadata::HeicSource::Box: { offset: usize, box_type: [u8; 4] }
+unstable variant exif_core::heic::metadata::HeicSource::Item: { meta: usize, item_id: u32 }
+unstable variant exif_core::jpeg::AnyIssue::Exif: { block: usize, issue: &'a exif_core::tiff::issue::ParseIssue }
+unstable variant exif_core::jpeg::AnyIssue::Jpeg: (&'a exif_core::jpeg::JpegIssue)
+unstable variant exif_core::jpeg::Region::Comment: { segment: usize, data: &'a [u8] }
+unstable variant exif_core::jpeg::Region::EmbeddedImage: { segment: usize, offset: usize, data: &'a [u8] }
+unstable variant exif_core::jpeg::Region::ExtendedXmp: { segment: usize, guid: &'a [u8], full_len: u32, offset: u32, data: &'a [u8] }
+unstable variant exif_core::jpeg::Region::Icc: { segment: usize, seq: u8, count: u8, data: &'a [u8] }
+unstable variant exif_core::jpeg::Region::Iptc: { segment: usize, data: &'a [u8] }
+unstable variant exif_core::jpeg::Region::JfifThumbnail: { segment: usize, data: &'a [u8] }
+unstable variant exif_core::jpeg::Region::Jumbf: { segment: usize, en: u16, z: u32, data: &'a [u8] }
+unstable variant exif_core::jpeg::Region::OtherApp: { segment: usize, marker: u8, data: &'a [u8] }
+unstable variant exif_core::jpeg::Region::Trailer: { segment: usize, offset: usize, data: &'a [u8] }
+unstable variant exif_core::jpeg::Region::Xmp: { segment: usize, packet: &'a [u8] }
+unstable variant exif_core::jpeg::SegmentKind::App: (u8)
+unstable variant exif_core::jpeg::SegmentKind::Com
+unstable variant exif_core::jpeg::SegmentKind::Dht
+unstable variant exif_core::jpeg::SegmentKind::Dqt
+unstable variant exif_core::jpeg::SegmentKind::Dri
+unstable variant exif_core::jpeg::SegmentKind::Exif
+unstable variant exif_core::jpeg::SegmentKind::ExtendedXmp
+unstable variant exif_core::jpeg::SegmentKind::Icc
+unstable variant exif_core::jpeg::SegmentKind::Iptc
+unstable variant exif_core::jpeg::SegmentKind::Jfif
+unstable variant exif_core::jpeg::SegmentKind::Jumbf
+unstable variant exif_core::jpeg::SegmentKind::Other: (u8)
+unstable variant exif_core::jpeg::SegmentKind::Sof: (u8)
+unstable variant exif_core::jpeg::SegmentKind::Sos
+unstable variant exif_core::jpeg::SegmentKind::Xmp
+unstable variant exif_core::png::AnyPngIssue::Exif: { block: usize, issue: &'a exif_core::tiff::issue::ParseIssue }
+unstable variant exif_core::png::AnyPngIssue::Png: (&'a exif_core::png::PngIssue)
+unstable variant exif_core::png::ChunkClass::ExifCarrier
+unstable variant exif_core::png::ChunkClass::Jumbf
+unstable variant exif_core::png::ChunkClass::Other
+unstable variant exif_core::png::ChunkClass::Time
+unstable variant exif_core::png::ChunkClass::XmlCarrier
+unstable variant exif_core::png::ChunkKind::Exif
+unstable variant exif_core::png::ChunkKind::Iccp
+unstable variant exif_core::png::ChunkKind::Idat
+unstable variant exif_core::png::ChunkKind::Iend
+unstable variant exif_core::png::ChunkKind::Ihdr
+unstable variant exif_core::png::ChunkKind::Itxt
+unstable variant exif_core::png::ChunkKind::Other
+unstable variant exif_core::png::ChunkKind::Plte
+unstable variant exif_core::png::ChunkKind::Text
+unstable variant exif_core::png::ChunkKind::Ztxt
+unstable variant exif_core::png::PngRegion::Chunk: { offset: usize, chunk_type: [u8; 4], class: exif_core::png::ChunkClass, data: &'a [u8], after_idat: bool, after_iend: bool }
+unstable variant exif_core::png::PngRegion::Icc: { offset: usize, name: &'a [u8], method: u8, data: &'a [u8], after_idat: bool, after_iend: bool }
+unstable variant exif_core::png::PngRegion::RawProfile: { offset: usize, profile: &'a [u8], compressed: bool, data: &'a [u8], after_idat: bool, after_iend: bool }
+unstable variant exif_core::png::PngRegion::Text: { offset: usize, keyword: &'a [u8], compressed: bool, data: &'a [u8], after_idat: bool, after_iend: bool }
+unstable variant exif_core::png::PngRegion::Xmp: { offset: usize, compressed: bool, data: &'a [u8], after_idat: bool, after_iend: bool }
+unstable variant exif_core::tiff::issue::Link::Next
+unstable variant exif_core::tiff::issue::Link::Tag: (u16)
+unstable variant exif_core::webp::AnyWebpIssue::Exif: { block: usize, issue: &'a exif_core::tiff::issue::ParseIssue }
+unstable variant exif_core::webp::AnyWebpIssue::Webp: (&'a exif_core::webp::WebpIssue)
+unstable variant exif_core::webp::ChunkClass::Gps
+unstable variant exif_core::webp::ChunkClass::Id3
+unstable variant exif_core::webp::ChunkClass::Jumbf
+unstable variant exif_core::webp::ChunkClass::List
+unstable variant exif_core::webp::ChunkClass::Other
+unstable variant exif_core::webp::ChunkClass::Riff
+unstable variant exif_core::webp::ChunkClass::Text
+unstable variant exif_core::webp::ChunkClass::XmlCarrier
+unstable variant exif_core::webp::ChunkKind::Alph
+unstable variant exif_core::webp::ChunkKind::Anim
+unstable variant exif_core::webp::ChunkKind::Anmf
+unstable variant exif_core::webp::ChunkKind::Exif
+unstable variant exif_core::webp::ChunkKind::Iccp
+unstable variant exif_core::webp::ChunkKind::Other
+unstable variant exif_core::webp::ChunkKind::Vp8
+unstable variant exif_core::webp::ChunkKind::Vp8l
+unstable variant exif_core::webp::ChunkKind::Vp8x
+unstable variant exif_core::webp::ChunkKind::Xmp
+unstable variant exif_core::webp::WebpRegion::Chunk: { offset: usize, chunk_type: [u8; 4], class: exif_core::webp::ChunkClass, data: &'a [u8] }
+unstable variant exif_core::webp::WebpRegion::Icc: { offset: usize, data: &'a [u8] }
+unstable variant exif_core::webp::WebpRegion::Xmp: { offset: usize, data: &'a [u8] }

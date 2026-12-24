@@ -1,5 +1,10 @@
 //! TIFF/IFD container reader: bounded, panic-free, cycle-guarded, tolerant.
 //!
+//! **Unstable until M2 (DEC-027).** This module is public, but its items carry no
+//! stability promise: they may change in any 0.x release. `api/exif-core.txt` lists
+//! every one, and CI fails on a change that does not update that file.
+//! The exception is [`IfdKind`], which is stable because stable signatures name it.
+//!
 //! This module walks the container and nothing else: it finds the IFDs, reads
 //! their entries, and resolves each entry's payload **inside the buffer it was
 //! handed**. It decodes no pixels.
@@ -241,6 +246,9 @@ impl Entry {
 }
 
 /// How an IFD was reached (DEC-005).
+///
+/// **Stable** (DEC-027), though the rest of [`tiff`](self) is not: stable
+/// signatures in [`write`](mod@crate::write) and [`audit`](mod@crate::audit) name it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum IfdKind {

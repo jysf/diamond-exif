@@ -1,5 +1,9 @@
 //! A panic-free, zero-copy PNG chunk walker (SPEC-028, DEC-017).
 //!
+//! **Unstable until M2 (DEC-027).** This module is public, but its items carry no
+//! stability promise: they may change in any 0.x release. `api/exif-core.txt` lists
+//! every one, and CI fails on a change that does not update that file.
+//!
 //! A PNG is an eight-byte signature followed by chunks: a 4-byte big-endian
 //! length, a 4-byte type, the data, and a CRC-32 over type and data.
 //! [`Png::parse`] returns the ordered chunk list, the end-of-image offset and

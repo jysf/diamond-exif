@@ -112,6 +112,26 @@ fuzz-smoke TARGET="":
         ~/.cargo/bin/cargo +nightly fuzz run "$t" "fuzz/corpus/$t" "fuzz/seeds/$t" -- -max_total_time=60
     done
 
+# ── Public API guard (SPEC-081, DEC-027) ─────────────────────────────────────
+
+# Regenerate api/exif-core.txt (every public item of exif-core, with its stability
+# tier) from rustdoc JSON on the pinned nightly. Review the diff, and add a
+# CHANGELOG entry under `### API` for a change to a stable item.
+api-snapshot:
+    ./scripts/api-snapshot.sh
+
+# Fail when api/exif-core.txt is not what the code generates, or when a stable
+# signature names an unstable type. Mirrors the CI job `api`.
+api-check:
+    ./scripts/api-snapshot.sh --check
+
+# Proves the guard bites: control green, then nine planted changes (an addition,
+# a removal and a signature change in each tier, a stable signature naming an
+# unstable type, a removed trait impl, a wrong rustdoc format version) must each
+# fail --check naming the item. Runs in a temp copy.
+api-check-red-proof:
+    ./scripts/api-check-red-proof.sh
+
 # ── Oracle (SPEC-005) ────────────────────────────────────────────────────────
 
 # Re-record ExifTool's output for the hand-built fixtures and the tiff_ifd seeds

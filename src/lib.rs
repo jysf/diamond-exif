@@ -2,6 +2,22 @@
 //! reader, privacy auditor and stripper. Pre-release: the API may change between
 //! `0.2.0-alpha.N` versions, so pin one exactly.
 //!
+//! # Stability
+//!
+//! The public API has two tiers (DEC-027). The **stable** tier is the crate-root
+//! re-exports and every public item of [`audit`], [`error`], [`policy`], [`report`]
+//! and [`mod@write`], plus [`reader::ByteOrder`] and [`tiff::IfdKind`], which
+//! their signatures name. While the version is 0.x, a change to a stable item is
+//! deliberate and is listed under `### API` in the changelog, and a removal or an
+//! incompatible change bumps the minor version. The **unstable** tier is every
+//! other public item, in [`heic`], [`jpeg`], [`png`], [`tiff`], [`webp`] and
+//! [`reader`]: public for the tests, the command line and callers who accept
+//! churn, with no version promise until M2.
+//!
+//! `api/exif-core.txt` in the repository lists every public item of both tiers,
+//! generated from rustdoc JSON, and CI fails on any change to it that does not
+//! update that file.
+//!
 //! # Reading
 //!
 //! Four containers are read tolerantly, one issue at a time rather than failing

@@ -1,5 +1,9 @@
 //! A panic-free, zero-copy HEIC (ISOBMFF) box walker (SPEC-060, DEC-025).
 //!
+//! **Unstable until M2 (DEC-027).** This module is public, but its items carry no
+//! stability promise: they may change in any 0.x release. `api/exif-core.txt` lists
+//! every one, and CI fails on a change that does not update that file.
+//!
 //! A HEIC file is an ISO base media file: a run of boxes, each a 4-byte
 //! big-endian size, a 4-byte type and a payload. [`Heic::parse`] walks the
 //! fixed set of containers that carry the item model (the top level, `meta`,
