@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 450000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-228
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 194818
+      estimated_usd: null
+      duration_minutes: 51
+      recorded_at: 2026-12-24
+      notes: "From the final task-notification usage: 194818 subagent tokens, 3004109 ms (50.1 min, rounded up to 51)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 194818
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-081: Public API stability tiers and a snapshot guard
