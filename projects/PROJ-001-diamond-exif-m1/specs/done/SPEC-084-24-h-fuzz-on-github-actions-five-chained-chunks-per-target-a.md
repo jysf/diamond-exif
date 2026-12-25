@@ -6,19 +6,19 @@
 task:
   id: SPEC-084
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,21 @@ cost:
       duration_minutes: 3
       recorded_at: 2026-12-25
       notes: "From the final task-notification usage: 97710 subagent tokens, 137114 ms (2.3 min, rounded up to 3)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-25
+      notes: "Main-loop ship; counted in STAGE-021's orchestration cost."
   totals:
     tokens_total: 465715
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
+shipped_at: 2026-12-25
 ---
 
 # SPEC-084: 24 h fuzz on GitHub Actions: five chained chunks per target, a stats record, a summary judge
@@ -353,27 +364,27 @@ layout are both shown red.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, the script.** `just fuzz-long-red-proof` passes: the control
+- [x] **AC1, the script.** `just fuzz-long-red-proof` passes: the control
   passes, and the 7 cases each fail naming their target and reason.
   - A local `scripts/fuzz-long.sh chunk tiff_ifd 1 10 <file>` writes a
     record with every key, `result=clean`, `fuzzed_seconds` ≥ 10 and
     `corpus_end` ≥ `corpus_start`. Show it.
   - A second chunk run from that corpus writes `corpus_start` equal to the
     first chunk's `corpus_end`.
-- [ ] **AC2, the guard.** `cargo test --test ci_layout` passes. Each of
+- [x] **AC2, the guard.** `cargo test --test ci_layout` passes. Each of
   the 8 new red proofs fails its own check and passes the others. Report
   them.
-- [ ] **AC3, the wiring on GitHub.**
+- [x] **AC3, the wiring on GitHub.**
   - Give the trial-green run's id and its 13 summary lines.
   - Give the trial-crash run's id, its `tiff_ifd CRASH` line and its 12
     `clean` lines, and confirm the `crash-tiff_ifd-1` artifact was
     uploaded and that `tiff_ifd`'s chunks 2–5 fuzzed nothing.
   - Give each run's duration.
   - Both branches are deleted afterwards.
-- [ ] **AC4, the PR's CI** is green on the last code commit, including
+- [x] **AC4, the PR's CI** is green on the last code commit, including
   `fuzz-long-red-proof`. A push to the PR branch must not start
   `fuzz-long`.
-- [ ] **AC5, gates.**
+- [x] **AC5, gates.**
   - `just lint` and `just lint-fuzz`;
   - `cargo +stable clippy --all-targets --all-features -- -D warnings`;
   - `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check`;
@@ -403,6 +414,39 @@ Commit these first, red:
 - The planted panic lives only on `fuzz-long/trial-crash`. It must never
   reach the PR branch.
 
+## Changed at build / verify
+
+- **Build (HANDOFF-236, Sonnet):** `a8061ce6` red, `425edb3a` build.
+  - Trials: green run 51856777803 (13 m 15 s, 13 `clean, 305 s in 5
+    chunks`), crash run 51858587823 (13 m 20 s, `tiff_ifd CRASH in chunk 1`,
+    12 clean, `crash-tiff_ifd-1` uploaded, chunks 2–5 skipped).
+  - Full suite on `425edb3a`: 2523 passed, 0 failed, 0 SKIP.
+  - Deviations, accepted: the previous chunk number is computed in a step
+    (expressions cannot subtract); actions at `@v4` as in `release.yml`;
+    `fuzz-long-red-proof` added to `script_job_problems`.
+- **Verify (HANDOFF-237, Opus): punch list.**
+  1. The PR's `Process` workflow was red (`gate-audit [unguarded-grep]` at
+     `scripts/fuzz-long.sh:337`); the build handback reported only CI.
+  2. `summary` exited 0 when no target names were read.
+  3. Docs wording, and two unfilled template questions in HANDOFF-236.
+
+  It also found that a dispatch with an empty `chunk_seconds` fell back to
+  60 s against a 300 s requirement and went green. It measured setup at most
+  154 s per trial job, so a 17,280 s chunk leaves about 37–40 min inside
+  the 330-minute timeout (about 24.3 h in all).
+- **Fix (`aaeeaf2e`, orchestrator):** the guarded grep; the empty-list
+  failure (shown red on a copy: exit 1, where the old script exited 0);
+  `seconds` is `'60'` only for a push, so an empty dispatch input fails the
+  number checks; the docs sentence; the handoff leftovers. Trial
+  51861549711 on the fix: success, 13 `clean` lines.
+- **Re-verify (HANDOFF-238, Opus): approved at `0ed0bb06`** (code as
+  `aaeeaf2e`). An empty or non-numeric dispatch fails chunk 1's fuzz steps
+  and the summary: red, never green.
+- **Follow-ups, not blocking:** the empty-list message names
+  `fuzz/Cargo.toml` rather than `${CARGO_TOML}` (`scripts/fuzz-long.sh:168`);
+  no red-proof case for an empty target list; `fuzz-smoke` still on an
+  unpinned `@nightly`.
+
 ---
 
 ## Reflection
@@ -410,22 +454,19 @@ Commit these first, red:
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — For a workflow whose input sets the evidence's size, design the empty and default input paths and name what each does; the 60 s fallback was a design gap.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Yes: a new lesson, `a-handback-reads-every-workflow-on-its-commit`, at N=1. Handoffs that push should say: report every workflow run on the hand-back commit, not only CI.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Yes: SPEC-085, the 24 h run on `main` and its record, after this merges.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -437,4 +478,4 @@ Commit these first, red:
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — Before, the 24 h fuzz gate had no way to run (a hosted job stops at 6 h); now one dispatch fuzzes all 13 targets for 86,400 s each in five chained chunks and a summary judges it, shown green and red by 60 s trials.
