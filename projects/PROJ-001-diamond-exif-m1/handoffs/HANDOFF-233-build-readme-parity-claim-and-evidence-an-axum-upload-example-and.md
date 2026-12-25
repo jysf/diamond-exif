@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null
+  tokens_total: 213284
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 40
   branch: spec/readme-examples
   pr: "jysf/diamond-exif#131"
   completed_at: 2026-12-25
-  notes: "tokens_total and duration_minutes are null: the orchestrator records both."
-  synced_at: null
+  notes: "From the final task-notification usage: 213284 subagent tokens, 2380042 ms (39.7 min, rounded up to 40)."
+  synced_at: 2026-12-25
 ---
 
 # HANDOFF-233: README parity claim and evidence, an axum upload example, and the README's CLI help checked (SPEC-083) (build)
