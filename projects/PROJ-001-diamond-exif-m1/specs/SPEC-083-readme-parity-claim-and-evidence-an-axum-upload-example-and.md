@@ -89,10 +89,20 @@ cost:
       duration_minutes: 10
       recorded_at: 2026-12-25
       notes: "From the final task-notification usage: 204215 subagent tokens, 569126 ms (9.5 min, rounded up to 10)."
+    - cycle: verify
+      handoff: HANDOFF-235
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 100133
+      estimated_usd: null
+      duration_minutes: 5
+      recorded_at: 2026-12-25
+      notes: "From the final task-notification usage: 100133 subagent tokens, 275935 ms (4.6 min, rounded up to 5)."
   totals:
-    tokens_total: 417499
+    tokens_total: 517632
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-083: README parity claim and evidence, an axum upload example, and the README's CLI help checked

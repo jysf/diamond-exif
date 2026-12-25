@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 100133             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 5
   branch: spec/readme-examples
   pr: "jysf/diamond-exif#131"
   completed_at: 2026-12-25         # YYYY-MM-DD
-  notes: "The verifier has no meter of its own; the orchestrator records tokens and duration from the agent result. CI run 51839325604 on e7163cd8 was still running at hand-back (28 of 33 jobs green, none failed)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 100133 subagent tokens, 275935 ms (4.6 min, rounded up to 5)."
+  synced_at: 2026-12-25
 ---
 
 # HANDOFF-235: README parity claim and evidence, an axum upload example, and the README's CLI help checked (SPEC-083) (re-verify)
