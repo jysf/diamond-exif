@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 265594             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 55
   branch: spec/ci-design-s11
   pr: "jysf/diamond-exif#130"
   completed_at: 2026-12-25               # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes are null: the orchestrator records both."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 265594 subagent tokens, 3275307 ms (54.6 min, rounded up to 55)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-25
 ---
 
 # HANDOFF-231: CI against design §11: macOS and Windows tests, a pinned stable, a -sys check and an example smoke (SPEC-082) (build)

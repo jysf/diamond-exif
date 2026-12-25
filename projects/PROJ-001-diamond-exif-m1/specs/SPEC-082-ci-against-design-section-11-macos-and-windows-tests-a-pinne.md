@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 650000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-231
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 265594
+      estimated_usd: null
+      duration_minutes: 55
+      recorded_at: 2026-12-25
+      notes: "From the final task-notification usage: 265594 subagent tokens, 3275307 ms (54.6 min, rounded up to 55)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 265594
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-082: CI against design §11: macOS and Windows tests, a pinned stable, a -sys check and an example smoke
