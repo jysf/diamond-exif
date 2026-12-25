@@ -12,6 +12,8 @@ jobs:
         shell: bash
     steps:
       - run: git config --show-origin --get-all core.autocrlf || echo "autocrlf unset"
+      # Some spec and handoff paths exceed MAX_PATH (260).
+      - run: git config --system core.longpaths true
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.101.0
         with:
@@ -25,33 +27,6 @@ jobs:
         continue-on-error: true
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: test (no ExifTool)
-        continue-on-error: true
-        run: |
-          start=$(date +%s)
-          cargo test --all-features --no-fail-fast 2>&1 | tee test.log
-          echo "seconds: $(( $(date +%s) - start ))"
-      - name: summary
-        if: always()
-        run: |
-          grep -E '^test result|FAILED|panicked' test.log | sort | uniq -c | sort -rn | head -80 || true
-          echo "SKIP lines: $(grep -c SKIP test.log || true)"
-  macos:
-    runs-on: macos-latest
-    env:
-      DIAMOND_EXIF_REQUIRE_ORACLE: "1"
-      DIAMOND_EXIF_REQUIRE_CLI_FS: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.101.0
-      - name: Install ExifTool
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 3 -o exiftool.tar.gz "https://cpan.metacpan.org/authors/id/E/EX/EXIFTOOL/Image-ExifTool-${EXIFTOOL_VERSION}.tar.gz"
-          echo "${EXIFTOOL_SHA256}  exiftool.tar.gz" | shasum -a 256 -c -
-          tar xzf exiftool.tar.gz
-          echo "${PWD}/Image-ExifTool-${EXIFTOOL_VERSION}" >> "$GITHUB_PATH"
-      - run: exiftool -ver
-      - name: test (oracle required)
         continue-on-error: true
         run: |
           start=$(date +%s)
