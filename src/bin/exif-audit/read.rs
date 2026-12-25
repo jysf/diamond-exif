@@ -133,6 +133,8 @@ const O_NONBLOCK: i32 = 0x4;
     target_os = "netbsd",
     target_os = "dragonfly"
 )))]
+// Only the Unix open path uses it, so a non-Unix target (Windows) has no constant.
+#[cfg(unix)]
 const O_NONBLOCK: i32 = 0;
 
 /// `O_NOFOLLOW`, typed per target for the same reason as `O_NONBLOCK`. It makes

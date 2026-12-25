@@ -745,18 +745,29 @@ mod tests {
 
     #[test]
     fn usage_messages_are_fixed_ascii() {
-        let mut hostile: Vec<OsString> = vec![
-            OsString::from("--\u{202E}evil"),
-            OsString::from("--caf\u{E9}"),
-            OsString::from("--x\ny\x1b[31m"),
-            OsString::from(format!("--{}", "a".repeat(5000))),
-        ];
+        // Arguments that are not valid UTF-8 exist only on Unix.
         #[cfg(unix)]
-        {
+        fn non_utf8() -> Vec<OsString> {
             use std::os::unix::ffi::OsStringExt;
-            hostile.push(OsString::from_vec(b"--bad\xFF\xFE".to_vec()));
-            hostile.push(OsString::from_vec(b"--format=\xFF".to_vec()));
+            vec![
+                OsString::from_vec(b"--bad\xFF\xFE".to_vec()),
+                OsString::from_vec(b"--format=\xFF".to_vec()),
+            ]
         }
+        #[cfg(not(unix))]
+        fn non_utf8() -> Vec<OsString> {
+            Vec::new()
+        }
+        let hostile: Vec<OsString> = [
+            vec![
+                OsString::from("--\u{202E}evil"),
+                OsString::from("--caf\u{E9}"),
+                OsString::from("--x\ny\x1b[31m"),
+                OsString::from(format!("--{}", "a".repeat(5000))),
+            ],
+            non_utf8(),
+        ]
+        .concat();
         for h in hostile {
             let m = match parse(std::slice::from_ref(&h)) {
                 Outcome::Usage(e) => e.message(),

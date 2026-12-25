@@ -51,8 +51,26 @@ mod cli_invariants {
         pub message: Option<String>,
     }
 
+    /// The arguments as the parser receives them. On Unix an argument is raw
+    /// bytes, so these are the input bytes. On Windows an argument is UTF-16 and
+    /// a byte that is not UTF-8 arrives as U+FFFD (as `os` converts it), so the
+    /// expected outcome is that of the lossy text, by the same rule the
+    /// runtime uses. A seed is never skipped there.
+    fn received(args: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+        #[cfg(unix)]
+        {
+            args
+        }
+        #[cfg(not(unix))]
+        {
+            args.iter()
+                .map(|a| String::from_utf8_lossy(a).into_owned().into_bytes())
+                .collect()
+        }
+    }
+
     pub fn build(data: &[u8]) -> Ctx {
-        let args = split_args(data);
+        let args = received(split_args(data));
         let os_args: Vec<OsString> = args.iter().map(|a| os(a)).collect();
         let outcome = parse(&os_args);
         let again = parse(&os_args);
