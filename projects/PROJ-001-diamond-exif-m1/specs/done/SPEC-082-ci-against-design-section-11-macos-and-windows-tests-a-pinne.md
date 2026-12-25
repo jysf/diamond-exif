@@ -6,19 +6,19 @@
 task:
   id: SPEC-082
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,21 @@ cost:
       duration_minutes: 7
       recorded_at: 2026-12-25
       notes: "From the final task-notification usage: 152682 subagent tokens, 394041 ms (6.6 min, rounded up to 7)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-25
+      notes: "Main-loop ship; counted in STAGE-021's orchestration cost."
   totals:
     tokens_total: 418276
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-25
 ---
 
 # SPEC-082: CI against design §11: macOS and Windows tests, a pinned stable, a -sys check and an example smoke
@@ -362,29 +373,29 @@ what it should have stripped. Each new check is shown red.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, three platforms green.** On the PR's last CI run:
+- [x] **AC1, three platforms green.** On the PR's last CI run:
   - `test`, `test-macos` and `test-windows` pass, as does `test-windows`'s
     clippy;
   - every other job passes.
 
   Report each job's result and its duration.
-- [ ] **AC2, Unix unchanged.**
+- [x] **AC2, Unix unchanged.**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` on macOS
     locally: 0 failed, 0 SKIP lines, and the passed count is 2483 plus the
     new tests (report it).
   - `git diff` shows no Unix expected string changed in `tests/cli.rs`,
     `tests/fuzz_layout.rs` or the walk tests. Show the helper returning the
     old strings.
-- [ ] **AC3, the guard and its red proofs.** `cargo test --test ci_layout`
+- [x] **AC3, the guard and its red proofs.** `cargo test --test ci_layout`
   passes. Each of its 9 red proofs fails, naming its check. Report the nine.
-- [ ] **AC4, the scripts.**
+- [x] **AC4, the scripts.**
   - `just sys-check` and `just sys-check-red-proof` pass, and the canned
     `-sys` tree fails, naming `libz-sys`.
   - `just example-smoke` passes locally, showing the control's three values
     and the check's one.
   - With the control or the check broken on purpose (the `all_pii` emit
     replaced by `none`, once), the smoke fails.
-- [ ] **AC5, gates.**
+- [x] **AC5, gates.**
   - `just lint`;
   - `cargo +stable clippy --all-targets --all-features -- -D warnings`;
   - the same for `--target x86_64-pc-windows-msvc`;
@@ -413,6 +424,35 @@ Then build until green, using the PR's CI as the Windows check.
   assertions read `ci.yml` text.** Run them after editing the workflow.
 - **Commit and push only on `spec/ci-design-s11`.**
 
+## Changed at build / verify
+
+- **Build (HANDOFF-231, Sonnet):** done in one pass plus one Windows CI
+  round (`b50a38ae`: the TIFF too-large label in
+  `non_image_is_not_read_whole` also needed the platform separator).
+  - The ExifTool install is one composite action,
+    `.github/actions/install-exiftool`, used by `test`, `oracle-records`,
+    `test-macos` and `example-smoke`.
+  - `test-windows` runs `--no-fail-fast`. A fourth recipe, `ci-layout`, was
+    added.
+  - The CLI-argument seed fix is in `fuzz/shared/cli_invariants.rs` (lossy
+    text on non-Unix), shared with the fuzz target; `lint-fuzz` passes.
+  - Run 51755233945 on `fb3f5433`: all 33 jobs green. `test` 1386 s,
+    `test-macos` 1614 s (2498 passed, 0 SKIP), `test-windows` 1066 s
+    (2407 passed). Local macOS full suite on `fb3f5433`: 2498 passed,
+    0 failed, 0 SKIP.
+- **Verify (HANDOFF-232, Opus): approved at `8fa0bca8`** (code identical to
+  `fb3f5433`). It probed every red proof against all six checks (each
+  mutant trips only its own) and broke the smoke two ways. Follow-ups, not
+  blocking:
+  - the smoke's check passes on a truncated stripped file: ExifTool reports
+    `jpg`, no Error, exit 0 on the first 64 bytes. "Proves ExifTool read the
+    file" in rule 6 is too strong;
+  - the red proofs call only their own check, so "only its own check fails"
+    is true today but not enforced;
+  - the design put a "does not need to be mutable" warning at
+    `walk.rs:530`; that line held an unused import. All five warnings are
+    fixed.
+
 ---
 
 ## Reflection
@@ -420,22 +460,19 @@ Then build until green, using the PR's CI as the Windows check.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Probe what the oracle reports on a truncated output before claiming a check proves a full read. The two-value control showed ExifTool saw the metadata, not that it read the whole file.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Yes: `oracle-absence-must-prove-the-read-succeeded` goes to N=2 (a type and no Error do not prove the whole file was read). DEC-028 was accepted as designed.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Not now. The smoke's truncation gap and fuzz-smoke's nightly go to the STAGE-021 close follow-ups; `axum_upload.rs` is the next spec.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -447,4 +484,4 @@ Then build until green, using the PR's CI as the Windows check.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — Before, `cargo test` ran on Linux only, on a floating stable; now it runs and passes on Linux, macOS (2498 passed with ExifTool required) and Windows (2407 passed), on stable pinned at 1.101.0, with a `-sys` check and an ExifTool-checked example smoke.
