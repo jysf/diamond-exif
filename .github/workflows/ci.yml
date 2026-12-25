@@ -165,7 +165,9 @@ jobs:
           toolchain: ${{ env.RUST_STABLE }}
           components: clippy
       - run: cargo clippy --all-targets --all-features -- -D warnings
-      - run: cargo test --all-features
+      # --no-fail-fast: a failure in one test binary must not hide the others, so
+      # one run shows every Windows difference.
+      - run: cargo test --all-features --no-fail-fast
 
   # SPEC-082, design §11: no `-sys` crate in the library's dependency tree (a `-sys`
   # crate links C, which would break the pure-Rust and WASM promise). The tree is
