@@ -1444,7 +1444,7 @@ fn non_image_is_not_read_whole() {
     assert_eq!(
         files_of(&json_of(&out)),
         vec![(
-            "tiff/big.tif".into(),
+            shown(&walked("tiff", "big.tif")),
             "failed".into(),
             Some("larger than --max-size".into())
         )]
