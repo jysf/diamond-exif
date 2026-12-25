@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-25
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-082
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/ci-design-s11
+  pr: "jysf/diamond-exif#130"
+  completed_at: 2026-12-25               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are null: the orchestrator records both."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -210,38 +210,55 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/ci-design-s11`, draft PR jysf/diamond-exif#130.
+- **Completed at:** 2026-12-25
+- **All acceptance criteria met?** yes.
+- **Commits (in order):**
+  1. `8ec2e21a` red: `tests/ci_layout.rs` alone (15 tests failed: the six checks and the nine red proofs).
+  2. `9ea0f9ee` Windows groundwork: `.gitattributes`, the five `cfg` fixes, the test fixes.
+  3. `f96d6a7c` workflow: `RUST_STABLE`, `test-macos`, `test-windows`, `sys-crates`, `example-smoke`, the composite action, the two scripts, the `app.just` recipes.
+  4. `644d045e` docs: toolchain brief and CHANGELOG `### CI`.
+  5. `b50a38ae` Windows round 1 fix: the TIFF too-large label in `non_image_is_not_read_whole`.
+  6. `fb3f5433` `test-windows` runs `cargo test --all-features --no-fail-fast`, so one run shows every Windows difference.
+  7. the handback commit (this file, the spec timeline and cycle): docs only, so no code and no CI run changed.
+- **AC1 (CI run 51755233945, commit `fb3f5433`, all 33 jobs success; conclusion success):**
+  `test` 1386 s; `test-macos` 1614 s; `test-windows` (clippy then tests) 1066 s; `sys-crates` 16 s; `example-smoke` 33 s; `oracle-records` 549 s; `msrv` 548 s; `clippy` 23 s; `clippy-fuzz` 31 s; `fmt` 16 s; `doc` 16 s; `api` 27 s; `forbid-unsafe` 17 s; `lint-policy-red-proof` 24 s; `lint-fuzz-red-proof` 21 s; `lint-policy-no-allow` 15 s; `licenses` 20 s; `licenses-fuzz` 23 s; `exif-audit-release` ubuntu 21 s and macos 29 s; the 13 `fuzz-smoke` legs 117 to 139 s each. The first run (`f96d6a7c`) had test-windows red after 1m47s (round 1, one label); I cancelled it and the interim run `b50a38ae` once `fb3f5433` superseded them.
+- **AC2:** `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 RUSTUP_TOOLCHAIN=1.90.0 cargo test --no-fail-fast` on macOS, on commit `fb3f5433` (the last code and workflow commit; the handback commit changes only Markdown): exit 0, 64 result lines, **2498 passed, 0 failed, 35 ignored**, 0 SKIP lines (2483 + the 15 new `ci_layout` tests). The `walked`/`shown` helpers in `tests/cli.rs` return exactly `typed/below` on Unix; `git diff` of `tests/cli.rs`, `tests/fuzz_layout.rs` and the walk tests changes no expected Unix string (only how the expected label is built; the Unix `cli_claim` is the claim as written).
+- **AC3, the 9 red proofs of `tests/ci_layout.rs`** (each: control passes, the mutation applies, the check fails naming it):
+  `red_proof_1_a_stable_use_turned_back_into_at_stable`, `red_proof_2_toolchain_value_changed_to_stable`, `red_proof_3_a_second_rust_stable_line`, `red_proof_4_rust_stable_without_a_patch_version`, `red_proof_5_the_longpaths_step_moved_after_checkout`, `red_proof_6_test_macos_without_require_oracle`, `red_proof_7_test_windows_with_require_oracle`, `red_proof_8_gitattributes_without_the_no_text_line`, `red_proof_9_the_sys_crates_job_removed`. Main checks: `every_toolchain_use_is_an_allowed_pinned_form`, `rust_stable_is_set_once_to_a_full_version`, `tests_run_on_three_platforms_and_only_two_require_exiftool`, `windows_long_paths_are_enabled_before_checkout`, `sys_crates_and_example_smoke_jobs_run_their_scripts`, `gitattributes_converts_no_line_endings`. Red commit: all 15 failed on the old `ci.yml`.
+- **AC4:** `./scripts/no-sys-crates.sh`: ok, 1 crate in the tree. `--red-proof`: the clean tree passes, `libz-sys v1.1.0` fails and is named. `./scripts/example-smoke.sh`: control (`ec3a488f`, none) `jpg|Unknown (a)|a`; check (all_pii) `jpg`. Broken on purpose, each failed with exit 1: `CHECK_POLICY=none` ("check (none): want exactly jpg, got: jpg / Unknown (a) / a") and the control's third value changed to `b` ("control: want jpg / Unknown (a) / a"). The `just` recipes `sys-check`, `sys-check-red-proof`, `example-smoke` call the scripts (I ran the scripts directly).
+- **AC5:** `RUSTUP_TOOLCHAIN=stable just lint` ok; `cargo +stable clippy --all-targets --all-features -- -D warnings` ok; the same with `--target x86_64-pc-windows-msvc` ok; `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` ok; `just validate` ok; `just api-check` ok (snapshot unchanged, 1481 lines); `just lint-fuzz` ok; `just gate-audit` ok; `shellcheck` clean on both scripts.
+- **ExifTool install choice:** one composite action, `.github/actions/install-exiftool/action.yml` (inputs `version` and `sha256`, fed from the workflow `env`), used by `test`, `test-macos`, `oracle-records` and `example-smoke`. Four uses would otherwise need four copies and a match test; the action is one copy, and it picks `sha256sum` or `shasum -a 256`, so macOS and Linux share it.
+- **Deviations from the spec:**
+  - A fourth `app.just` recipe, `ci-layout` (`cargo test --test ci_layout`): the handoff says four recipes and the spec names three.
+  - `test-windows` runs `cargo test --all-features --no-fail-fast` (the spec says `cargo test --all-features`): a failed test binary otherwise hides the later ones.
+  - The CLI-argument seed fix is in `fuzz/shared/cli_invariants.rs` (its `build` takes the lossy text on non-Unix, the same rule its `os` already used) plus `cli_claim` in `tests/fuzz_layout.rs`; the shared file is `include!`d by the fuzz target, but on Unix nothing changed (`just lint-fuzz` passes).
+  - The two existing ExifTool install blocks in `ci.yml` (`test`, `oracle-records`) were replaced by the composite action, not only the new ones.
+  - The `walked` helper takes `(typed, below)` (not only components) so a path whose argument has `/` keeps it, as the walk does; `shown` is `naive_safe_text` (backslash doubled in text and JSON).
+  - The Windows `non_image_is_not_read_whole` test still skips the peak-memory part (no `/usr/bin/time`), as before; all else in it runs.
+- **Follow-up work identified:** a Windows launcher for ExifTool (out of scope); `release.yml` still floats `@stable` (DEC-016 amendment); `fuzz-smoke`'s nightly is unpinned (DEC-028 consequence).
+- **Nothing stopped on:** one Windows round (a missed label), no unexpected behaviour difference, no `#[allow]`, no `unsafe`, no new dependency; macOS had 0 failures and 0 SKIP lines. No background process is left running.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: the orchestrator records it (not measured here).
+- **Estimated USD:** null
+- **Duration (minutes):** null (the orchestrator records it; the work spanned about 2.5 hours of wall time, mostly waiting on CI).
+- **Source of the number:** none available to this agent.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** see above.
+- **Follow-up work identified:** see above.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. The handoff says four recipes where the spec names three, and `gh run view --log-failed` has no logs until the whole run ends (about 30 min on macOS); the job log API gave the Windows log earlier.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That `safe_text` doubles a backslash in JSON labels too, so a JSON expectation needs the escaped form, not only the text one.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Add `--no-fail-fast` to the Windows test step in the first push, and grep `tests/cli.rs` for every `/`-joined expected label before the first push (one was missed).
