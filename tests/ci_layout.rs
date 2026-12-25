@@ -292,7 +292,13 @@ fn script_job_problems(ci: &str) -> Vec<String> {
                 "./scripts/no-sys-crates.sh --red-proof",
             ],
         ),
-        ("example-smoke", &["./scripts/example-smoke.sh"]),
+        (
+            "example-smoke",
+            &[
+                "./scripts/example-smoke.sh",
+                "./scripts/example-smoke.sh --red-proof",
+            ],
+        ),
     ];
     for (id, runs) in want {
         let Some(block) = job(&all, id) else {

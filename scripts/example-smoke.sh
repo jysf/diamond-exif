@@ -70,6 +70,18 @@ check_length() {
         || fail "length witness: output is ${out_len} bytes, want ${seed_len} - $3 = $((seed_len - $3))"
 }
 
+# The server's response must be the library's whole output, byte for byte.
+# usage: check_cmp LIBRARY_OUTPUT RESPONSE
+check_cmp() {
+    cmp -s "$1" "$2" || fail "cmp witness: the response is not byte-identical to the library's output"
+}
+
+# A non-image upload is refused with 422.
+# usage: check_refusal HTTP_STATUS
+check_refusal() {
+    [ "$1" = 422 ] || fail "refusal check: want HTTP 422 for a non-image, got $1"
+}
+
 # usage: check_exiftool FILE  (ExifTool reads FILE and sees only its type)
 check_exiftool() {
     local got
@@ -180,5 +192,42 @@ if [ "${MODE}" = red-proof ]; then
     echo "example-smoke --red-proof: ok"
     exit 0
 fi
+
+# The server, as a user runs it. It is this script's process: stopped by its PID
+# on every exit path, and never anything else.
+server_pid=""
+stop_server() {
+    if [ -n "${server_pid}" ]; then
+        kill "${server_pid}" 2>/dev/null || true
+        wait "${server_pid}" 2>/dev/null || true
+        server_pid=""
+    fi
+}
+trap 'stop_server; rm -rf "${work}"' EXIT
+
+"${CARGO_TARGET_DIR:-${REPO_ROOT}/target}/release/examples/axum_upload" 127.0.0.1:0 \
+    >"${work}/server.log" 2>&1 &
+server_pid=$!
+addr=""
+for _ in $(seq 1 100); do
+    addr="$(sed -n 's/^listening on //p' "${work}/server.log")"
+    [ -n "${addr}" ] && break
+    kill -0 "${server_pid}" 2>/dev/null || die "axum_upload exited early: $(cat "${work}/server.log")"
+    sleep 0.1
+done
+[ -n "${addr}" ] || die "axum_upload printed no 'listening on' line"
+
+curl --fail --silent --show-error --max-time 30 --data-binary @"${SEED}" \
+    -o "${work}/response.jpg" "${addr}/strip" || die "the upload failed"
+# The library's output is the same one the length witness and ExifTool read above.
+check_cmp "${work}/stripped.jpg" "${work}/response.jpg" || die "the server's response"
+echo "cmp witness: the response is byte-identical to the library's ${CHECK_POLICY} output"
+check_exiftool "${work}/response.jpg" || die "the server's response"
+echo "check (server response): jpg"
+
+status="$(curl --silent --show-error --max-time 30 -o /dev/null -w '%{http_code}' \
+    --data-binary 'not an image' "${addr}/strip")" || die "the refusal request failed"
+check_refusal "${status}" || die "the non-image upload"
+echo "refusal: a non-image gets ${status}"
 
 echo "example-smoke: ok"

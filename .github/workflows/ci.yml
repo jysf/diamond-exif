@@ -187,7 +187,9 @@ jobs:
   # SPEC-082, design §11: every example builds, and `strip_corpus` is run over a
   # committed seed with its output read by the pinned ExifTool (a control that still
   # shows the GPS and artist values, then the policy's output that must not).
-  # Mirrors `just example-smoke`.
+  # SPEC-083: `axum_upload` is started, the seed is uploaded with curl, and the
+  # response is compared with the library's output and read by ExifTool; then the
+  # checks are shown red. Mirrors `just example-smoke` and `just example-smoke-red-proof`.
   example-smoke:
     name: rust / examples build and strip_corpus smoke (ExifTool checks the output)
     runs-on: ubuntu-latest
@@ -201,6 +203,7 @@ jobs:
           version: ${{ env.EXIFTOOL_VERSION }}
           sha256: ${{ env.EXIFTOOL_SHA256 }}
       - run: ./scripts/example-smoke.sh
+      - run: ./scripts/example-smoke.sh --red-proof
 
   # The ExifTool records must be exactly what `just oracle-record` produces (a record
   # that drifted from the tool is a stale oracle). The recorder never runs ExifTool on

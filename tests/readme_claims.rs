@@ -36,7 +36,9 @@ fn read(rel: &str) -> String {
 fn section<'a>(text: &'a str, heading: &str) -> Option<&'a str> {
     let start = text.find(&format!("\n{heading}\n")).map(|i| i + 1)?;
     let rest = text.get(start + heading.len()..)?;
-    let end = rest.find("\n## ").map_or(text.len(), |i| start + heading.len() + i);
+    let end = rest
+        .find("\n## ")
+        .map_or(text.len(), |i| start + heading.len() + i);
     text.get(start..end)
 }
 
@@ -73,7 +75,11 @@ fn cited_test_files(text: &str) -> Vec<String> {
             .chars()
             .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
             .collect();
-        if after.get(name.len()..).is_some_and(|r| r.starts_with(".rs")) && !name.is_empty() {
+        if after
+            .get(name.len()..)
+            .is_some_and(|r| r.starts_with(".rs"))
+            && !name.is_empty()
+        {
             out.push(name);
         }
         rest = after;
@@ -81,9 +87,10 @@ fn cited_test_files(text: &str) -> Vec<String> {
     out
 }
 
-/// Every `cargo test --test NAME` named in `text`: NAME.
+/// Every `--test NAME` named in `text` (so `cargo test --test a --test b` names
+/// both): NAME.
 fn cited_test_runs(text: &str) -> Vec<String> {
-    let key = "cargo test --test ";
+    let key = "--test ";
     let mut out = Vec::new();
     let mut rest = text;
     while let Some(i) = rest.find(key) {
@@ -147,7 +154,7 @@ fn help_problems(readme: &str, help: &str) -> Vec<String> {
         .lines()
         .zip(want.lines())
         .position(|(a, b)| a != b)
-        .map_or_else(|| got.lines().count().min(want.lines().count()), |i| i);
+        .unwrap_or_else(|| got.lines().count().min(want.lines().count()));
     vec![format!(
         "[help] README's help block differs from `exif-audit --help` at line {}: README {:?}, binary {:?}",
         line + 1,
@@ -170,7 +177,9 @@ fn rows_problems(readme: &str) -> Vec<String> {
     for row in rows {
         for name in cited_test_files(row) {
             if !test_file_exists(&name) {
-                p.push(format!("[rows] the table cites tests/{name}.rs, which does not exist"));
+                p.push(format!(
+                    "[rows] the table cites tests/{name}.rs, which does not exist"
+                ));
             }
         }
         for name in cited_test_runs(row) {
@@ -308,7 +317,10 @@ fn the_readme_server_example_is_the_example_file() {
 
 fn assert_control() {
     for (check, p) in all_problems(&read("README.md")) {
-        assert!(p.is_empty(), "control: {check} fails on the real README: {p:#?}");
+        assert!(
+            p.is_empty(),
+            "control: {check} fails on the real README: {p:#?}"
+        );
     }
 }
 
@@ -324,7 +336,10 @@ fn require_only(mutant: &str, check: &str, needle: &str) {
                 "want a [{check}] problem naming {needle:?}, got {p:#?}"
             );
         } else {
-            assert!(p.is_empty(), "the {check} red proof also trips {name}: {p:#?}");
+            assert!(
+                p.is_empty(),
+                "the {check} red proof also trips {name}: {p:#?}"
+            );
         }
     }
 }
@@ -347,7 +362,8 @@ fn red_proof_2_a_row_citing_a_file_that_does_not_exist() {
         .into_iter()
         .find(|r| r.contains("tests/"))
         .unwrap_or_else(|| panic!("no table row cites a test"));
-    let extra = "| a check nobody wrote | `tests/no_such_oracle.rs` | `cargo test --test no_such_oracle` |";
+    let extra =
+        "| a check nobody wrote | `tests/no_such_oracle.rs` | `cargo test --test no_such_oracle` |";
     let mutant = readme.replacen(row, &format!("{row}\n{extra}"), 1);
     require_only(&mutant, "rows", "no_such_oracle");
 }
