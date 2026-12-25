@@ -5400,6 +5400,21 @@ fn cli_args_target_is_declared_and_runs_in_ci() {
     );
 }
 
+/// A seed's claimed outcome, for this platform. On Unix it is the claim as
+/// written. On Windows an argument is UTF-16, so a byte that is not UTF-8
+/// reaches the parser as U+FFFD, and the message quotes that, where a Unix
+/// message shows `\xNN`. Only the two seeds that hold invalid bytes name them
+/// (`\xff`, `\xfe`); each becomes `\u{fffd}`.
+fn cli_claim(class: &str) -> String {
+    if cfg!(unix) {
+        class.to_string()
+    } else {
+        class
+            .replace("\\xff", "\\u{fffd}")
+            .replace("\\xfe", "\\u{fffd}")
+    }
+}
+
 #[test]
 fn cli_args_seeds_are_committed_and_have_the_shapes_they_claim() {
     let dir = root().join("fuzz/seeds/cli_args");
@@ -5413,7 +5428,8 @@ fn cli_args_seeds_are_committed_and_have_the_shapes_they_claim() {
     assert!(names.len() >= 16);
     for (name, class) in CLI_ARGS_SEEDS {
         let c = cli_ctx(name);
-        match (&c.outcome, class) {
+        let class = &cli_claim(class);
+        match (&c.outcome, class.as_str()) {
             (CliOutcome::Run(_), "run") => {}
             (CliOutcome::Help, "help") => {}
             (CliOutcome::Version, "version") => {}
@@ -5495,9 +5511,13 @@ fn cli_args_seeds_are_committed_and_have_the_shapes_they_claim() {
     );
     let empties = run("cli-two-empty-arguments");
     assert!(empties.paths.iter().all(|p| p.is_empty()) && empties.paths.len() == 2);
-    // The hostile seed really holds non-UTF-8 bytes.
+    // The hostile seed really holds non-UTF-8 bytes, in the committed file
+    // (on Windows the parser receives them as U+FFFD, see `cli_claim`).
+    let raw = fs::read(cli_seed_path("cli-hostile-bytes")).expect("seed");
+    assert!(raw
+        .split(|b| *b == 0)
+        .any(|a| std::str::from_utf8(a).is_err()));
     let h = cli_ctx("cli-hostile-bytes");
-    assert!(h.args.iter().any(|a| std::str::from_utf8(a).is_err()));
     assert!(h.args.iter().any(|a| a.contains(&0x1B)));
     // The long argument is long, and its message is cut.
     let l = cli_ctx("cli-long-unknown-option");

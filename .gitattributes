@@ -1,0 +1,4 @@
+# Convert no file on any platform (SPEC-082). Fixtures are byte-exact, and most
+# tests read committed text back and compare it. Without this, Git for Windows
+# checks files out with CRLF (`i/lf w/crlf`) and 204 tests fail.
+* -text

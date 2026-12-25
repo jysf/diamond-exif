@@ -123,6 +123,23 @@ fn default_opts() -> RenderOptions {
     }
 }
 
+/// The label of a file found by walking the directory argument `typed`: the
+/// argument as typed, then `below` (components separated by `/` here) joined with
+/// the platform separator, as the walk joins them. On Unix this is exactly
+/// `typed/below`, the string these tests always expected; on Windows the walked
+/// part uses `\`. A path named as an argument keeps its typed text and does not
+/// go through this.
+fn walked(typed: &str, below: &str) -> String {
+    let sep = std::path::MAIN_SEPARATOR_STR;
+    format!("{typed}{sep}{}", below.replace('/', sep))
+}
+
+/// A label as a report shows it in text, and as it reads back out of JSON:
+/// `safe_text`, which doubles a backslash. Identical to the label on Unix.
+fn shown(label: &str) -> String {
+    naive_safe_text(label.as_bytes())
+}
+
 fn exit_of(out: &Out) -> i32 {
     out.code
         .unwrap_or_else(|| panic!("killed by a signal; stderr: {}", out.err_text()))
@@ -177,10 +194,15 @@ fn defaults_match_dec_011() {
     // The full-house file has GPS and a serial: high, so --fail-on high exits 1.
     assert_eq!(exit_of(&out), 1, "stderr: {}", out.err_text());
     assert!(out.stderr.is_empty());
+    let (l_house, l_note, l_pic) = (
+        walked("dir", "house.jpg"),
+        walked("dir", "note.txt"),
+        walked("dir", "pic.png"),
+    );
     let entries = [
-        ("dir/house.jpg", Exp::Bytes(house())),
-        ("dir/note.txt", Exp::Bytes(b"just text".to_vec())),
-        ("dir/pic.png", Exp::Bytes(png())),
+        (l_house.as_str(), Exp::Bytes(house())),
+        (l_note.as_str(), Exp::Bytes(b"just text".to_vec())),
+        (l_pic.as_str(), Exp::Bytes(png())),
     ];
     // text format, all_pii preview, no values, no inventory.
     let want = expect(Format::Text, default_opts(), &entries);
@@ -216,13 +238,20 @@ fn report_equals_the_library_render_in_every_format() {
     t.write("dir/pic.png", &png());
     t.write("dir/b-low.tif", &low_only());
     t.write("dir/a-issues.jpg", &issues_jpeg());
+    let (l_issues, l_low, l_house, l_pic) = (
+        walked("dir", "a-issues.jpg"),
+        walked("dir", "b-low.tif"),
+        walked("dir", "house.jpg"),
+        walked("dir", "pic.png"),
+    );
     let entries = || {
         [
-            ("dir/a-issues.jpg", Exp::Bytes(issues_jpeg())),
-            ("dir/b-low.tif", Exp::Bytes(low_only())),
-            ("dir/house.jpg", Exp::Bytes(house())),
-            ("dir/pic.png", Exp::Bytes(png())),
+            (l_issues.as_str(), Exp::Bytes(issues_jpeg())),
+            (l_low.as_str(), Exp::Bytes(low_only())),
+            (l_house.as_str(), Exp::Bytes(house())),
+            (l_pic.as_str(), Exp::Bytes(png())),
             ("missing", Exp::Fail(FailReason::Unreadable, "not found")),
+            // Named on the command line: the label is as typed.
             ("dir/house.jpg", Exp::Bytes(house())),
         ]
     };
@@ -290,9 +319,9 @@ fn output_is_deterministic_and_independent_of_cwd() {
     let from_inside = Cmd::new().args(["."]).cwd(&t.path("dir")).run();
     let entries = |prefix: &str| {
         [
-            (format!("{prefix}/.hidden.tif"), Exp::Bytes(low_only())),
-            (format!("{prefix}/house.jpg"), Exp::Bytes(house())),
-            (format!("{prefix}/sub/pic.png"), Exp::Bytes(png())),
+            (walked(prefix, ".hidden.tif"), Exp::Bytes(low_only())),
+            (walked(prefix, "house.jpg"), Exp::Bytes(house())),
+            (walked(prefix, "sub/pic.png"), Exp::Bytes(png())),
         ]
     };
     let render_with = |prefix: &str| {
@@ -316,7 +345,10 @@ fn output_is_deterministic_and_independent_of_cwd() {
     // Not canonicalised: a path with `..` keeps it.
     let dotted = Cmd::new().args(["dir/../dir/sub"]).cwd(&t.root).run();
     assert!(
-        dotted.text().contains("file: dir/../dir/sub/pic.png"),
+        dotted.text().contains(&format!(
+            "file: {}",
+            shown(&walked("dir/../dir/sub", "pic.png"))
+        )),
         "{}",
         dotted.text()
     );
@@ -324,14 +356,20 @@ fn output_is_deterministic_and_independent_of_cwd() {
     let root = t.root.display().to_string();
     for out in [&from_parent, &from_inside, &dotted] {
         assert!(!out.text().contains(&root), "an absolute path leaked");
+        assert!(
+            !out.text().contains(&shown(&root)),
+            "an absolute path leaked"
+        );
         assert!(!out.text().contains("/private"), "an absolute path leaked");
     }
     // An absolute argument is printed as given (not resolved further).
     let abs = t.path("dir/sub");
     let out = Cmd::new().args([abs.as_os_str()]).cwd(&t.root).run();
     assert!(
-        out.text()
-            .contains(&format!("file: {}/pic.png", abs.display())),
+        out.text().contains(&format!(
+            "file: {}",
+            shown(&walked(&abs.display().to_string(), "pic.png"))
+        )),
         "{}",
         out.text()
     );
@@ -609,11 +647,25 @@ fn write_failure_exits_four() {
     }
 }
 
+/// An argument that is not valid UTF-8 exists only on Unix.
+#[cfg(unix)]
+fn non_utf8_usage_case() -> Option<Vec<std::ffi::OsString>> {
+    use std::os::unix::ffi::OsStringExt;
+    Some(vec![std::ffi::OsString::from_vec(
+        b"--bad\xFF\xFE".to_vec(),
+    )])
+}
+
+#[cfg(not(unix))]
+fn non_utf8_usage_case() -> Option<Vec<std::ffi::OsString>> {
+    None
+}
+
 #[test]
 fn usage_error_has_empty_stdout_and_a_message_on_stderr() {
     let t = Tree::new("usage");
     t.mkdir("dir");
-    let mut cases: Vec<Vec<std::ffi::OsString>> = [
+    let cases: Vec<Vec<std::ffi::OsString>> = [
         &[][..],
         &["--bogus", "dir"],
         &["--json", "--csv", "dir"],
@@ -627,14 +679,8 @@ fn usage_error_has_empty_stdout_and_a_message_on_stderr() {
     ]
     .iter()
     .map(|a| a.iter().map(std::ffi::OsString::from).collect())
+    .chain(non_utf8_usage_case())
     .collect();
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStringExt;
-        cases.push(vec![std::ffi::OsString::from_vec(
-            b"--bad\xFF\xFE".to_vec(),
-        )]);
-    }
     for args in cases {
         let out = Cmd::new().args(&args).cwd(&t.root).run();
         assert_eq!(exit_of(&out), 2, "{args:?}");
@@ -1001,13 +1047,18 @@ fn relative_named_paths_resolve_from_the_starting_directory_after_a_walk() {
     let (out, files) = run_json(&t, &["d", "top.jpg", "d/sub", "d/y.png"]);
     assert_eq!(exit_of(&out), 1, "{}", out.text());
     let got: Vec<(&str, &str)> = files.iter().map(|f| (f.0.as_str(), f.1.as_str())).collect();
+    // `d` and `d/sub` are walked; the walk joins below the argument as typed.
+    let via_d_sub = shown(&walked("d", "sub/x.jpg"));
+    let via_d_y = shown(&walked("d", "y.png"));
+    let via_arg_sub = shown(&walked("d/sub", "x.jpg"));
     assert_eq!(
         got,
         vec![
-            ("d/sub/x.jpg", "ok"),
-            ("d/y.png", "unsupported"),
+            (via_d_sub.as_str(), "ok"),
+            (via_d_y.as_str(), "unsupported"),
             ("top.jpg", "ok"),
-            ("d/sub/x.jpg", "ok"),
+            (via_arg_sub.as_str(), "ok"),
+            // Named as a file: the label is as typed.
             ("d/y.png", "unsupported"),
         ]
     );
@@ -1123,13 +1174,13 @@ fn sniff_first_reads_exactly_twelve_bytes() {
             )
         })
         .collect();
-    let pairs = |l: &str, c: &str| (l.to_string(), c.to_string());
+    let pairs = |l: &str, c: &str| (shown(&walked("dir", l)), c.to_string());
     assert_eq!(
         containers,
         vec![
-            pairs("dir/a.webp", "webp"),
-            pairs("dir/b.webp", "webp"),
-            pairs("dir/c.heic", "heic")
+            pairs("a.webp", "webp"),
+            pairs("b.webp", "webp"),
+            pairs("c.heic", "heic")
         ]
     );
 }
@@ -1193,6 +1244,10 @@ fn depth_limit_is_reported() {
     t.write(&format!("{rel}/f.png"), &png());
     let deep = format!("{rel}/d");
     t.mkdir(&deep);
+    // The labels of the walk below `top`, with the platform's separator.
+    let below = |tail: &str| shown(&walked("top", &format!("{}/{tail}", &rel["top/".len()..])));
+    let deep_label = shown(&walked("top", &deep["top/".len()..]));
+    let file_label = below("f.png");
     let (out, files) = run_json(&t, &["top"]);
     assert_eq!(exit_of(&out), 3);
     // In name order inside the 64th directory: the 65th ("d") before "f.png".
@@ -1200,11 +1255,11 @@ fn depth_limit_is_reported() {
         files,
         vec![
             (
-                deep.clone(),
+                deep_label,
                 "failed".into(),
                 Some("directory depth limit".into())
             ),
-            (format!("{rel}/f.png"), "unsupported".into(), None),
+            (file_label, "unsupported".into(), None),
         ]
     );
     let j = json_of(&out);
@@ -1231,7 +1286,7 @@ fn missing_path_is_failed_and_others_still_run() {
         files,
         vec![
             ("nope".into(), "failed".into(), Some("not found".into())),
-            ("dir/a.png".into(), "unsupported".into(), None),
+            (shown(&walked("dir", "a.png")), "unsupported".into(), None),
             (
                 "also/nope".into(),
                 "failed".into(),
@@ -1353,8 +1408,8 @@ fn non_image_is_not_read_whole() {
     assert_eq!(
         files_of(&json_of(&out)),
         vec![
-            ("dir/big.bin".into(), "unsupported".into(), None),
-            ("dir/big.png".into(), "unsupported".into(), None),
+            (shown(&walked("dir", "big.bin")), "unsupported".into(), None),
+            (shown(&walked("dir", "big.png")), "unsupported".into(), None),
         ]
     );
     // With the cap raised above the file, still not read: the child's peak
@@ -1389,7 +1444,7 @@ fn non_image_is_not_read_whole() {
     assert_eq!(
         files_of(&json_of(&out)),
         vec![(
-            "tiff/big.tif".into(),
+            shown(&walked("tiff", "big.tif")),
             "failed".into(),
             Some("larger than --max-size".into())
         )]
@@ -1438,7 +1493,7 @@ fn peak_memory_does_not_grow_with_the_number_of_files() {
 
 // ── hostile names ───────────────────────────────────────────────────────────
 
-const HOSTILE_NAMES: [&str; 11] = [
+const ALL_HOSTILE_NAMES: [&str; 11] = [
     "new\nline.png",
     "dq\".png",
     "co,mma.png",
@@ -1451,6 +1506,22 @@ const HOSTILE_NAMES: [&str; 11] = [
     "invisible\u{200B}\u{FEFF}\u{AD}.png",
     "tab\there.png",
 ];
+
+/// The names to create. Windows refuses a file name with a control character or
+/// any of `< > : " / \\ | ? *`, so the names with a newline, a quote or a tab
+/// are created on Unix only; every name Windows allows is still used there.
+fn hostile_names() -> Vec<&'static str> {
+    ALL_HOSTILE_NAMES
+        .iter()
+        .copied()
+        .filter(|n| {
+            cfg!(unix)
+                || !n
+                    .chars()
+                    .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+        })
+        .collect()
+}
 
 /// What the CSV carries for a label (DEC-010 part 3): `safe_text`, and a
 /// leading apostrophe when the text would start a spreadsheet formula.
@@ -1484,13 +1555,16 @@ fn assert_csv_is_well_formed(out: &Out, labels: &[Vec<u8>]) {
 #[test]
 fn hostile_file_names_give_well_formed_json_and_csv() {
     let t = Tree::new("hostile");
-    for name in HOSTILE_NAMES {
+    let names = hostile_names();
+    // Unix keeps all eleven; Windows loses the three it cannot create.
+    assert_eq!(names.len(), if cfg!(unix) { 11 } else { 8 });
+    for name in &names {
         t.write(&format!("dir/{name}"), &png());
     }
-    // In a walk: labels are `dir/` plus the name.
-    let labels: Vec<Vec<u8>> = HOSTILE_NAMES
+    // In a walk: labels are `dir`, the platform's separator and the name.
+    let labels: Vec<Vec<u8>> = names
         .iter()
-        .map(|n| format!("dir/{n}").into_bytes())
+        .map(|n| walked("dir", n).into_bytes())
         .collect();
     let json = Cmd::new().args(["--json", "dir"]).cwd(&t.root).run();
     assert_eq!(exit_of(&json), 0, "{}", json.err_text());
@@ -1512,7 +1586,7 @@ fn hostile_file_names_give_well_formed_json_and_csv() {
     // Named directly from inside `dir`, the label starts with the hostile
     // character (a formula start): the CSV quotes it. `--` lets a path start
     // with `-`.
-    let inside: Vec<&str> = HOSTILE_NAMES
+    let inside: Vec<&str> = names
         .iter()
         .copied()
         .filter(|n| !n.contains('\n'))
@@ -1653,7 +1727,7 @@ fn the_new_structures_print_in_every_format_and_the_exit_codes_are_unchanged() {
     }
     let entries: Vec<(String, Exp)> = files
         .iter()
-        .map(|(n, b)| (format!("dir/{n}"), Exp::Bytes(b.clone())))
+        .map(|(n, b)| (walked("dir", n), Exp::Bytes(b.clone())))
         .collect();
     let list: Vec<(&str, Exp)> = entries
         .iter()

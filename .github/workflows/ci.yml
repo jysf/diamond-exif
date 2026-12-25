@@ -53,6 +53,11 @@ on:
       - "tests/**"
 
 env:
+  # The one stable Rust every stable job installs (DEC-028). A new stable is adopted
+  # on purpose: bump this in its own commit, with whatever the new compiler and clippy
+  # report. `tests/ci_layout.rs` allows no other form (`@stable` and `toolchain: stable`
+  # fail it). msrv, doc, api and fuzz-smoke name their own toolchains by design.
+  RUST_STABLE: "1.101.0"
   # The ExifTool version the committed oracle records were recorded with, and the
   # tarball checksum Homebrew's formula pins for it (measured: `brew cat exiftool`,
   # 13.55). Bump both together, then re-run `just oracle-record` and commit the diff.
@@ -65,8 +70,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_STABLE }}
           components: rustfmt
       - run: cargo fmt --check
       # The fuzz crate is a second cargo graph; format it too.
@@ -77,8 +83,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_STABLE }}
           components: clippy
       - run: cargo clippy --all-targets --all-features -- -D warnings
 
@@ -91,8 +98,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_STABLE }}
           components: clippy
       - run: cargo clippy --manifest-path fuzz/Cargo.toml --locked --all-targets -- -D warnings
 
@@ -107,24 +115,92 @@ jobs:
       DIAMOND_EXIF_REQUIRE_CLI_FS: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install ExifTool ${{ env.EXIFTOOL_VERSION }} (pinned, sha256-verified)
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 3 -o exiftool.tar.gz \
-            "https://cpan.metacpan.org/authors/id/E/EX/EXIFTOOL/Image-ExifTool-${EXIFTOOL_VERSION}.tar.gz"
-          echo "${EXIFTOOL_SHA256}  exiftool.tar.gz" | sha256sum -c -
-          tar xzf exiftool.tar.gz
-          # Put the unpacked dir on PATH rather than symlinking the script: the script
-          # finds its lib/ relative to its own location.
-          echo "${PWD}/Image-ExifTool-${EXIFTOOL_VERSION}" >> "$GITHUB_PATH"
-      - name: ExifTool is the pinned version
-        run: |
-          set -euo pipefail
-          got="$(exiftool -ver)"
-          echo "exiftool -ver: ${got}"
-          test "${got}" = "${EXIFTOOL_VERSION}"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_STABLE }}
+      - uses: ./.github/actions/install-exiftool
+        with:
+          version: ${{ env.EXIFTOOL_VERSION }}
+          sha256: ${{ env.EXIFTOOL_SHA256 }}
       - run: cargo test --all-features
+
+  # SPEC-082, design §11: the suite on macOS too. The oracle is REQUIRED here, as on
+  # Linux, so the second platform checks ExifTool parity and the CLI filesystem
+  # features (FIFO, symlink, sparse file) rather than skipping them. About 30 min.
+  test-macos:
+    name: rust / test (macOS, with pinned ExifTool, oracle REQUIRED)
+    runs-on: macos-latest
+    env:
+      DIAMOND_EXIF_REQUIRE_ORACLE: "1"
+      DIAMOND_EXIF_REQUIRE_CLI_FS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_STABLE }}
+      - uses: ./.github/actions/install-exiftool
+        with:
+          version: ${{ env.EXIFTOOL_VERSION }}
+          sha256: ${{ env.EXIFTOOL_SHA256 }}
+      - run: cargo test --all-features
+
+  # SPEC-082, design §11: the suite on Windows, without ExifTool (there is no
+  # launcher for it here), so the oracle tests skip LOUDLY, as in the `msrv` job.
+  # Neither REQUIRE variable is set on purpose (`tests/ci_layout.rs` checks).
+  test-windows:
+    name: rust / clippy and test (Windows, no ExifTool)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Before the checkout: 14 tracked paths under projects/ are longer than about
+      # 190 characters (the longest is 282), so their full path passes MAX_PATH and
+      # the checkout fails without this. `.gitattributes` (`* -text`) already stops
+      # the CRLF conversion.
+      - run: git config --system core.longpaths true
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_STABLE }}
+          components: clippy
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      # --no-fail-fast: a failure in one test binary must not hide the others, so
+      # one run shows every Windows difference.
+      - run: cargo test --all-features --no-fail-fast
+
+  # SPEC-082, design §11: no `-sys` crate in the library's dependency tree (a `-sys`
+  # crate links C, which would break the pure-Rust and WASM promise). The tree is
+  # empty today; this guards the first addition. The red proof shows the matcher
+  # rejects `libz-sys` by name. Mirrors `just sys-check` and `just sys-check-red-proof`.
+  sys-crates:
+    name: rust / no -sys crates (cargo tree)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_STABLE }}
+      - run: ./scripts/no-sys-crates.sh
+      - run: ./scripts/no-sys-crates.sh --red-proof
+
+  # SPEC-082, design §11: every example builds, and `strip_corpus` is run over a
+  # committed seed with its output read by the pinned ExifTool (a control that still
+  # shows the GPS and artist values, then the policy's output that must not).
+  # Mirrors `just example-smoke`.
+  example-smoke:
+    name: rust / examples build and strip_corpus smoke (ExifTool checks the output)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_STABLE }}
+      - uses: ./.github/actions/install-exiftool
+        with:
+          version: ${{ env.EXIFTOOL_VERSION }}
+          sha256: ${{ env.EXIFTOOL_SHA256 }}
+      - run: ./scripts/example-smoke.sh
 
   # The ExifTool records must be exactly what `just oracle-record` produces (a record
   # that drifted from the tool is a stale oracle). The recorder never runs ExifTool on
@@ -134,15 +210,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install ExifTool ${{ env.EXIFTOOL_VERSION }} (pinned, sha256-verified)
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 3 -o exiftool.tar.gz \
-            "https://cpan.metacpan.org/authors/id/E/EX/EXIFTOOL/Image-ExifTool-${EXIFTOOL_VERSION}.tar.gz"
-          echo "${EXIFTOOL_SHA256}  exiftool.tar.gz" | sha256sum -c -
-          tar xzf exiftool.tar.gz
-          echo "${PWD}/Image-ExifTool-${EXIFTOOL_VERSION}" >> "$GITHUB_PATH"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_STABLE }}
+      - uses: ./.github/actions/install-exiftool
+        with:
+          version: ${{ env.EXIFTOOL_VERSION }}
+          sha256: ${{ env.EXIFTOOL_SHA256 }}
       - run: cargo run --quiet --example oracle_record
       # `git diff` cannot see a NEW untracked record, so use `status --porcelain`: any
       # changed, deleted or newly written record file fails the job.
@@ -204,7 +278,9 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_STABLE }}
       - run: cargo build --release --locked --bin exif-audit
       - run: ./target/release/exif-audit --version
       # The fixtures are committed: the full-house JPEG and TIFF seeds (findings
@@ -249,8 +325,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_STABLE }}
           components: clippy
       # Constraint `oracle-must-be-shown-red` applied to a gate: the script copies the
       # crate, proves the UNMUTATED copy is clippy-clean (the negative control), then
@@ -263,8 +340,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_STABLE }}
           components: clippy
       # Proves the fuzz clippy gate rejects a default-clippy violation WITH -D warnings
       # and passes it WITHOUT, so the flag is the gate's teeth.
@@ -275,8 +353,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_STABLE }}
           components: clippy
       # The crate-root #![deny] red-proof cannot see an #[allow] BENEATH that root.
       # `-F` (forbid) makes re-allowing a policy lint a compiler error (E0453). Scope is
@@ -292,7 +371,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_STABLE }}
       - run: cargo rustc --lib -- -F unsafe_code
 
   # SPEC-081, DEC-027: every public item of exif-core, with its stability tier, is

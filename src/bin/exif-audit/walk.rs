@@ -527,6 +527,8 @@ mod tests {
     use crate::read::tests::{cwd_lock, Tmp};
     #[cfg(unix)]
     use crate::read::{CHANGED, NOT_REGULAR, SYMLINK};
+    // The reads of the Unix-only tests below.
+    #[cfg(unix)]
     use std::io::Read;
 
     fn labels(paths: &[OsString]) -> Vec<String> {
@@ -551,13 +553,21 @@ mod tests {
         for f in ["b", "a", "Z", ".hidden", "m/y", "m/x", "m/sub/q", "m/sub/p"] {
             fs::write(root.join(f), b"x").unwrap();
         }
-        let r = root.display().to_string();
+        // A label is the argument joined with each name below it, as the walk
+        // joins them (the platform's separator), so the expectation is built
+        // the same way with `Path::join`.
+        let at = |rel: &str| -> String {
+            rel.split('/')
+                .fold(root.clone(), |p, c| p.join(c))
+                .display()
+                .to_string()
+        };
         let got = labels(&[root.as_os_str().to_owned()]);
         // Bytewise name order: ".hidden" < "Z" < "a" < "b" < "m" < "z-empty";
         // a directory is expanded in place; hidden entries are scanned.
         let want: Vec<String> = [".hidden", "Z", "a", "b", "m/sub/p", "m/sub/q", "m/x", "m/y"]
             .iter()
-            .map(|n| format!("{r}/{n} file"))
+            .map(|n| format!("{} file", at(n)))
             .collect();
         assert_eq!(got, want);
         // Arguments keep their order, and a path named twice appears twice.
@@ -567,9 +577,9 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                format!("{r}/b file"),
-                format!("{r}/a file"),
-                format!("{r}/b file")
+                format!("{} file", at("b")),
+                format!("{} file", at("a")),
+                format!("{} file", at("b"))
             ]
         );
         // A missing argument is a failed candidate and the next one still runs.
@@ -577,7 +587,10 @@ mod tests {
         let got = labels(&[missing, b]);
         assert_eq!(
             got,
-            vec![format!("{r}/nope failed:not found"), format!("{r}/a file")]
+            vec![
+                format!("{} failed:not found", at("nope")),
+                format!("{} file", at("a"))
+            ]
         );
     }
 
@@ -599,11 +612,12 @@ mod tests {
         let got = labels(&[tmp.0.as_os_str().to_owned()]);
         assert_eq!(got.len(), 2, "{got:?}");
         // In name order: the 65th directory "d" comes before the file "f".
+        let sep = std::path::MAIN_SEPARATOR;
         assert!(
-            got[0].ends_with("/d failed:directory depth limit"),
+            got[0].ends_with(&format!("{sep}d failed:directory depth limit")),
             "{got:?}"
         );
-        assert!(got[1].ends_with("/d/f file"), "{got:?}");
+        assert!(got[1].ends_with(&format!("{sep}d{sep}f file")), "{got:?}");
     }
 
     // ── the tree changes under the walk (SPEC-047) ───────────────────────────
@@ -920,8 +934,10 @@ mod tests {
         let mut walker = Walker::new(&args);
         let first = walker.next().unwrap();
         assert!(first.path.ends_with("root/sub/a"), "{:?}", first.path);
+        // Both sides canonicalized: Windows names the same directory by its
+        // `\\?\` form and by an 8.3 short name (`RUNNER~1`), which differ as text.
         assert_eq!(
-            std::env::current_dir().unwrap(),
+            fs::canonicalize(std::env::current_dir().unwrap()).unwrap(),
             fs::canonicalize(t.join("root/sub")).unwrap(),
             "the walker works inside the directory it lists"
         );

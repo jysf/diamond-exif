@@ -436,14 +436,14 @@ signals:
   - id: oracle-absence-must-prove-the-read-succeeded
     type: lesson
     summary: "A judge that reads an empty oracle output as 'removed' must first prove the oracle read the file (exit status, stderr, and the file type it reports)."
-    evidence: "SPEC-058 verify round 1 (P1, 2026-12-08): a garbage output passed every 'removed' cell; ExifTool exits 0 with empty stderr on a text file named .jpg, so the fix added a file-type check. N=1."
+    evidence: "SPEC-058 verify round 1 (P1, 2026-12-08): a garbage output passed every 'removed' cell; ExifTool exits 0 with empty stderr on a text file named .jpg, so the fix added a file-type check. SPEC-082 verify (2026-12-25): a truncated JPEG passes a type-and-no-Error check. N=2."
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-08
-    last_touched: 2026-12-18
+    last_touched: 2026-12-25
     raised_by: claude
-    notes: "New at STAGE-020 close; watch at N=1. The shared helpers' blind spot is in stage-020-cleanups."
+    notes: "New at STAGE-020 close; watch at N=1. The shared helpers' blind spot is in stage-020-cleanups. SPEC-082 verify (2026-12-25, N=2): example-smoke's check requires ExifTool to print only `jpg` with no Error, but on the first 64 bytes of the stripped file ExifTool prints the same (exit 0, a Warning only), so a truncated output passes. Type plus no Error proves a read began, not that the whole file was read; pair it with a size or structure witness. Not fixed at ship; a STAGE-021 close follow-up."
   - id: fuzz-locked-text-guard-residuals
     type: process-debt
     summary: "The SPEC-043 `--locked` layout check (`fuzz_clippy_locked_problems` in tests/release_layout.rs) still accepts five wrong forms, R1-R5, recorded at HANDOFF-110 and accepted at ship as not worth a fourth round."

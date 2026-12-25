@@ -1,0 +1,43 @@
+name: Install ExifTool (pinned, sha256-verified)
+description: >
+  Downloads the pinned ExifTool release, checks its sha256, puts it on PATH and
+  asserts `exiftool -ver` is that version. One copy for every CI job that needs
+  the oracle (SPEC-082); the version and checksum live in ci.yml's top-level env.
+inputs:
+  version:
+    description: The ExifTool version, for example 13.55.
+    required: true
+  sha256:
+    description: The sha256 of Image-ExifTool-<version>.tar.gz.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install ExifTool ${{ inputs.version }}
+      shell: bash
+      env:
+        EXIFTOOL_VERSION: ${{ inputs.version }}
+        EXIFTOOL_SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        curl -fsSL --retry 3 -o exiftool.tar.gz \
+          "https://cpan.metacpan.org/authors/id/E/EX/EXIFTOOL/Image-ExifTool-${EXIFTOOL_VERSION}.tar.gz"
+        # macOS has no sha256sum; Linux has both.
+        if command -v sha256sum >/dev/null 2>&1; then
+          echo "${EXIFTOOL_SHA256}  exiftool.tar.gz" | sha256sum -c -
+        else
+          echo "${EXIFTOOL_SHA256}  exiftool.tar.gz" | shasum -a 256 -c -
+        fi
+        tar xzf exiftool.tar.gz
+        # Put the unpacked dir on PATH rather than symlinking the script: the script
+        # finds its lib/ relative to its own location.
+        echo "${PWD}/Image-ExifTool-${EXIFTOOL_VERSION}" >> "$GITHUB_PATH"
+    - name: ExifTool is the pinned version
+      shell: bash
+      env:
+        EXIFTOOL_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        got="$(exiftool -ver)"
+        echo "exiftool -ver: ${got}"
+        test "${got}" = "${EXIFTOOL_VERSION}"

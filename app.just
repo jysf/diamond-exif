@@ -191,3 +191,25 @@ worktree-prune:
         fi
     done
     git worktree prune
+
+# ── CI against design §11 (SPEC-082, DEC-028) ────────────────────────────────
+
+# Fail if exif-core's dependency tree holds a `-sys` crate (design §11).
+sys-check:
+    ./scripts/no-sys-crates.sh
+
+# The `-sys` matcher shown red: a clean tree passes, a canned `libz-sys` tree
+# fails and is named.
+sys-check-red-proof:
+    ./scripts/no-sys-crates.sh --red-proof
+
+# Build every example, then run `strip_corpus` over a committed seed and have
+# ExifTool read its output: the control shows the values, the policy removes them.
+# Needs exiftool on PATH.
+example-smoke:
+    ./scripts/example-smoke.sh
+
+# The static checks on ci.yml and .gitattributes, each shown red by a mutated copy
+# (the pinned stable, the three test platforms, the -sys and smoke jobs).
+ci-layout:
+    cargo test --test ci_layout
