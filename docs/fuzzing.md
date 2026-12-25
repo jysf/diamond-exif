@@ -42,8 +42,9 @@ between chunks.
 - **The corpus is carried.** A leg uploads `fuzz/corpus/<target>` as the artifact
   `corpus-<target>-<chunk>`, and the next chunk downloads it before fuzzing.
 - **A crash stops that target's chain.** The leg fails and uploads `fuzz/artifacts/` as
-  `crash-<target>-<chunk>`. The later chunks of that target find a record that is not
-  `result=clean`, write a warning, fuzz nothing and write no record. The other targets carry on.
+  `crash-<target>-<chunk>`. The next chunk of that target finds a record that is not
+  `result=clean`, and each chunk after it finds no record; each writes a warning, fuzzes nothing
+  and writes no record. The other targets carry on.
 - **Stats.** Every leg that fuzzes writes one record, uploaded as `stats-<target>-<chunk>`. It is
   `key=value` lines: `target`, `chunk`, `requested_seconds`, `fuzzed_seconds` (libFuzzer's
   `Done N runs in S second(s)` line: what ran, which can exceed the request), `runs`

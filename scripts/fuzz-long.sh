@@ -163,6 +163,11 @@ summary() {
     done < <(find "${dir}" -type f -name '*.stats' | LC_ALL=C sort)
     local list
     list="$(targets | tr '\n' ' ')"
+    # No names read means nothing would be judged: that is a failure, not a pass.
+    if [ -z "${list// /}" ]; then
+        echo "fuzz-long: no [[bin]] names read from fuzz/Cargo.toml" >&2
+        return 1
+    fi
     # No record at all still has to print a line per target.
     awk -v targets="${list}" -v chunks="${chunks}" -v required="${required}" '
         function bad(t, c, why) {
@@ -334,7 +339,7 @@ red_proof() {
     canned_control "${tmp}/control"
     rc=0
     out="$(summary "${tmp}/control" 5 86400)" || rc=$?
-    if [ "${rc}" -ne 0 ] || [ "$(printf '%s\n' "${out}" | grep -c ' clean, ')" -ne "${count}" ]; then
+    if [ "${rc}" -ne 0 ] || [ "$(printf '%s\n' "${out}" | grep -c ' clean, ' || true)" -ne "${count}" ]; then
         printf 'fuzz-long --red-proof: FAIL: the control was rejected (exit %s):\n%s\n' "${rc}" "${out}" >&2
         rm -rf "${tmp}"
         return 1

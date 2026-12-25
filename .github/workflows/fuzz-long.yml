@@ -26,7 +26,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: never
   # The dispatch input, or 60 s on a push to a fuzz-long/** branch.
-  CHUNK_SECONDS: ${{ inputs.chunk_seconds || '60' }}
+  CHUNK_SECONDS: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
 # One run per ref at a time, and a run is never cancelled by a newer one: it is evidence.
 concurrency:
@@ -39,7 +39,7 @@ jobs:
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 1
-      seconds: ${{ inputs.chunk_seconds || '60' }}
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   chunk-2:
     name: chunk 2
@@ -48,7 +48,7 @@ jobs:
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 2
-      seconds: ${{ inputs.chunk_seconds || '60' }}
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   chunk-3:
     name: chunk 3
@@ -57,7 +57,7 @@ jobs:
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 3
-      seconds: ${{ inputs.chunk_seconds || '60' }}
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   chunk-4:
     name: chunk 4
@@ -66,7 +66,7 @@ jobs:
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 4
-      seconds: ${{ inputs.chunk_seconds || '60' }}
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   chunk-5:
     name: chunk 5
@@ -75,7 +75,7 @@ jobs:
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 5
-      seconds: ${{ inputs.chunk_seconds || '60' }}
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   summary:
     name: summary (one line per target)

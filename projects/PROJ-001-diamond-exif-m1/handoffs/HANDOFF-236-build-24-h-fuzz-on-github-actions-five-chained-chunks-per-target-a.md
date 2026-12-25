@@ -246,9 +246,3 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 3. **If you did this task again, what would you do differently?**
    — Start the PR CI and the green trial together as I did, but run the full suite first so nothing contends for the cargo lock.
-
-2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
-3. **If you did this task again, what would you do differently?**
-   — <answer>
