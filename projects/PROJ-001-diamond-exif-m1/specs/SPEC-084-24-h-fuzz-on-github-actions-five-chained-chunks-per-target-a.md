@@ -89,10 +89,20 @@ cost:
       duration_minutes: 8
       recorded_at: 2026-12-25
       notes: "From the final task-notification usage: 160041 subagent tokens, 459196 ms (7.7 min, rounded up to 8)."
+    - cycle: verify
+      handoff: HANDOFF-238
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 97710
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-25
+      notes: "From the final task-notification usage: 97710 subagent tokens, 137114 ms (2.3 min, rounded up to 3)."
   totals:
-    tokens_total: 368005
+    tokens_total: 465715
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-084: 24 h fuzz on GitHub Actions: five chained chunks per target, a stats record, a summary judge
