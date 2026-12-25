@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 400000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-236
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 207964
+      estimated_usd: null
+      duration_minutes: 41
+      recorded_at: 2026-12-25
+      notes: "From the final task-notification usage: 207964 subagent tokens, 2431027 ms (40.5 min, rounded up to 41)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 207964
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-084: 24 h fuzz on GitHub Actions: five chained chunks per target, a stats record, a summary judge
