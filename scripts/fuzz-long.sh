@@ -14,6 +14,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CARGO_TOML="${FUZZ_CARGO_TOML:-${REPO_ROOT}/fuzz/Cargo.toml}"
+# The pinned nightly (DEC-028), the one fuzz-chunk.yml installs.
+FUZZ_TOOLCHAIN=nightly-2026-07-11
 
 # The fuzz targets: the `name` of every [[bin]] in fuzz/Cargo.toml, one per line.
 targets() {
@@ -24,18 +26,277 @@ targets() {
     ' "${CARGO_TOML}"
 }
 
-chunk() {
-    echo "fuzz-long: chunk is not written yet" >&2
-    return 2
+is_number() {
+    case "$1" in
+        '' | *[!0-9]*) return 1 ;;
+        *) return 0 ;;
+    esac
 }
 
-# STUB (red commit): passes everything, with one canned line per target.
+# The number of files in a corpus directory, as a bare integer (wc pads on BSD).
+count_files() {
+    local n
+    n="$(find "$1" -type f | wc -l)"
+    printf '%s\n' "$((n + 0))"
+}
+
+# `chunk <target> <n> <seconds> <stats>`: fuzz one target for one chunk, with the
+# smoke's directories and flags (new units go to fuzz/corpus/<t>, the committed
+# seeds in fuzz/seeds/<t> are read-only) and write one record of key=value lines
+# to <stats>. A crash still writes its record, and then the script exits non-zero.
+# The fields come from libFuzzer's own lines:
+#   INFO:        0 files found in fuzz/corpus/tiff_ifd   (not used: the files are counted)
+#   Done 265712 runs in 11 second(s)                     fuzzed_seconds: what ran, not what was asked
+#   stat::number_of_executed_units: 265712              runs
+#   stat::new_units_added:          132                  new_units
+#   stat::peak_rss_mb:              443                  peak_rss_mb
+#   ...; Test unit written to /abs/fuzz/artifacts/t/crash-<hash>   crash_file
+chunk() {
+    local target=${1:-} n=${2:-} seconds=${3:-} stats=${4:-}
+    if [ -z "${stats}" ] || ! is_number "${n}" || ! is_number "${seconds}"; then
+        echo "usage: $0 chunk <target> <n> <seconds> <stats-file> (n and seconds are numbers)" >&2
+        return 2
+    fi
+    if ! targets | grep -qx -- "${target}"; then
+        echo "fuzz-long: ${target} is not a [[bin]] of ${CARGO_TOML}" >&2
+        return 2
+    fi
+    # The record is read after the run, so make a relative path absolute first.
+    case "${stats}" in
+        /*) ;;
+        *) stats="${PWD}/${stats}" ;;
+    esac
+    cd "${REPO_ROOT}"
+    # `cargo fuzz` shells out to a bare `cargo`: a Homebrew one rejects the sanitizer
+    # flags (guidance/toolchain-brief.md). On a runner ~/.cargo/bin is the same cargo.
+    export PATH="${HOME}/.cargo/bin:${PATH}"
+    local corpus="fuzz/corpus/${target}" log status fields corpus_start corpus_end result crash_file
+    # libFuzzer refuses a corpus directory that does not exist.
+    mkdir -p "${corpus}" "$(dirname "${stats}")"
+    corpus_start="$(count_files "${corpus}")"
+    log="$(mktemp "${TMPDIR:-/tmp}/fuzz-long-chunk.XXXXXX")"
+    # The output streams to the job log as it happens and is kept for the record.
+    # A crash is a status to read, not the end of the script.
+    set +e
+    cargo "+${FUZZ_TOOLCHAIN}" fuzz run "${target}" "${corpus}" "fuzz/seeds/${target}" -- \
+        "-max_total_time=${seconds}" -print_final_stats=1 2>&1 | tee "${log}"
+    status=${PIPESTATUS[0]}
+    set -e
+    fields="$(awk '
+        $1 == "Done" && $3 == "runs" && $4 == "in" { secs = $5 }
+        $1 == "stat::number_of_executed_units:" { runs = $2 }
+        $1 == "stat::new_units_added:" { units = $2 }
+        $1 == "stat::peak_rss_mb:" { rss = $2 }
+        crash == "" && (at = index($0, "Test unit written to ")) > 0 {
+            crash = substr($0, at + 21)
+            sub(/[ \t].*$/, "", crash)
+            sub(/^.*\//, "", crash)
+        }
+        END {
+            print "fuzzed_seconds=" secs
+            print "runs=" runs
+            print "new_units=" units
+            print "peak_rss_mb=" rss
+            print "crash_file=" crash
+        }' "${log}")"
+    rm -f "${log}"
+    crash_file="$(printf '%s\n' "${fields}" | sed -n 's/^crash_file=//p')"
+    result=clean
+    if [ "${status}" -ne 0 ]; then
+        result=crash
+        # A crash may stop libFuzzer before it prints its final lines.
+        fields="$(printf '%s\n' "${fields}" | awk -F= '$1 != "crash_file" { print $1 "=" ($2 == "" ? 0 : $2) }')"
+        if [ -z "${crash_file}" ]; then
+            crash_file=none
+        fi
+    else
+        # A clean run that lacks a field means libFuzzer's output changed: say so
+        # and write no record, rather than a record that lies.
+        local key
+        for key in fuzzed_seconds runs new_units peak_rss_mb; do
+            if ! printf '%s\n' "${fields}" | grep -qE "^${key}=[0-9]+\$"; then
+                echo "fuzz-long: libFuzzer's output has no ${key}; no record written" >&2
+                return 1
+            fi
+        done
+    fi
+    corpus_end="$(count_files "${corpus}")"
+    {
+        printf 'target=%s\nchunk=%s\nrequested_seconds=%s\n' "${target}" "${n}" "${seconds}"
+        printf '%s\n' "${fields}" | grep -v '^crash_file='
+        printf 'corpus_start=%s\ncorpus_end=%s\nresult=%s\n' "${corpus_start}" "${corpus_end}" "${result}"
+        if [ "${result}" = crash ]; then
+            printf 'crash_file=%s\n' "${crash_file}"
+        fi
+    } >"${stats}"
+    if [ "${status}" -ne 0 ]; then
+        printf 'fuzz-long: %s chunk %s crashed (exit %s, %s); the record is %s\n' \
+            "${target}" "${n}" "${status}" "${crash_file}" "${stats}" >&2
+        return "${status}"
+    fi
+    printf 'fuzz-long: %s chunk %s clean; the record is %s\n' "${target}" "${n}" "${stats}"
+}
+
+# `summary <dir> <chunks> <required-seconds>`: the judge. Reads every *.stats record
+# under <dir> and prints one line per target of fuzz/Cargo.toml, in that order; exits
+# non-zero unless every target is clean:
+#   <t> clean, <S> s in 5 chunks, <R> runs, corpus <a> -> <b> files, peak rss <M> MB
+#   <t> CRASH in chunk <n> (<crash_file>)
+#   <t> MISSING chunk <n> of 5
+#   <t> CHAIN BROKEN: chunk <n> starts from <x> files, chunk <n-1> ended with <y>
+#   <t> TOO FEW SECONDS: <s> s fuzzed, <r> s required
+#   <t> BAD RECORD chunk <n>: <reason>
+# A target is clean when it has all its records, none crashed, each chunk's
+# corpus_start equals the previous chunk's corpus_end, and the fuzzed_seconds add up
+# to at least <required-seconds>. A crash is reported alone: later chunks did not run.
 summary() {
-    local t
-    for t in $(targets); do
-        printf '%s clean, stub\n' "${t}"
-    done
-    return 0
+    local dir=${1:-} chunks=${2:-} required=${3:-}
+    if [ ! -d "${dir}" ] || ! is_number "${chunks}" || ! is_number "${required}"; then
+        echo "usage: $0 summary <dir> <chunks> <required-seconds> (<dir> exists; the others are numbers)" >&2
+        return 2
+    fi
+    # One record per file. A path is a plain argument list, so no newline can
+    # confuse it: every file is read by awk itself.
+    local files=()
+    while IFS= read -r f; do
+        files+=("${f}")
+    done < <(find "${dir}" -type f -name '*.stats' | LC_ALL=C sort)
+    local list
+    list="$(targets | tr '\n' ' ')"
+    # No record at all still has to print a line per target.
+    awk -v targets="${list}" -v chunks="${chunks}" -v required="${required}" '
+        function bad(t, c, why) {
+            printf "%s BAD RECORD chunk %s: %s\n", t, c, why
+            failed = 1
+        }
+        function commit(   t, c, i, k, ok) {
+            if (!in_record) {
+                return
+            }
+            t = cur["target"]
+            c = cur["chunk"]
+            if (t == "") {
+                bad("(" fname ")", c, "target missing")
+                return
+            }
+            if (!(t in known)) {
+                bad(t, c, "not a target in fuzz/Cargo.toml")
+                return
+            }
+            if (c !~ /^[0-9]+$/ || c + 0 < 1 || c + 0 > chunks + 0) {
+                bad(t, c, "chunk is not a number from 1 to " chunks)
+                invalid_target[t] = 1
+                return
+            }
+            c = c + 0
+            if ((t, c) in have) {
+                bad(t, c, "duplicate record")
+                invalid_target[t] = 1
+                return
+            }
+            have[t, c] = 1
+            ok = 1
+            for (i = 1; i <= nkeys; i++) {
+                k = keys[i]
+                if (!(k in cur)) {
+                    bad(t, c, k " missing")
+                    ok = 0
+                } else if (cur[k] !~ /^[0-9]+$/) {
+                    bad(t, c, k " is not a number")
+                    ok = 0
+                }
+            }
+            if (cur["result"] != "clean" && cur["result"] != "crash") {
+                bad(t, c, (("result" in cur) ? "result is not clean or crash" : "result missing"))
+                ok = 0
+            }
+            if (cur["result"] == "crash" && cur["crash_file"] == "") {
+                bad(t, c, "crash_file missing")
+                ok = 0
+            }
+            if (!ok) {
+                invalid[t, c] = 1
+                invalid_target[t] = 1
+                return
+            }
+            for (i = 1; i <= nkeys; i++) {
+                val[t, c, keys[i]] = cur[keys[i]] + 0
+            }
+            result[t, c] = cur["result"]
+            crashfile[t, c] = cur["crash_file"]
+        }
+        BEGIN {
+            nkeys = split("requested_seconds fuzzed_seconds runs new_units peak_rss_mb corpus_start corpus_end", keys, " ")
+            ntargets = split(targets, tlist, " ")
+            for (i = 1; i <= ntargets; i++) {
+                known[tlist[i]] = 1
+            }
+        }
+        FNR == 1 {
+            commit()
+            delete cur
+            in_record = 1
+            fname = FILENAME
+        }
+        /^[a-z_]+=/ {
+            at = index($0, "=")
+            cur[substr($0, 1, at - 1)] = substr($0, at + 1)
+        }
+        END {
+            commit()
+            for (n = 1; n <= ntargets; n++) {
+                t = tlist[n]
+                crash_at = 0
+                for (c = 1; c <= chunks && !crash_at; c++) {
+                    if (((t, c) in have) && !((t, c) in invalid) && result[t, c] == "crash") {
+                        crash_at = c
+                    }
+                }
+                if (crash_at) {
+                    printf "%s CRASH in chunk %d (%s)\n", t, crash_at, crashfile[t, crash_at]
+                    failed = 1
+                    continue
+                }
+                fail = (t in invalid_target)
+                for (c = 1; c <= chunks; c++) {
+                    if (!((t, c) in have)) {
+                        printf "%s MISSING chunk %d of %d\n", t, c, chunks
+                        fail = 1
+                    }
+                }
+                for (c = 2; c <= chunks; c++) {
+                    if (((t, c) in have) && ((t, c - 1) in have) && !((t, c) in invalid) && !((t, c - 1) in invalid) &&
+                        val[t, c, "corpus_start"] != val[t, c - 1, "corpus_end"]) {
+                        printf "%s CHAIN BROKEN: chunk %d starts from %d files, chunk %d ended with %d\n",
+                            t, c, val[t, c, "corpus_start"], c - 1, val[t, c - 1, "corpus_end"]
+                        fail = 1
+                    }
+                }
+                seconds = 0
+                runs = 0
+                rss = 0
+                for (c = 1; c <= chunks; c++) {
+                    if (((t, c) in have) && !((t, c) in invalid)) {
+                        seconds += val[t, c, "fuzzed_seconds"]
+                        runs += val[t, c, "runs"]
+                        if (val[t, c, "peak_rss_mb"] > rss) {
+                            rss = val[t, c, "peak_rss_mb"]
+                        }
+                    }
+                }
+                if (!fail && seconds < required + 0) {
+                    printf "%s TOO FEW SECONDS: %.0f s fuzzed, %.0f s required\n", t, seconds, required
+                    fail = 1
+                }
+                if (fail) {
+                    failed = 1
+                    continue
+                }
+                printf "%s clean, %.0f s in %d chunks, %.0f runs, corpus %d -> %d files, peak rss %d MB\n",
+                    t, seconds, chunks, runs, val[t, 1, "corpus_start"], val[t, chunks, "corpus_end"], rss
+            }
+            exit failed
+        }' ${files[@]+"${files[@]}"} /dev/null
 }
 
 # One canned record, in `chunk`'s format. Arguments: dir target chunk fuzzed_seconds

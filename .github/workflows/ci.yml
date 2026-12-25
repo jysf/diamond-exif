@@ -269,6 +269,20 @@ jobs:
       - run: mkdir -p fuzz/corpus/${{ matrix.target }}
       - run: cargo +nightly fuzz run ${{ matrix.target }} fuzz/corpus/${{ matrix.target }} fuzz/seeds/${{ matrix.target }} -- -max_total_time=60
 
+  # SPEC-084: the 24 h fuzz run (fuzz-long.yml) is judged by `scripts/fuzz-long.sh
+  # summary`, which can go mute, so every PR shows it red on canned records: a control
+  # of 13 clean targets passes, and seven broken runs each fail naming target and
+  # reason. No fuzzing here. Mirrors `just fuzz-long-red-proof`.
+  fuzz-long-red-proof:
+    name: rust / fuzz-long summary red proof (canned records)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_STABLE }}
+      - run: ./scripts/fuzz-long.sh --red-proof
+
   # SPEC-016: the shipped artifact is the release binary, so CI builds exactly
   # that (locked) and runs it the way a user would, on both platforms. The JSON
   # check is `python3 -c 'import json'`: test-only, not a dependency.

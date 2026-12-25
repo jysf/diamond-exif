@@ -1,0 +1,125 @@
+# Fuzzing
+
+How diamond-exif is fuzzed, how to start the 24 h run on GitHub, and how to read it. The rule
+is the constraint `fuzz-target-per-surface`: a fuzz target per input surface, a 60 s smoke on
+every change, and a clean 24 h run of every target before a milestone ships. The workflow is
+SPEC-084; the toolchain facts for a cold build are in `guidance/toolchain-brief.md`.
+
+## The targets and the 60 s smoke
+
+`fuzz/` is a separate, unpublished cargo graph (DEC-004; cargo-fuzz, libFuzzer, AddressSanitizer).
+Its 13 targets are the `[[bin]]`s of `fuzz/Cargo.toml`: `tiff_ifd`, `jpeg_segments`, `audit`,
+`audit_render`, `cli_args`, `rewrite_jpeg`, `png_chunks`, `webp_riff`, `heic_boxes`,
+`rewrite_tiff`, `rewrite_png`, `rewrite_webp` and `exif_block`.
+
+The committed seeds are in `fuzz/seeds/<target>/`. `fuzz/corpus/` (where libFuzzer writes new
+units) and `fuzz/artifacts/` (where it writes a crashing input) are git-ignored.
+
+The smoke is the CI job `fuzz-smoke`, one leg per target, and `just fuzz-smoke [TARGET]` locally:
+
+```text
+cargo +nightly fuzz run <t> fuzz/corpus/<t> fuzz/seeds/<t> -- -max_total_time=60
+```
+
+**A new target is a new entry in two matrices**, `fuzz-smoke`'s in `.github/workflows/ci.yml` and
+the one in `.github/workflows/fuzz-chunk.yml`. `tests/ci_layout.rs` compares both with the
+`[[bin]]` names and fails if either differs.
+
+## The 24 h run
+
+A hosted job is cancelled after 6 hours, setup included, so the run is the `fuzz-long` workflow
+(`.github/workflows/fuzz-long.yml`): **five chained chunks of 17,280 s (4.8 hours) per target**,
+86,400 s of fuzzing in all. `fuzz-long.yml` calls the reusable `fuzz-chunk.yml` five times
+(`chunk-1` to `chunk-5`, each needing the one before). `fuzz-chunk.yml` is one job with a matrix of
+the 13 targets and a 330-minute timeout, so one chunk is 13 parallel legs. The five chunks of a
+target run one after another.
+
+Each leg installs `nightly-2026-07-11` and `cargo-fuzz` 0.13.2 (both pinned) and runs
+`scripts/fuzz-long.sh chunk <target> <n> <seconds> <record>`: the smoke's directories and flags
+with `-max_total_time=<seconds> -print_final_stats=1`. Nothing minimises or merges the corpus
+between chunks.
+
+- **The corpus is carried.** A leg uploads `fuzz/corpus/<target>` as the artifact
+  `corpus-<target>-<chunk>`, and the next chunk downloads it before fuzzing.
+- **A crash stops that target's chain.** The leg fails and uploads `fuzz/artifacts/` as
+  `crash-<target>-<chunk>`. The later chunks of that target find a record that is not
+  `result=clean`, write a warning, fuzz nothing and write no record. The other targets carry on.
+- **Stats.** Every leg that fuzzes writes one record, uploaded as `stats-<target>-<chunk>`. It is
+  `key=value` lines: `target`, `chunk`, `requested_seconds`, `fuzzed_seconds` (libFuzzer's
+  `Done N runs in S second(s)` line: what ran, which can exceed the request), `runs`
+  (`stat::number_of_executed_units`), `new_units` (`stat::new_units_added`, which counts every
+  unit added, so it can exceed the growth of the corpus), `peak_rss_mb`, `corpus_start` (the files
+  in `fuzz/corpus/<target>` before the run), `corpus_end` (after it), `result` (`clean` or
+  `crash`) and, for a crash, `crash_file`. A crashed chunk still writes its record.
+
+### Starting it
+
+- **The full run, on `main`:** `gh workflow run fuzz-long.yml --ref main`, or Actions, `fuzz-long`,
+  Run workflow. The input `chunk_seconds` defaults to 17280. It takes about 25 hours. Only a
+  `workflow_dispatch` or a push to `fuzz-long/**` starts it; a pull request does not.
+- **A trial run:** a push to a branch named `fuzz-long/<anything>` runs the same workflow with
+  60 s chunks. That shows the wiring (artifacts between chunks, the matrix and the summary)
+  without a 24 h run. Never merge such a branch.
+- A run is evidence, so a newer run on the same ref waits and never cancels it.
+- The run is about 315 runner-hours, free on a public repository. A free account runs 20 jobs at
+  once, so while a chunk's 13 legs run, a pull request's CI queues for the rest.
+
+### Reading the summary
+
+The last job, `summary`, runs `scripts/fuzz-long.sh summary fuzz-stats 5 <5 x chunk_seconds>` on
+every record. It prints one line per target to the job log and to the run's summary page, and it
+is red if any target is not clean or any chunk job failed:
+
+```text
+tiff_ifd clean, 86405 s in 5 chunks, 412345678 runs, corpus 0 -> 23456 files, peak rss 812 MB
+tiff_ifd CRASH in chunk 3 (crash-<sha1>)
+tiff_ifd MISSING chunk 4 of 5
+tiff_ifd CHAIN BROKEN: chunk 2 starts from 0 files, chunk 1 ended with 1155
+tiff_ifd TOO FEW SECONDS: 86000 s fuzzed, 86400 s required
+tiff_ifd BAD RECORD chunk 2: fuzzed_seconds missing
+```
+
+A target is clean when it has all five records, none crashed, each chunk's `corpus_start` equals
+the previous chunk's `corpus_end`, and the `fuzzed_seconds` add up to at least the required
+seconds. A crash is reported alone, because the chunks after it did not run. A record for a name
+that is not a `[[bin]]` of `fuzz/Cargo.toml` is a `BAD RECORD` line for that name.
+
+To judge records you downloaded:
+`gh run download <id> -p 'stats-*' -D <dir>`, then `just fuzz-long-summary <dir>`.
+The legs' own logs hold libFuzzer's output.
+
+### Where things are
+
+- **Stats records:** the `stats-<target>-<chunk>` artifacts (kept 30 days).
+- **Crashing inputs:** the `crash-<target>-<chunk>` artifacts (kept 30 days); locally
+  `fuzz/artifacts/<target>/`. Reproduce one with
+  `cargo +nightly-2026-07-11 fuzz run <target> <file>` (with `~/.cargo/bin` first on `PATH`, see
+  the toolchain brief).
+- **Corpus:** the `corpus-<target>-<chunk>` artifacts (kept 7 days); locally `fuzz/corpus/<target>`.
+
+GitHub keeps a run's logs and artifacts for a limited time (90 days by default), so the summary
+lines copied below are the lasting record.
+
+### Showing it red
+
+- `just fuzz-long-red-proof` (CI job `fuzz-long-red-proof`, on every pull request) runs the summary
+  on canned records: a control of 13 clean targets must pass, and each of seven broken runs must
+  fail naming its target and reason: a crash in chunk 3, chunk 4 missing, a chain broken at
+  chunk 2, 86,399 s against 86,400, a record without `fuzzed_seconds`, a target with no records,
+  and a record for a target that is not in `fuzz/Cargo.toml`.
+- `tests/ci_layout.rs` checks the workflow files as text (both matrices against `fuzz/Cargo.toml`,
+  the five chained calls, the pins, 5 x 17,280 = 86,400, `cancel-in-progress: false`) and shows
+  each check red on a mutated copy.
+- The workflow's own wiring was shown on GitHub by two pushes to throwaway `fuzz-long/**`
+  branches, one green and one with a panic planted in `tiff_ifd` (SPEC-084).
+
+## The policy after a crash
+
+A crash becomes its own fix spec, with the crashing input committed as a seed under
+`fuzz/seeds/<target>/`. **Then every target runs 24 h again**, not only the one that crashed,
+because the targets share the library.
+
+## The run that gates M1
+
+*Filled in by SPEC-085, after the run: the run id, the commit, the dates and the summary lines
+copied from the `summary` job.*
