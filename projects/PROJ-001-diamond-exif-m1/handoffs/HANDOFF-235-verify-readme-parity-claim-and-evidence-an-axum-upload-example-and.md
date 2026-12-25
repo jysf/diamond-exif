@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-25
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-083
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/readme-examples
+  pr: "jysf/diamond-exif#131"
+  completed_at: 2026-12-25         # YYYY-MM-DD
+  notes: "The verifier has no meter of its own; the orchestrator records tokens and duration from the agent result. CI run 51839325604 on e7163cd8 was still running at hand-back (28 of 33 jobs green, none failed)."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -167,38 +167,67 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/readme-examples`, jysf/diamond-exif#131 (draft; not marked ready, not merged)
+- **Completed at:** 2026-12-25
+- **All acceptance criteria met?** yes. Both HANDOFF-234 punch items are fixed.
+- **For `verify`:** ✅ APPROVED at `e7163cd8` (the last code commit). The branch head is `733d7296`, and `git diff e7163cd8 733d7296` touches only the SPEC-083 spec and this handoff.
+
+#### Evidence, check by check
+
+All mutations were made in the scratch copy `/private/tmp/claude-501/spec083-reverify/src-copy` (an rsync of the worktree; `diff -r` against the worktree was empty before the runs), with its own `CARGO_TARGET_DIR`. The worktree was not edited except for this handback.
+
+1. **The assertion can fail, and only for the right reason.**
+   - `ORACLE_COUNT = 173`: `ours_and_exiftools_writer_agree_except_the_pinned_differences` panics at `tests/strip_png_webp_oracle.rs:683`, `core oracle fixtures`, left 174, right 173.
+   - `ORACLE_COUNT = 175`: the same line and message, left 174, right 175.
+   - The counted set, from a probe test in the scratch copy:
+     - the two lists hold 182 names, all distinct, so nothing is double-counted;
+     - the suffix filter drops exactly 8, the `png-` and `webp-` forms of the four `NEXT_WORD_SHAPES`;
+     - 174 remain, the design's count. `is_core` also gives 174, and `fixtures()[..ORACLE_LISTS_COUNT]` is the two lists in the same order.
+   - The count reads `oracle_png::fixtures()` and `oracle_webp::fixtures()` directly and does not go through `ORACLE_LISTS_COUNT`, so it is not circular.
+   - `DIAMOND_EXIF_REQUIRE_ORACLE=1` (ExifTool 13.55 installed): the test passes, and both the committed and the live `differential:` lines print. The whole `strip_png_webp_oracle` file passes 56, with 1 ignored and 0 failed.
+2. **The README sentence.** `git diff --word-diff fe90a46f e7163cd8 -- README.md` changes only sentence 2 of the claim and adds "The table names the test for each." Sentence 1, the pin sentence and the "never linked" sentence are byte-identical, and nothing else in `## Parity with ExifTool` changed. Each pair is backed by its table row:
+   - **reads:** JPEG `jpeg_oracle`; TIFF `metadata_oracle`; PNG and WebP `png_oracle` and `webp_oracle`; HEIC the three `heic_*` oracles;
+   - **tag inventory:** JPEG, TIFF, PNG and WebP, all in `inventory_oracle`. HEIC is not claimed, which is right: line 1243 keeps `heic-` out of the JPEG/TIFF set;
+   - **audit category presence:** PNG and WebP `audit_png_webp_oracle`; HEIC `audit_heic_oracle`;
+   - **TIFF audit tag names:** `audit_oracle`, whose header says it builds one-entry TIFFs per DEC-008 id;
+   - **JPEG `c2pa` naming:** `c2pa_oracle`. Its header covers JPEG, PNG, WebP and HEIC, so the sentence claims less than the test checks, not more;
+   - **strip output:** JPEG `strip_oracle`; TIFF and DNG `strip_tiff_oracle`; PNG and WebP `strip_png_webp_oracle` and the live files.
+
+   The sentence no longer implies that category findings are compared for JPEG, TIFF or DNG.
+3. **Nothing else changed.** `git diff --name-only fe90a46f HEAD` lists `README.md`, `tests/strip_png_webp_oracle.rs`, and process files only (HANDOFF-233/234/235, the SPEC-083 spec and its timeline).
+4. **Gates:**
+   - `cargo test --test readme_claims` passes 12;
+   - `just lint` exits 0;
+   - `RUSTUP_TOOLCHAIN=1.90.0 cargo fmt --check` exits 0;
+   - `cargo +stable clippy --all-targets --all-features -- -D warnings` exits 0;
+   - `just validate` passes on 84 artifacts (374 parse).
+
+   The cargo gates ran in the scratch copy, so they did not contend with the orchestrator's target dir.
+5. **CI and the full suite.**
+   - CI run 51839325604, on `e7163cd8`, was read once and is still in progress. 28 of 33 jobs had passed and none had failed, including fmt, clippy, cargo-deny, doc, the API snapshot, all fuzz smokes and the example smoke. Still running: test (Linux), test (macOS), Windows clippy and test, MSRV, and the oracle-records reproducibility job.
+   - Run 51839386760, on `733d7296`, was also in progress. The Process runs on both commits are green.
+   - I did not run the full suite; the orchestrator is running it.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The verifier has no meter of its own; the orchestrator records it from the agent result.
+- **Estimated USD:** null
+- **Duration (minutes):** null. The orchestrator records it.
+- **Source of the number:** harness report (the orchestrator's agent result)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
+- **Follow-up work identified:** none new. HANDOFF-234's two follow-ups still stand: the stale "249 inputs, 180 distinct" in `tests/inventory_oracle.rs`, and the empty-`rust`-block corner case of `[example]`.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The checks were concrete, and the handoff already noted that the earlier fix was circular, which pointed at what to probe.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The handoff could say which commands may run in a scratch copy, since the full suite was running in the worktree at the same time. I ran every cargo gate in the copy with its own target dir.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would also mutate the fixture lists themselves, by adding one fixture, not only the constant. The probe's 182/8/174 breakdown covers the same ground, so I did not.
