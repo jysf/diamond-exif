@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                    # verify handoffs: approved | punch-list | rejected
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/fuzz-24h
+  pr: "jysf/diamond-exif#132"
+  completed_at: 2026-12-25               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left null: the orchestrator records both from the task notification. Approved with CI 51861551316 and trial run 51861549711 still queued at read time; see the Handback."                     # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -78,132 +78,129 @@ SHA), ⚠ PUNCH LIST, or ❌ REJECTED.
     after the seconds-expression change. The orchestrator deletes that
     branch.
 - **Read first:**
-  1. HANDOFF-237's `## Handback` (the punch list), in
-     `projects/PROJ-001-diamond-exif-m1/handoffs/HANDOFF-237-*.md`;
-  2. `git show aaeeaf2e`;
-  3. the spec,
-     `projects/PROJ-001-diamond-exif-m1/specs/SPEC-084-24-h-fuzz-on-github-actions-five-chained-chunks-per-target-a.md`.
+  1. HANDOFF-237's `## Handback
 
-## The fix
-
-1. **`gate-audit [unguarded-grep]`** at `scripts/fuzz-long.sh:337`: the red
-   proof's control count is now `grep -c ' clean, ' || true`.
-2. **An empty target list** now fails `summary` with
-   `no [[bin]] names read from fuzz/Cargo.toml`. The orchestrator showed it
-   red on a scratch copy, with `name="x"` lines and an empty record
-   directory: exit 1. Before the fix, it exited 0.
-3. **The dispatch footgun the verifier found.** An empty `chunk_seconds`
-   used to fall back to 60 s, against a 300 s requirement, and go green.
-   The seconds expression is now
-   `${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}`
-   wherever it appears. A push still gets 60. A dispatch passes its input
-   as given, so an empty one fails the number checks.
-4. **`docs/fuzzing.md`**: after a crash, only the next chunk finds a record
-   that is not clean; the chunks after it find none.
-5. **HANDOFF-236**: two unfilled template questions are removed.
-
-## What to check
-
-1. **Each fix does what it says, and can fail:**
-   - `./scripts/gate-audit.sh` passes;
-   - `just fuzz-long-red-proof` passes;
-   - redo the empty-list proof on a scratch copy (set `FUZZ_CARGO_TOML` to
-     a file with no readable names);
-   - read the new expression in every place it appears (`env` and the five
-     `seconds:` inputs).
-2. **The expression on each path.**
-   - A `push` gives `'60'`.
-   - A `workflow_dispatch` with the default gives `'17280'`, so the
-     summary requires 86,400.
-   - A dispatch with `chunk_seconds` empty or non-numeric makes both
-     `scripts/fuzz-long.sh chunk` and the summary's number check fail
-     loudly, and goes red, never green. Say which step fails first.
-   - Read GitHub's `a && b || c` semantics for the case where `b` is
-     falsy (`'60'` is not).
-3. **The push path still works.** Read run 51861549711 once with
-   `gh run view`; do not poll. If it has finished, check for 13 `clean`
-   lines with `305 s in 5 chunks`. If it has not, say so and judge from
-   the rest.
-4. **Nothing else changed.** `git diff 425edb3a..aaeeaf2e` touches only
-   `scripts/fuzz-long.sh`, `.github/workflows/fuzz-long.yml`,
-   `docs/fuzzing.md` and process files.
-5. **Gates:**
-   - `cargo test --test ci_layout` (28), `--test fuzz_layout` and
-     `--test release_layout`;
-   - `shellcheck scripts/fuzz-long.sh`;
-   - `actionlint` on the workflows;
-   - `just validate`;
-   - the PR's CI and Process runs on `aaeeaf2e` or later, read once.
-
-## Housekeeping
-
-- `export RUSTUP_TOOLCHAIN=1.90.0`, with `~/.cargo/bin` first in PATH.
-- Work in the worktree
-  `/Users/jyashinsky/PSeven/experiments/crustimg_redo_plus/diamond-exif/.claude/worktrees/exciting-williams-fc4ccd`
-  with absolute paths. Make scratch copies in
-  `/private/tmp/claude-501/spec084-reverify/`, and mutate only copies.
-- **Change no code.** Commit only this handoff's handback, on
-  `spec/fuzz-24h`, then push.
-- Never dispatch `fuzz-long`. Push no other branch, and do not delete
-  `fuzz-long/trial-green-2`: the orchestrator does that.
-- Never run a bare `git stash`. Never commit `decisions/INDEX.md`.
-- Never kill a process you did not start, and leave none running.
-- Never merge or mark the PR ready.
-- Commit messages end
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-
-## Return Criteria — how to hand back
-
-1. Fill the `handback:` front matter:
-   - `status`, `agent`, `verdict`, `basis: agent-result`, `branch`,
-     `pr: "jysf/diamond-exif#132"` and `completed_at`;
-   - `tokens_total: null` and `duration_minutes: null`, with a note that
-     the orchestrator records both.
-2. Fill the `## Handback` section with the verdict, the commit, the
-   evidence for each check, and the reflection.
-3. Commit and push. Do not advance the spec's cycle.
-
----
-
-## Handback
-
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+*Filled in by the receiving agent (claude-opus-5-5, verifier).*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/fuzz-24h`, draft jysf/diamond-exif#132 (left draft, not merged).
+- **Completed at:** 2026-12-25
+- **All acceptance criteria met?** Yes, as far as can be shown now. AC4's CI run on the fix
+  (51861551316, `aaeeaf2e`) and the push trial (51861549711) were both still `queued` when read
+  once at 23:04–23:06 UTC. `Process` is green on `aaeeaf2e` and `0ed0bb06`.
+- **For `verify`:** ✅ APPROVED, at `0ed0bb06` (last code commit `aaeeaf2e`). The orchestrator
+  should confirm CI 51861551316 (or the CI run on the head) and trial 51861549711 green before
+  the PR leaves draft.
+
+### Evidence per check
+
+**1. Each fix does what it says, and can fail**
+
+- `./scripts/gate-audit.sh`: rc=0, 13 scripts scanned, no finding. HANDOFF-237 showed it rc=1 at
+  `:337 [unguarded-grep]` before the fix.
+- `just fuzz-long-red-proof`: rc=0. The control of 13 clean targets passes, and all 7 cases are red
+  with the expected lines.
+- Empty list, on a scratch copy in `/private/tmp/claude-501/spec084-reverify/`. The
+  `FUZZ_CARGO_TOML` had two `[[bin]]` entries written `name="tiff_ifd"` and `name="audit"`
+  (no spaces), and the record dir was empty:
+  - the fixed script: `fuzz-long: no [[bin]] names read from fuzz/Cargo.toml`, rc=1;
+  - the `425edb3a` script, same inputs: no output, rc=0 (the old vacuous pass, now red);
+  - the real `fuzz/Cargo.toml` with the empty dir: `MISSING` lines, rc=1. The guard does not
+    fire when names are read.
+- The new expression is in 6 places, and all 6 are the same text,
+  `${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}`: the workflow `env`
+  (`fuzz-long.yml:29`) and `seconds:` for chunks 1–5 (`:42, :51, :60, :69, :78`). No
+  `|| '60'` fallback remains.
+
+**2. The expression on each path**
+
+- GitHub's `&&` and `||` return an operand, not a boolean. `a && b || c` gives `b` when `a` is
+  true and `b` is truthy, and `c` otherwise. `'60'` is a non-empty string, so it is truthy, and
+  the falsy-`b` trap does not apply.
+- **Push:** `true && '60'` gives `'60'`. Chunks get 60, and the summary requires 300.
+- **Dispatch with the default:** `false && …` gives `false`, then `false || '17280'` gives
+  `'17280'`. The summary step's case passes, and it calls `summary … 5 86400` (checked locally:
+  `$((5 * 17280))` = 86400).
+- **Dispatch with `chunk_seconds` empty or non-numeric:** `false || ''` gives `''`, the last
+  operand, not a fallback. Shown locally:
+  - `scripts/fuzz-long.sh chunk tiff_ifd 1 "" …` and `… 1 abc …`: the usage line, rc=2, with no
+    record and no fuzzing;
+  - the summary's case on `''`, `abc` and `' 17280'`: `chunk_seconds must be a number, got: …`,
+    rc=1. On `17280` it gives 86400.
+- **Which step fails first:** chunk 1's 13 `Fuzz` steps, after the nightly and `cargo-fuzz`
+  installs (about 20–35 s into each leg). The three uploads find no files and are ignored. Chunks
+  2–5 find no stats record, so they warn and skip, and they are green. The summary's `Judge the
+  run` fails on the number check, and `A chunk job failed` fails too. The run is red, never green.
+
+**3. The push path (run 51861549711, read once)**
+
+- push, `fuzz-long/trial-green-2`, head `aaeeaf2e`, created 23:04:14Z.
+- `status: queued`, with no conclusion yet, so the 13 `clean, 305 s in 5 chunks` lines cannot be
+  checked.
+- Judged from the rest: on a push, the expression gives the same `'60'` that the earlier
+  `|| '60'` gave when `inputs` was null. The green trial 51856777803 at `425edb3a` showed 13 ×
+  `clean, 305 s in 5 chunks` with that value. Nothing else on the push path changed.
+
+**4. Nothing else changed**
+
+- `git diff --name-only 425edb3a..aaeeaf2e`, and also `..HEAD`, lists:
+  - `scripts/fuzz-long.sh` (+5 lines: the empty-list guard; 1 line: `|| true`);
+  - `.github/workflows/fuzz-long.yml` (the 6 expressions);
+  - `docs/fuzzing.md` (the crash-chain sentence, now accurate);
+  - process files only: HANDOFF-236 (the two template questions removed), HANDOFF-237, HANDOFF-238,
+    the SPEC-084 spec and its timeline.
+- `fuzz-chunk.yml`, `ci.yml`, `tests/` and `src/` are untouched.
+
+**5. Gates** (`RUSTUP_TOOLCHAIN=1.90.0`, `~/.cargo/bin` first)
+
+- `cargo test --test ci_layout`: 28 passed. `--test fuzz_layout`: 117 passed.
+  `--test release_layout`: 43 passed.
+- `shellcheck scripts/fuzz-long.sh`: clean.
+- `actionlint` on `fuzz-long.yml`, `fuzz-chunk.yml` and `ci.yml`: clean. Across all workflows,
+  `actionlint` reports two shellcheck notes (SC2155, SC2012) in `release.yml:128,218`. Both are
+  older than this branch: `release.yml` has no diff against `origin/main`.
+- `just validate`: 85 artifacts valid, 378 parse.
+- PR runs, read once:
+  - Process 51861551123 (`aaeeaf2e`) and 51861688811 (`0ed0bb06`): **success**. HANDOFF-237's red
+    Process is fixed.
+  - CI 51861551316 (`aaeeaf2e`) and 51861688808 (`0ed0bb06`): **queued**, not yet run. The
+    runners appear busy with the trial's legs.
+
+**Non-blocking nits** (no action needed for approval)
+
+- `scripts/fuzz-long.sh:168`: the message names `fuzz/Cargo.toml` literally. With
+  `FUZZ_CARGO_TOML` set, it names the wrong file. HANDOFF-237 suggested `${CARGO_TOML}`.
+- HANDOFF-237's optional red-proof case for an empty target list was not added. The scratch
+  proof above covers it once, by hand.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator records it from the task notification.
+- **Estimated USD:** null
+- **Duration (minutes):** null. The orchestrator records it.
+- **Source of the number:** harness report (the orchestrator's)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none. The new seconds expression is stricter than the one HANDOFF-237
+  accepted, and it is in line with the spec's intent: a dispatch must never be judged against
+  less than it asked for.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - SPEC-085: before the 24 h dispatch, confirm that CI on the PR head and trial 51861549711 are
+    green.
+  - The two nits above, if a later spec touches `fuzz-long.sh`.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The checks were concrete, and the handoff said what to do if the trial had not
+   finished.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Whether an approval may stand while the required CI is still queued. I approved and named the
+   runs that the orchestrator must confirm.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material. I would read the PR's run list first, which I did.
