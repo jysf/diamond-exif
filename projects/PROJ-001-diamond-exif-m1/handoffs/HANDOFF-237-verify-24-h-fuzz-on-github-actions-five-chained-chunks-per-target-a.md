@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 160041             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 8
   branch: spec/fuzz-24h
   pr: "jysf/diamond-exif#132"
   completed_at: 2026-12-25         # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes are null: the orchestrator records both from the task notification. Verdict at 7daf2ec1 (last code commit 425edb3a)." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 160041 subagent tokens, 459196 ms (7.7 min, rounded up to 8)." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-25
 ---
 
 # HANDOFF-237: 24 h fuzz on GitHub Actions: five chained chunks per target, a stats record, a summary judge (SPEC-084) (verify)
