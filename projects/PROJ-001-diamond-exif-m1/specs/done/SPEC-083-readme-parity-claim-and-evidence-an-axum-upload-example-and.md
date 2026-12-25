@@ -6,19 +6,19 @@
 task:
   id: SPEC-083
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,21 @@ cost:
       duration_minutes: 5
       recorded_at: 2026-12-25
       notes: "From the final task-notification usage: 100133 subagent tokens, 275935 ms (4.6 min, rounded up to 5)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-25
+      notes: "Main-loop ship; counted in STAGE-021's orchestration cost."
   totals:
     tokens_total: 517632
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
+shipped_at: 2026-12-25
 ---
 
 # SPEC-083: README parity claim and evidence, an axum upload example, and the README's CLI help checked
@@ -363,7 +374,7 @@ evidence and its example cannot drift from the code without a test failing.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, the example.**
+- [x] **AC1, the example.**
   - `cargo run --release --example axum_upload -- 127.0.0.1:0` serves.
   - A `curl` upload of the seed returns the library's `all_pii` bytes
     (`cmp`).
@@ -371,24 +382,24 @@ evidence and its example cannot drift from the code without a test failing.
   - A body over 32 MiB returns 413. Show it once by hand; it is not in the
     smoke.
   - It builds on `cargo +1.90.0`.
-- [ ] **AC2, the smokes.**
+- [x] **AC2, the smokes.**
   - `just example-smoke` passes, printing the length witness, the `cmp`
     witness, ExifTool's `jpg`, and the 422.
   - `just example-smoke-red-proof` passes: the control passes, and the five
     cases each fail naming their check.
   - The `example-smoke` CI job passes on the PR.
-- [ ] **AC3, the README and its guard.**
+- [x] **AC3, the README and its guard.**
   - `cargo test --test readme_claims` passes.
   - Each of the six red proofs fails its own check and passes the others.
     Report them.
   - Report the evidence table's rows.
-- [ ] **AC4, nothing else moved.**
+- [x] **AC4, nothing else moved.**
   - `cargo tree -e normal,build -p exif-core` prints only `exif-core`.
   - `just sys-check`, `just deny` (`licenses ok`) and `just api-check` pass
     unchanged.
   - `fuzz/Cargo.lock` is unchanged.
   - `release_layout`, `fuzz_layout` and `ci_layout` pass.
-- [ ] **AC5, gates.**
+- [x] **AC5, gates.**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` on macOS: 0
     failed, 0 SKIP lines, 2498 passed plus the new tests (report it).
   - `just lint`, and `cargo +stable clippy --all-targets --all-features -- -D warnings`
@@ -416,6 +427,42 @@ Commit these first, red:
   and leave no process behind.
 - Commit and push only on the branch the handoff names.
 
+## Changed at build / verify
+
+- **Build (HANDOFF-233, Sonnet):** CI green on the first push (run
+  51833953151 on `fe90a46f`). Deviations, all accepted:
+  - **The inventory counts changed.** No test asserted the old 183 and 364;
+    `tests/inventory_oracle.rs` asserts 204 distinct of 289 inputs (JPEG and
+    TIFF) and 377 of 638 (PNG and WebP), so the README states those.
+  - **The table has 20 rows.** The coverage check pulled in six oracle files
+    the design did not list (`budget_oracle`, `heic_items_oracle`,
+    `heic_udta_oracle`, `heic_mutation_oracle`, `passthrough_oracle`,
+    `exif_block_policy_live`).
+  - `tests/ci_layout.rs` now requires the smoke's `--red-proof` in the
+    `example-smoke` job.
+  - The limits paragraph says a few HEIC fixtures were made by macOS `sips`
+    from generated images (confirmed from `tests/fixtures/heic/README.md`).
+- **Verify (HANDOFF-234, Opus): punch list.**
+  1. No test asserted the README's "174": `ORACLE_COUNT * 2 == DESIGN_PAIRS`
+     compares two constants.
+  2. The claim's second sentence implied category findings are compared for
+     JPEG, TIFF and DNG.
+- **Fix (`e7163cd8`, orchestrator):**
+  1. The count now comes from the two oracle lists, minus the 8 SPEC-066
+     next-word fixtures. **The verifier's suggested fix was circular**
+     (`is_core`'s prefix derives from the constant, and it passed with
+     175). Shown red at 175: `core oracle fixtures`, left 174, right 175.
+  2. The sentence names which comparison covers which format.
+- **Re-verify (HANDOFF-235, Opus): approved at `e7163cd8`.** Red at 173 and
+  175; the counted set is 182 distinct names minus exactly 8.
+- **Full suite on `e7163cd8`** (orchestrator, macOS,
+  `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1`): 65
+  binaries, 2510 passed, 0 failed, 35 ignored, 0 SKIP lines.
+- **Follow-ups, not blocking:**
+  - the stale "249 inputs, 180 distinct" comment in
+    `tests/inventory_oracle.rs` (lines 7 and 1746);
+  - `[example]` accepts a `rust` block holding only a blank line.
+
 ---
 
 ## Reflection
@@ -423,22 +470,19 @@ Commit these first, red:
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — At design, for every number the README states, name the assertion that holds it and show it red by changing the data, not the constant.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Yes: a new lesson, `a-count-check-must-count-the-things`, at N=1 (a count asserted through a constant, or through a helper derived from that constant, holds whatever the data is). No template or DEC change.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Not now. The two small follow-ups go to the STAGE-021 close list; the 24 h fuzz gate is the next and last spec.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -450,4 +494,4 @@ Commit these first, red:
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — Before, the README said "verified against ExifTool" inside one long bullet, with counts no test asserted and no server example; now it states the claim per format with a 20-row evidence table of runnable tests (every number asserted), says the corpus is synthetic, and ships an axum upload example that CI runs and checks with `cmp` and ExifTool.

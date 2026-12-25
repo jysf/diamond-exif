@@ -534,6 +534,17 @@ signals:
     last_touched: 2026-12-20
     raised_by: claude
     notes: "New at SPEC-077 ship; watch at N=1. Caught at build, not by the design."
+  - id: a-count-check-must-count-the-things
+    type: lesson
+    summary: "A count a document cites must be asserted by counting the things themselves; an assertion between constants, or through a helper whose bound derives from the same constant, holds whatever the data is."
+    evidence: "SPEC-083 verify (2026-12-25): the README's '174 oracle fixtures' was held only by ORACLE_COUNT * 2 == DESIGN_PAIRS, two constants. The verifier's suggested fix counted through is_core, whose prefix is ORACLE_LISTS_COUNT = ORACLE_COUNT + 8, so it passed with the constant at 175. Fixed in e7163cd8 by counting the two oracle lists directly; shown red at 173 and 175. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-25
+    last_touched: 2026-12-25
+    raised_by: claude
+    notes: "New at SPEC-083 ship; watch at N=1. Caught at verify, and the circular fix caught at fix by changing the constant. Show a count red by changing the data or the constant, never by reading the assertion."
   - id: a-guard-reads-every-position-it-renders
     type: lesson
     summary: "A check over rendered output must read the references from every position the renderer visits; a position whose references are dropped (passed as an empty list) is silently exempt, and no existing test notices."

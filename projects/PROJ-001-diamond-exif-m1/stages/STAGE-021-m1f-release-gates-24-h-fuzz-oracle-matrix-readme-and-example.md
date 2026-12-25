@@ -133,7 +133,7 @@ Order: the two STAGE-020 gaps first, then the API (which README and examples doc
 - jysf split part 3 into 3a–3e on 2026-12-20, after a survey (subagent, 271,816 tokens) of its 15 files in six reading groups. Out of part 3, because an unread file cannot pass them: `audit_oracle` (all 41 names must print), the PNG keyword and raw-profile tests in `audit_png_webp_oracle`, the `strip_webp_live` flags test, the keyword sweep and the nested-RIFF test. `budget_oracle` is guarded by its exact Warning line but is checked in 3a anyway
 - [x] SPEC-081 (shipped) — [M] Public API review: list the reachable public items, settle names and visibility, a stability DEC, and a guard test that fails on an accidental public-API change (std only; tooling measured at design)
 - [x] SPEC-082 (shipped) — [L] CI against design §11: `cargo test` on macOS and Windows (the walk's non-Unix path measured first), a `-sys` zero check, an example smoke; MSRV and stable as today
-- [ ] SPEC-083 (design) — [M] README, USAGE and examples: the parity claim and its evidence (the oracle tests that back it), a server-side example (dependency choice at design), USAGE checked against the CLI
+- [x] SPEC-083 (shipped) — [M] README, USAGE and examples: the parity claim and its evidence (the oracle tests that back it), a server-side example (dependency choice at design), USAGE checked against the CLI
 - [ ] (not yet written) — [M] 24 h fuzz gate: a recipe, a 24 h run of all 13 targets on the stage's final code, the record; a crash becomes its own fix spec and a fresh run
 
 **Count:** 0 shipped / 0 active / 6 pending
