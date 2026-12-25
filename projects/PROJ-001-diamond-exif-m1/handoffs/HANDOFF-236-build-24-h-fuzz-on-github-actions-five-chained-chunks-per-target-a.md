@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                     # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/fuzz-24h
+  pr: "jysf/diamond-exif#132"
+  completed_at: 2026-12-25               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are null: the orchestrator records both."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -205,35 +205,47 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/fuzz-24h`, draft jysf/diamond-exif#132.
+- **Completed at:** 2026-12-25
+- **All acceptance criteria met?** yes.
+- **Commits:** `a8061ce6` red (ci_layout checks, 8 red proofs, summary stub); `425edb3a` build (script, two workflows, CI job, recipes, docs, README, brief, CHANGELOG); a final handback commit (handoff, spec cycle, timeline; no code).
+- **Red (a8061ce6):** 15 tests failed in `ci_layout` (the 5 new checks, red proofs 10-17, and the two script-job tests); `--red-proof` printed 7 `FAIL: ...: the summary passed` lines, with the control passing on the stub.
+- **AC1:** `just fuzz-long-red-proof` passes (control of 13 clean targets, 7 cases red). Local chunks on an empty corpus: chunk 1 `fuzzed_seconds=11 runs=273128 new_units=1758 peak_rss_mb=475 corpus_start=0 corpus_end=506 result=clean`; chunk 2 from that corpus `corpus_start=506 corpus_end=860 result=clean`. A planted panic locally gave `result=crash crash_file=crash-da39a3ee...` and exit 1 (reverted).
+- **AC2:** `cargo test --test ci_layout` 28 passed. Guard red proofs (each fails its own check, naming it, and the other four fuzz checks pass on the mutant): 10 target removed from chunk matrix (`fuzz-matrix`); 11 target added to Cargo.toml only (`fuzz-matrix`, names both matrices); 12 chunk-4 needs chunk-2 (`fuzz-chain`); 13 summary without always() (`fuzz-chain`); 14 `toolchain: nightly` (`fuzz-toolchain`); 15 cargo-fuzz without version (`fuzz-toolchain`); 16 default 17000 (`fuzz-timing`, 5 x 17000 = 85000); 17 cancel-in-progress true (`fuzz-concurrency`).
+- **Summary red proofs (script `--red-proof`):** 1 crash in chunk 3 -> `tiff_ifd CRASH in chunk 3 (crash-0123abcd)`; 2 chunk 4 missing -> `jpeg_segments MISSING chunk 4 of 5`; 3 chain broken -> `audit CHAIN BROKEN: chunk 2 starts from 0 files, chunk 1 ended with 50`; 4 86,399 s -> `audit_render TOO FEW SECONDS: 86399 s fuzzed, 86400 s required`; 5 no fuzzed_seconds -> `cli_args BAD RECORD chunk 2: fuzzed_seconds missing`; 6 no records -> `rewrite_jpeg MISSING chunk 1 of 5`; 7 unknown target -> `not_a_target BAD RECORD chunk 1: not a target in fuzz/Cargo.toml`.
+- **AC3:** trial-green run 51856777803, 13m15s, success; 13 lines such as `tiff_ifd clean, 305 s in 5 chunks, 2162394 runs, corpus 0 -> 1519 files, peak rss 463 MB` (305 s = 5 x 61 s). trial-crash run 51858587823, 13m20s, failure as planned: `tiff_ifd CRASH in chunk 1 (crash-da39a3ee5e6b4b0d3255bfef95601890afd80709)`, 12 other targets `clean ... in 5 chunks`, artifacts `crash-tiff_ifd-1` and `stats-tiff_ifd-1` uploaded, and tiff_ifd's chunks 2-5 had the Fuzz step skipped. Both remote branches and the local trial-crash branch are deleted; the planted panic was never on `spec/fuzz-24h`.
+- **AC4:** PR CI run 51856727579 on `425edb3a`: success, including `rust / fuzz-long summary red proof (canned records)`. The push to `spec/fuzz-24h` started only CI and Process, not `fuzz-long`.
+- **AC5:** full suite on `425edb3a` (`cargo test --all-features`, `DIAMOND_EXIF_REQUIRE_ORACLE=1`, `DIAMOND_EXIF_REQUIRE_CLI_FS=1`, 1.90.0): 2523 passed, 0 failed, 0 SKIP lines. Later commits change only handoff, spec and timeline markdown. `just lint` (with RUSTUP_TOOLCHAIN=1.90.0), `just lint-fuzz`, stable clippy `-D warnings`, `cargo fmt --check`, `just validate` and `shellcheck scripts/fuzz-long.sh` all pass; `actionlint` is clean on the three workflows.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it)
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The reusable workflow computes the previous chunk number in a step (`steps.previous.outputs.number`), because expressions cannot subtract; inputs are still `chunk` and `seconds`.
+  - Actions are `@v4` (checkout, upload, download), like `release.yml`, not lut-rs's pinned SHAs. GitHub warns they run on Node 24.
+  - The `chunk` jobs' `seconds` use `inputs.chunk_seconds || '60'` in `with:` because the `env` context is not available there.
+  - I added `fuzz-long-red-proof` to the existing `script_job_problems` check (so CI must keep running the red proof), not one of the 8 new proofs; existing `red_proof_9` still covers that check.
+  - Summary lines have no prefix (as the spec shows). A chunk's `new_units` can exceed the corpus growth (libFuzzer counts replaced units); documented.
+  - The unit tests of the script's `chunk` crash path were run locally with a temporary panic in `tiff_ifd` (reverted, artifact and corpus cleaned; my pre-existing local `fuzz/corpus/tiff_ifd` was moved aside and restored).
+- **Follow-up work identified:** `fuzz-smoke` still uses unpinned `@nightly` and `cargo install cargo-fuzz --locked` (already a STAGE-021 follow-up). SPEC-085 runs the 24 h on main.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. The spec's `chunk` was silent on the previous-chunk arithmetic and on the `env` context in `with:`; both are small GitHub expression limits.
+
+2. **Was there a constraint or decision that should have been listed but wasn't?**
+   — A pre-existing local `fuzz/corpus/` makes `corpus_start` non-zero in a local chunk run; the handoff only said to clean up what I created.
+
+3. **If you did this task again, what would you do differently?**
+   — Start the PR CI and the green trial together as I did, but run the full suite first so nothing contends for the cargo lock.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
    — <answer>
