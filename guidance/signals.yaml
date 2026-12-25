@@ -534,6 +534,17 @@ signals:
     last_touched: 2026-12-20
     raised_by: claude
     notes: "New at SPEC-077 ship; watch at N=1. Caught at build, not by the design."
+  - id: a-guard-reads-every-position-it-renders
+    type: lesson
+    summary: "A check over rendered output must read the references from every position the renderer visits; a position whose references are dropped (passed as an empty list) is silently exempt, and no existing test notices."
+    evidence: "SPEC-081 verify round 1: api-snapshot.sh's tier check read the type references of fn signatures, fields, variants, consts and impls, but the struct and enum lines passed [] as refs, so a stable struct bounded by tiff::Ifd passed --check. The red proof's nine cases had no generic-bound case. Fixed in 57a547ad with red-proof case 10, shown red on the unfixed generator. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-24
+    last_touched: 2026-12-24
+    raised_by: claude
+    notes: "New at SPEC-081 ship; watch at N=1. Caught at verify by a planted fault; the design listed type forms to render but not the item positions that name types."
   - id: a-refactor-keeps-its-call-sites-guards
     type: lesson
     summary: "When a change rewrites a call site that went through a guarded helper, it must keep going through that helper; decoding or parsing inline drops the helper's existing tests from covering that path, and nothing fails."

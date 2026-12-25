@@ -6,19 +6,19 @@
 task:
   id: SPEC-081
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,21 @@ cost:
       duration_minutes: 3
       recorded_at: 2026-12-24
       notes: "From the final task-notification usage: 88429 subagent tokens, 137593 ms (2.3 min, rounded up to 3)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-24
+      notes: "Main-loop, not separately metered (the punch-list fix 57a547ad and the ship are counted in STAGE-021's orchestration cost at its close)."
   totals:
     tokens_total: 443694
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
+shipped_at: 2026-12-24
 ---
 
 # SPEC-081: Public API stability tiers and a snapshot guard
@@ -198,7 +209,7 @@ proofs, a CI job, and the module docs.
    - **Items are listed at their canonical public path.** That is the first
      public module path that reaches them, never a private module's path.
      Each root re-export is also a `use` line:
-     `stable use exif_core::StripPolicy = exif_core::policy::StripPolicy`.
+     `stable use exif_core::StripPolicy: exif_core::policy::StripPolicy`.
    - **Every member is listed:**
      - fields (with their type);
      - variants (with their fields);
@@ -313,7 +324,7 @@ signature that names an unstable type. Each failure is shown red.
 
 ## Acceptance Criteria
 
-- [ ] **AC1, the snapshot:**
+- [x] **AC1, the snapshot:**
   - `api/exif-core.txt` exists, is sorted, and is exactly what
     `scripts/api-snapshot.sh` writes.
   - Report its line count per tier and per kind.
@@ -321,17 +332,18 @@ signature that names an unstable type. Each failure is shown red.
     `write::ExifBlock`'s.
   - Report that `reader::ByteOrder` and `tiff::IfdKind` lines are
     `stable`.
-- [ ] **AC2, the check:** `scripts/api-snapshot.sh --check` passes on HEAD.
+- [x] **AC2, the check:** `scripts/api-snapshot.sh --check` passes on HEAD.
   It fails with a diff after any hand edit to the snapshot (shown once).
-- [ ] **AC3, the red proof:** `scripts/api-check-red-proof.sh` passes. Its
+- [x] **AC3, the red proof:** `scripts/api-check-red-proof.sh` passes. Its
   control passes, and each of the nine mutations fails with a message naming
-  the item. Report the nine lines.
-- [ ] **AC4, docs and CI:**
+  the item. Report the nine lines. (A tenth case was added at verify; see
+  "Changed at build / verify".)
+- [x] **AC4, docs and CI:**
   - the six unstable module docs, the two types' docs and the crate doc's
     `# Stability` section are written;
   - the `api` job is in `ci.yml`;
   - `cargo doc --no-deps` builds with no new warnings.
-- [ ] **AC5, gates:**
+- [x] **AC5, gates:**
   - `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test --no-fail-fast` passes **on
     the commit handed back**, with 0 failed and 0 SKIP. Rerun it after your
     last code change;
@@ -359,27 +371,63 @@ passes and every mutation fails.
 
 ---
 
+## Changed at build / verify
+
+- **Build (HANDOFF-228), deviations kept:**
+  - Root re-export lines are written `use <path>: <target>`, matching the
+    line shape, not `=`. The rule's example is corrected to match.
+  - Struct and enum lines carry `#[non_exhaustive]`, `(private fields)` and
+    `(private variants)` flags, and variants their discriminants, because
+    removing any of them is a breaking change.
+  - `StructuralPartialEq` impls are skipped as a derive artefact.
+  - A stable `use` that targets an unstable item counts as a tier violation
+    (no current line hits it).
+  - Write mode writes the snapshot and then fails on a violation (exit 3).
+  - Mutations 4, 5 and 6 were chosen so the copy compiles; case 6 changes a
+    field's type through a type alias.
+- **Verify round 1 (HANDOFF-229), punch list of one:** the tier check
+  ignored the types named by a struct's or enum's own generic bounds and
+  where-clause (`emit` got `[]` as refs). A planted
+  `pub struct VStruct<T: Into<crate::tiff::Ifd>>` in `policy` passed
+  `--check`. Nothing in the crate hit it.
+- **Fix (57a547ad):** both lines now pass a copy of the refs taken right
+  after the generics are rendered. Red-proof case 10 plants a stable struct
+  bounded by `tiff::Ifd` and regenerates the copy's snapshot, so only the
+  tier check can catch it. It passed `--check` on the unfixed generator
+  (red shown) and fails with the fix; 10 of 10 cases fail, naming their
+  items. The snapshot is unchanged.
+- **Verify round 2 (HANDOFF-230): approved.** Both planted faults (generic
+  struct and where-clause enum) fail the tier check; bounds on stable or std
+  types give no violation.
+
+---
+
 ## Reflection
 
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Enumerate, at design, every place the renderer collects type
+   references, and require the tier check to read each. The spec listed the
+   type forms to render but not the item positions that name types, so the
+   build covered signatures and fields and missed a type's own generics.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Yes, recorded as a new lesson `a-guard-reads-every-position-it-renders`
+   (N=1) in `guidance/signals.yaml`. No template or DEC change.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. The rest of STAGE-021 is unchanged: CI per §11, README /
+   USAGE / examples, the 24 h fuzz gate. The generator has no `trait` or
+   `union` branch; adding either fails loudly ("item kind ... is not
+   handled", `scripts/api-snapshot.sh:645`), so whoever adds one writes its
+   tier check then.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -391,4 +439,8 @@ passes and every mutation fails.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — Before: nothing recorded which public items were promised, and an
+   accidental API change could ship unnoticed. After: 1,481 public items are
+   listed with their tier in `api/exif-core.txt`, and CI fails on any change
+   that does not update it, or on a stable signature naming an unstable type
+   (10 of 10 planted changes caught).
