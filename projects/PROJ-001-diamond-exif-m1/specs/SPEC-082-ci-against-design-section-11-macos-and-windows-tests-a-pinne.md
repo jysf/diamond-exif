@@ -79,10 +79,20 @@ cost:
       duration_minutes: 55
       recorded_at: 2026-12-25
       notes: "From the final task-notification usage: 265594 subagent tokens, 3275307 ms (54.6 min, rounded up to 55)."
+    - cycle: verify
+      handoff: HANDOFF-232
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 152682
+      estimated_usd: null
+      duration_minutes: 7
+      recorded_at: 2026-12-25
+      notes: "From the final task-notification usage: 152682 subagent tokens, 394041 ms (6.6 min, rounded up to 7)."
   totals:
-    tokens_total: 265594
+    tokens_total: 418276
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-082: CI against design §11: macOS and Windows tests, a pinned stable, a -sys check and an example smoke
