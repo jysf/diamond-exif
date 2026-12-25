@@ -1,6 +1,6 @@
 # diamond-exif
 
-Panic-free, pure-Rust, zero-copy EXIF/XMP/IPTC/ICC metadata reader, writer and stripper for server-side workloads (Axum, Actix, Cloudflare Workers), verified differentially against ExifTool.
+Panic-free, pure-Rust, zero-copy EXIF/XMP/IPTC/ICC metadata reader, writer and stripper for server-side workloads (Axum, Actix, Cloudflare Workers; only an Axum example is provided, see below), verified differentially against ExifTool.
 
 | Piece | Status | License |
 |---|---|---|
@@ -22,10 +22,43 @@ What works today:
   - **WebP:** the library walks a WebP RIFF stream chunk by chunk (`exif_core::webp`, tolerant: the declared RIFF size never limits the walk, and size, pad-byte and `VP8X` flag disagreements are issues, not failures), and `exif_core::webp::read` locates its metadata (`EXIF` handed to the TIFF engine, `XMP ` and `ICCP` located, animation frames passed over). `exif-audit` audits WebP the same way (every `EXIF` block inventoried, `XMP ` and `ICCP` located; a file with more `EXIF` blocks than the library keeps is never reported clean: a WebP whose only GPS is in the 17th block reads `issues`, which exits 0 without `--strict`, because the 17th block is not listed and ExifTool prints a GPS the audit cannot; run with `--strict` where that matters) and reports WebP as **strippable**, as for a PNG; the audit also locates the RIFF chunks ExifTool decodes that the library does not read (see below), as carrier and opaque-chunk regions. GIF, BigTIFF, empty and unknown files stay `unsupported`; a HEIC is audited and read-only (next bullet).
   - **HEIC:** an ISOBMFF walker, read-only (`exif_core::heic`, DEC-025): the boxes, `ftyp` and the item tables of every `meta`, tolerant, with extents checked and nothing read from item data; `exif_core::heic::metadata::read` then reads what the walk located (SPEC-061, DEC-026): each `Exif` item's TIFF data goes to the tolerant TIFF engine, each `application/rdf+xml` item (XMP) and each `prof` or `rICC` `colr` property (ICC) is located and never decoded, and an item whose extents are not end to end (a split item) is reported by `read` and joined into your own buffer by `read_with(data, &mut scratch)`, the way ExifTool reads it (the buffer never holds more than the input's length). Metadata outside the items (SPEC-067): an XMP packet (a top-level XMP `uuid`, `XMP_` in a `udta`, a `trak`'s SphericalVideoXML `uuid`) and a plain TIFF (Canon's `CMT1`, `RMKN`, `SIGM`) are located beside the items in file order, as is the JUMBF of a top-level C2PA `uuid` box with the purpose `manifest` (SPEC-069, DEC-026 amendment of 2026-12-18; the audit names it `c2pa` or `jumbf` as for the other containers, and a C2PA `uuid` ExifTool does not read is not located; a top-level one is not counted either, and whether a nested one is counted is decided by SPEC-067's outside walk, unchanged), and every other metadata-bearing box under `moov`, `meco` and `moof` (a `traf` is entered inside a `moof`; a `©` atom outside a `udta` is counted; and an `ilst` in the HEIC's own `meta`), and each child of a `udta` at the top level of the file that ExifTool prints (any type but a `uuid`, and not an empty one; none is entered, decoded or located: SPEC-070, DEC-026 amendment of 2026-12-19), is counted as present but unread by `HeicMetadata::unread_boxes()`, with one `UnreadMetadataBox` issue each; no QuickTime atom is decoded. `exif-audit` audits a HEIC (SPEC-063, DEC-020 amendment of 2026-12-17) and reports it as **not strippable** (`strip` refuses it, naming the container): every Exif block, in an item or in a box outside the items, is inventoried with its findings; an Exif item split over several extents is joined to be read and its tags are listed **without values**; XMP and ICC are located; and each box the library counts but does not decode (QuickTime location, make, dates, `meta`, `uuid`, ...) is a `carrier` finding under the category of its box type (`©xyz`, `@xyz` and `loci` are `gps`, `©mak` and `manu` `camera_model`, a dated `mvhd` a `timestamps`, `meta`, `ilst`, `keys` and any other type `other_segment`). A HEIC with an unread item (the 17th Exif item), an unread box or a walk that stopped at a cap is never clean: it reads `unreadable` and the run is incomplete (exit 3), because ExifTool prints GPS from some of those (a `keys` or `ilst` location, Canon `CMT2` and `CMT4`) that the audit does not name.
   - **Known limits:** compressed and raw-profile PNG metadata is located but not read, and WebP XMP and ICC are located, never decoded (WebP `EXIF` is decoded by the TIFF engine, as above).
-- **Verification:** thirteen fuzz targets (`tiff_ifd`, `jpeg_segments`, `audit`, `audit_render`, `cli_args`, `rewrite_jpeg`, `rewrite_tiff`, `rewrite_png`, `rewrite_webp`, `exif_block`, `png_chunks`, `webp_riff`, `heic_boxes`) and an ExifTool oracle for reads, inventory and strip output (live and replayed), shown able to fail by mutated-copy red-proofs. Inventory parity against ExifTool covers 183 distinct JPEG and TIFF inputs and 364 distinct PNG and WebP inputs (Exif entries as a multiset of group and tag id, XMP and ICC as presence, PNG text and time tags as a count, every difference pinned with a measured cause); PNG, WebP and HEIC are also checked for category presence (a GPS, XMP or ICC finding exactly when ExifTool prints the matching tag, except the recorded differences; for a HEIC, only the pinned shapes where ExifTool reads more and the audit is not clean) and for the tag name ExifTool gives each PNG text keyword. The PNG and WebP strips are shown against ExifTool's own writer (write parity, I3, DEC-023) by committed records of ExifTool's reading of every output (replayed, and reproduced live), a two-way category judge, a differential against `exiftool -all=` and `-gps:all=` with every difference pinned, a completeness sweep of the chunk types ExifTool decodes, and writer mutants that the writer's own self-check cannot catch. Residuals, stated: C2PA (`caBX` or `C2PA`) contents are kept except under `Everything`; an XMP packet with GPS prints `Composite:GPS*` under `Gps`, `GpsAndDevice` and `AllPii`, which ExifTool's own `-gps:all=` also leaves; and carriers and every WebP `LIST` are removed under every preset.
+- **Verification:** thirteen fuzz targets (`tiff_ifd`, `jpeg_segments`, `audit`, `audit_render`, `cli_args`, `rewrite_jpeg`, `rewrite_tiff`, `rewrite_png`, `rewrite_webp`, `exif_block`, `png_chunks`, `webp_riff`, `heic_boxes`), and an ExifTool oracle for reads, inventory and strip output, shown able to fail by mutated-copy red proofs. What it compares, with which tests and what it does not cover are in [Parity with ExifTool](#parity-with-exiftool).
 - **CLI:** `exif-audit`, a read-only privacy scan with exit codes a CI job can act on (below).
 
 See `CLAUDE.md` and `AGENTS.md`. First decision: DEC-001 (tolerant-walk policy).
+
+## Parity with ExifTool
+
+**The claim.** On the committed fixtures and fuzz seeds, the library's reads, its tag inventory, its category findings and its strip output are compared with what ExifTool 13.55 prints (the version CI installs; the committed records were taken with it). Reads and the tag inventory are compared for JPEG, TIFF, PNG and WebP, and reads also for HEIC; audit category presence for PNG, WebP and HEIC (for TIFF, the audit's tag names; for JPEG, its `c2pa` naming); strip output for JPEG, TIFF and DNG, PNG and WebP. The table names the test for each. Where the two differ, the difference is pinned in a table with a measured cause, and the test fails if a pin goes stale or a new difference appears. ExifTool is run as a separate process and is never linked.
+
+**The evidence.** Every row is a test file you can run. The counts are the ones the tests assert.
+
+| What is checked | Test file | Run it |
+|---|---|---|
+| Exif reads, field by field, for TIFF (hand-built fixtures and the `tiff_ifd` seeds) | `tests/metadata_oracle.rs` | `cargo test --test metadata_oracle` |
+| Exif reads for JPEG (hand-built fixtures and the `jpeg_segments` seeds) | `tests/jpeg_oracle.rs` | `cargo test --test jpeg_oracle` |
+| Exif reads for PNG and WebP (the 20 Exif selectors; the hand-built fixtures also XMP and ICC presence) | `tests/png_oracle.rs`, `tests/webp_oracle.rs` | `cargo test --test png_oracle --test webp_oracle` |
+| Reads for HEIC: Exif, XMP and ICC items, the split-item join, and the boxes counted but not decoded | `tests/heic_oracle.rs`, `tests/heic_items_oracle.rs`, `tests/heic_udta_oracle.rs` | `cargo test --test heic_oracle --test heic_items_oracle --test heic_udta_oracle` |
+| Inventory parity: Exif entries as a multiset of group and tag id and located regions as a set of kinds, over 204 distinct JPEG and TIFF inputs (289 inputs in five corpora) and 377 distinct PNG and WebP inputs (638 inputs) | `tests/inventory_oracle.rs` | `cargo test --test inventory_oracle` |
+| The DEC-008 tag names against the names ExifTool gives the same ids | `tests/audit_oracle.rs` | `cargo test --test audit_oracle` |
+| Audit category presence for PNG and WebP: a GPS, XMP or ICC finding exactly when ExifTool prints the matching tag, except the recorded differences | `tests/audit_png_webp_oracle.rs` | `cargo test --test audit_png_webp_oracle` |
+| Audit category presence for HEIC: the same, and where ExifTool reads more the audit is never clean | `tests/audit_heic_oracle.rs` | `cargo test --test audit_heic_oracle` |
+| The audit names a JUMBF box `c2pa` exactly when it is a C2PA manifest store (55 fixtures) | `tests/c2pa_oracle.rs` | `cargo test --test c2pa_oracle` |
+| A hostile file with overlapping SubIFDs, where ExifTool keeps 10 directories and the library bounds the entries it keeps | `tests/budget_oracle.rs` | `cargo test --test budget_oracle` |
+| JPEG strip output: ExifTool's reading of the output, per fixture and policy | `tests/strip_oracle.rs` | `cargo test --test strip_oracle` |
+| TIFF and DNG strip output, the same | `tests/strip_tiff_oracle.rs` | `cargo test --test strip_tiff_oracle` |
+| What each preset does to an ICC profile and an IPTC block in JPEG, TIFF, PNG and WebP | `tests/passthrough_oracle.rs` | `cargo test --test passthrough_oracle` |
+| PNG and WebP strip against ExifTool's own writer (write parity): the 174 oracle fixtures, by category both ways, and a differential against `exiftool -all=` and `-gps:all=` with every difference pinned | `tests/strip_png_webp_oracle.rs` | `cargo test --test strip_png_webp_oracle` |
+| PNG and WebP strip outputs re-read by ExifTool live (it must print no tag the preset removes) | `tests/strip_png_live.rs`, `tests/strip_webp_live.rs` | `cargo test --test strip_png_live --test strip_webp_live` |
+| Completeness sweeps (live only): every PNG chunk type, PNG text keyword and WebP chunk code in ExifTool's own tag list is checked against the strip's tables, and a code ExifTool decodes that the tables do not know turns the test red | `tests/strip_png_sweep_live.rs`, `tests/strip_webp_sweep_live.rs` | `cargo test --test strip_png_sweep_live --test strip_webp_sweep_live` |
+| The relocatable Exif block: ExifTool's reading of a placed block (recorded and replayed, then live), and the same under each strip preset | `tests/exif_block_oracle.rs`, `tests/exif_block_live.rs`, `tests/exif_block_policy_live.rs` | `cargo test --test exif_block_oracle --test exif_block_live --test exif_block_policy_live` |
+| Completeness sweeps (live only) of the Exif block's omission table and its byte-order table against ExifTool's tag list: red when a new ExifTool relocates a tag the block keeps, or reads one more tag by its own format | `tests/exif_block_sweep_live.rs`, `tests/exif_block_order_sweep_live.rs` | `cargo test --test exif_block_sweep_live --test exif_block_order_sweep_live` |
+| Mutated-copy red proofs: a fault put into a copy of the library turns the comparison red, naming the selector | `tests/mutation_oracle.rs`, `tests/png_mutation_oracle.rs`, `tests/webp_mutation_oracle.rs`, `tests/heic_mutation_oracle.rs` | `just mutation-oracle` |
+| The real-world file shapes found on camera and phone files, rebuilt synthetically, are read as intended | `tests/real_shapes.rs` | `cargo test --test real_shapes` |
+
+**How the oracle is kept honest.** The ExifTool answers the tests compare with are committed records, replayed with no ExifTool installed, and `just oracle-record` re-records them (CI checks that a re-record changes nothing). The live tests run the installed ExifTool; without it they print `SKIP`, and `DIAMOND_EXIF_REQUIRE_ORACLE=1` (set in the Linux and macOS test jobs) turns a skip into a failure. Each comparator is shown red on a mutated copy of its input or of the library, after a control that passes. An empty ExifTool answer counts as "removed" only after a check that ExifTool read the file (`tests/support/read_check.rs`).
+
+**Limits.** The corpus is synthetic: fixtures built by the tests, fuzz seeds, and a few HEIC files that macOS `sips` wrote from a generated image. No file from a camera is committed, so nothing here claims parity on real-camera files. The strip is also not claimed to leave nothing behind: C2PA contents (`caBX`, `C2PA`) are kept except under `Everything`; an XMP packet with GPS prints `Composite:GPS*` under `Gps`, `GpsAndDevice` and `AllPii`, which ExifTool's own `-gps:all=` also leaves; and carriers and every WebP `LIST` are removed under every preset. The PNG sweep cannot find a chunk type that ExifTool decodes only through a subdirectory and that is in neither `-listx` nor its pinned list.
 
 ## Install
 
@@ -133,6 +166,53 @@ exif-audit --csv --inventory --policy all-pii photos/ > exif-inventory.csv
 ```
 
 **Privacy default.** The report does not repeat the data it was run to find: `--values` is off by default, and when you turn it on each value excerpt is cut at 64 bytes. File names in the report are escaped, so a hostile name cannot break the JSON or CSV or smuggle control characters into a terminal. A symlink found inside a directory is reported and not followed; a FIFO or device is reported and never opened; hidden files are scanned. The walk works inside each directory it lists and checks that it is still the directory it found, so a symlink swapped in for a directory, or for a file, while a scan runs is either reported `failed` (with `changed during the scan` or `symlink not followed`) or has no effect, because the walk keeps reading the directory it checked. Either way no file outside the tree is read. A path you name on the command line is followed, as always.
+
+## Server example
+
+`examples/axum_upload.rs` is a server with one route, `POST /strip`: the body is the image and the answer is the same image with its personal metadata removed (`StripPolicy::AllPii`). CI runs it, uploads a committed JPEG with `curl`, compares the answer byte for byte with the library's output, and has ExifTool read it. axum and tokio are dev-dependencies of this crate only; `exif-core` has no dependencies.
+
+```rust
+use axum::body::Bytes;
+use axum::extract::DefaultBodyLimit;
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::Router;
+use exif_core::{sanitize, StripPolicy};
+
+/// The largest upload accepted, in bytes. Over it the answer is `413`.
+const MAX_BODY: usize = 32 * 1024 * 1024;
+
+async fn strip(body: Bytes) -> Response {
+    match sanitize(&body, StripPolicy::AllPii) {
+        Ok(clean) => ([(header::CONTENT_TYPE, "application/octet-stream")], clean).into_response(),
+        Err(refusal) => (StatusCode::UNPROCESSABLE_ENTITY, refusal.to_string()).into_response(),
+    }
+}
+
+fn app() -> Router {
+    Router::new()
+        .route("/strip", post(strip))
+        .layer(DefaultBodyLimit::max(MAX_BODY))
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> std::io::Result<()> {
+    let addr = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "127.0.0.1:3000".into());
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    println!("listening on http://{}", listener.local_addr()?);
+    axum::serve(listener, app()).await
+}
+```
+
+```bash
+cargo run --release --example axum_upload -- 127.0.0.1:3000
+curl --data-binary @photo.jpg http://127.0.0.1:3000/strip -o stripped.jpg
+```
+
+A file the library refuses (not a JPEG, TIFF, PNG or WebP, or one it cannot cut safely) gets `422` and the reason as text; a body over 32 MiB gets `413`. There is no authentication, rate limit or timeout: it is a starting point. An Actix or a Cloudflare Workers example is not provided.
 
 ## Exif block for another TIFF writer
 

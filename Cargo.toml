@@ -33,6 +33,13 @@ path = "src/lib.rs"
 # guidance/constraints.yaml `no-new-top-level-deps-without-decision`.
 [dependencies]
 
+# Examples and tests only (SPEC-083): `examples/axum_upload.rs`. Nothing here is
+# built into the library or the CLI; `cargo tree -e normal,build -p exif-core`
+# stays one package.
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "macros"] }
+
 # The privacy-scan CLI (SPEC-016, DEC-011): all `std::fs` and stdout code lives
 # here; the library stays I/O-free. No dependencies.
 [[bin]]

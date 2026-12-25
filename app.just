@@ -205,9 +205,17 @@ sys-check-red-proof:
 
 # Build every example, then run `strip_corpus` over a committed seed and have
 # ExifTool read its output: the control shows the values, the policy removes them.
-# Needs exiftool on PATH.
+# Then start `axum_upload`, upload the seed with curl, and compare the response
+# with the library's output (cmp) and ExifTool's reading of it. Needs exiftool
+# and curl on PATH.
 example-smoke:
     ./scripts/example-smoke.sh
+
+# The smoke's checks shown red on canned broken inputs (a truncated output, the
+# wrong output, a shorter and an altered response, a refusal of 200); the control
+# passes. Starts no server.
+example-smoke-red-proof:
+    ./scripts/example-smoke.sh --red-proof
 
 # The static checks on ci.yml and .gitattributes, each shown red by a mutated copy
 # (the pinned stable, the three test platforms, the -sys and smoke jobs).
