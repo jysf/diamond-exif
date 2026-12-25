@@ -1,5 +1,9 @@
 //! A panic-free, zero-copy JPEG segment walker (SPEC-009, DEC-006).
 //!
+//! **Unstable until M2 (DEC-027).** This module is public, but its items carry no
+//! stability promise: they may change in any 0.x release. `api/exif-core.txt` lists
+//! every one, and CI fails on a change that does not update that file.
+//!
 //! A JPEG is a marker stream: `SOI`, then segments (a `0xFF` byte, a marker
 //! code and a 16-bit big-endian length that includes its own two bytes), the
 //! metadata APPn segments before `SOS`, then entropy-coded scan data up to

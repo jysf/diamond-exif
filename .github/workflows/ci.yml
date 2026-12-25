@@ -295,6 +295,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo rustc --lib -- -F unsafe_code
 
+  # SPEC-081, DEC-027: every public item of exif-core, with its stability tier, is
+  # listed in api/exif-core.txt, and this job fails on any change to the code that
+  # does not update the file. The nightly is PINNED because rustdoc JSON's
+  # format_version changes between nightlies; bumping the pin means re-measuring
+  # the version in scripts/api-snapshot.sh. Mirrors `just api-check` and
+  # `just api-check-red-proof`.
+  api:
+    name: rust / public API snapshot (nightly-2026-07-11)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-11
+      - run: ./scripts/api-snapshot.sh --check
+      - run: ./scripts/api-check-red-proof.sh
+
   # SPEC-042, DEC-024 item 5: the crate is published to crates.io and gets a
   # docs.rs page, so a broken intra-doc link is a defect. Mirrors `just doc`.
   doc:

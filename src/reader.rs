@@ -1,5 +1,10 @@
 //! Byte order and bounds-checked fixed-width reads over `&[u8]`.
 //!
+//! **Unstable until M2 (DEC-027).** This module is public, but its items carry no
+//! stability promise: they may change in any 0.x release. `api/exif-core.txt` lists
+//! every one, and CI fails on a change that does not update that file.
+//! The exception is [`ByteOrder`], which is stable because stable signatures name it.
+//!
 //! Provenance: copied from irradiance `src/ifd.rs:262-322` (DEC-003). Only the
 //! reads with a consumer are here; the signed and float reads arrived with
 //! their decoders (SPEC-007).
@@ -7,6 +12,9 @@
 use crate::error::Error;
 
 /// TIFF 6.0 §2: the container's byte order, from the `II`/`MM` header mark.
+///
+/// **Stable** (DEC-027), though the rest of [`reader`](self) is not: stable
+/// signatures in [`write`](mod@crate::write) take and return it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ByteOrder {
     /// `II`: little-endian (Intel).

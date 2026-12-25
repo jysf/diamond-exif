@@ -2323,146 +2323,6 @@ pub fn compare_heic(
     cmp
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ALL: &[(Norm, &str)] = &[
-        (Norm::Ascii, "DiamondCam"),
-        (Norm::Uint, "6"),
-        (Norm::Sint, "-3"),
-        (Norm::Rational, "2.8"),
-        (Norm::SRational, "-0.333333333333333"),
-        (Norm::Float, "0.5"),
-        (Norm::GpsCoord { ref_tag: 1 }, "-37.4175"),
-    ];
-
-    fn synthetic(norm: Norm) -> Selector {
-        sel("Synthetic:Field", IfdKind::Ifd0, 1, norm)
-    }
-
-    #[test]
-    fn diff_is_clean_for_equal_readings() {
-        for (norm, v) in ALL {
-            let s = [synthetic(*norm)];
-            let r = [Some((*v).to_string())];
-            assert!(diff(&r, &r, &s).is_empty(), "{norm:?}");
-        }
-    }
-
-    #[test]
-    fn diff_applies_the_float_tolerance() {
-        let s = [synthetic(Norm::Float)];
-        let ours = [Some("1.0".to_string())];
-        // 1e-10 relative passes.
-        let close = [Some("1.0000000001".to_string())];
-        assert!(diff(&ours, &close, &s).is_empty());
-        // 1e-8 relative fails: pins the tolerance within ~10x of 1e-9, so
-        // widening it by orders of magnitude turns this red.
-        let near = [Some("1.00000001".to_string())];
-        assert_eq!(diff(&ours, &near, &s).len(), 1);
-        // 1e-6 relative fails.
-        let far = [Some("1.000001".to_string())];
-        assert_eq!(diff(&ours, &far, &s).len(), 1);
-        // Near zero the absolute tolerance applies.
-        let tiny_a = [Some("0".to_string())];
-        let tiny_b = [Some("1e-13".to_string())];
-        assert!(diff(&tiny_a, &tiny_b, &s).is_empty());
-    }
-
-    #[test]
-    fn diff_reports_a_missing_field() {
-        for (norm, v) in ALL {
-            let s = [synthetic(*norm)];
-            let got = diff(&[None], &[Some((*v).to_string())], &s);
-            assert_eq!(got.len(), 1, "{norm:?}");
-            assert_eq!(got[0].selector, "Synthetic:Field");
-            assert_eq!(got[0].ours, None);
-        }
-    }
-
-    #[test]
-    fn diff_reports_an_extra_field() {
-        for (norm, v) in ALL {
-            let s = [synthetic(*norm)];
-            let got = diff(&[Some((*v).to_string())], &[None], &s);
-            assert_eq!(got.len(), 1, "{norm:?}");
-            assert_eq!(got[0].theirs, None);
-        }
-    }
-
-    #[test]
-    fn diff_skips_a_zero_denominator_reading() {
-        let s = [synthetic(Norm::Rational)];
-        let got = diff(&[Some(SKIPPED.to_string())], &[Some("inf".to_string())], &s);
-        assert!(got.is_empty());
-    }
-
-    #[test]
-    fn perturbing_one_value_yields_exactly_one_mismatch_per_norm() {
-        // One field per Norm variant, all in one comparison: perturb each in
-        // turn and require that exactly that selector is named.
-        let sels: Vec<Selector> = ALL
-            .iter()
-            .enumerate()
-            .map(|(i, (n, _))| {
-                let names = [
-                    "S:Ascii",
-                    "S:Uint",
-                    "S:Sint",
-                    "S:Rational",
-                    "S:SRational",
-                    "S:Float",
-                    "S:GpsCoord",
-                ];
-                sel(names[i], IfdKind::Ifd0, 1, *n)
-            })
-            .collect();
-        let theirs: Vec<Option<String>> = ALL.iter().map(|(_, v)| Some((*v).to_string())).collect();
-        for i in 0..sels.len() {
-            let mut ours = theirs.clone();
-            ours[i] = ours[i].as_deref().map(|v| perturb(sels[i].norm, v));
-            let got = diff(&ours, &theirs, &sels);
-            assert_eq!(got.len(), 1, "{:?}: {got:?}", sels[i].norm);
-            assert_eq!(got[0].selector, sels[i].exiftool);
-        }
-    }
-
-    // ── GPS sign follows the ref tag ────────────────────────────────────────
-
-    fn gps_container(lat_ref: u8, lon_ref: u8) -> Vec<u8> {
-        // Local copy of the layout via the fixture builder.
-        use crate::oracle_tiff as t;
-        let ifd0 = t::ifd(vec![t::ptr(t::T_GPS_IFD, 1)]);
-        let gps = t::ifd(vec![
-            t::ascii(t::T_GPS_LAT_REF, &[lat_ref, 0]),
-            t::rational(false, t::T_GPS_LAT, &[(10, 1), (30, 1), (0, 1)]),
-            t::ascii(t::T_GPS_LON_REF, &[lon_ref, 0]),
-            t::rational(false, t::T_GPS_LON, &[(20, 1), (15, 1), (36, 1)]),
-        ]);
-        t::assemble(false, &[ifd0, gps])
-    }
-
-    #[test]
-    fn gps_coordinate_sign_follows_the_ref_tag() {
-        let cases = [
-            (b'N', b'E', 1.0, 1.0),
-            (b'N', b'W', 1.0, -1.0),
-            (b'S', b'E', -1.0, 1.0),
-            (b'S', b'W', -1.0, -1.0),
-        ];
-        for (la, lo, lat_sign, lon_sign) in cases {
-            let bytes = gps_container(la, lo);
-            let c = Container::parse(&bytes).expect("parses");
-            let got = read_ours(&c, &SELECTORS[SELECTORS.len() - 2..]);
-            let lat: f64 = got[0].as_deref().expect("lat").parse().expect("num");
-            let lon: f64 = got[1].as_deref().expect("lon").parse().expect("num");
-            assert!(floats_agree(lat, lat_sign * 10.5), "{la} {lat}");
-            assert!(floats_agree(lon, lon_sign * 20.26), "{lo} {lon}");
-        }
-    }
-}
-
 // ── SPEC-071: the read-succeeded check for the `-T` parity family ───────────
 //
 // `diff` above counts `(None, None)` as agreement, which is only sound if
@@ -2656,5 +2516,145 @@ pub fn check_evidence(
              error {error:?}, and the record is not in READ_FAILS",
             family.ext()
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: &[(Norm, &str)] = &[
+        (Norm::Ascii, "DiamondCam"),
+        (Norm::Uint, "6"),
+        (Norm::Sint, "-3"),
+        (Norm::Rational, "2.8"),
+        (Norm::SRational, "-0.333333333333333"),
+        (Norm::Float, "0.5"),
+        (Norm::GpsCoord { ref_tag: 1 }, "-37.4175"),
+    ];
+
+    fn synthetic(norm: Norm) -> Selector {
+        sel("Synthetic:Field", IfdKind::Ifd0, 1, norm)
+    }
+
+    #[test]
+    fn diff_is_clean_for_equal_readings() {
+        for (norm, v) in ALL {
+            let s = [synthetic(*norm)];
+            let r = [Some((*v).to_string())];
+            assert!(diff(&r, &r, &s).is_empty(), "{norm:?}");
+        }
+    }
+
+    #[test]
+    fn diff_applies_the_float_tolerance() {
+        let s = [synthetic(Norm::Float)];
+        let ours = [Some("1.0".to_string())];
+        // 1e-10 relative passes.
+        let close = [Some("1.0000000001".to_string())];
+        assert!(diff(&ours, &close, &s).is_empty());
+        // 1e-8 relative fails: pins the tolerance within ~10x of 1e-9, so
+        // widening it by orders of magnitude turns this red.
+        let near = [Some("1.00000001".to_string())];
+        assert_eq!(diff(&ours, &near, &s).len(), 1);
+        // 1e-6 relative fails.
+        let far = [Some("1.000001".to_string())];
+        assert_eq!(diff(&ours, &far, &s).len(), 1);
+        // Near zero the absolute tolerance applies.
+        let tiny_a = [Some("0".to_string())];
+        let tiny_b = [Some("1e-13".to_string())];
+        assert!(diff(&tiny_a, &tiny_b, &s).is_empty());
+    }
+
+    #[test]
+    fn diff_reports_a_missing_field() {
+        for (norm, v) in ALL {
+            let s = [synthetic(*norm)];
+            let got = diff(&[None], &[Some((*v).to_string())], &s);
+            assert_eq!(got.len(), 1, "{norm:?}");
+            assert_eq!(got[0].selector, "Synthetic:Field");
+            assert_eq!(got[0].ours, None);
+        }
+    }
+
+    #[test]
+    fn diff_reports_an_extra_field() {
+        for (norm, v) in ALL {
+            let s = [synthetic(*norm)];
+            let got = diff(&[Some((*v).to_string())], &[None], &s);
+            assert_eq!(got.len(), 1, "{norm:?}");
+            assert_eq!(got[0].theirs, None);
+        }
+    }
+
+    #[test]
+    fn diff_skips_a_zero_denominator_reading() {
+        let s = [synthetic(Norm::Rational)];
+        let got = diff(&[Some(SKIPPED.to_string())], &[Some("inf".to_string())], &s);
+        assert!(got.is_empty());
+    }
+
+    #[test]
+    fn perturbing_one_value_yields_exactly_one_mismatch_per_norm() {
+        // One field per Norm variant, all in one comparison: perturb each in
+        // turn and require that exactly that selector is named.
+        let sels: Vec<Selector> = ALL
+            .iter()
+            .enumerate()
+            .map(|(i, (n, _))| {
+                let names = [
+                    "S:Ascii",
+                    "S:Uint",
+                    "S:Sint",
+                    "S:Rational",
+                    "S:SRational",
+                    "S:Float",
+                    "S:GpsCoord",
+                ];
+                sel(names[i], IfdKind::Ifd0, 1, *n)
+            })
+            .collect();
+        let theirs: Vec<Option<String>> = ALL.iter().map(|(_, v)| Some((*v).to_string())).collect();
+        for i in 0..sels.len() {
+            let mut ours = theirs.clone();
+            ours[i] = ours[i].as_deref().map(|v| perturb(sels[i].norm, v));
+            let got = diff(&ours, &theirs, &sels);
+            assert_eq!(got.len(), 1, "{:?}: {got:?}", sels[i].norm);
+            assert_eq!(got[0].selector, sels[i].exiftool);
+        }
+    }
+
+    // ── GPS sign follows the ref tag ────────────────────────────────────────
+
+    fn gps_container(lat_ref: u8, lon_ref: u8) -> Vec<u8> {
+        // Local copy of the layout via the fixture builder.
+        use crate::oracle_tiff as t;
+        let ifd0 = t::ifd(vec![t::ptr(t::T_GPS_IFD, 1)]);
+        let gps = t::ifd(vec![
+            t::ascii(t::T_GPS_LAT_REF, &[lat_ref, 0]),
+            t::rational(false, t::T_GPS_LAT, &[(10, 1), (30, 1), (0, 1)]),
+            t::ascii(t::T_GPS_LON_REF, &[lon_ref, 0]),
+            t::rational(false, t::T_GPS_LON, &[(20, 1), (15, 1), (36, 1)]),
+        ]);
+        t::assemble(false, &[ifd0, gps])
+    }
+
+    #[test]
+    fn gps_coordinate_sign_follows_the_ref_tag() {
+        let cases = [
+            (b'N', b'E', 1.0, 1.0),
+            (b'N', b'W', 1.0, -1.0),
+            (b'S', b'E', -1.0, 1.0),
+            (b'S', b'W', -1.0, -1.0),
+        ];
+        for (la, lo, lat_sign, lon_sign) in cases {
+            let bytes = gps_container(la, lo);
+            let c = Container::parse(&bytes).expect("parses");
+            let got = read_ours(&c, &SELECTORS[SELECTORS.len() - 2..]);
+            let lat: f64 = got[0].as_deref().expect("lat").parse().expect("num");
+            let lon: f64 = got[1].as_deref().expect("lon").parse().expect("num");
+            assert!(floats_agree(lat, lat_sign * 10.5), "{la} {lat}");
+            assert!(floats_agree(lon, lon_sign * 20.26), "{lo} {lon}");
+        }
     }
 }
