@@ -134,7 +134,8 @@ Order: the two STAGE-020 gaps first, then the API (which README and examples doc
 - [x] SPEC-081 (shipped) — [M] Public API review: list the reachable public items, settle names and visibility, a stability DEC, and a guard test that fails on an accidental public-API change (std only; tooling measured at design)
 - [x] SPEC-082 (shipped) — [L] CI against design §11: `cargo test` on macOS and Windows (the walk's non-Unix path measured first), a `-sys` zero check, an example smoke; MSRV and stable as today
 - [x] SPEC-083 (shipped) — [M] README, USAGE and examples: the parity claim and its evidence (the oracle tests that back it), a server-side example (dependency choice at design), USAGE checked against the CLI
-- [ ] (not yet written) — [M] 24 h fuzz gate: a recipe, a 24 h run of all 13 targets on the stage's final code, the record; a crash becomes its own fix spec and a fresh run
+- [ ] SPEC-084 (design) — [M] 24 h fuzz gate, the workflow: GitHub Actions, five chained 17,280 s chunks per target (as lut-rs), a stats record per chunk and a summary judge, shown red; trial branches prove the wiring (jysf, 2026-12-25: GitHub, every target reruns after a library fix)
+- [ ] (not yet written) — [S] 24 h fuzz gate, the run: dispatch `fuzz-long` on `main` after SPEC-084 merges, and commit the summary to `docs/fuzzing.md`; a crash becomes its own fix spec and a fresh run of every target
 
 **Count:** 0 shipped / 0 active / 6 pending
 
