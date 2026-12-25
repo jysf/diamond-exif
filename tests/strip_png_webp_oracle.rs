@@ -668,7 +668,19 @@ fn differential(source: &dyn Fn(&Fixture) -> Record) {
     assert!(unpinned.is_empty(), "{unpinned:#?}");
     assert!(stale.is_empty(), "{stale:#?}");
 
-    // The design's counts, over the 174 oracle fixtures.
+    // The design's counts, over the 174 oracle fixtures. Counted from the two
+    // oracle lists themselves, not through `is_core`, whose prefix is derived
+    // from the constant (SPEC-083 verify: the README cites the number).
+    let listed_core = oracle_png::fixtures()
+        .into_iter()
+        .chain(oracle_webp::fixtures())
+        .filter(|(name, _)| {
+            !i3_shapes::NEXT_WORD_SHAPES
+                .iter()
+                .any(|n| name.ends_with(&format!("-{n}")))
+        })
+        .count();
+    assert_eq!(listed_core, i3_shapes::ORACLE_COUNT, "core oracle fixtures");
     let core_pairs = i3_shapes::ORACLE_COUNT * 2;
     assert_eq!(core_pairs, i3_records::DESIGN_PAIRS);
     let mut by_class: BTreeMap<&str, usize> = BTreeMap::new();

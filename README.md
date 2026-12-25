@@ -29,7 +29,7 @@ See `CLAUDE.md` and `AGENTS.md`. First decision: DEC-001 (tolerant-walk policy).
 
 ## Parity with ExifTool
 
-**The claim.** On the committed fixtures and fuzz seeds, the library's reads, its tag inventory, its category findings and its strip output are compared with what ExifTool 13.55 prints (the version CI installs; the committed records were taken with it). They are compared for JPEG, TIFF and DNG, PNG, WebP and, for reads and audit only, HEIC. Where the two differ, the difference is pinned in a table with a measured cause, and the test fails if a pin goes stale or a new difference appears. ExifTool is run as a separate process and is never linked.
+**The claim.** On the committed fixtures and fuzz seeds, the library's reads, its tag inventory, its category findings and its strip output are compared with what ExifTool 13.55 prints (the version CI installs; the committed records were taken with it). Reads and the tag inventory are compared for JPEG, TIFF, PNG and WebP, and reads also for HEIC; audit category presence for PNG, WebP and HEIC (for TIFF, the audit's tag names; for JPEG, its `c2pa` naming); strip output for JPEG, TIFF and DNG, PNG and WebP. The table names the test for each. Where the two differ, the difference is pinned in a table with a measured cause, and the test fails if a pin goes stale or a new difference appears. ExifTool is run as a separate process and is never linked.
 
 **The evidence.** Every row is a test file you can run. The counts are the ones the tests assert.
 
