@@ -6642,6 +6642,16 @@ fn rewrite_plants() -> Vec<RewritePlant> {
             guard: Guard::VerifyAllowed,
             apply: |f| f.result = Err(ErrFact::VerifyFailed("mpf-fields")),
         },
+        // SPEC-085 (HANDOFF-240): the kept-image clause applies only when the
+        // policy keeps the images. Removing them changes the images by design,
+        // which must not excuse a refused self-check.
+        RewritePlant {
+            name: "VerifyFailed mpf-fields where the policy removes the embedded images",
+            input: "mpo-late",
+            head: &[6, 0x03, 0x20], // custom: Gps | DeviceId | EmbeddedImage
+            guard: Guard::VerifyAllowed,
+            apply: |f| f.result = Err(ErrFact::VerifyFailed("mpf-fields")),
+        },
     ]
 }
 
