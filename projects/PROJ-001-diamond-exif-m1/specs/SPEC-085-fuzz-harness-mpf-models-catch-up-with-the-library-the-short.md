@@ -89,10 +89,20 @@ cost:
       duration_minutes: 11
       recorded_at: 2026-12-26
       notes: "From the final task-notification usage: 149288 subagent tokens, 609768 ms (10.2 min, rounded up to 11)."
+    - cycle: verify
+      handoff: HANDOFF-241
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 106764
+      estimated_usd: null
+      duration_minutes: 6
+      recorded_at: 2026-12-26
+      notes: "From the final task-notification usage: 106764 subagent tokens, 356579 ms (5.9 min, rounded up to 6)."
   totals:
-    tokens_total: 304732
+    tokens_total: 411496
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 # SPEC-085: Fuzz harness MPF models catch up with the library: the short next-IFD word and a scrub inside a kept image
 
