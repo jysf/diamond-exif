@@ -530,7 +530,14 @@ mod rewrite_invariants {
         let count = usize::from(u16_at(ifd)?);
         let table = ifd.checked_add(2)?;
         let end = table.checked_add(count.checked_mul(12)?)?;
-        h.get(table..end.checked_add(4)?)?;
+        // The table must be there. The next-IFD word may be whole, or the
+        // header may end 0 or 2 bytes into it; 1 or 3 bytes into it is not an
+        // index. The SPEC-066 rule, as in `jpeg_metadata_invariants.rs`.
+        let room = h.len().checked_sub(end)?;
+        if room < 4 && room % 2 == 1 {
+            return None;
+        }
+        h.get(table..end)?;
         let mut found: Option<(u16, usize, usize)> = None;
         for i in 0..count {
             let at = table + 12 * i;

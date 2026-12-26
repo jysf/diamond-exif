@@ -131,5 +131,9 @@ one.
 
 ## The run that gates M1
 
-*Filled in by SPEC-085, after the run: the run id, the commit, the dates and the summary lines
-copied from the `summary` job.*
+The first run, 51912806225 (dispatched 2026-12-26 at `351d98b7`), did not pass: `rewrite_jpeg`
+crashed in chunk 1 and `jpeg_segments` in chunk 2, both on harness models that were out of date,
+not on the library (SPEC-085). Its crash inputs are under `fuzz/regressions/`.
+
+*Filled in by the rerun after SPEC-085 merges: the run id, the commit, the dates and the summary
+lines copied from the `summary` job.*

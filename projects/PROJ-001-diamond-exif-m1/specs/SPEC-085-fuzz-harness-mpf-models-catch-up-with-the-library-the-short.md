@@ -180,6 +180,15 @@ each `rewrite_invariants` guard rejects a planted wrong answer, and
    short is still `None`, which gives `MpfMalformed`. This is the
    SPEC-066 rule, stated in the harness's own words from the bytes; it
    does not call `Container`.
+
+   **Widened at build (jysf, 2026-12-26):** the same rule in the rewrite
+   predictor's own MPF reader, `rewrite_invariants::read_mpf` (the
+   builder found its `h.get(table..end.checked_add(4)?)?` at about line
+   533). Shown red at `788046f6` by
+   `rewrite_predictor_reads_an_mpf_index_with_a_short_next_word`: on a
+   patchable index whose header ends 0 bytes into the next word, the
+   library removes a comment and patches `(22, 4)` and `(42, 4)`, while
+   the predictor read no index (`guards [Prediction, Records] failed`).
 2. **A changed kept image breaks the prediction.**
    `predicted_output_breaks` returns `true` when the policy keeps
    embedded images (`!spec.contains(Category::EmbeddedImage)`), the
@@ -222,9 +231,8 @@ still rejects the wrong answers it rejected before.
 - Changing the library (`src/`), including a typed `Overlap` for a
   scrub inside a kept image.
 - The rerun of the 24 h fuzz: the next backlog item, after merge.
-- Changing other harness models. If a search turns up another copy of
-  the "4-byte next pointer must be there" rule in `fuzz/shared/`,
-  report it in the handback and do not change it here.
+- Changing other harness models. The one other copy of the strict
+  next-word rule, in `read_mpf`, was brought in at build by jysf (rule 1).
 - Adding the inputs to `fuzz/seeds/`, or changing
   `examples/fuzz_seeds.rs`.
 
