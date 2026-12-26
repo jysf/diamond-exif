@@ -6,19 +6,19 @@
 task:
   id: SPEC-085
   type: bug                        # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 37
       recorded_at: 2026-12-26
       notes: "From the final task-notification usage: 155444 subagent tokens, 2202095 ms (36.7 min, rounded up to 37)."
+    - cycle: verify
+      handoff: HANDOFF-240
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 149288
+      estimated_usd: null
+      duration_minutes: 11
+      recorded_at: 2026-12-26
+      notes: "From the final task-notification usage: 149288 subagent tokens, 609768 ms (10.2 min, rounded up to 11)."
   totals:
-    tokens_total: 155444
+    tokens_total: 304732
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 # SPEC-085: Fuzz harness MPF models catch up with the library: the short next-IFD word and a scrub inside a kept image
 

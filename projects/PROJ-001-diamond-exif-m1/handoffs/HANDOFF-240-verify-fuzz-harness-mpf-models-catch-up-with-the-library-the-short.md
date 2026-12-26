@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 149288             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 11
   branch: spec/mpf-harness-models
   pr: "jysf/diamond-exif#133"
   completed_at: 2026-12-26         # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes are null by instruction: the orchestrator records both from the task notification."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 149288 subagent tokens, 609768 ms (10.2 min, rounded up to 11)."
+  synced_at: 2026-12-26
 ---
 
 # HANDOFF-240: Fuzz harness MPF models catch up with the library (SPEC-085) (verify)
