@@ -6759,9 +6759,25 @@ fn fuzz_regressions_replay_through_their_harness() {
 /// `present` of the 4 next-IFD bytes, and ends there. The index data (two
 /// 16-byte entries) sits before the IFD, so the header can end inside the word.
 fn mpf_with_short_next_word(big: bool, present: usize) -> Vec<u8> {
-    let u16b = |v: u16| if big { v.to_be_bytes() } else { v.to_le_bytes() };
-    let u32b = |v: u32| if big { v.to_be_bytes() } else { v.to_le_bytes() };
-    let mut h: Vec<u8> = if big { b"MM\0*".to_vec() } else { b"II*\0".to_vec() };
+    let u16b = |v: u16| {
+        if big {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        }
+    };
+    let u32b = |v: u32| {
+        if big {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        }
+    };
+    let mut h: Vec<u8> = if big {
+        b"MM\0*".to_vec()
+    } else {
+        b"II*\0".to_vec()
+    };
     h.extend_from_slice(&u32b(40)); // IFD0 after the 32 bytes of index data
     for _ in 0..2 {
         // attribute, size, offset, two dependent image numbers
@@ -6809,7 +6825,11 @@ fn mpf_model_next_word_short_by_0_2_read_1_3_malformed() {
 
 fn rewrite_crash_input() -> Vec<u8> {
     let dir = root().join("fuzz/regressions/rewrite_jpeg");
-    let f = fs::read_dir(dir).unwrap().next().expect("a crash input").unwrap();
+    let f = fs::read_dir(dir)
+        .unwrap()
+        .next()
+        .expect("a crash input")
+        .unwrap();
     fs::read(f.path()).unwrap()
 }
 
@@ -6819,12 +6839,17 @@ fn rewrite_crash_input() -> Vec<u8> {
 #[test]
 fn verify_allowed_excuses_a_scrub_inside_a_kept_image() {
     let data = rewrite_crash_input();
-    assert_eq!(data[0], 1, "the crash input's policy byte is gps_and_device");
+    assert_eq!(
+        data[0], 1,
+        "the crash input's policy byte is gps_and_device"
+    );
     rewrite_invariants::check(&data);
 
     // The same JPEG with the embedded images removed as well.
     let (policy, jpeg) = rewrite_invariants::decode(&data);
-    let spec = policy.spec().include(exif_core::audit::Category::EmbeddedImage);
+    let spec = policy
+        .spec()
+        .include(exif_core::audit::Category::EmbeddedImage);
     let mask: u16 = exif_core::audit::Category::ALL
         .iter()
         .enumerate()

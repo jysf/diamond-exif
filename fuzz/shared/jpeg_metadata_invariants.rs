@@ -386,8 +386,15 @@ mod metadata_invariants {
         let count = usize::from(u16_at(ifd)?);
         let table = ifd.checked_add(2)?;
         let end = table.checked_add(count.checked_mul(12)?)?;
-        // The table and the 4-byte next pointer must be there.
-        h.get(table..end.checked_add(4)?)?;
+        // The table must be there. The 4-byte next-IFD word may be whole, or
+        // the header may end 0 or 2 bytes into it; 1 or 3 bytes into it is
+        // malformed. This is the rule the TIFF engine reads since SPEC-066
+        // (as ExifTool 13.55), derived here from the bytes, not from the engine.
+        let room = h.len().checked_sub(end)?;
+        if room < 4 && room % 2 == 1 {
+            return None;
+        }
+        h.get(table..end)?;
         // Every entry of the table must itself be readable (a type is not
         // checked here, only at the one entry that is used).
         let mut found: Option<(u16, usize, usize)> = None;
