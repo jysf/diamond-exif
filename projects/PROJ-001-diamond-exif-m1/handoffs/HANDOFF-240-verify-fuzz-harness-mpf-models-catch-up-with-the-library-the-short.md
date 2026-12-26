@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/mpf-harness-models
+  pr: "jysf/diamond-exif#133"
+  completed_at: 2026-12-26         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are null by instruction: the orchestrator records both from the task notification."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -180,43 +180,145 @@ or ❌ REJECTED.
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
-
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/mpf-harness-models`, draft jysf/diamond-exif#133 (not marked ready, not merged)
+- **Completed at:** 2026-12-26
+- **All acceptance criteria met?** no. AC3's "a scrub inside a kept image under a policy that removes `EmbeddedImage` does not trigger it" has no test that fails when it is broken (punch item 1). Every other check passes.
+- **For `verify`:** ⚠ PUNCH LIST (one item), at code commit `082e400c` (branch tip `15ed2f30`)
+
+**Punch item 1.** `tests/fuzz_layout.rs`, `rewrite_plants()`, after the plant
+"VerifyFailed mpf-fields where no kept image changes" (line 6644). Nothing
+pins the `!spec.contains(Category::EmbeddedImage)` condition of the new clause
+(`fuzz/shared/rewrite_invariants.rs` line 2066). I changed it to `if true {` and
+all 121 `fuzz_layout` tests still pass. With that change, any `VerifyFailed`, of
+any check, is excused on every MPF input under a policy that removes the
+embedded images, because their removal makes `images(input) != images(out)`.
+The second half of `verify_allowed_excuses_a_scrub_inside_a_kept_image` only
+checks that the library does not return `mpf-fields` there. It never asks
+`predicted_output_breaks`. **Fix:** add this plant:
+
+```rust
+RewritePlant {
+    name: "VerifyFailed mpf-fields where the policy removes the embedded images",
+    input: "mpo-late",
+    head: &[6, 0x03, 0x20], // Gps | DeviceId | EmbeddedImage (bit 13)
+    guard: Guard::VerifyAllowed,
+    apply: |f| f.result = Err(ErrFact::VerifyFailed("mpf-fields")),
+},
+```
+
+I tried it on a scratch copy. It passes on `082e400c`. With the `if true {`
+mutation it fails: `each_rewrite_guard_goes_red_alone_when_planted` panics at
+`tests/fuzz_layout.rs:6673`, "guard VerifyAllowed did not reject the planted bug".
+
+### Evidence, check by check
+
+1. **The library did not change.** `git diff 351d98b7..082e400c -- src/` is 0 lines.
+2. **Next-word models.**
+   - The library (`src/tiff/mod.rs` 889–897) works out `left = len - entries_end`.
+     If `left` is 0 or 2, the word is `Missing`. Otherwise it calls
+     `read_u32(entries_end)`, which fails when `left` is 1 or 3 and reads the
+     word when `left` is 4 or more.
+   - Both models (`jpeg_metadata_invariants.rs` 393–397, `rewrite_invariants.rs`
+     536–540) work out `room = h.len().checked_sub(end)?` and reject
+     `room < 4 && room % 2 == 1`. That accepts 0, 2 and every value of 4 or
+     more, and rejects 1 and 3. This is exactly the library's rule for every
+     `room`.
+   - When the table runs past the end, `checked_sub` gives `None`. That matches
+     the library's `Truncated` on the table.
+   - Other copies of the strict form in `fuzz/shared/`: `TWalk::read_ifd` in
+     `rewrite_invariants.rs` (`nu32(self.blob, end, ..)?`, about line 835),
+     which reads Exif blobs. It agrees with the library. A missing word makes
+     the library's walk record `NextIfdPointerMissing`, so the container is not
+     clean. The JPEG Exif writer then refuses with `BlockNotClean`
+     (`src/write/exif.rs` 884), and the predictor gives `EntryRefused` when
+     `tiff_read` returns `None`. So the strict form is right there.
+   - Only the MPF readers changed, because the library's MPF index reader
+     (`src/jpeg/metadata.rs` `fn mpf`) does not check that the walk is clean.
+3. **The kept-image clause compared with `fn mpf_fields`** (`src/write/verify.rs` 802).
+   - The clause differs from the library's check only when the input has no
+     MPF index. The clause then compares `[]` with the output's images.
+   - `Region::EmbeddedImage` is only pushed together with `mpf_index = Some`
+     (`src/jpeg/metadata.rs` 872–897). So if the input has no index,
+     `images(input)` is empty, and the clause can fire only if the predicted
+     output *gains* located images.
+   - In that case `kept_keys` already differs. Each `EmbeddedImage` region is
+     an audit finding (`src/audit/category.rs` 218), and the policy keeps that
+     category. So the existing arm already returns `true`.
+   - The clause can therefore not excuse anything new that differs from the
+     library's check. I could not build a counterexample for this reason.
+   - If `jpeg::read` fails, the clause returns `true`. But `jpeg::read` fails
+     only when `Jpeg::parse` fails (`metadata.rs` 462–464), which the existing
+     arm already covers.
+   - Like every other arm, the clause excuses a `VerifyFailed` of any check,
+     not only `mpf-fields`. That design is older than this spec.
+   - The plant "VerifyFailed mpf-fields where no kept image changes"
+     (`mpo-late`, head `[1]`) passes on `9fab4522` and on `082e400c`.
+     Mutation M6 below shows that only `VerifyAllowed` rejects it.
+4. **Red first.** I used scratch worktrees under `/private/tmp/claude-501/spec085-verify/`, each with its own target directory, and removed both afterwards.
+   - At `9fab4522`: 117 passed and 3 failed.
+     - `fuzz_regressions_replay_through_their_harness` panicked at `jpeg_metadata_invariants.rs:529` "extraction issues", left 11 `MpfImage*` issues, right `[MpfMalformed { at: 3 }]`.
+     - `mpf_model_next_word_short_by_0_2_read_1_3_malformed` panicked at the same line, left `[MpfImageNotJpeg { at: 2, index: 1 }]`, right `[MpfMalformed { at: 2 }]`.
+     - `verify_allowed_excuses_a_scrub_inside_a_kept_image` panicked at `rewrite_invariants.rs:2128` "guards [VerifyAllowed] failed".
+     - `each_rewrite_guard_goes_red_alone_when_planted` passed.
+   - At `788046f6`: 120 passed and 1 failed.
+     - `rewrite_predictor_reads_an_mpf_index_with_a_short_next_word` panicked at `rewrite_invariants.rs:2150` "guards [Prediction, Records] failed". Facts: `Ok len 82`, a comment removed, patches `(22, 4)`, `(42, 4)`. Prediction: `Ok len 16`, an `other-app` and a `trailer` removed, no patches.
+     - These match the spec.
+   - A note for future verifiers: my first run at `788046f6` shared a target directory with `9fab4522`, and cargo reused the stale test binary. Give each scratch worktree its own `CARGO_TARGET_DIR`.
+5. **The regressions.**
+   - `shasum -a1`: `27032fb090977efae8c5abce32f9dd34a47c3f0e` (621 bytes) and `0b49845902ca3acdbcbecf12384dcb1e4f39e39e` (10,565 bytes). Each matches its file name.
+   - On a scratch copy, adding `fuzz/regressions/bogus_target/` gives a panic at `tests/fuzz_layout.rs:6743`, "fuzz/regressions/bogus_target: no harness mapped to this target".
+   - Emptying `fuzz/regressions/jpeg_segments/` gives a panic at line 6750, "fuzz/regressions/jpeg_segments is empty".
+   - Restored, the test passes.
+   - `cargo +nightly-2026-07-11 fuzz run jpeg_segments <file>` and `... rewrite_jpeg <file>` both exit 0. Each reports "Executed ... in 1 ms" and "in 2 ms".
+6. **Mutations.** Each was applied to a scratch copy at `082e400c` and then restored. The baseline is 121 passed.
+   - M1, `mpf_images` reverted to `h.get(table..end.checked_add(4)?)?`: red `fuzz_regressions_replay_through_their_harness`, `mpf_model_next_word_short_by_0_2_read_1_3_malformed` and `rewrite_predictor_reads_an_mpf_index_with_a_short_next_word`.
+   - M2, `read_mpf` reverted the same way: red `rewrite_predictor_reads_an_mpf_index_with_a_short_next_word` ("guards [Prediction, Records] failed").
+   - M3, kept-image clause dropped: red `fuzz_regressions_replay_through_their_harness` and `verify_allowed_excuses_a_scrub_inside_a_kept_image` (both "guards [VerifyAllowed] failed", policy gps_and_device).
+   - M4, clause made `if true { .. if true || .. }`, which excuses every `VerifyFailed`: red `each_rewrite_guard_goes_red_alone_when_planted` and `a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly`.
+   - M5, `if true || images(input) != images(out)`, which excuses every `VerifyFailed` under a keeping policy: the same two tests go red. The first panics on "VerifyFailed on a clean file".
+   - M6, `if !images(input).is_empty() || ..`, which excuses every `VerifyFailed` on an MPF input: red `each_rewrite_guard_goes_red_alone_when_planted` only, on "VerifyFailed mpf-fields where no kept image changes". So the new plant is what catches it.
+   - M7, the `!spec.contains(EmbeddedImage)` condition made `if true`: **121 passed, so the mutation survives.** This is punch item 1.
+7. **Gates** (at `082e400c`, toolchain 1.90.0):
+   - `cargo test --test fuzz_layout`: 121 passed.
+   - `cargo +stable clippy --all-targets --all-features -- -D warnings`: exit 0.
+   - `cargo fmt --check`: exit 0.
+   - `./scripts/gate-audit.sh`: 13 scripts, clean.
+   - `just validate`: 86 artifacts valid, 381 parse.
+   - I did not run the full suite. The orchestrator runs it.
+
+### Workflow runs (read once each, not polled)
+
+| Commit | Run | Workflow | State when read |
+|---|---|---|---|
+| `082e400c` | 52006432736 | Process | completed, success |
+| `082e400c` | 52006432674 | CI | in progress |
+| `15ed2f30` | 52006513973 | Process | completed, success |
+| `15ed2f30` | 52006513990 | CI | in progress |
+
+When I read the two CI runs, every job had finished green except these five, which were still in progress: the Linux and macOS ExifTool test jobs, MSRV, Windows, and oracle reproducibility. All 13 fuzz-smoke jobs had passed. The final conclusions are for the orchestrator.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. By instruction, the orchestrator records it from the task notification.
+- **Estimated USD:** null
+- **Duration (minutes):** null. The orchestrator records it.
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none
+- **Deviations from spec:** none in the build. The test for AC3's "does not trigger it" uses the spec's allowed "or the library returns `Ok`" form, and that form leaves the condition untested (punch item 1).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Punch item 1.
+  - Also, minor and not blocking: the replay test treats any entry under `fuzz/regressions/` as a target, so a stray `.DS_Store` would fail it locally. That is harmless in CI.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
+   — The spec's "assert `predicted_output_breaks` is false, or that the library returns `Ok`" allowed a form that does not check the AC it serves.
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
+   — Each scratch worktree needs its own `CARGO_TARGET_DIR`. With a shared one, cargo reused a stale test binary across commits.
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Mutate each condition of a new clause separately, not only the whole clause, from the start.
