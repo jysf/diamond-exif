@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 250000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-239
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 155444
+      estimated_usd: null
+      duration_minutes: 37
+      recorded_at: 2026-12-26
+      notes: "From the final task-notification usage: 155444 subagent tokens, 2202095 ms (36.7 min, rounded up to 37)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 155444
+    estimated_usd: 0.00
+    session_count: 1
 ---
 # SPEC-085: Fuzz harness MPF models catch up with the library: the short next-IFD word and a scrub inside a kept image
 
