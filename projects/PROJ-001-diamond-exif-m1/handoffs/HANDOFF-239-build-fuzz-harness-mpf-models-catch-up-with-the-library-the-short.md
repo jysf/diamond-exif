@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-26
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-085
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                   # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                   # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/mpf-harness-models
+  pr: "jysf/diamond-exif#133"
+  completed_at: 2026-12-26               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are null: the implementer has no metered count; the orchestrator records both."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -213,38 +213,38 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/mpf-harness-models`, draft jysf/diamond-exif#133 (not marked ready)
+- **Completed at:** 2026-12-26
+- **All acceptance criteria met?** yes
+
+Commits: `9fab4522` RED (two crash inputs and the four tests, no harness change); `6d16c7fd` GREEN (rules 1 and 2, `docs/fuzzing.md`, CHANGELOG); then the hand-back commit (handoff and spec docs only).
+
+Red evidence on `9fab4522`: `fuzz_regressions_replay_through_their_harness` panics at `jpeg_metadata_invariants.rs:529` "extraction issues", left 11 `MpfImage*` issues, right `[MpfMalformed { at: 3 }]`. `mpf_model_next_word_short_by_0_2_read_1_3_malformed` panics at the same line, left `[MpfImageNotJpeg { at: 2, index: 1 }]`, right `[MpfMalformed { at: 2 }]`. `verify_allowed_excuses_a_scrub_inside_a_kept_image` panics at `rewrite_invariants.rs:2128` "guards [VerifyAllowed] failed", policy gps_and_device, `Err VerifyFailed("mpf-fields")`, prediction Ok len 10564 with patch (873, 102) first. The plant `VerifyFailed mpf-fields where no kept image changes` (inside `each_rewrite_guard_goes_red_alone_when_planted`) passed on red and on green.
+
+AC evidence: AC1 and AC4: the replay test passes (it maps `jpeg_segments` to `exercise_jpeg`, `rewrite_jpeg` to `rewrite_invariants::check`, and fails on an unknown or empty directory). AC2: the next-word test passes for 0 to 3 bytes present in both byte orders, with `MpfMalformed` exactly for 1 and 3. AC3: the clause is skipped when the spec has `EmbeddedImage`; the second half of the kept-image test checks the removing policy does not give `VerifyFailed("mpf-fields")` and passes `check`; the new plant and all existing plants pass (`fuzz_layout`: 120 passed). AC5: `cargo +nightly-2026-07-11 fuzz run` on each crash input exits 0; 60 s smoke clean for `jpeg_segments` (158,639 runs) and `rewrite_jpeg` (104,761 runs).
+
+Gates: full suite (`DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 cargo test --no-fail-fast`, toolchain 1.90.0) ran on `6d16c7fd`: 65 result lines, 0 failed, 2526 passed, exit 0. The hand-back commit changes only the handoff and spec markdown, so the suite did not rerun on it. Clippy `+stable --all-targets --all-features -D warnings` clean; `cargo fmt --check` clean; `./scripts/gate-audit.sh` clean. Workflow runs on the hand-back commit: see the report to the orchestrator.
+
+Other strict next-word copies: `fuzz/shared/rewrite_invariants.rs` line 533 (`h.get(table..end.checked_add(4)?)?` in the second MPF reader). Left unchanged, as instructed. It makes `predict` treat a short-word index as unreadable, where the library reads it.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (no metered count available to the implementer; orchestrator records it)
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none. `docs/fuzzing.md` "The policy after a crash" said to commit a crash as a seed under `fuzz/seeds/`; I rewrote it to say `fuzz/regressions/`. Its last section still says "Filled in by SPEC-085", which is stale (this spec is not the 24 h run).
+- **Follow-up work identified:** the strict copy in `rewrite_invariants.rs` line 533; the 24 h rerun.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
+   — "Short by N bytes" reads as bytes missing, but means bytes present of the word.
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
+   — The `fuzz/corpus/<target>` directory must exist for the smoke command.
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Commit the handback before the suite so it can run on the exact hand-back commit.
