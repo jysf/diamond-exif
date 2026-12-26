@@ -534,6 +534,17 @@ signals:
     last_touched: 2026-12-20
     raised_by: claude
     notes: "New at SPEC-077 ship; watch at N=1. Caught at build, not by the design."
+  - id: a-rule-change-must-reach-every-independent-model
+    type: lesson
+    summary: "When a spec changes a library rule, every independent model of that rule (fuzz harness predictors, oracles, test builders) must change with it; grep the models for the rule's code shape, not only the library."
+    evidence: "SPEC-066 (2026-12-18) made the TIFF engine read an IFD 0 or 2 bytes short of its next word; the MPF readers in fuzz/shared/jpeg_metadata_invariants.rs (mpf_images) and rewrite_invariants.rs (read_mpf) kept the strict 4-byte rule. The first 24 h fuzz run (51912806225) crashed jpeg_segments on it; read_mpf was found by grep at SPEC-085 build. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-26
+    last_touched: 2026-12-26
+    raised_by: claude
+    notes: "New at SPEC-085 ship; watch at N=1. A spec that changes a parse rule can list, in its Outputs, the harness models it searched and what each now says."
   - id: a-handback-reads-every-workflow-on-its-commit
     type: lesson
     summary: "A build that pushes must report every workflow run on the commit it hands back, not only the one named in its acceptance criteria; a second workflow can be red while the first is green."

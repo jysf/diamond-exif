@@ -6633,6 +6633,25 @@ fn rewrite_plants() -> Vec<RewritePlant> {
             guard: Guard::VerifyAllowed,
             apply: |f| f.result = Err(ErrFact::VerifyFailed("kept")),
         },
+        // SPEC-085: a kept embedded image whose bytes do not change is no
+        // excuse for a refused self-check.
+        RewritePlant {
+            name: "VerifyFailed mpf-fields where no kept image changes",
+            input: "mpo-late",
+            head: &[1],
+            guard: Guard::VerifyAllowed,
+            apply: |f| f.result = Err(ErrFact::VerifyFailed("mpf-fields")),
+        },
+        // SPEC-085 (HANDOFF-240): the kept-image clause applies only when the
+        // policy keeps the images. Removing them changes the images by design,
+        // which must not excuse a refused self-check.
+        RewritePlant {
+            name: "VerifyFailed mpf-fields where the policy removes the embedded images",
+            input: "mpo-late",
+            head: &[6, 0x03, 0x20], // custom: Gps | DeviceId | EmbeddedImage
+            guard: Guard::VerifyAllowed,
+            apply: |f| f.result = Err(ErrFact::VerifyFailed("mpf-fields")),
+        },
     ]
 }
 
@@ -6712,6 +6731,260 @@ fn each_entry_guard_goes_red_alone_when_planted() {
     f.result = Err(rewrite_invariants::ErrFact::Uneditable("shared-bytes", 99));
     f.out = None;
     assert!(rewrite_invariants::failures(jpeg, spec, &f, &pred).is_empty());
+}
+
+// ── SPEC-085: harness models catch up with the library ──────────────────────
+
+/// Every committed fuzz crash input, replayed through its target's harness.
+#[test]
+fn fuzz_regressions_replay_through_their_harness() {
+    let dir = root().join("fuzz/regressions");
+    let mut targets: Vec<String> = fs::read_dir(&dir)
+        .expect("read fuzz/regressions")
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    targets.sort();
+    assert!(!targets.is_empty(), "no fuzz/regressions targets");
+    for target in &targets {
+        // Extend this map when another target gets a regression input.
+        let check: fn(&[u8]) = match target.as_str() {
+            "jpeg_segments" => exercise_jpeg,
+            "rewrite_jpeg" => rewrite_invariants::check,
+            other => panic!("fuzz/regressions/{other}: no harness mapped to this target"),
+        };
+        let mut files: Vec<PathBuf> = fs::read_dir(dir.join(target))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        files.sort();
+        assert!(!files.is_empty(), "fuzz/regressions/{target} is empty");
+        for f in files {
+            let data = fs::read(&f).unwrap();
+            check(&data);
+        }
+    }
+}
+
+/// A JPEG whose APP2 `MPF\0` header holds a one-entry `0xB002` table, then
+/// `present` of the 4 next-IFD bytes, and ends there. The index data (two
+/// 16-byte entries) sits before the IFD, so the header can end inside the word.
+fn mpf_with_short_next_word(big: bool, present: usize) -> Vec<u8> {
+    let u16b = |v: u16| {
+        if big {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        }
+    };
+    let u32b = |v: u32| {
+        if big {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        }
+    };
+    let mut h: Vec<u8> = if big {
+        b"MM\0*".to_vec()
+    } else {
+        b"II*\0".to_vec()
+    };
+    h.extend_from_slice(&u32b(40)); // IFD0 after the 32 bytes of index data
+    for _ in 0..2 {
+        // attribute, size, offset, two dependent image numbers
+        for v in [0u32, 0, 0] {
+            h.extend_from_slice(&u32b(v));
+        }
+        h.extend_from_slice(&[0; 4]);
+    }
+    h.extend_from_slice(&u16b(1));
+    h.extend_from_slice(&u16b(0xB002));
+    h.extend_from_slice(&u16b(7));
+    h.extend_from_slice(&u32b(32));
+    h.extend_from_slice(&u32b(8));
+    h.extend_from_slice(&[0; 4][..present]);
+    let mut payload = b"MPF\0".to_vec();
+    payload.extend_from_slice(&h);
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE2];
+    jpeg.extend_from_slice(&u16::try_from(payload.len() + 2).unwrap().to_be_bytes());
+    jpeg.extend_from_slice(&payload);
+    jpeg.extend_from_slice(&[0xFF, 0xD9]);
+    jpeg
+}
+
+/// The MPF index model reads an index whose next-IFD word is 0 or 2 bytes
+/// short (SPEC-066, as ExifTool 13.55) and rejects 1 or 3 bytes short.
+#[test]
+fn mpf_model_next_word_short_by_0_2_read_1_3_malformed() {
+    for big in [false, true] {
+        for present in 0..=3usize {
+            let jpeg = mpf_with_short_next_word(big, present);
+            metadata_invariants::check(&jpeg);
+            let m = exif_core::jpeg::read(&jpeg).expect("a JPEG");
+            let malformed = m
+                .jpeg_issues()
+                .iter()
+                .any(|i| matches!(i.error(), Error::MpfMalformed { .. }));
+            assert_eq!(
+                malformed,
+                present % 2 == 1,
+                "big {big}, {present} of 4 next-word bytes present"
+            );
+        }
+    }
+}
+
+/// A JPEG whose APP2 `MPF\0` index lists one real embedded image after EOI,
+/// with a comment between the index and the image (so removing the comment
+/// moves the image and the library patches its offset), and whose MPF header
+/// ends `present` bytes into the next-IFD word after a one-entry table.
+fn mpf_patchable_with_short_next_word(big: bool, present: usize) -> Vec<u8> {
+    let u16b = |v: u16| {
+        if big {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        }
+    };
+    let u32b = |v: u32| {
+        if big {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        }
+    };
+    let embedded: &[u8] = &[0xFF, 0xD8, 0xFF, 0xD9];
+    let comment: &[u8] = &[0xFF, 0xFE, 0x00, 0x07, b'h', b'e', b'l', b'l', b'o'];
+    let scan: &[u8] = &[
+        0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00, 0x12, 0x34, 0xFF, 0xD9,
+    ];
+    // The MPF header: TIFF header, 32 bytes of index data, IFD0 at 40.
+    let header_len = 40 + 2 + 12 + present;
+    let segment_len = 4 + 4 + header_len; // FF E2, length, "MPF\0", header
+    let base = 2 + 8; // input offset of the header: SOI, FF E2, length, signature
+    let primary_end = 2 + segment_len + comment.len() + scan.len();
+    let image_at = primary_end; // the embedded image follows the primary's EOI
+    let mut h: Vec<u8> = if big {
+        b"MM\0*".to_vec()
+    } else {
+        b"II*\0".to_vec()
+    };
+    h.extend_from_slice(&u32b(40));
+    // Entry 0, the primary: attribute, size, offset 0, two dependents.
+    h.extend_from_slice(&u32b(0x2003_0000));
+    h.extend_from_slice(&u32b(u32::try_from(primary_end).unwrap()));
+    h.extend_from_slice(&u32b(0));
+    h.extend_from_slice(&[0; 4]);
+    // Entry 1: the embedded image, its offset relative to the header.
+    h.extend_from_slice(&u32b(0));
+    h.extend_from_slice(&u32b(u32::try_from(embedded.len()).unwrap()));
+    h.extend_from_slice(&u32b(u32::try_from(image_at - base).unwrap()));
+    h.extend_from_slice(&[0; 4]);
+    h.extend_from_slice(&u16b(1));
+    h.extend_from_slice(&u16b(0xB002));
+    h.extend_from_slice(&u16b(7));
+    h.extend_from_slice(&u32b(32));
+    h.extend_from_slice(&u32b(8));
+    h.extend_from_slice(&[0; 4][..present]);
+    assert_eq!(h.len(), header_len);
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE2];
+    jpeg.extend_from_slice(&u16::try_from(segment_len - 2).unwrap().to_be_bytes());
+    jpeg.extend_from_slice(b"MPF\0");
+    jpeg.extend_from_slice(&h);
+    jpeg.extend_from_slice(comment);
+    jpeg.extend_from_slice(scan);
+    assert_eq!(jpeg.len(), primary_end);
+    jpeg.extend_from_slice(embedded);
+    jpeg
+}
+
+/// The rewrite predictor's own MPF reader (`read_mpf`) reads an index whose
+/// next-IFD word is 0 or 2 bytes short, as the library does since SPEC-066;
+/// 1 or 3 bytes short is not an index. With every category but
+/// `EmbeddedImage` removed, the comment goes, the image stays, and for 0 and
+/// 2 the library patches the image's offset: the prediction must agree.
+#[test]
+fn rewrite_predictor_reads_an_mpf_index_with_a_short_next_word() {
+    let keep_images: u16 = exif_core::audit::Category::ALL
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| **c != exif_core::audit::Category::EmbeddedImage)
+        .map(|(i, _)| 1u16 << i)
+        .sum();
+    for big in [false, true] {
+        for present in 0..=3usize {
+            let jpeg = mpf_patchable_with_short_next_word(big, present);
+            metadata_invariants::check(&jpeg);
+            let mut v = vec![6u8];
+            v.extend_from_slice(&keep_images.to_le_bytes());
+            v.extend_from_slice(&jpeg);
+            rewrite_invariants::check(&v);
+            for head in 0u8..=8 {
+                let mut w = vec![head, 0x08, 0x40];
+                w.extend_from_slice(&jpeg);
+                rewrite_invariants::check(&w);
+            }
+            if present % 2 == 0 {
+                // The case is exercised: the library read the index and
+                // patched it (the comment's removal moved the image).
+                let (policy, j) = rewrite_invariants::decode(&v);
+                let f = rewrite_invariants::facts(j, policy);
+                let ok = f.result.as_ref().expect("the strip succeeds");
+                assert!(
+                    !ok.removals.is_empty() && !ok.patches.is_empty(),
+                    "big {big}, {present} of 4: a removal and an MPF patch"
+                );
+            }
+        }
+    }
+}
+
+fn rewrite_crash_input() -> Vec<u8> {
+    let dir = root().join("fuzz/regressions/rewrite_jpeg");
+    let f = fs::read_dir(dir)
+        .unwrap()
+        .next()
+        .expect("a crash input")
+        .unwrap();
+    fs::read(f.path()).unwrap()
+}
+
+/// A scrub that lands inside a kept embedded image makes the library refuse
+/// (`mpf-fields`), and the harness knows why. Where the policy removes the
+/// embedded images the same bytes must not lean on that excuse.
+#[test]
+fn verify_allowed_excuses_a_scrub_inside_a_kept_image() {
+    let data = rewrite_crash_input();
+    assert_eq!(
+        data[0], 1,
+        "the crash input's policy byte is gps_and_device"
+    );
+    rewrite_invariants::check(&data);
+
+    // The same JPEG with the embedded images removed as well.
+    let (policy, jpeg) = rewrite_invariants::decode(&data);
+    let spec = policy
+        .spec()
+        .include(exif_core::audit::Category::EmbeddedImage);
+    let mask: u16 = exif_core::audit::Category::ALL
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| spec.contains(**c))
+        .map(|(i, _)| 1u16 << i)
+        .sum();
+    let mut v = vec![6u8];
+    v.extend_from_slice(&mask.to_le_bytes());
+    v.extend_from_slice(jpeg);
+    rewrite_invariants::check(&v);
+    let (policy, jpeg) = rewrite_invariants::decode(&v);
+    let removing = rewrite_invariants::facts(jpeg, policy);
+    assert!(
+        !matches!(
+            removing.result,
+            Err(rewrite_invariants::ErrFact::VerifyFailed("mpf-fields"))
+        ),
+        "removing the images must not trip the kept-image check: {:?}",
+        removing.result.as_ref().err()
+    );
 }
 
 #[test]

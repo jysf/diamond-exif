@@ -23,7 +23,7 @@
 //   * `Jpeg::parse` (the scan region of input and output) in `facts` and in
 //     `predicted_output_breaks`;
 //   * `jpeg::read(..).jpeg_issues()` inside `predicted_output_breaks` (new
-//     issue kinds);
+//     issue kinds) and its `regions()` (a kept embedded image that changed);
 //   * the constants `MAX_JPEG_ISSUES`, `MAX_JPEG_SEGMENTS`, `MAX_MPF_IMAGES`
 //     (the walk's and the index's caps), and `Category::ALL`, `StripPolicy`,
 //     `StripSpec`.
@@ -42,7 +42,7 @@
 // BOTH directions. `VerifyFailed` is a harness failure EXCEPT when the
 // independent prediction itself breaks an invariant of DEC-013 part 7 (judged
 // by `predicted_output_breaks`: a removed category left, kept findings changed,
-// the scan changed, a new issue kind, or a prediction that is not idempotent;
+// a kept embedded image changed, the scan changed, a new issue kind, or a prediction that is not idempotent;
 // the self-check was then right to refuse), or when the naive arithmetic
 // underflows an MPF field (then `MpfFields` is the expected check).
 
@@ -530,7 +530,14 @@ mod rewrite_invariants {
         let count = usize::from(u16_at(ifd)?);
         let table = ifd.checked_add(2)?;
         let end = table.checked_add(count.checked_mul(12)?)?;
-        h.get(table..end.checked_add(4)?)?;
+        // The table must be there. The next-IFD word may be whole, or the
+        // header may end 0 or 2 bytes into it; 1 or 3 bytes into it is not an
+        // index. The SPEC-066 rule, as in `jpeg_metadata_invariants.rs`.
+        let room = h.len().checked_sub(end)?;
+        if room < 4 && room % 2 == 1 {
+            return None;
+        }
+        h.get(table..end)?;
         let mut found: Option<(u16, usize, usize)> = None;
         for i in 0..count {
             let at = table + 12 * i;
@@ -2052,6 +2059,28 @@ mod rewrite_invariants {
     /// DEC-013 part 7, judged by the harness's own checks (the library's
     /// self-check was then right to refuse).
     fn predicted_output_breaks(input: &[u8], spec: StripSpec, out: &[u8]) -> bool {
+        // A kept embedded image whose bytes changed (a scrub, or a patch, that
+        // lands inside it): DEC-013's check says "the kept images are the same
+        // bytes in the same order", so the library is right to refuse. Only
+        // when the policy keeps the images; removing them is judged elsewhere.
+        if !spec.contains(Category::EmbeddedImage) {
+            let images = |bytes: &[u8]| -> Vec<Vec<u8>> {
+                exif_core::jpeg::read(bytes).map_or(Vec::new(), |m| {
+                    m.regions()
+                        .iter()
+                        .filter_map(|r| match r {
+                            exif_core::jpeg::Region::EmbeddedImage { data, .. } => {
+                                Some(data.to_vec())
+                            }
+                            _ => None,
+                        })
+                        .collect()
+                })
+            };
+            if images(input) != images(out) {
+                return true;
+            }
+        }
         let after = audit(out);
         if after.findings().iter().any(|f| spec.contains(f.category)) {
             return true;

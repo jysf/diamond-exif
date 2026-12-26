@@ -116,11 +116,24 @@ lines copied below are the lasting record.
 
 ## The policy after a crash
 
-A crash becomes its own fix spec, with the crashing input committed as a seed under
-`fuzz/seeds/<target>/`. **Then every target runs 24 h again**, not only the one that crashed,
-because the targets share the library.
+A crash becomes its own fix spec, with the crashing input committed byte for byte, under its
+own name, as `fuzz/regressions/<target>/crash-<sha1>` (SPEC-085). **Then every target runs 24 h
+again**, not only the one that crashed, because the targets share the library.
+
+`fuzz/regressions/` holds only inputs that once crashed a target, each in a directory named for
+that target. It is not `fuzz/seeds/`: `examples/fuzz_seeds.rs` generates the seeds and
+`tests/fuzz_layout.rs` counts them, while a regression input is a fixed file. CI replays every
+file through that target's harness check in `fuzz_regressions_replay_through_their_harness`
+(part of `cargo test`), which fails on an unknown or empty target directory, so a target gets a
+line in that test's map when it gets its first regression input. A crash in a harness's own model
+of the library is fixed in the harness, not in `src/`, when the library's answer is the documented
+one.
 
 ## The run that gates M1
 
-*Filled in by SPEC-085, after the run: the run id, the commit, the dates and the summary lines
-copied from the `summary` job.*
+The first run, 51912806225 (dispatched 2026-12-26 at `351d98b7`), did not pass: `rewrite_jpeg`
+crashed in chunk 1 and `jpeg_segments` in chunk 2, both on harness models that were out of date,
+not on the library (SPEC-085). Its crash inputs are under `fuzz/regressions/`.
+
+*Filled in by the rerun after SPEC-085 merges: the run id, the commit, the dates and the summary
+lines copied from the `summary` job.*
