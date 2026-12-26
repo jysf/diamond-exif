@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed
+  agent: claude-opus-5-5
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  verdict: approved
+  basis: agent-result
+  tokens_total: null
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/mpf-harness-models
+  pr: "jysf/diamond-exif#133"
+  completed_at: 2026-12-26
+  notes: "Tokens and duration are null by instruction: the orchestrator records both from the task notification. Approved at code commit dd34ddd2 (branch tip 2d62ddd7); both CI runs were queued when read, so their conclusions are for the orchestrator."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -151,43 +151,71 @@ The orchestrator's evidence:
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
-
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/mpf-harness-models`, draft jysf/diamond-exif#133 (not marked ready, not merged)
+- **Completed at:** 2026-12-26
+- **All acceptance criteria met?** yes for everything this re-verify checks. HANDOFF-240's punch item 1 is closed: AC3's "a scrub inside a kept image under a policy that removes `EmbeddedImage` does not trigger it" now has a test that fails when it is broken. AC5's "PR CI green" is still open: both CI runs were queued when I read them (see the table).
+- **For `verify`:** ✅ APPROVED at code commit `dd34ddd2` (branch tip `2d62ddd7`, which adds only process files). The orchestrator still has to confirm that CI runs 52007840499 and 52007947515 pass.
+
+### Evidence, check by check
+
+I used one scratch worktree, `/private/tmp/claude-501/spec085-reverify/wt`, with its own `CARGO_TARGET_DIR`, and toolchain 1.90.0. I removed both afterwards.
+
+1. **The plant is right.**
+   - `rewrite_invariants::decode` maps byte 0 = 6 to `Custom` from the little-endian mask in bytes 1 and 2, with bit i meaning `Category::ALL[i]`. `[6, 0x03, 0x20]` gives mask `0x2003`, which is bits 0, 1 and 13. `Category::ALL` (`src/audit/category.rs` 66–83) is `Gps`, `DeviceId`, …, with index 13 `EmbeddedImage`.
+   - A scratch test, not committed, confirmed this. The policy decodes to `Custom(StripSpec(8195))`, and its spec contains exactly `Gps`, `DeviceId` and `EmbeddedImage`.
+   - The control's `failures(..)` is `[]`. The library returns `Ok`, removing the MPF index and both embedded images.
+   - The plant's `failures(..)` is exactly `[VerifyAllowed]`. `check_plants` itself only asserts `others.contains(&p.guard)`, so I checked this with `assert_eq!`.
+2. **It can fail.** Each mutation was applied to a scratch copy at `dd34ddd2` and then restored. The baseline is 121 passed. All seven are red:
+   - M7, the `!spec.contains(Category::EmbeddedImage)` condition made `if true {`: 120 passed, 1 failed. `each_rewrite_guard_goes_red_alone_when_planted` panics at `tests/fuzz_layout.rs:6676`: "VerifyFailed mpf-fields where the policy removes the embedded images: guard VerifyAllowed did not reject the planted bug". This mutation survived before.
+   - M1, `mpf_images` made strict (`h.get(table..end.checked_add(4)?)?`): 3 failed. They are `fuzz_regressions_replay_through_their_harness`, `mpf_model_next_word_short_by_0_2_read_1_3_malformed` and `rewrite_predictor_reads_an_mpf_index_with_a_short_next_word`, all at `jpeg_metadata_invariants.rs:536`.
+   - M2, `read_mpf` made strict the same way: 1 failed, `rewrite_predictor_reads_an_mpf_index_with_a_short_next_word` ("guards [Prediction, Records] failed").
+   - M3, the kept-image clause disabled (`if false {`): 2 failed, `fuzz_regressions_replay_through_their_harness` and `verify_allowed_excuses_a_scrub_inside_a_kept_image`, both "guards [VerifyAllowed] failed".
+   - M4, `if true { .. if true || images(input) != images(out)`: 2 failed. `each_rewrite_guard_goes_red_alone_when_planted` fails on "VerifyFailed on a clean file", and `a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly` fails at line 7223.
+   - M5, `if true || images(input) != images(out)`: the same two tests fail.
+   - M6, `if !images(input).is_empty() || ..`: 1 failed, `each_rewrite_guard_goes_red_alone_when_planted`, on "VerifyFailed mpf-fields where no kept image changes".
+3. **Nothing else changed.**
+   - `git diff --name-only 082e400c..dd34ddd2` lists `tests/fuzz_layout.rs` (+10 lines, the plant only) and the HANDOFF-240 and SPEC-085 process files.
+   - `dd34ddd2..2d62ddd7` touches only the HANDOFF-241 and SPEC-085 files.
+4. **Gates**, at `2d62ddd7` (the code is the same as `dd34ddd2`):
+   - `cargo test --test fuzz_layout`: 121 passed.
+   - `cargo +stable clippy --all-targets --all-features -- -D warnings`: exit 0.
+   - `cargo fmt --check`: exit 0.
+   - `./scripts/gate-audit.sh`: 13 scripts scanned, clean.
+   - `just validate`: 86 artifacts valid, 382 parse.
+   - I did not run the full suite. The orchestrator runs it.
+
+### Workflow runs (read once each, not polled)
+
+| Commit | Run | Workflow | State when read |
+|---|---|---|---|
+| `dd34ddd2` | 52007840484 | Process | completed, success |
+| `dd34ddd2` | 52007840499 | CI | queued (34 jobs: 1 in progress, 33 queued) |
+| `2d62ddd7` | 52007947492 | Process | completed, success |
+| `2d62ddd7` | 52007947515 | CI | queued (34 jobs, all queued) |
+
+No CI job had a conclusion when I read the runs. Their final conclusions are for the orchestrator. My push of this handback will start one more Process run and one more CI run.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. By instruction, the orchestrator records it from the task notification.
+- **Estimated USD:** null
+- **Duration (minutes):** null. The orchestrator records it.
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Optional and not blocking: `check_plants` (`tests/fuzz_layout.rs` 6685–6686) asserts only that the planted guard is among the failures, not that it is the only one. So a plant's "only this guard rejects it" is checked by hand, not by the test. Making that an equality, with each plant's allowed extras listed, would pin it.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
+   — Nothing. HANDOFF-240's mutation list was precise enough to reproduce each one.
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
+   — The session scratchpad is shared with the orchestrator, and it already holds files with generic names. A verifier should write only under its own `spec085-reverify/` directory.
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would write the handback body under my own scratch directory from the start, and not reuse any name in the shared scratchpad.
