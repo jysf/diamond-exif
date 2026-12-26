@@ -6,19 +6,19 @@
 task:
   id: SPEC-085
   type: bug                        # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,21 @@ cost:
       duration_minutes: 6
       recorded_at: 2026-12-26
       notes: "From the final task-notification usage: 106764 subagent tokens, 356579 ms (5.9 min, rounded up to 6)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-26
+      notes: "Main-loop ship; counted in STAGE-021's orchestration cost."
   totals:
     tokens_total: 411496
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
+shipped_at: 2026-12-26
 ---
 # SPEC-085: Fuzz harness MPF models catch up with the library: the short next-IFD word and a scrub inside a kept image
 
@@ -287,23 +298,23 @@ still rejects the wrong answers it rejected before.
 
 ## Acceptance Criteria
 
-- [ ] **AC1** `jpeg_metadata_invariants::check` passes on the
+- [x] **AC1** `jpeg_metadata_invariants::check` passes on the
   `jpeg_segments` crash input, and `rewrite_invariants::check` passes on
   the `rewrite_jpeg` crash input. Both fail on `351d98b7`'s harnesses,
   each with the panic message recorded above.
-- [ ] **AC2** The MPF model accepts a next word 0 or 2 bytes short and
+- [x] **AC2** The MPF model accepts a next word 0 or 2 bytes short and
   rejects 1 or 3 short, in both byte orders. Each of the four cases
   matches the library's `MpfMalformed`-or-not answer on an input built
   for it.
-- [ ] **AC3** The new `predicted_output_breaks` clause fires only when a
+- [x] **AC3** The new `predicted_output_breaks` clause fires only when a
   kept image's bytes change. A scrub inside a kept image under a policy
   that removes `EmbeddedImage` does not trigger it. A `VerifyFailed`
   planted on an input where no kept image changes is still rejected by
   `VerifyAllowed`, and every existing plant still passes.
-- [ ] **AC4** Every file under `fuzz/regressions/<target>/` is replayed
+- [x] **AC4** Every file under `fuzz/regressions/<target>/` is replayed
   by `tests/fuzz_layout.rs` through that target's harness check. An
   unknown target directory, or an empty one, fails the test.
-- [ ] **AC5** `cargo +nightly-2026-07-11 fuzz run <target> <file>` on
+- [x] **AC5** `cargo +nightly-2026-07-11 fuzz run <target> <file>` on
   each crash input exits 0. The local smoke (60 s per target, as the CI
   `fuzz-smoke`) for `jpeg_segments` and `rewrite_jpeg` is clean. The
   full suite passes, and PR CI and Process are green.
@@ -355,6 +366,35 @@ red before the fix (record the red commit).
   (`checked_add(4)` after an entry table), and list them in the
   handback.
 
+## Changed at build / verify
+
+- **Build (HANDOFF-239, Sonnet):** `9fab4522` red (three tests red with
+  the recorded panics; the no-change plant passing), `6d16c7fd` green
+  (rules 1 and 2, `fuzz/regressions/`, docs, CHANGELOG). Full suite on
+  `6d16c7fd`: 2526 passed. Local replays exit 0; 60 s smokes clean.
+  It found a third copy of the strict next-word rule, in
+  `rewrite_invariants::read_mpf`, and left it as instructed.
+- **Widened (jysf, 2026-12-26):** that copy fixed here, by the
+  orchestrator. Red `788046f6`
+  (`rewrite_predictor_reads_an_mpf_index_with_a_short_next_word`: the
+  library patched `(22, 4)` and `(42, 4)`, the predictor read no index),
+  green `082e400c`. Full suite on `082e400c`: 2527 passed, 0 failed,
+  0 SKIP.
+- **Verify (HANDOFF-240, Opus): punch list.** AC3's removing-policy half
+  had no test that could fail: mutating the clause's condition to
+  `if true` left all 121 `fuzz_layout` tests green (M7). Its other six
+  mutations went red. It could not build an input the kept-image clause
+  excuses wrongly: with no MPF index there are no `EmbeddedImage`
+  regions, and a gained one is already a `kept_keys` change.
+- **Fix (`dd34ddd2`, orchestrator):** the verifier's plant,
+  `VerifyFailed mpf-fields where the policy removes the embedded images`
+  (head `[6, 0x03, 0x20]`); red under M7, green otherwise.
+- **Re-verify (HANDOFF-241, Opus): approved at `dd34ddd2`.** All seven
+  mutations red; the plant fails only `VerifyAllowed`.
+- **Follow-ups, not blocking:** `check_plants` checks that the planted
+  guard is among the failures, not that it is the only one; the replay
+  test would fail on a stray `.DS_Store` under `fuzz/regressions/`.
+
 ---
 
 ## Reflection
@@ -362,22 +402,19 @@ red before the fix (record the red commit).
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — At design, grep every harness for the code shape of the rule being fixed, not just the one the crash names; the builder found the third copy only because the handoff asked.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Yes: a new lesson, `a-rule-change-must-reach-every-independent-model`, at N=1. SPEC-066 changed the TIFF engine's next-IFD-word rule and its own models, but two MPF readers in the fuzz harnesses kept the old rule for eight days.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Yes: the 24 h rerun of every target on `main` after this merges, and its record in `docs/fuzzing.md` (STAGE-021's next backlog item).
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -389,4 +426,4 @@ red before the fix (record the red commit).
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none: `src/` is unchanged. Before, the 24 h fuzz gate could not pass (two targets crashed on stale harness models); now both crash inputs pass and are replayed in CI, so the rerun can judge the library.
