@@ -266,11 +266,14 @@ just lint               # fmt check + clippy
 just deny               # license policy (permissive-only dependencies)
 just forbid-unsafe      # re-check that no unsafe code exists
 just fuzz-smoke [TARGET]  # 60 s smoke per fuzz target (tiff_ifd, jpeg_segments, rewrite_jpeg, rewrite_tiff, rewrite_png, rewrite_webp, exif_block, audit, audit_render, cli_args, png_chunks, webp_riff, heic_boxes)
+just fuzz-long-red-proof  # the 24 h fuzz run's summary, shown red on canned records (the run itself: docs/fuzzing.md)
 just oracle-record      # re-record ExifTool output for the parity fixtures
 just mutation-oracle    # mutated-copy red-proofs against the committed ExifTool records
 ```
 
 Run `just --list` for the full set, including the lint and gate red-proofs.
+
+The 60 s smoke, the 24 h fuzz run on GitHub Actions and how to read its summary are in [docs/fuzzing.md](docs/fuzzing.md).
 
 ## Process
 

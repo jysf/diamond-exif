@@ -12,7 +12,11 @@
 //!   only the first two require ExifTool;
 //! - Windows long paths are enabled before the first checkout;
 //! - `sys-crates` and `example-smoke` exist and run their scripts;
-//! - `.gitattributes` converts no line ending.
+//! - `.gitattributes` converts no line ending;
+//! - the 24 h fuzz workflows (SPEC-084): the targets in both matrices are the
+//!   `[[bin]]`s of `fuzz/Cargo.toml`, the five chunk calls chain, the nightly
+//!   and `cargo-fuzz` are pinned, 5 x `chunk_seconds` is 86,400 and a run is
+//!   never cancelled by a newer one.
 
 use std::fs;
 use std::path::PathBuf;
@@ -22,6 +26,11 @@ const REQUIRE_ORACLE: &str = "DIAMOND_EXIF_REQUIRE_ORACLE";
 const REQUIRE_CLI_FS: &str = "DIAMOND_EXIF_REQUIRE_CLI_FS";
 const STABLE_TOOLCHAIN: &str = "${{ env.RUST_STABLE }}";
 const PINNED_NIGHTLY: &str = "nightly-2026-07-11";
+const FUZZ_LONG: &str = ".github/workflows/fuzz-long.yml";
+const FUZZ_CHUNK: &str = ".github/workflows/fuzz-chunk.yml";
+const FUZZ_CARGO: &str = "fuzz/Cargo.toml";
+const CHUNK_CALLS: usize = 5;
+const REQUIRED_FUZZ_SECONDS: u64 = 86_400;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -284,7 +293,11 @@ fn script_job_problems(ci: &str) -> Vec<String> {
     let mut p = Vec::new();
     let all = jobs(ci);
     // (job id, the script lines it must run)
-    let want: [(&str, &[&str]); 2] = [
+    let want: [(&str, &[&str]); 3] = [
+        (
+            "fuzz-long-red-proof",
+            &["./scripts/fuzz-long.sh --red-proof"],
+        ),
         (
             "sys-crates",
             &[
@@ -335,6 +348,328 @@ fn attributes() -> String {
     fs::read_to_string(root().join(".gitattributes")).unwrap_or_default()
 }
 
+// ── the 24 h fuzz workflows (SPEC-084) ──────────────────────────────────────
+
+/// The four texts the fuzz checks read.
+struct FuzzFiles {
+    cargo: String,
+    chunk: String,
+    long: String,
+    ci: String,
+}
+
+fn fuzz_files() -> FuzzFiles {
+    FuzzFiles {
+        cargo: read(FUZZ_CARGO),
+        chunk: read(FUZZ_CHUNK),
+        long: read(FUZZ_LONG),
+        ci: read(CI),
+    }
+}
+
+/// The `name = "..."` of every `[[bin]]` in `fuzz/Cargo.toml`.
+fn fuzz_bins(cargo: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut in_bin = false;
+    for line in cargo.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_bin = t == "[[bin]]";
+        } else if in_bin {
+            if let Some(rest) = t.strip_prefix("name") {
+                let value = rest.trim_start().trim_start_matches('=').trim();
+                out.push(value.trim_matches('"').to_string());
+            }
+        }
+    }
+    out
+}
+
+/// The entries of the single `target: [a, b, ...]` matrix line in `text`.
+fn matrix_targets(text: &str) -> Result<Vec<String>, String> {
+    let code = without_comments(text);
+    let lines: Vec<&str> = code
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("target: ["))
+        .collect();
+    let [line] = lines.as_slice() else {
+        return Err(format!(
+            "has {} `target: [...]` matrix lines, want exactly one",
+            lines.len()
+        ));
+    };
+    let inner = line
+        .trim_start_matches("target: [")
+        .trim_end_matches(']')
+        .trim();
+    Ok(inner
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect())
+}
+
+/// Both matrices list exactly the `[[bin]]`s of `fuzz/Cargo.toml`.
+fn fuzz_matrix_problems(f: &FuzzFiles) -> Vec<String> {
+    let mut p = Vec::new();
+    let bins = fuzz_bins(&f.cargo);
+    if bins.is_empty() {
+        p.push(format!("[fuzz-matrix] {FUZZ_CARGO} has no [[bin]]"));
+    }
+    let smoke = job(&jobs(&f.ci), "fuzz-smoke").map(str::to_string);
+    let sides = [
+        ("fuzz-chunk.yml", Ok(f.chunk.clone())),
+        (
+            "ci.yml's fuzz-smoke",
+            smoke.ok_or_else(|| "job is missing".to_string()),
+        ),
+    ];
+    for (name, text) in sides {
+        let listed = match text.and_then(|t| matrix_targets(&t)) {
+            Ok(l) => l,
+            Err(e) => {
+                p.push(format!("[fuzz-matrix] {name} {e}"));
+                continue;
+            }
+        };
+        for b in &bins {
+            if !listed.contains(b) {
+                p.push(format!(
+                    "[fuzz-matrix] {name}'s matrix lacks {b}, a [[bin]] of {FUZZ_CARGO}"
+                ));
+            }
+        }
+        for (i, l) in listed.iter().enumerate() {
+            if !bins.contains(l) {
+                p.push(format!(
+                    "[fuzz-matrix] {name}'s matrix lists {l}, which is not a [[bin]] of {FUZZ_CARGO}"
+                ));
+            }
+            if listed[..i].contains(l) {
+                p.push(format!("[fuzz-matrix] {name}'s matrix lists {l} twice"));
+            }
+        }
+    }
+    p
+}
+
+/// The names in a `needs:` value: `a` or `[a, b]`.
+fn needs_of(block: &str) -> Vec<String> {
+    for line in without_comments(block).lines() {
+        if let Some(rest) = line.trim().strip_prefix("needs:") {
+            return rest
+                .trim()
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
+fn has_line(block: &str, want: &str) -> bool {
+    without_comments(block).lines().any(|l| l.trim() == want)
+}
+
+/// `fuzz-long.yml`: exactly `chunk-1` to `chunk-5`, each a call of the
+/// reusable workflow (no pasted steps), chained, and a `summary` that needs
+/// all five and always runs.
+fn fuzz_chain_problems(f: &FuzzFiles) -> Vec<String> {
+    let mut p = Vec::new();
+    let all = jobs(&f.long);
+    let chunk_ids: Vec<&str> = all
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .filter(|n| n.starts_with("chunk-"))
+        .collect();
+    let want_ids: Vec<String> = (1..=CHUNK_CALLS).map(|n| format!("chunk-{n}")).collect();
+    if chunk_ids != want_ids {
+        p.push(format!(
+            "[fuzz-chain] fuzz-long.yml's chunk jobs are {chunk_ids:?}, want {want_ids:?}"
+        ));
+    }
+    for n in 1..=CHUNK_CALLS {
+        let id = format!("chunk-{n}");
+        let Some(block) = job(&all, &id) else {
+            continue;
+        };
+        if !has_line(block, "uses: ./.github/workflows/fuzz-chunk.yml") {
+            p.push(format!(
+                "[fuzz-chain] {id} does not call ./.github/workflows/fuzz-chunk.yml"
+            ));
+        }
+        if without_comments(block).contains("steps:") {
+            p.push(format!(
+                "[fuzz-chain] {id} has its own steps; the steps live once, in fuzz-chunk.yml"
+            ));
+        }
+        if !has_line(block, &format!("chunk: {n}")) {
+            p.push(format!("[fuzz-chain] {id} does not pass `chunk: {n}`"));
+        }
+        let needs = needs_of(block);
+        if n == 1 {
+            if !needs.is_empty() {
+                p.push(format!(
+                    "[fuzz-chain] chunk-1 needs {needs:?}, want nothing"
+                ));
+            }
+        } else {
+            let want = vec![format!("chunk-{}", n - 1)];
+            if needs != want {
+                p.push(format!("[fuzz-chain] {id} needs {needs:?}, want {want:?}"));
+            }
+            if !has_line(block, "if: ${{ !cancelled() }}") {
+                p.push(format!(
+                    "[fuzz-chain] {id} lacks `if: ${{{{ !cancelled() }}}}`"
+                ));
+            }
+        }
+    }
+    match job(&all, "summary") {
+        None => p.push("[fuzz-chain] fuzz-long.yml has no summary job".into()),
+        Some(block) => {
+            let mut needs = needs_of(block);
+            needs.sort();
+            if needs != want_ids {
+                p.push(format!(
+                    "[fuzz-chain] summary needs {needs:?}, want all of {want_ids:?}"
+                ));
+            }
+            if !has_line(block, "if: ${{ always() }}") {
+                p.push("[fuzz-chain] summary lacks `if: ${{ always() }}`".into());
+            }
+        }
+    }
+    p
+}
+
+/// `fuzz-chunk.yml` installs the pinned nightly and the pinned `cargo-fuzz`.
+fn fuzz_toolchain_problems(f: &FuzzFiles) -> Vec<String> {
+    let mut p = Vec::new();
+    let mut uses = 0;
+    for (_, block) in jobs(&f.chunk) {
+        for step in steps(&without_comments(&block)) {
+            let Some(u) = step_value(&step, "uses") else {
+                continue;
+            };
+            let Some(reference) = u.strip_prefix("dtolnay/rust-toolchain@") else {
+                continue;
+            };
+            uses += 1;
+            let toolchain = step_value(&step, "toolchain");
+            if !(reference == "master" && toolchain.as_deref() == Some(PINNED_NIGHTLY)) {
+                p.push(format!(
+                    "[fuzz-toolchain] fuzz-chunk.yml: `dtolnay/rust-toolchain@{reference}` with \
+                     toolchain {toolchain:?} is not @master with {PINNED_NIGHTLY}"
+                ));
+            }
+        }
+    }
+    if uses == 0 {
+        p.push("[fuzz-toolchain] fuzz-chunk.yml installs no dtolnay/rust-toolchain".into());
+    }
+    let installs: Vec<String> = without_comments(&f.chunk)
+        .lines()
+        .map(|l| {
+            l.trim()
+                .trim_start_matches("- ")
+                .trim_start_matches("run: ")
+                .to_string()
+        })
+        .filter(|l| l.starts_with("cargo install cargo-fuzz"))
+        .collect();
+    if installs.is_empty() {
+        p.push("[fuzz-toolchain] fuzz-chunk.yml never installs cargo-fuzz".into());
+    }
+    for i in installs {
+        if i != "cargo install cargo-fuzz --version 0.13.2 --locked" {
+            p.push(format!(
+                "[fuzz-toolchain] cargo-fuzz is installed as `{i}`, want \
+                 `cargo install cargo-fuzz --version 0.13.2 --locked`"
+            ));
+        }
+    }
+    p
+}
+
+/// The default of the `chunk_seconds` input, as a number.
+fn chunk_seconds_default(long: &str) -> Result<u64, String> {
+    let code = without_comments(long);
+    let mut inside = false;
+    for line in code.lines() {
+        let t = line.trim();
+        if t == "chunk_seconds:" {
+            inside = true;
+        } else if inside {
+            if let Some(v) = t.strip_prefix("default:") {
+                let v = v.trim().trim_matches('\'').trim_matches('"');
+                return v
+                    .parse()
+                    .map_err(|_| format!("chunk_seconds default {v:?} is not a number"));
+            }
+        }
+    }
+    Err("fuzz-long.yml has no chunk_seconds input with a default".into())
+}
+
+/// 330 minutes a chunk, and `5 x chunk_seconds` is 86,400.
+fn fuzz_timing_problems(f: &FuzzFiles) -> Vec<String> {
+    let mut p = Vec::new();
+    if !has_line(&f.chunk, "timeout-minutes: 330") {
+        p.push("[fuzz-timing] fuzz-chunk.yml has no `timeout-minutes: 330`".into());
+    }
+    match chunk_seconds_default(&f.long) {
+        Err(e) => p.push(format!("[fuzz-timing] {e}")),
+        Ok(s) => {
+            let total = s * CHUNK_CALLS as u64;
+            if total != REQUIRED_FUZZ_SECONDS {
+                p.push(format!(
+                    "[fuzz-timing] chunk_seconds defaults to {s}: {CHUNK_CALLS} x {s} = {total} s, \
+                     want {REQUIRED_FUZZ_SECONDS}"
+                ));
+            }
+        }
+    }
+    p
+}
+
+/// A run is evidence: a newer push must not cancel it.
+fn fuzz_concurrency_problems(f: &FuzzFiles) -> Vec<String> {
+    let code = without_comments(&f.long);
+    let falses = code
+        .lines()
+        .filter(|l| l.trim() == "cancel-in-progress: false")
+        .count();
+    let others: Vec<&str> = code
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("cancel-in-progress:") && *l != "cancel-in-progress: false")
+        .collect();
+    let mut p = Vec::new();
+    if falses != 1 || !others.is_empty() {
+        p.push(format!(
+            "[fuzz-concurrency] fuzz-long.yml must have exactly one `cancel-in-progress: false` \
+             and no other value, found {falses} and {others:?}"
+        ));
+    }
+    p
+}
+
+/// Every fuzz check, by name.
+fn fuzz_checks(f: &FuzzFiles) -> Vec<(&'static str, Vec<String>)> {
+    vec![
+        ("fuzz-matrix", fuzz_matrix_problems(f)),
+        ("fuzz-chain", fuzz_chain_problems(f)),
+        ("fuzz-toolchain", fuzz_toolchain_problems(f)),
+        ("fuzz-timing", fuzz_timing_problems(f)),
+        ("fuzz-concurrency", fuzz_concurrency_problems(f)),
+    ]
+}
+
 // ── the checks, on HEAD ─────────────────────────────────────────────────────
 
 #[test]
@@ -370,6 +705,36 @@ fn sys_crates_and_example_smoke_jobs_run_their_scripts() {
 #[test]
 fn gitattributes_converts_no_line_endings() {
     let p = gitattributes_problems(&attributes());
+    assert!(p.is_empty(), "{p:#?}");
+}
+
+#[test]
+fn fuzz_matrices_list_exactly_the_fuzz_bins() {
+    let p = fuzz_matrix_problems(&fuzz_files());
+    assert!(p.is_empty(), "{p:#?}");
+}
+
+#[test]
+fn fuzz_long_is_five_chained_calls_and_a_summary() {
+    let p = fuzz_chain_problems(&fuzz_files());
+    assert!(p.is_empty(), "{p:#?}");
+}
+
+#[test]
+fn fuzz_chunk_pins_the_nightly_and_cargo_fuzz() {
+    let p = fuzz_toolchain_problems(&fuzz_files());
+    assert!(p.is_empty(), "{p:#?}");
+}
+
+#[test]
+fn fuzz_long_runs_86400_seconds_in_330_minute_jobs() {
+    let p = fuzz_timing_problems(&fuzz_files());
+    assert!(p.is_empty(), "{p:#?}");
+}
+
+#[test]
+fn fuzz_long_is_never_cancelled_by_a_newer_run() {
+    let p = fuzz_concurrency_problems(&fuzz_files());
     assert!(p.is_empty(), "{p:#?}");
 }
 
@@ -519,4 +884,125 @@ fn red_proof_9_the_sys_crates_job_removed() {
     let mutant =
         mutate_job(&ci, "sys-crates", |_| String::new()).replacen("  sys-crates:\n", "", 1);
     require_named(&script_job_problems(&mutant), "[scripts]", "sys-crates");
+}
+
+// ── red proofs of the fuzz checks (SPEC-084) ────────────────────────────────
+// Each mutates a copy of one file. The control (every fuzz check passes on the
+// real files) comes first. Then the mutant must fail ITS check, naming what was
+// broken, and every OTHER check must still pass on it.
+
+fn replace_once(text: &str, from: &str, to: &str) -> String {
+    assert!(text.contains(from), "nothing to mutate: {from:?} not found");
+    text.replacen(from, to, 1)
+}
+
+fn fuzz_red(mutant: &FuzzFiles, check: &str, needles: &[&str]) {
+    let all = fuzz_checks(mutant);
+    for (name, problems) in &all {
+        if *name == check {
+            for needle in needles {
+                require_named(problems, &format!("[{check}]"), needle);
+            }
+        } else {
+            assert!(
+                problems.is_empty(),
+                "check {name} must pass on a mutant of {check}: {problems:#?}"
+            );
+        }
+    }
+}
+
+fn fuzz_control() -> FuzzFiles {
+    let f = fuzz_files();
+    for (name, problems) in fuzz_checks(&f) {
+        assert!(problems.is_empty(), "control: {name}: {problems:#?}");
+    }
+    f
+}
+
+#[test]
+fn red_proof_10_a_target_removed_from_the_chunk_matrix() {
+    let mut f = fuzz_control();
+    let listed = matrix_targets(&f.chunk).unwrap_or_else(|e| panic!("{e}"));
+    let last = listed
+        .last()
+        .unwrap_or_else(|| panic!("empty matrix"))
+        .clone();
+    f.chunk = replace_once(&f.chunk, &format!(", {last}]"), "]");
+    fuzz_red(&f, "fuzz-matrix", &["fuzz-chunk.yml", &last]);
+}
+
+#[test]
+fn red_proof_11_a_target_added_to_cargo_toml_but_to_neither_matrix() {
+    let mut f = fuzz_control();
+    f.cargo.push_str(
+        "\n[[bin]]\nname = \"zz_new_target\"\npath = \"fuzz_targets/zz_new_target.rs\"\n",
+    );
+    // Both matrices must be named, not one of them.
+    fuzz_red(
+        &f,
+        "fuzz-matrix",
+        &[
+            "fuzz-chunk.yml's matrix lacks zz_new_target",
+            "fuzz-smoke's matrix lacks zz_new_target",
+        ],
+    );
+}
+
+#[test]
+fn red_proof_12_chunk_4_needs_chunk_2() {
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "chunk-4", |b| {
+        replace_once(b, "needs: chunk-3", "needs: chunk-2")
+    });
+    fuzz_red(&f, "fuzz-chain", &["chunk-4 needs"]);
+}
+
+#[test]
+fn red_proof_13_summary_without_always() {
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "summary", |b| {
+        replace_once(b, "    if: ${{ always() }}\n", "")
+    });
+    fuzz_red(&f, "fuzz-chain", &["summary lacks"]);
+}
+
+#[test]
+fn red_proof_14_the_toolchain_is_plain_nightly() {
+    let mut f = fuzz_control();
+    f.chunk = replace_once(
+        &f.chunk,
+        &format!("toolchain: {PINNED_NIGHTLY}"),
+        "toolchain: nightly",
+    );
+    fuzz_red(&f, "fuzz-toolchain", &["\"nightly\""]);
+}
+
+#[test]
+fn red_proof_15_cargo_fuzz_without_a_version() {
+    let mut f = fuzz_control();
+    f.chunk = replace_once(
+        &f.chunk,
+        "cargo install cargo-fuzz --version 0.13.2 --locked",
+        "cargo install cargo-fuzz --locked",
+    );
+    fuzz_red(&f, "fuzz-toolchain", &["cargo install cargo-fuzz --locked"]);
+}
+
+#[test]
+fn red_proof_16_chunk_seconds_defaults_to_17000() {
+    let mut f = fuzz_control();
+    f.long = replace_once(&f.long, "default: '17280'", "default: '17000'");
+    fuzz_red(&f, "fuzz-timing", &["17000", "85000"]);
+}
+
+#[test]
+fn red_proof_17_cancel_in_progress_true() {
+    let mut f = fuzz_control();
+    f.long = replace_once(
+        &f.long,
+        "cancel-in-progress: false",
+        "cancel-in-progress: true",
+    );
+    fuzz_red(&f, "fuzz-concurrency", &["cancel-in-progress"]);
 }

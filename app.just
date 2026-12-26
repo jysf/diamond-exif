@@ -112,6 +112,19 @@ fuzz-smoke TARGET="":
         ~/.cargo/bin/cargo +nightly fuzz run "$t" "fuzz/corpus/$t" "fuzz/seeds/$t" -- -max_total_time=60
     done
 
+# ── The 24 h fuzz run (SPEC-084) ─────────────────────────────────────────────
+
+# Judge a directory of fuzz-long stats records, e.g. the `stats-*` artifacts of a run
+# downloaded with `gh run download <id> -p 'stats-*' -D DIR`. The record format and the
+# summary lines are in docs/fuzzing.md. Exits non-zero unless every target is clean.
+fuzz-long-summary DIR CHUNKS="5" SECONDS="86400":
+    ./scripts/fuzz-long.sh summary {{DIR}} {{CHUNKS}} {{SECONDS}}
+
+# Show the summary red on canned records: a control of 13 clean targets passes and
+# seven broken runs each fail, naming target and reason. Needs no fuzzing.
+fuzz-long-red-proof:
+    ./scripts/fuzz-long.sh --red-proof
+
 # ── Public API guard (SPEC-081, DEC-027) ─────────────────────────────────────
 
 # Regenerate api/exif-core.txt (every public item of exif-core, with its stability

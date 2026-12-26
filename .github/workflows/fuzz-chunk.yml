@@ -1,0 +1,132 @@
+# One chunk of the 24 h fuzz run (SPEC-084): every fuzz target, in parallel, for `seconds`
+# each. fuzz-long.yml calls this five times, chained, so the steps live here once and no
+# chunk can drift from another.
+#
+# Each leg runs `scripts/fuzz-long.sh chunk`, which fuzzes with the smoke's directories and
+# flags (new units go to fuzz/corpus/<t>, the committed seeds in fuzz/seeds/<t> are read-only),
+# only longer, and writes one stats record. The record and the corpus the leg ended with are
+# uploaded, and the next chunk starts from them; nothing minimises or merges the corpus in
+# between. A crash uploads fuzz/artifacts/ too. docs/fuzzing.md says how to read the result.
+name: fuzz-chunk
+
+on:
+  workflow_call:
+    inputs:
+      chunk:
+        description: Which chunk this is, 1 to 5
+        type: number
+        required: true
+      seconds:
+        description: Seconds each target is fuzzed in this chunk
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: chunk ${{ inputs.chunk }} (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    # 330 minutes: GitHub cancels a hosted job after 360 minutes, setup included, and lut-rs's
+    # 17,280 s chunks took 4 h 49 m to 4 h 50 m, about 40 minutes inside this timeout.
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [tiff_ifd, jpeg_segments, audit, audit_render, cli_args, rewrite_jpeg, png_chunks, webp_riff, heic_boxes, rewrite_tiff, rewrite_png, rewrite_webp, exif_block]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Expressions cannot subtract, so the previous chunk's number is made here.
+      - name: Name the previous chunk
+        id: previous
+        env:
+          CHUNK: ${{ inputs.chunk }}
+        run: echo "number=$((CHUNK - 1))" >> "$GITHUB_OUTPUT"
+
+      - name: Download the stats of the previous chunk
+        if: ${{ inputs.chunk > 1 }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: stats-${{ matrix.target }}-${{ steps.previous.outputs.number }}
+          path: previous-stats
+
+      - name: Download the corpus the previous chunk ended with
+        if: ${{ inputs.chunk > 1 }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: corpus-${{ matrix.target }}-${{ steps.previous.outputs.number }}
+          path: fuzz/corpus/${{ matrix.target }}
+
+      # A target whose previous chunk crashed, or left no record or no corpus, is not fuzzed:
+      # it writes no record, and the summary reports it.
+      - name: Check that the previous chunk left something to carry on from
+        id: carry
+        env:
+          TARGET: ${{ matrix.target }}
+          CHUNK: ${{ inputs.chunk }}
+        run: |
+          if [ "$CHUNK" -le 1 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif ! ls previous-stats/*.stats >/dev/null 2>&1; then
+            echo "::warning::$TARGET: no stats record from chunk $((CHUNK - 1)), so chunk $CHUNK does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif ! grep -q '^result=clean$' previous-stats/*.stats; then
+            echo "::warning::$TARGET: chunk $((CHUNK - 1)) did not end clean, so chunk $CHUNK does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$(ls "fuzz/corpus/$TARGET" 2>/dev/null)" ]; then
+            echo "::warning::$TARGET: no corpus from chunk $((CHUNK - 1)), so chunk $CHUNK does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install the pinned nightly (DEC-028)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-11
+
+      - name: Install cargo-fuzz
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      - name: Fuzz
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        env:
+          TARGET: ${{ matrix.target }}
+          CHUNK: ${{ inputs.chunk }}
+          CHUNK_SECONDS: ${{ inputs.seconds }}
+        run: ./scripts/fuzz-long.sh chunk "$TARGET" "$CHUNK" "$CHUNK_SECONDS" "fuzz-stats/$TARGET-$CHUNK.stats"
+
+      - name: Upload the stats record
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: stats-${{ matrix.target }}-${{ inputs.chunk }}
+          path: fuzz-stats/${{ matrix.target }}-${{ inputs.chunk }}.stats
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload the corpus
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-${{ matrix.target }}-${{ inputs.chunk }}
+          path: fuzz/corpus/${{ matrix.target }}
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload the crashing inputs
+        if: ${{ failure() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-${{ matrix.target }}-${{ inputs.chunk }}
+          path: fuzz/artifacts/
+          retention-days: 30
+          if-no-files-found: ignore

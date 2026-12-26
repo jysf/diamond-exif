@@ -1,0 +1,122 @@
+# The 24 h fuzz run (SPEC-084, constraint `fuzz-target-per-surface`): every fuzz target for
+# 5 x chunk_seconds, as five chained calls of fuzz-chunk.yml. A hosted job is cancelled after
+# 6 hours, so five chunks of 17,280 s (4.8 hours) fuzz 86,400 s per target. The corpus a chunk
+# ended with is uploaded and the next chunk starts from it. The `summary` job reads every
+# chunk's stats record and is the judge: `scripts/fuzz-long.sh summary`.
+#
+# Run it by hand, on main: `gh workflow run fuzz-long.yml --ref main`, or Actions, "fuzz-long",
+# Run workflow. It takes about 25 hours. A push to a branch named fuzz-long/** runs it with
+# 60-second chunks, so the wiring can be shown without a 24 h run; never merge such a branch.
+# docs/fuzzing.md says how to read the result.
+name: fuzz-long
+
+on:
+  workflow_dispatch:
+    inputs:
+      chunk_seconds:
+        description: Seconds each target is fuzzed in each of the five chunks
+        type: string
+        default: '17280'
+  push:
+    branches: ['fuzz-long/**']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  # The dispatch input, or 60 s on a push to a fuzz-long/** branch.
+  CHUNK_SECONDS: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
+
+# One run per ref at a time, and a run is never cancelled by a newer one: it is evidence.
+concurrency:
+  group: fuzz-long-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  chunk-1:
+    name: chunk 1
+    uses: ./.github/workflows/fuzz-chunk.yml
+    with:
+      chunk: 1
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
+
+  chunk-2:
+    name: chunk 2
+    needs: chunk-1
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/fuzz-chunk.yml
+    with:
+      chunk: 2
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
+
+  chunk-3:
+    name: chunk 3
+    needs: chunk-2
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/fuzz-chunk.yml
+    with:
+      chunk: 3
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
+
+  chunk-4:
+    name: chunk 4
+    needs: chunk-3
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/fuzz-chunk.yml
+    with:
+      chunk: 4
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
+
+  chunk-5:
+    name: chunk 5
+    needs: chunk-4
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/fuzz-chunk.yml
+    with:
+      chunk: 5
+      seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
+
+  summary:
+    name: summary (one line per target)
+    needs: [chunk-1, chunk-2, chunk-3, chunk-4, chunk-5]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download every stats record
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: stats-*
+          merge-multiple: true
+          path: fuzz-stats
+
+      - name: Judge the run
+        run: |
+          case "$CHUNK_SECONDS" in
+            '' | *[!0-9]*) echo "chunk_seconds must be a number, got: $CHUNK_SECONDS"; exit 1 ;;
+          esac
+          mkdir -p fuzz-stats
+          status=0
+          ./scripts/fuzz-long.sh summary fuzz-stats 5 $((5 * CHUNK_SECONDS)) > fuzz-summary.txt 2>&1 || status=$?
+          cat fuzz-summary.txt
+          {
+            echo '### fuzz-long summary'
+            echo
+            echo '```'
+            cat fuzz-summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # A chunk job that failed for a reason the records do not show still fails the run.
+      - name: A chunk job failed
+        if: ${{ always() && contains(needs.*.result, 'failure') }}
+        run: |
+          echo "a chunk job failed; see its log"
+          exit 1

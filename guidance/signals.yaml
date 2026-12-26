@@ -534,6 +534,17 @@ signals:
     last_touched: 2026-12-20
     raised_by: claude
     notes: "New at SPEC-077 ship; watch at N=1. Caught at build, not by the design."
+  - id: a-handback-reads-every-workflow-on-its-commit
+    type: lesson
+    summary: "A build that pushes must report every workflow run on the commit it hands back, not only the one named in its acceptance criteria; a second workflow can be red while the first is green."
+    evidence: "SPEC-084 build (HANDOFF-236): the handback reported CI run 51856727579 green, but the PR's Process workflow (gate-audit, [unguarded-grep] at scripts/fuzz-long.sh:337) was red on the same commit. Verify found it (HANDOFF-237); fixed in aaeeaf2e. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-25
+    last_touched: 2026-12-25
+    raised_by: claude
+    notes: "New at SPEC-084 ship; watch at N=1. Handoffs can say: list every run on the hand-back commit (gh run list --commit) with its conclusion, and run ./scripts/gate-audit.sh locally."
   - id: a-count-check-must-count-the-things
     type: lesson
     summary: "A count a document cites must be asserted by counting the things themselves; an assertion between constants, or through a helper whose bound derives from the same constant, holds whatever the data is."
