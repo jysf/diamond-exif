@@ -6980,13 +6980,12 @@ fn typed_tag_tables_match_the_library_on_every_id() {
 }
 
 fn rewrite_crash_input() -> Vec<u8> {
-    let dir = root().join("fuzz/regressions/rewrite_jpeg");
-    let f = fs::read_dir(dir)
-        .unwrap()
-        .next()
-        .expect("a crash input")
-        .unwrap();
-    fs::read(f.path()).unwrap()
+    // By name: `read_dir` order is unspecified, and the directory holds more
+    // than one input.
+    fs::read(
+        root().join("fuzz/regressions/rewrite_jpeg/crash-0b49845902ca3acdbcbecf12384dcb1e4f39e39e"),
+    )
+    .unwrap()
 }
 
 /// A scrub that lands inside a kept embedded image makes the library refuse
