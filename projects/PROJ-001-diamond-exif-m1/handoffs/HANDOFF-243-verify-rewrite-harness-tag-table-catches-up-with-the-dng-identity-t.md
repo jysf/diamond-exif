@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/harness-dng-tags
+  pr: "jysf/diamond-exif#134"
+  completed_at: 2026-12-27         # YYYY-MM-DD
+  notes: "Verified at 1166d0ef. tokens_total and duration_minutes are recorded by the orchestrator from the task-notification usage."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -168,38 +168,109 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+✅ APPROVED (at `1166d0ef`)
+
+- **Branch / PR:** `spec/harness-dng-tags`, jysf/diamond-exif#134 (draft; not marked ready, not merged)
+- **Completed at:** 2026-12-27
+- **All acceptance criteria met?** yes
+
+**Evidence, by check:**
+
+1. **`src/` unchanged:** `git diff a7f249c4..1166d0ef -- src | wc -l` = 0.
+   Code changes are `fuzz/shared/rewrite_invariants.rs` (+4 rows, comment, `pub`),
+   `fuzz/shared/audit_invariants.rs` (`pub` only), `tests/fuzz_layout.rs`, the
+   regression file, `docs/fuzzing.md`, `CHANGELOG.md`.
+2. **Red is real:** scratch worktree at `507ac682`
+   (`/private/tmp/claude-501/spec086-verify/red`, since removed),
+   `cargo test --test fuzz_layout`: 119 passed, 3 failed.
+   `fuzz_regressions_replay_through_their_harness` panicked at
+   `fuzz/shared/rewrite_invariants.rs:2157`, "guards [Records, EntryPrediction,
+   KeptEntriesIntact] failed"; `typed_tag_tables_match_the_library_on_every_id`:
+   "ncat differs from categorize at tag 0xC614, role ifd0", left None, right
+   Some(CameraModel); `verify_allowed_excuses_a_scrub_inside_a_kept_image`: left 2,
+   right 1. `507ac682` touches only the crash file, the new test and the two `pub`s.
+   At HEAD: 122 passed, 0 failed.
+3. **The equality test can fail (AC2).** Each mutation applied in the worktree, the
+   whole `fuzz_layout` run, then `git checkout -- <file>`:
+   - M1 drop new `ncat` row `0xC634`: red, "ncat ... at tag 0xC634, role ifd0".
+   - M1b drop `0xC615` from `0xC614 | 0xC615`: red, "at tag 0xC615, role ifd0".
+   - M2 drop old `ncat` row `0x8298`: red, "at tag 0x8298, role ifd0".
+   - M3 drop `by_id` row `(0x8773, "Icc")` (44 -> 43): red, "by_id differs ... at tag 0x8773".
+   - M3b wrong `by_id` row (`0x9286` as `"Rights"`): red, "by_id ... at tag 0x9286".
+   - M3c extra `by_id` row `(0x0112, "Software")`: red, "by_id ... at tag 0x0112" (plus 3 audit-harness tests).
+   - M4 wrong `ncat` category (`0x8773` as `Xmp`): red, "ncat ... at tag 0x8773, role ifd0".
+   - M4b extra `ncat` row `0x0112 => Software`: red, "at tag 0x0112, role ifd0".
+   - M5a `"gps"` arm falls through: red, "at tag 0x0000, role gps".
+   - M5b `"interop"` arm falls through: red, "at tag 0x010E, role interop".
+   - M6 drop `"ifd1" if tag == 0x0201`: red, "at tag 0x0201, role ifd1".
+   - M7 `0x0201` rule on every role: red, "at tag 0x0201, role ifd0".
+   - M8 flip `!ifd1_jpeg` in the `0x0111` rule: **green** (122 passed). Expected:
+     the test calls `ncat` with `ifd1_jpeg = true` only and skips `("ifd1", 0x0111)`,
+     as the spec's rule 2 says. The IFD1-strips rule is not covered by this test.
+   - M9 delete the `("ifd1", 0x0111)` skip: **green**. With `ifd1_jpeg = true` both
+     sides give `None` there, so the skip does not hide anything today.
+   Uncovered: only the `0x0111`/`ifd1_jpeg = false` branch of `ncat`. Every other
+   role-and-id pair the harness uses is covered.
+4. **Independence kept:** `fuzz/shared/rewrite_invariants.rs` and
+   `fuzz/shared/audit_invariants.rs` do not call `categorize` (grep). The only new
+   caller is `tests/fuzz_layout.rs`. Pairs: `ifd0/Ifd0, exif/Exif, chain/Chain,
+   sub/Sub, gps/Gps, interop/Interop, ifd1/Ifd1`, matching the role strings the
+   harness assigns (rewrite_invariants.rs:803-813, 955-957, 1010); `by_id` vs
+   `categorize(Ifd0, _)` as its `Debug` name. The skip is exactly
+   `role == "ifd1" && tag == 0x0111` (tests/fuzz_layout.rs:6963). Note:
+   `fuzz/shared/exif_block_invariants.rs:726-728` has called `categorize` since
+   before this spec (last touched `2a94e0c8`, SPEC-027); it is not a typed copy
+   of the table and this spec does not change it.
+5. **By name:** `rewrite_crash_input()` reads
+   `fuzz/regressions/rewrite_jpeg/crash-0b49845902ca3acdbcbecf12384dcb1e4f39e39e`
+   (tests/fuzz_layout.rs:6982-6989). The only other reader of `fuzz/regressions/`
+   in `tests/` is the replay (tests/fuzz_layout.rs:6740-6766), which sorts targets
+   and files and replays all of them.
+6. **Regression file:** `shasum` =
+   `35029b51bb6294a12b1efdd20bec0f7efd15a6c2`; `cmp` with the downloaded artifact
+   in the scratchpad: identical. Size 16,372 bytes. (The spec's Context table says
+   16,384; that is a typo in the spec text. The file is the artifact.)
+7. **Docs:** `docs/fuzzing.md:138-144` states run 52020029585, dispatched
+   2026-12-26 at `a7f249c4`, every target clean through chunk 1, `rewrite_jpeg`
+   crashed in chunk 2 on `ncat`'s four missing ids. The placeholder is kept
+   (now "after SPEC-086 merges", lines 146-147). CHANGELOG.md:13 has the line.
+8. **AC4:** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg
+   fuzz/regressions/rewrite_jpeg/crash-35029b51bb6294a12b1efdd20bec0f7efd15a6c2`:
+   exit 0, "Executed ... in 8 ms". Smokes not repeated.
+9. **CI on `1166d0ef`** (`gh run list --commit 1166d0ef64af...`, read once):
+   Process 52152909871 success; CI 52152909861 success (29m56s). No other runs.
+   (Later runs on the branch, for `a79b366e`, were not read for this check.)
+
+Also: `cargo fmt --check` clean; `cargo +stable clippy --all-targets
+--all-features -- -D warnings` clean. `git status --short` empty after the
+mutations.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it from the task notification)
+- **Estimated USD:** null
+- **Duration (minutes):** null (the orchestrator records it)
+- **Source of the number:** harness report, recorded by the orchestrator
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none
+- **Deviations from spec:** none found.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Optional: the `ncat` `0x0111` IFD1-strips branch (`ifd1_jpeg = false`) has no
+    test in `fuzz_layout` that fails if its flag is flipped (M8). Out of scope here;
+    the spec leaves it out of the equality test on purpose.
+  - The spec's Context says the crash input is 16,384 bytes; it is 16,372.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. One trap: sharing a `CARGO_TARGET_DIR` between the scratch red
+   worktree and this one made cargo reuse the red test binary for HEAD (mtimes
+   only); a `touch` fixed it.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Give the scratch worktree its own target directory from the start.
