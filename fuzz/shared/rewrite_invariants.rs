@@ -1032,7 +1032,7 @@ mod rewrite_invariants {
     }
 
     /// DEC-008's tag table, typed again for the naive editor.
-    fn ncat(role: &str, tag: u16, ifd1_jpeg: bool) -> Option<Category> {
+    pub fn ncat(role: &str, tag: u16, ifd1_jpeg: bool) -> Option<Category> {
         match role {
             "gps" => return Some(Category::Gps),
             "interop" => return None,
@@ -1045,6 +1045,13 @@ mod rewrite_invariants {
                 Some(Category::FreeText)
             }
             0x010F | 0x0110 | 0xA433 | 0xA434 => Some(Category::CameraModel),
+            // The DNG identity tags (DEC-008 amendment, SPEC-023): UniqueCameraModel
+            // and LocalizedCameraModel, OriginalRawFileName, DNGPrivateData.
+            // Added late (SPEC-086); `typed_tag_tables_match_the_library_on_every_id`
+            // keeps this table equal to the library's.
+            0xC614 | 0xC615 => Some(Category::CameraModel),
+            0xC68B => Some(Category::FreeText),
+            0xC634 => Some(Category::MakerNote),
             0x0131 | 0xA439..=0xA43C => Some(Category::Software),
             0x0132 | 0x9003 | 0x9004 | 0x9010 | 0x9011 | 0x9012 | 0x9290 | 0x9291 | 0x9292 => {
                 Some(Category::Timestamps)

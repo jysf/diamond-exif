@@ -135,5 +135,13 @@ The first run, 51912806225 (dispatched 2026-12-26 at `351d98b7`), did not pass: 
 crashed in chunk 1 and `jpeg_segments` in chunk 2, both on harness models that were out of date,
 not on the library (SPEC-085). Its crash inputs are under `fuzz/regressions/`.
 
-*Filled in by the rerun after SPEC-085 merges: the run id, the commit, the dates and the summary
+The rerun, 52020029585 (dispatched 2026-12-26 at `a7f249c4`), did not pass either. Every target was
+clean through chunk 1; `rewrite_jpeg` crashed in chunk 2, again on a stale harness model: the
+rewrite harness's copy of DEC-008's tag table (`ncat`) lacked the four DNG identity ids that the
+library has filed since SPEC-023 (`0xC614`, `0xC615`, `0xC68B`, `0xC634`), so it predicted a kept
+entry where the library blanked it (SPEC-086). The crash input is under `fuzz/regressions/`, and
+`typed_tag_tables_match_the_library_on_every_id` now keeps both typed copies of the table equal to
+the library's on every tag id.
+
+*Filled in by the rerun after SPEC-086 merges: the run id, the commit, the dates and the summary
 lines copied from the `summary` job.*

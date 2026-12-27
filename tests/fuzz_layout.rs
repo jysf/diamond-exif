@@ -6938,14 +6938,54 @@ fn rewrite_predictor_reads_an_mpf_index_with_a_short_next_word() {
     }
 }
 
+/// SPEC-086: both typed copies of DEC-008's tag table (`rewrite_invariants::ncat`
+/// and `audit_invariants::by_id`) equal the library's `categorize` on every tag
+/// id. The harnesses stay independent of the library; this test is the only
+/// place the three meet.
+#[test]
+fn typed_tag_tables_match_the_library_on_every_id() {
+    use exif_core::audit::categorize;
+
+    // The harness role string for each IfdKind of the same meaning.
+    let roles = [
+        ("ifd0", IfdKind::Ifd0),
+        ("exif", IfdKind::Exif),
+        ("chain", IfdKind::Chain),
+        ("sub", IfdKind::Sub),
+        ("gps", IfdKind::Gps),
+        ("interop", IfdKind::Interop),
+        ("ifd1", IfdKind::Ifd1),
+    ];
+    for tag in 0..=0xFFFFu16 {
+        for (role, kind) in roles {
+            // The IFD1 strips rule needs the whole IFD; the library applies it
+            // in `audit`, not `categorize`.
+            if role == "ifd1" && tag == 0x0111 {
+                continue;
+            }
+            let lib = categorize(kind, tag);
+            let typed = rewrite_invariants::ncat(role, tag, true);
+            assert_eq!(
+                typed, lib,
+                "rewrite_invariants::ncat differs from categorize at tag {tag:#06X}, role {role}"
+            );
+        }
+        let lib = categorize(IfdKind::Ifd0, tag).map(|c| format!("{c:?}"));
+        let typed = audit_invariants::by_id(tag).map(str::to_string);
+        assert_eq!(
+            typed, lib,
+            "audit_invariants::by_id differs from categorize at tag {tag:#06X}"
+        );
+    }
+}
+
 fn rewrite_crash_input() -> Vec<u8> {
-    let dir = root().join("fuzz/regressions/rewrite_jpeg");
-    let f = fs::read_dir(dir)
-        .unwrap()
-        .next()
-        .expect("a crash input")
-        .unwrap();
-    fs::read(f.path()).unwrap()
+    // By name: `read_dir` order is unspecified, and the directory holds more
+    // than one input.
+    fs::read(
+        root().join("fuzz/regressions/rewrite_jpeg/crash-0b49845902ca3acdbcbecf12384dcb1e4f39e39e"),
+    )
+    .unwrap()
 }
 
 /// A scrub that lands inside a kept embedded image makes the library refuse
