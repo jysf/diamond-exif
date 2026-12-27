@@ -1032,7 +1032,7 @@ mod rewrite_invariants {
     }
 
     /// DEC-008's tag table, typed again for the naive editor.
-    fn ncat(role: &str, tag: u16, ifd1_jpeg: bool) -> Option<Category> {
+    pub fn ncat(role: &str, tag: u16, ifd1_jpeg: bool) -> Option<Category> {
         match role {
             "gps" => return Some(Category::Gps),
             "interop" => return None,

@@ -240,7 +240,7 @@ mod audit_invariants {
 
     /// DEC-008, typed again: the category of a tag id outside GPS and Interop
     /// IFDs, where the id decides.
-    fn by_id(tag: u16) -> Option<&'static str> {
+    pub fn by_id(tag: u16) -> Option<&'static str> {
         let table: [(u16, &str); 44] = [
             (0x010E, "FreeText"),
             (0x010F, "CameraModel"),
