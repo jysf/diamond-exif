@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 200000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-242
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 121037
+      estimated_usd: null
+      duration_minutes: 52
+      recorded_at: 2026-12-27
+      notes: "From the final task-notification usage: 121037 subagent tokens, 3099685 ms (51.7 min, rounded up to 52)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 121037
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-086: Rewrite harness tag table catches up with the DNG identity tags

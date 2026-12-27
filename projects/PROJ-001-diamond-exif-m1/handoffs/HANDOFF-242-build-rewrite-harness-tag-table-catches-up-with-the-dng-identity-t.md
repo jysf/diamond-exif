@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 121037             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 52
   branch: spec/harness-dng-tags
   pr: "jysf/diamond-exif#134"
   completed_at: 2026-12-27         # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes left null: the orchestrator records both."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 121037 subagent tokens, 3099685 ms (51.7 min, rounded up to 52)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-27
 ---
 
 # HANDOFF-242: Rewrite harness tag table catches up with the DNG identity tags (SPEC-086) (build)
