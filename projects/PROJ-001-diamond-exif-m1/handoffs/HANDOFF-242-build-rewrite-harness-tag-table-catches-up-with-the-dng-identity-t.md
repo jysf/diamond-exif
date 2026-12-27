@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-27
-  status: pending                  # pending | accepted | completed | rejected
+  status: accepted                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-086
@@ -61,100 +61,176 @@ handback:
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
-# HANDOFF-242: <Task Title — same as the spec's title>
+# HANDOFF-242: Rewrite harness tag table catches up with the DNG identity tags (SPEC-086) (build)
 
 ## Delegation Summary
 
-One sentence: `<from_agent>` (acting as `<from_role>`) hands `SPEC-086`
-to `<to_agent>` (acting as `<to_role>`) for the **`<cycle>`** cycle.
+`claude-opus-5-5` (architect) hands SPEC-086 to `claude-sonnet-5-5`
+(implementer) for **build**. The 24 h rerun crashed `rewrite_jpeg`
+because the rewrite harness's copy of DEC-008's tag table (`ncat`) lacks
+four DNG ids the library has had since SPEC-023. The library is right.
+You:
+- add the four ids to `ncat` in `fuzz/shared/rewrite_invariants.rs`;
+- add a test in `tests/fuzz_layout.rs` that compares `ncat` and
+  `audit_invariants::by_id` with the library's `categorize` on every
+  tag id;
+- commit the crash input under `fuzz/regressions/rewrite_jpeg/`;
+- make `rewrite_crash_input()` read its file by name;
+- add a note to `docs/fuzzing.md` and a CHANGELOG line.
 
-## Context the Receiving Agent Needs
+**`src/` does not change.** Build it red, then green.
 
-The receiving agent MUST read these before starting work. Keep the
-list tight, but don't omit anything necessary.
+- **Branch:** `spec/harness-dng-tags`, from `origin/main` `a7f249c4`
+  plus the design and the cycle advance.
+- **Draft PR:** jysf/diamond-exif#134, already open. Do not open another,
+  and do not mark it ready.
+- **Read first, in order:**
+  1. `AGENTS.md`;
+  2. the whole spec,
+     `projects/PROJ-001-diamond-exif-m1/specs/SPEC-086-rewrite-harness-tag-table-catches-up-with-the-dng-identity-t.md`.
+     "Measured at design" and "The rule" are binding;
+  3. the code it names: `ncat` (about line 1035) and its callers in
+     `fuzz/shared/rewrite_invariants.rs`; `by_id` in
+     `fuzz/shared/audit_invariants.rs` (about line 243); `categorize` and
+     `by_id` in `src/audit/category.rs` (read only); `IfdKind` in
+     `src/tiff/mod.rs` (about line 254); and in `tests/fuzz_layout.rs`,
+     the `include!`s (lines 1075, 1277, 6128),
+     `fuzz_regressions_replay_through_their_harness` (about line 6740)
+     and `rewrite_crash_input` (about line 6941).
 
-### Primary
+## The crash input
 
-- **Project brief:** `./projects/PROJ-001-<slug>/brief.md`
-- **Stage:** `./projects/PROJ-001-<slug>/stages/STAGE-021-<slug>.md`
-- **Spec:** `./projects/PROJ-001-<slug>/specs/SPEC-086-<slug>.md`
-- **Reviewer brief (OPTIONAL, verify handoffs):** `./guidance/agents/<lens>.md` —
-  pick a lens if this review should look at one thing hard. Omit for a
-  general review; see `./guidance/agents/README.md`.
-- **Toolchain brief:** `./guidance/toolchain-brief.md` — this repo's test
-  framework, lint quirks, runtime globals and gotchas. Read it; it exists so a
-  cold agent doesn't rediscover them (DEC-004 rule 5).
+It is already downloaded, but this is not your directory, so **copy** it
+and do not change it:
+`/private/tmp/claude-501/s/621862471984/scratchpad/crash_rj2/rewrite_jpeg/crash-35029b51bb6294a12b1efdd20bec0f7efd15a6c2`
+(16,384 bytes; its first byte is `0x02`, `all_pii`).
 
-### Decisions that apply
+If it is missing, run
+`gh run download 52020029585 -n crash-rewrite_jpeg-2 -D <new empty dir>`.
+Check the SHA-1 with `shasum`: it must equal the hex in the name.
 
-- `DEC-NNN` — <one-line summary of why this matters here>
-- `DEC-MMM` — <one-line summary>
+## Work order
 
-### Constraints that apply
+1. **Red.**
+   - Commit the crash input and the new test
+     `typed_tag_tables_match_the_library_on_every_id`, with **no**
+     harness change and no change to `rewrite_crash_input`. Making `ncat`
+     and `by_id` reachable (`pub`) is allowed in the red commit, since the
+     test cannot compile without it.
+   - Run `cargo test --test fuzz_layout`. Record which tests fail and
+     each panic message. Expected red:
+     - `fuzz_regressions_replay_through_their_harness`, with guards
+       `[Records, EntryPrediction, KeptEntriesIntact]`;
+     - `typed_tag_tables_match_the_library_on_every_id`, naming `0xC614`;
+     - possibly `verify_allowed_excuses_a_scrub_inside_a_kept_image`. It
+       fails only when `read_dir` happens to list the new file first, so
+       say which you saw.
+   - Commit that alone as red.
+2. **Green.**
+   - Add the four rows to `ncat`, with a comment naming the SPEC-023
+     amendment of DEC-008.
+   - Make `rewrite_crash_input()` read
+     `crash-0b49845902ca3acdbcbecf12384dcb1e4f39e39e` by name.
+   - Rerun `fuzz_layout`. It must all pass.
+3. **Show the equality test can fail (AC2).** Each of these trials goes
+   red and names the id. Revert each one, and commit none of them:
+   - remove one `ncat` row;
+   - remove one `audit_invariants::by_id` row;
+   - add a wrong row to either copy.
+   Record the trials and their messages in the handback.
+4. **AC4, locally:**
+   - `cargo fuzz run rewrite_jpeg <the regression file>` exits 0.
+   - A 60 s smoke of `rewrite_jpeg` and of `audit`. The **first**
+     directory must be a new scratch corpus under
+     `/private/tmp/claude-501/spec086-build/`, and `fuzz/seeds/<t>` comes
+     second. libFuzzer writes new inputs into the first directory, so
+     never put `fuzz/seeds/` first.
+5. **Docs.**
+   - In `docs/fuzzing.md`, "The run that gates M1", after the paragraph
+     on the first run, add one on the rerun:
+     - 52020029585, dispatched 2026-12-26 at `a7f249c4`;
+     - every target clean through chunk 1;
+     - `rewrite_jpeg` crashed in chunk 2, because `ncat` lacked
+       SPEC-023's four ids.
+   - Change the placeholder's "after SPEC-085 merges" to "after SPEC-086
+     merges", and keep the placeholder.
+   - Add a CHANGELOG line under Unreleased, the way SPEC-085 did.
+6. **Push, then read the PR's runs once.**
+   - Run `./scripts/gate-audit.sh` locally before pushing.
+   - After pushing, list **every** workflow run on the hand-back commit
+     with `gh run list --commit <sha>`. Report each run's conclusion, not
+     only CI's. Process is the one most often missed. Do not poll; if a
+     run is still going, wait for it with one `gh run watch <id>`.
+7. **Full suite and gates**, on the commit you hand back.
 
-Check `./guidance/constraints.yaml` for full text. These constraints
-apply to the paths touched by this task:
+## Stop and report
 
-- `constraint-id-1` — <one-line summary>
-- `constraint-id-2` — <one-line summary>
+Stop and report, rather than working around it, if:
+- the equality test shows any difference other than the four ids;
+- a fix seems to need a `src/` change;
+- a `Debug` name of `Category` differs from the string in
+  `audit_invariants::by_id`;
+- the 60 s smoke on either target finds a new crash. Save the input,
+  report its panic, and do not fix it here.
 
-### Prior related work
+## Toolchain and housekeeping
 
-- `HANDOFF-YYY` — <one-line summary, if relevant>
-- `PR #NNN` — <link, if relevant>
-
-## Expected Deliverables
-
-*(For a `verify` handoff, replace this block with the verify contract below.)*
-
-- Code changes implementing SPEC-086's Acceptance Criteria.
-- All failing tests in SPEC-086 now passing.
-- Any new tests required to cover edge cases.
-- A PR against `main` from branch `feat/spec-XXX-<slug>`.
-- PR description referencing: this handoff ID, the spec ID, the stage
-  ID, the project ID, all referenced `DEC-*`, and any new `DEC-*`
-  created during implementation.
-
-### If `cycle: verify` — the verify contract
-
-You are **not** the agent that implemented this. Review it cold.
-
-- Acceptance criteria met? Tests actually pass? Build reflection answered
-  honestly (*"nothing was unclear"* is suspicious)?
-- Decision drift — run `just decisions-audit --changed`.
-- Constraint violations; non-trivial choices missing a `DEC-*`.
-- For any criterion claiming **runtime behavior** (a component registers, a hook
-  fires, a binary resolves on PATH, a config takes effect), confirm the
-  *behavioral* surface was exercised — not just the shape validated. That is the
-  defect class that escapes (AGENTS.md §12).
-- Output exactly ONE of: ✅ APPROVED / ⚠ PUNCH LIST / ❌ REJECTED.
+- `export RUSTUP_TOOLCHAIN=1.90.0 PATH="$HOME/.cargo/bin:$PATH"` in every
+  shell call: the shell state does not persist. Clippy:
+  `cargo +stable clippy --all-targets --all-features -- -D warnings`.
+- Fuzz runs locally as
+  `~/.cargo/bin/cargo +nightly-2026-07-11 fuzz run <target> <scratch corpus> fuzz/seeds/<target> -- -max_total_time=60`.
+  `cargo-fuzz` 0.13.2 is installed.
+- macOS has no `timeout`: use `perl -e 'alarm N; exec @ARGV' --`.
+- Work in the worktree
+  `/Users/jyashinsky/PSeven/experiments/crustimg_redo_plus/diamond-exif/.claude/worktrees/exciting-williams-fc4ccd`,
+  using absolute paths. Put scratch files in
+  `/private/tmp/claude-501/spec086-build/`. Never `cd` to the main
+  repository.
+- Local fuzz runs write to `fuzz/corpus/` and `fuzz/artifacts/`, which
+  are git-ignored. Clean up only what you created. Before every commit,
+  `git status --short fuzz/` must show only the regression file you
+  added.
+- Never run a bare `git stash`. Never commit `decisions/INDEX.md`. Leave
+  `fuzz/Cargo.lock` unmodified.
+- Never kill a process you did not start, and leave none running.
+- Never merge, mark the PR ready, enable auto-merge, or dispatch
+  `fuzz-long`. The 24 h rerun (52020029585) is still running on GitHub:
+  do not cancel or touch it.
+- The full suite
+  (`DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 cargo test --no-fail-fast`)
+  takes about 12 minutes, so run it in the background. **The last
+  full-suite run must be on the exact commit you hand back.** If you
+  commit after it, say so and say what that commit changes.
+- Commit messages end
+  `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
 ## Out of Scope
 
-Explicit list of what this handoff does NOT include. If the receiving agent
-thinks any of these need to happen, they should create a new spec in
-the stage's backlog, not expand this handoff.
-
-- ...
+- Any `src/` change, and DEC-008 itself.
+- The next 24 h rerun, and reading run 52020029585.
+- The SPEC-085 follow-ups (`check_plants` exactness, a `.DS_Store` under
+  `fuzz/regressions/`).
+- `fuzz/seeds/` and `examples/fuzz_seeds.rs`.
 
 ## Return Criteria — how to hand back
 
-**Completing this handoff means filling in the `handback:` front-matter block
-above AND the `## Handback` section below.** An unfilled handback is an
-incomplete cycle, and `just handback-sync` will tell the orchestrator so.
-
-On success:
-1. Fill the `handback:` front-matter — **including a real `tokens_total`**.
-2. Fill the `## Handback` section (the reflection is part of it, not optional).
-3. Set `handoff.status` → `completed` and `handback.status` → `completed`.
-4. Open a PR (build) or return your verdict (verify).
-
-If you cannot complete the task:
-1. Fill the `## Handback` section with what was done and what blocked you.
-2. Set `handoff.status` → `rejected`, `handback.status` → `blocked`.
-3. **Still report your token usage** — blocked work costs money too.
-4. Set the spec's `task.blocked: true` and add a question to
-   `/guidance/questions.yaml`.
+1. Fill the `handback:` front matter:
+   - `status`, `agent`, `basis: agent-result`, `branch`,
+     `pr: "jysf/diamond-exif#134"` and `completed_at`;
+   - `tokens_total: null` and `duration_minutes: null`, with a note that
+     the orchestrator records both.
+2. Fill the `## Handback` section below:
+   - the commits, with the red one named;
+   - the red evidence: each failing test's name and panic message on the
+     red commit;
+   - AC evidence for AC1–AC5, including the AC2 trials;
+   - **every** workflow run on the hand-back commit, with its conclusion;
+   - the gates, naming the commit the full suite ran on;
+   - deviations from the spec;
+   - the reflection.
+3. Run `just advance-cycle SPEC-086 verify`, tick the build line of the
+   spec's timeline, commit, and push `spec/harness-dng-tags`.
 
 ---
 
