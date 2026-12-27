@@ -79,10 +79,20 @@ cost:
       duration_minutes: 52
       recorded_at: 2026-12-27
       notes: "From the final task-notification usage: 121037 subagent tokens, 3099685 ms (51.7 min, rounded up to 52)."
+    - cycle: verify
+      handoff: HANDOFF-243
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 116372
+      estimated_usd: null
+      duration_minutes: 8
+      recorded_at: 2026-12-27
+      notes: "From the final task-notification usage: 116372 subagent tokens, 470111 ms (7.8 min, rounded up to 8)."
   totals:
-    tokens_total: 121037
+    tokens_total: 237409
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-086: Rewrite harness tag table catches up with the DNG identity tags
