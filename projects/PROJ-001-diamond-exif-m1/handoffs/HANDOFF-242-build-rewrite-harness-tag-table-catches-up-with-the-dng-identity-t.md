@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/harness-dng-tags
+  pr: "jysf/diamond-exif#134"
+  completed_at: 2026-12-27         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes left null: the orchestrator records both."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -241,38 +241,36 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/harness-dng-tags`, jysf/diamond-exif#134 (draft, not marked ready)
+- **Completed at:** 2026-12-27
+- **All acceptance criteria met?** yes (AC5: PR CI result is in the orchestrator's report)
+- **Commits:** `507ac682` RED (crash input, `typed_tag_tables_match_the_library_on_every_id`, `pub` on `ncat` and `by_id`); `042cf263` green (four `ncat` rows, `rewrite_crash_input` by name); `e64ae022` docs (fuzzing.md, CHANGELOG); then the handback commit (docs only).
+- **Red evidence (at `507ac682`):** `fuzz_regressions_replay_through_their_harness`: guards `[Records, EntryPrediction, KeptEntriesIntact]` failed, policy `all_pii`, library one patch longer, `(13705, 22)`. `typed_tag_tables_match_the_library_on_every_id`: `ncat differs from categorize at tag 0xC614, role ifd0` (left None, right Some(CameraModel)). `verify_allowed_excuses_a_scrub_inside_a_kept_image`: also failed (left 2, right 1: read_dir listed the new file first).
+- **AC2 trials (each reverted, none committed):** remove `0xC68B` from `ncat`: `ncat differs ... at tag 0xC68B` (None vs FreeText). Remove `0xC634` from `by_id`: `by_id differs ... at tag 0xC634` (None vs "MakerNote"). Wrong row in `ncat` (`0xC614|0xC615` as Software): `ncat differs at tag 0xC614` (Software vs CameraModel). Wrong row in `by_id` (`0xC68B` as Rights): `by_id differs at tag 0xC68B`. The red run also named `0xC614`.
+- **AC4:** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg <regression file>` exit 0. 60 s smokes (scratch corpus first, seeds second): `rewrite_jpeg` 137,396 runs, `audit` 133,388 runs, both clean, no artifacts.
+- **Gates:** `gate-audit.sh` clean; `cargo fmt --check` clean; `cargo +stable clippy --all-targets --all-features -- -D warnings` clean. Full suite `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 cargo test --no-fail-fast` ran on `e64ae022`: 2528 passed, 0 failed, 35 ignored (pre-existing `#[ignore]`), no SKIP lines. Commits after it change only the handoff, spec and timeline.
+- **Workflow runs on `e64ae022`:** Process 52151056785 success; CI 52151056791 in progress when last read (see the orchestrator's report for the final state).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it)
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to this agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none. `by_id` got `pub` (the handoff allows it for both). A short comment in `ncat` names SPEC-023 and the equality test.
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing; the full suite is long, so waiting on it dominated.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the full suite right after the green commit, as done, and fix my scratch-path typo before the first smoke.
