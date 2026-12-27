@@ -537,12 +537,12 @@ signals:
   - id: a-rule-change-must-reach-every-independent-model
     type: lesson
     summary: "When a spec changes a library rule, every independent model of that rule (fuzz harness predictors, oracles, test builders) must change with it; grep the models for the rule's code shape, not only the library."
-    evidence: "SPEC-066 (2026-12-18) made the TIFF engine read an IFD 0 or 2 bytes short of its next word; the MPF readers in fuzz/shared/jpeg_metadata_invariants.rs (mpf_images) and rewrite_invariants.rs (read_mpf) kept the strict 4-byte rule. The first 24 h fuzz run (51912806225) crashed jpeg_segments on it; read_mpf was found by grep at SPEC-085 build. N=1."
+    evidence: "SPEC-066 (2026-12-18) made the TIFF engine read an IFD 0 or 2 bytes short of its next word; the MPF readers in fuzz/shared/jpeg_metadata_invariants.rs (mpf_images) and rewrite_invariants.rs (read_mpf) kept the strict 4-byte rule. The first 24 h fuzz run (51912806225) crashed jpeg_segments on it; read_mpf was found by grep at SPEC-085 build. N=1. Second: SPEC-023 (2026-11-19) filed the DNG ids 0xC614/0xC615/0xC68B/0xC634 in the library's table; rewrite_invariants::ncat kept the old rows, and the 24 h rerun (52020029585) crashed rewrite_jpeg on 0xC614 (SPEC-086, now guarded by a table-equality test). N=2."
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-26
-    last_touched: 2026-12-26
+    last_touched: 2026-12-27
     raised_by: claude
     notes: "New at SPEC-085 ship; watch at N=1. A spec that changes a parse rule can list, in its Outputs, the harness models it searched and what each now says."
   - id: a-handback-reads-every-workflow-on-its-commit

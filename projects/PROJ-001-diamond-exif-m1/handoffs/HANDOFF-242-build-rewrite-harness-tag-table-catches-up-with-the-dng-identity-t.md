@@ -103,7 +103,7 @@ You:
 It is already downloaded, but this is not your directory, so **copy** it
 and do not change it:
 `/private/tmp/claude-501/s/621862471984/scratchpad/crash_rj2/rewrite_jpeg/crash-35029b51bb6294a12b1efdd20bec0f7efd15a6c2`
-(16,384 bytes; its first byte is `0x02`, `all_pii`).
+(16,372 bytes; its first byte is `0x02`, `all_pii`).
 
 If it is missing, run
 `gh run download 52020029585 -n crash-rewrite_jpeg-2 -D <new empty dir>`.

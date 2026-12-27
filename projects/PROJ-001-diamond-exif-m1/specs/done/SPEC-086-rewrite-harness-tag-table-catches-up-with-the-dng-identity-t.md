@@ -6,19 +6,19 @@
 task:
   id: SPEC-086
   type: bug                        # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,21 @@ cost:
       duration_minutes: 8
       recorded_at: 2026-12-27
       notes: "From the final task-notification usage: 116372 subagent tokens, 470111 ms (7.8 min, rounded up to 8)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-27
+      notes: "Main-loop ship; counted in STAGE-021's orchestration cost."
   totals:
     tokens_total: 237409
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-27
 ---
 
 # SPEC-086: Rewrite harness tag table catches up with the DNG identity tags
@@ -104,7 +115,7 @@ at `a7f249c4`, after SPEC-085) crashed one of its 13 targets.
 
 | Target | When | Crash input (artifact) |
 |---|---|---|
-| `rewrite_jpeg` | chunk 2, 48 min in (2026-12-27 04:22 UTC) | `crash-rewrite_jpeg-2`: `crash-35029b51bb6294a12b1efdd20bec0f7efd15a6c2`, 16,384 bytes |
+| `rewrite_jpeg` | chunk 2, 48 min in (2026-12-27 04:22 UTC) | `crash-rewrite_jpeg-2`: `crash-35029b51bb6294a12b1efdd20bec0f7efd15a6c2`, 16,372 bytes |
 
 All 13 targets finished chunk 1 clean, each with `-max_total_time=17280`
 (rewrite_jpeg: 5,335,454 runs in 17,281 s). The other 12 are clean through
@@ -242,19 +253,19 @@ are tested equal to the library's on every tag id.
 
 ## Acceptance Criteria
 
-- [ ] **AC1** `rewrite_invariants::check` passes on the new crash input,
+- [x] **AC1** `rewrite_invariants::check` passes on the new crash input,
   and fails on it at `a7f249c4`'s harness with the panic above.
-- [ ] **AC2** The equality test passes. It fails on `a7f249c4`'s `ncat`
+- [x] **AC2** The equality test passes. It fails on `a7f249c4`'s `ncat`
   and names `0xC614` (the first missing id). Remove any one row from
   either copy, or add a wrong one, and it fails.
-- [ ] **AC3** `rewrite_crash_input()` reads its file by name, and
+- [x] **AC3** `rewrite_crash_input()` reads its file by name, and
   `verify_allowed_excuses_a_scrub_inside_a_kept_image` passes with both
   inputs in the directory.
-- [ ] **AC4** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg <file>`
+- [x] **AC4** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg <file>`
   on the new input exits 0. A 60 s smoke of `rewrite_jpeg` and `audit`
   is clean, using a scratch corpus as the **first** directory (never a
   `fuzz/seeds/` directory first).
-- [ ] **AC5** The full suite passes with 0 SKIP. PR CI and Process are
+- [x] **AC5** The full suite passes with 0 SKIP. PR CI and Process are
   green, and the handback lists every workflow run on its commit.
 
 ## Failing Tests
@@ -286,27 +297,46 @@ before the fix, and records the red commit.
 - List every workflow run on the handback's commit (CI and Process), and
   its conclusion.
 
+## Changed at build / verify
+
+- **Build (HANDOFF-242, Sonnet):** `507ac682` red (the replay, the
+  equality test naming `0xC614`, and the `read_dir`-order test, which did
+  list the new file first), `042cf263` green, `e64ae022` docs. Full suite
+  on `e64ae022`: 2528 passed, 0 failed, no SKIP. Its AC2 trials (a row
+  dropped or wrong in each copy) all went red and named the id.
+- **Verify (HANDOFF-243, Opus): approved at `1166d0ef`.** Twelve of its
+  fourteen mutations went red. The two that stayed green flip or skip
+  the `0x0111` IFD1-strips rule, which the test leaves out by design: it
+  calls `ncat` only with `ifd1_jpeg = true`.
+- **Corrected at ship:** the crash input is 16,372 bytes, not 16,384 (the
+  verifier's note).
+- **Follow-ups, not blocking:** no `fuzz_layout` test notices a flipped
+  `ifd1_jpeg` in `ncat`'s `0x0111` rule (`rewrite_invariants.rs:1040`).
+
+---
+
 ## Reflection
 
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Write the equality test at SPEC-023, when the library's table grew.
+   The rule changed in one place and its typed copy was left behind for
+   five weeks.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No template change. Signal `a-rule-change-must-reach-every-independent-model`
+   goes to N=2 (watch): the second stale harness model in two runs.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — None now. The next 24 h rerun is jysf's dispatch after merge; the
+   `0x0111` coverage note joins the STAGE-021 close list.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — none
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -318,4 +348,4 @@ before the fix, and records the red commit.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none: a test-harness fix; the library's answer was already right.
