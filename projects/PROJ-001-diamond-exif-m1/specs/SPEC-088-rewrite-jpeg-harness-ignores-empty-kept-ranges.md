@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 200000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-246
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 122776
+      estimated_usd: null
+      duration_minutes: 58
+      recorded_at: 2026-12-28
+      notes: "From the final task-notification usage: 122776 subagent tokens, 3431960 ms (57.2 min, rounded up to 58)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 122776
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-088: Rewrite JPEG harness ignores empty kept ranges

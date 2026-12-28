@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 122776             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 58
   branch: spec/harness-empty-keep
   pr: "jysf/diamond-exif#136"
   completed_at: 2026-12-28
-  notes: "tokens_total and duration_minutes left null: the orchestrator records both."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 122776 subagent tokens, 3431960 ms (57.2 min, rounded up to 58)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-28
 ---
 
 # HANDOFF-246: Rewrite JPEG harness ignores empty kept ranges (SPEC-088) (build)
