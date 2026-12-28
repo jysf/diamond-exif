@@ -10861,12 +10861,29 @@ fn jpeg_harness_ignores_an_empty_kept_thumbnail() {
         exif_core::write::strip(&empty, policy).is_ok(),
         "the library edits an empty thumbnail inside a scrub"
     );
+    // `check_input` alone cannot show the refusal side: its guards accept a
+    // library refusal against any harness prediction (fail closed). So the
+    // harness's own prediction is asserted for both cases.
+    assert!(
+        matches!(
+            rewrite_invariants::predict(&empty, spec),
+            rewrite_invariants::Pred::Ok { .. }
+        ),
+        "the harness edits an empty thumbnail inside a scrub"
+    );
     rewrite_invariants::check_input(&empty, policy);
 
     let one = jpeg_with_thumbnail_inside_model(1);
     assert!(
         exif_core::write::strip(&one, policy).is_err(),
         "the library refuses a one-byte thumbnail inside a scrub"
+    );
+    assert!(
+        matches!(
+            rewrite_invariants::predict(&one, spec),
+            rewrite_invariants::Pred::EntryRefused
+        ),
+        "the harness refuses a one-byte thumbnail inside a scrub"
     );
     rewrite_invariants::check_input(&one, policy);
 }
