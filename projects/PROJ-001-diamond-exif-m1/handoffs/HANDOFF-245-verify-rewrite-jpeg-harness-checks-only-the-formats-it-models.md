@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                     # completed | blocked | rejected
+  agent: claude-opus-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                    # verify handoffs: approved | punch-list | rejected
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/harness-webp-skip
+  pr: "jysf/diamond-exif#135"
+  completed_at: 2026-12-27               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are recorded by the orchestrator from the agent result. Approved at 96f1ab9d (build code 7c017066/70126ed5/72fd53d4)."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -177,40 +177,69 @@ are enough.
 *Filled in by the receiving agent. The orchestrator does not reconstruct any of
 this — it transcribes it. The reflection questions are part of completion.*
 
+**Verdict: ✅ APPROVED (at `96f1ab9d`; build code `7c017066` red, `70126ed5` green, `72fd53d4` docs).**
+
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/harness-webp-skip`, jysf/diamond-exif#135 (draft; not touched)
+- **Completed at:** 2026-12-27
+- **All acceptance criteria met?** yes (AC4's CI on the branch tip was still in progress when read; see check 9)
+- **For `verify`:** ✅ APPROVED at `96f1ab9d`
+
+### Evidence for the nine checks
+
+1. **`src/` unchanged.** `git diff --quiet d447b154 HEAD -- src/` exits 0 (also empty for `d447b154..cd05a78c`).
+2. **The red is real.** Scratch worktree at `7c017066` (`/private/tmp/claude-501/spec087-verify/red`, since removed), `cargo test --test fuzz_layout`: 121 passed, 2 failed, nothing else.
+   - `fuzz_regressions_replay_through_their_harness`: panic at `rewrite_invariants.rs:2170`, `guards [ErrClass] failed`, prediction `"NotAJpeg"`.
+   - `jpeg_harness_models_exactly_the_formats_strip_refuses`: `Webp under policy gps: models = true, strip refuses whole = false`.
+   - At `7c017066`, `models` is `!matches!(s, Sniffed::Tiff | Sniffed::Png)` and `check_input` returns when `!models(sniff(jpeg))`, which is exactly `d447b154`'s skip rule; no other harness line changed (`git diff d447b154 7c017066 -- fuzz/shared/rewrite_invariants.rs`).
+3. **The equality test can fail (AC2).** Each mutation made in the worktree, `fuzz_layout` run, reverted with `git checkout --` (status clean after each):
+   - M1 `models` true for `Tiff`: red, `Tiff under policy gps: models = true, strip refuses whole = false` (also `rewrite_jpeg_harness_holds_on_every_seed...` red).
+   - M2 `models` true for `Webp`: red, `Webp ... models = true, strip refuses whole = false`; the replay also red (`guards [ErrClass]`, `NotAJpeg`).
+   - M3 `models` false for `Gif`: red, `Gif ... models = false, strip refuses whole = true`.
+   - M4 `models` false for `BigTiff`: red, `BigTiff ... models = false, strip refuses whole = true`.
+   - M5 `models` false for `Empty`: red (`Empty ... models = false, strip refuses whole = true`); false for `Unknown`: red (`Unknown ...`, same).
+   - M6 drop the `Gif` sample from the test: red at `tests/fuzz_layout.rs:10785`, the `seen.len() == 9` coverage assert.
+   - M7 drop the early return in `check_input`: red, the replay (`guards [ErrClass]`, `NotAJpeg`) and `rewrite_jpeg_harness_holds_on_every_seed_including_the_entry_seeds` (`guards [Prediction, Scan, Records]`).
+   All seven went red; the green tree passes 123/123.
+4. **The test is sound.** Each sample is asserted `sniff(bytes) == want`, no variant twice, and nine distinct variants, which is every variant `Sniffed` has today (`src/audit/sniff.rs`). Policies are `decode(&[b, 0xFF, 0xFF, 0xFF])` for `b` in 0..=7, which covers every arm of `decode` (presets 0..=4, `Custom(none)`, `Custom` from a mask, fall-through `All`; the empty-input arm also gives `All`). The library side is `exif_core::strip`, the re-export of `write::strip` (`src/lib.rs:79`), not a copy. `fuzz/shared/` has no reference to `strippable` or `ContainerKind`; `models` is a typed list and only `tests/fuzz_layout.rs` compares it with `strip`.
+5. **Allow-list.** `models` is `matches!(s, Jpeg | Empty | Unknown | BigTiff | Heic | Gif)`; `matches!` expands to a `match` with `_ => false`, so any sniff not named is false, the same behaviour as a wildcard arm. The doc comment names SPEC-022, SPEC-037 and SPEC-038 with their targets.
+6. **Regression file.** `fuzz/regressions/rewrite_jpeg/crash-105c67ba7ef13e7e4b8fd12b6a9394be80e79884`: committed blob SHA-1 `105c67ba7ef13e7e4b8fd12b6a9394be80e79884`, 403 bytes, and `cmp`-identical to the downloaded artifact in the scratchpad.
+7. **Docs.** `docs/fuzzing.md` names run 52185955403, dispatched 2026-12-27 at `d447b154`, `rewrite_jpeg` crashed in chunk 1 after 1 h 19 min on a WebP input its skip list predated; the placeholder is kept and now reads "after SPEC-087 merges". `gh run view 52185955403` agrees: `fuzz-long`, `workflow_dispatch`, created 2026-12-27T23:09:04Z, head `d447b15485bb...` (now `cancelled`, not by this verifier). The CHANGELOG line is under Unreleased → Added.
+8. **AC3.** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg ../fuzz/regressions/rewrite_jpeg/crash-105c...` exited 0 ("Executed ... in 0 ms"). Smokes not repeated. Also: clippy (`+stable --all-targets --all-features -D warnings`) clean, `cargo fmt --check` clean.
+9. **CI** (each read once, `gh run list --commit`):
+   - tip `96f1ab9d`: Process 52234281689 success; CI 52234281624 in_progress.
+   - `e14a0566`: Process 52234193286 success; CI 52234192935 in_progress.
+   - `cd05a78c` (build hand-back): Process 52229881395 success; CI 52229881381 success.
+   The commits after `cd05a78c` touch only spec/handoff docs, so the green CI on `cd05a78c` covers the code.
+
+### Punch list
+
+None. One non-blocking observation: the `models` doc comment speaks of "the wildcard arm", which is the arm `matches!` generates rather than one written out; accurate in effect.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it from the agent result)
+- **Estimated USD:** null
+- **Duration (minutes):** null (orchestrator records it)
+- **Source of the number:** harness report, via the orchestrator
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - `matches!` in place of a `match` with a written wildcard (clippy); behaviour identical (check 5).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing; the mutation list was concrete.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material.
