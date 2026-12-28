@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/harness-empty-keep
+  pr: "jysf/diamond-exif#136"
+  completed_at: 2026-12-28         # YYYY-MM-DD
+  notes: "Tokens and duration are recorded by the orchestrator from the agent result. One punch item: mutation M3 stays green."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -194,38 +194,58 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/harness-empty-keep`, jysf/diamond-exif#136 (draft, untouched).
+- **Completed at:** 2026-12-28
+- **All acceptance criteria met?** AC1, AC3 yes; AC2 partly (see punch item 1); AC4 not re-run in full (brief: `fuzz_layout`, clippy and fmt suffice), CI on the tip still in progress at read time.
+- **For `verify`:** the verdict:
+
+⚠ PUNCH LIST
+
+**Evidence per check** (all at tip `999b5b4e` unless named; mutations done in a scratch worktree under `/private/tmp/claude-501/spec088-verify/`, each reverted, worktree removed):
+
+1. **`src/` unchanged:** `git diff 57cc9a42..999b5b4e --stat -- src/` is empty.
+2. **The red is real:** at `328da281`, `cargo test --test fuzz_layout --no-fail-fast`: 122 passed, 2 failed, exactly `fuzz_regressions_replay_through_their_harness` (policy custom [DeviceId, Authorship, FreeText, Xmp, Jumbf, CameraModel], facts Ok len 4910, 7 patches) and `jpeg_harness_ignores_an_empty_kept_thumbnail` (policy custom [CameraModel], facts Ok len 88, patches (20,18),(68,18)), both `rewrite_invariants.rs:2185`, guards `[Records, LibraryOkNaiveUnclean]`, prediction `EntryRefused`, as the handback says. `git diff 57cc9a42 328da281 -- fuzz/shared/` is empty.
+3. **The diagnosis is right:** an `eprintln!` before the `return None` of the scrub-vs-keep loop in `n_edit` (red tree, reverted) printed, for the crash input, one hit only: `blob_len=549 scrub=128..146 hits=[140..140] thumb=Some(140..140) unlink=None`. The only kept range touching the Model scrub is the empty `thumb` (0x0201 = 140, 0x0202 = 0). Library: `src/write/exif.rs:723-735` passes `keep` through `merge_ranges` (`src/write/plan.rs:101-102`, first line `ranges.retain(|r| r.start < r.end)`) before `first_touch` (`exif.rs:344`), and `thumb_clip` returns `None` for an empty range (`(at < end).then_some`).
+4. **Mutations (`cargo test --test fuzz_layout --no-fail-fast` each):**
+   - M1 (remove the `retain`): red, exactly the replay and the new test, both `EntryRefused`. 122/2.
+   - M2 (drop the `retain`, filter only `thumb`): green, 124/124. Acceptable: I read every other push into `keep`: `0..8`; `kept_bytes` (types 13/18 return `at..len` only when `at < len`; `out_of_line` only for values over 4 bytes; the tail is `(at < end).then_some`); `kept_targets` (`if at < end`). None can be empty, so `thumb` is the only source today.
+   - M3 (`keep.retain(|r| r.end - r.start > 1)`): **green, 124/124.** Instrumented: under M3 the one-byte case's prediction becomes `Ok len 88 ...` while the library answers `Err Uneditable("shared-bytes", 72)`, and `check_input` still passes (`bad=[]`), because the guards are fail-closed by design: `ErrClass` accepts an `Uneditable` against any prediction but `NotAJpeg`/`Unstrippable`, and `LibraryOkNaiveUnclean` fires only on library `Ok` vs `EntryRefused`. So the test's one-byte case guards the library's answer but not the harness's: nothing in the test fails if the harness stops refusing a non-empty kept range inside a scrub. That is the half of rule 2 ("the guard still bites when the thumbnail has bytes") the test does not cover. Punch item 1.
+   - M4 (one-byte case built with length 0): red at `tests/fuzz_layout.rs:10867`, "the library refuses a one-byte thumbnail inside a scrub". 123/1.
+5. **The test is sound:** the JPEG is built byte by byte (SOI, APP1 `Exif\0\0`, LE TIFF, EOI; no library writer). Layout checked: IFD0 8..26, IFD1 26..56, Model value 56..74; `0x0201 = 60` is strictly inside. Policy from `rewrite_invariants::decode(&[6, 0x00, 0x04])`, asserted to contain CameraModel and not Thumbnail. Both library answers are asserted (`strip(...).is_ok()` / `.is_err()`) besides `check_input`.
+6. **The fix is minimal:** one `keep.retain(|r| r.start < r.end);` with a two-line comment at `fuzz/shared/rewrite_invariants.rs:1349-1351`, just before `for m in &merged`; `overlaps` unchanged; no library call decides what is kept. (`kept_tables` is not filtered, correctly: tables are never empty.)
+7. **The regression file:** `fuzz/regressions/rewrite_jpeg/crash-0e4bbff1d93054788c54f1bf47f7c61e3344d5ff`, SHA-1 `0e4bbff1d93054788c54f1bf47f7c61e3344d5ff`, 4,913 bytes, `cmp`-identical to the scratchpad artifact.
+8. **Docs:** `docs/fuzzing.md` fourth-run paragraph matches the run: `gh run view 52256786038` gives workflow_dispatch at 2026-12-28T08:27:53Z on `57cc9a42`; `rewrite_jpeg` chunk 1 and 2 success, chunk 3 failure 18:07:22 to 18:32:43 (25 min). Thumbnail length 0 stated; placeholder kept, now "after SPEC-088 merges". CHANGELOG line present under Unreleased. (The run is now `cancelled`; the doc says only that it did not pass, which holds.)
+9. **AC3:** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg fuzz/regressions/rewrite_jpeg/crash-0e4bbff1...` exit 0. `fuzz/Cargo.lock` unmodified.
+10. **CI (read once, 22:32 UTC):** tip `999b5b4e`: Process 52399039764 success; CI 52399039732 in progress. `a6dabd3f`: Process 52398928838 success; CI 52398928875 in progress. `f004f327` (handback): Process 52393063882 success; CI 52393064212 success.
+
+Also at the tip: `cargo fmt --check` clean; `cargo +stable clippy --all-targets --all-features -- -D warnings` clean; `cargo test --test fuzz_layout` 124 passed.
+
+**Punch list**
+
+1. `tests/fuzz_layout.rs:10871` (and `:10864`): the one-byte case does not show that the harness still refuses a non-empty kept range inside a scrub; M3 stays green because `check_input` is fail-closed (library `Err` vs harness `Ok` passes). To pass: assert the harness's own prediction, which is public and already used in this file (`rewrite_invariants::predict`, e.g. line 6729): before line 10871, `assert!(matches!(rewrite_invariants::predict(&one, spec), rewrite_invariants::Pred::EntryRefused), "...")`, and for symmetry before 10864 that the empty case predicts `Pred::Ok { .. }`. Trialled in the scratch tree: green unmutated (124/124), and red under M3 at the new assertion (123/1); reverted.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it from the agent result)
+- **Estimated USD:** null
+- **Duration (minutes):** null (the orchestrator records it)
+- **Source of the number:** harness report, read by the orchestrator
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
+  - none in the code; the test meets rule 2's letter (library answers asserted, `check_input` passes) but not its stated purpose for the one-byte case (punch item 1).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none beyond the punch item.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing; the M3 mutation was well chosen and exposed the gap directly.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That the rewrite guards are fail-closed (SPEC-021): `check_input` cannot show a harness refusal on an input the library also refuses, so a test meant to show the harness refuses must assert `predict` itself.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Print the prediction alongside the facts for each case first; it explains a green mutation at once.
