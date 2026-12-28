@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed
+  agent: claude-sonnet-5-5
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/harness-empty-keep
+  pr: "jysf/diamond-exif#136"
+  completed_at: 2026-12-28
+  notes: "tokens_total and duration_minutes left null: the orchestrator records both."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -279,38 +279,39 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/harness-empty-keep`, jysf/diamond-exif#136 (draft, untouched).
+- **Completed at:** 2026-12-28
+- **All acceptance criteria met?** yes (AC4's CI/Process runs are listed in the final report; they start after the push).
+- **Commits:** `328da281` RED (crash input + new test, harness unchanged); `22d9dd8d` GREEN (`keep.retain(|r| r.start < r.end);` with comment); `2a77a074` docs (fuzzing.md fourth run, CHANGELOG). Then the handback commit, which changes only the handoff, spec front matter and timeline.
+- **Red evidence (on `328da281`):** two failures, both `rewrite_invariants.rs:2185`, `guards [Records, LibraryOkNaiveUnclean] failed`, prediction `EntryRefused`: `fuzz_regressions_replay_through_their_harness` (policy custom [DeviceId, Authorship, FreeText, Xmp, Jumbf, CameraModel]; facts Ok len 4910, 7 patches) and `jpeg_harness_ignores_an_empty_kept_thumbnail` (policy custom [CameraModel]; facts Ok len 88, patches (20,18),(68,18)). No other failure. The one-byte case sits after the empty case in one test and passes once green; the library answers match rule 2 (`strip` Ok for length 0, Err for length 1).
+- **AC1:** `check` passes on the crash input (the replay test is green on `22d9dd8d`).
+- **AC2:** new test green; with the `retain` removed it fails again with the same `EntryRefused` message (empty case); restored, not committed.
+- **Step 4 probe (not fixed):** same empty-thumbnail JPEG, policy CameraModel + Thumbnail (bytes `06 10 04`): `strip` is `Ok` (88 bytes), `check_input` passes.
+- **AC3:** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg <regression file>` exit 0. 60 s smoke (scratch corpus first, `fuzz/seeds/rewrite_jpeg` second): 93,719 runs, clean.
+- **AC4 / gates:** full suite `DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 cargo test --no-fail-fast` on `2a77a074`: 65 result lines, 2530 passed, 0 failed, 35 ignored, 0 `SKIP:` markers. `cargo fmt --check`, `cargo +stable clippy --all-targets --all-features -- -D warnings` and `scripts/gate-audit.sh` clean. The suite ran on `2a77a074`; the handback commit after it touches no code.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it)
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the subagent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The test checks the policy with `StripSpec::contains` because `spec_cats` in the harness is private.
+  - The spec timeline had no lines, so the build line was added ticked.
+- **Follow-up work identified:** none.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocking. The `Category::ALL` bit index for CameraModel had to be counted (10, mask `06 00 04`).
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I started the full suite once without the two required env vars and had to stop and restart it; I would set them first.
