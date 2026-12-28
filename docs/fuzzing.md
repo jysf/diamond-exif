@@ -143,5 +143,12 @@ entry where the library blanked it (SPEC-086). The crash input is under `fuzz/re
 `typed_tag_tables_match_the_library_on_every_id` now keeps both typed copies of the table equal to
 the library's on every tag id.
 
-*Filled in by the rerun after SPEC-086 merges: the run id, the commit, the dates and the summary
+The third run, 52185955403 (dispatched 2026-12-27 at `d447b154`), did not pass either.
+`rewrite_jpeg` crashed in chunk 1, after 1 h 19 min, on a WebP input: the harness's skip list
+predated the WebP strip (SPEC-038), so it predicted "not a JPEG" where the library refused the
+WebP. The crash input is under `fuzz/regressions/`, and the harness now checks only the formats it
+models (`rewrite_invariants::models`, an allow-list), tested against the library's strip dispatch
+by `jpeg_harness_models_exactly_the_formats_strip_refuses` (SPEC-087).
+
+*Filled in by the rerun after SPEC-087 merges: the run id, the commit, the dates and the summary
 lines copied from the `summary` job.*

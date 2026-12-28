@@ -137,9 +137,10 @@ Order: the two STAGE-020 gaps first, then the API (which README and examples doc
 - [x] SPEC-084 (shipped) — [M] 24 h fuzz gate, the workflow: GitHub Actions, five chained 17,280 s chunks per target (as lut-rs), a stats record per chunk and a summary judge, shown red; trial branches prove the wiring (jysf, 2026-12-25: GitHub, every target reruns after a library fix)
 - [x] SPEC-085 (shipped) — [S] Fuzz harness MPF models catch up with the library: the first 24 h run (51912806225) crashed `rewrite_jpeg` and `jpeg_segments` on two stale harness models, not library defects (jysf, 2026-12-26: one spec for both)
 - [x] SPEC-086 (shipped on 2026-12-27) — [S] Rewrite harness tag table catches up with the DNG identity tags: the rerun (52020029585) crashed `rewrite_jpeg` on `ncat` lacking SPEC-023's four ids; a test now keeps every typed copy equal to the library's (jysf, 2026-12-27: fix now, while the run finishes)
+- [x] SPEC-087 (shipped on 2026-12-27) — [S] Rewrite JPEG harness checks only the formats it models: the third run (52185955403) crashed `rewrite_jpeg` on a WebP input its deny list did not skip since SPEC-038; it becomes an allow-list, tested against the library's strip dispatch (jysf, 2026-12-27: start the fix spec)
 - [ ] (not yet written) — [S] 24 h fuzz gate, the run: dispatch `fuzz-long` on `main` after SPEC-084 merges, and commit the summary to `docs/fuzzing.md`; a crash becomes its own fix spec and a fresh run of every target
 
-**Count:** 18 shipped / 1 active / 0 pending
+**Count:** 19 shipped / 1 active / 0 pending
 
 ## Design Notes
 

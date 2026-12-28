@@ -10745,3 +10745,65 @@ fn render_model_heic_regions_come_from_the_model_not_the_audit() {
     assert!(carriers > 0, "some HEIC seed has a carrier with a payload");
     assert!(none_regions > 0, "some HEIC seed has an XMP or ICC region");
 }
+
+// ── SPEC-087: the JPEG harness models only what it can predict ──────────────
+
+/// `rewrite_invariants::models` equals what `strip` does: true exactly for a
+/// JPEG and for the sniffs the library refuses whole (`NotJpeg` or
+/// `Unsupported`). A format that becomes strippable (or one that stops being
+/// so) turns this red, naming the variant, until the harness learns it.
+#[test]
+fn jpeg_harness_models_exactly_the_formats_strip_refuses() {
+    use exif_core::audit::{sniff, Sniffed};
+
+    fn padded(magic: &[u8]) -> Vec<u8> {
+        let mut v = magic.to_vec();
+        v.resize(v.len().max(12), 0);
+        v
+    }
+    let samples: Vec<(Sniffed, Vec<u8>)> = vec![
+        (Sniffed::Jpeg, padded(&[0xFF, 0xD8])),
+        (Sniffed::Tiff, padded(b"II*\0")),
+        (Sniffed::BigTiff, padded(b"II+\0")),
+        (
+            Sniffed::Png,
+            padded(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+        ),
+        (Sniffed::Webp, padded(b"RIFF\0\0\0\0WEBP")),
+        (Sniffed::Heic, padded(b"\0\0\0\x18ftypheic")),
+        (Sniffed::Gif, padded(b"GIF89a")),
+        (Sniffed::Empty, Vec::new()),
+        (Sniffed::Unknown, vec![0x01, 0x02, 0x03, 0x04]),
+    ];
+
+    let mut seen = Vec::new();
+    for (want, bytes) in &samples {
+        let got = sniff(bytes);
+        assert_eq!(got, *want, "sample for {want:?} sniffs as {got:?}");
+        assert!(!seen.contains(&got), "{got:?} sampled twice");
+        seen.push(got);
+    }
+    assert_eq!(seen.len(), 9, "one sample per Sniffed variant: {seen:?}");
+
+    // Every policy `decode` can produce: the five presets, `Custom(none)`, a
+    // `Custom` from a full mask, and the fall-through to `All`.
+    let policies: Vec<_> = (0u8..=7)
+        .map(|b| rewrite_invariants::decode(&[b, 0xFF, 0xFF, 0xFF]).0)
+        .collect();
+
+    for (variant, bytes) in &samples {
+        for policy in &policies {
+            let refused = matches!(
+                exif_core::strip(bytes, *policy),
+                Err(exif_core::StripError::NotJpeg | exif_core::StripError::Unsupported { .. })
+            );
+            let models = rewrite_invariants::models(sniff(bytes));
+            assert_eq!(
+                models,
+                *variant == Sniffed::Jpeg || refused,
+                "{variant:?} under policy {}: models = {models}, strip refuses whole = {refused}",
+                policy.name()
+            );
+        }
+    }
+}

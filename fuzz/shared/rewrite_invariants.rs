@@ -2147,14 +2147,35 @@ mod rewrite_invariants {
         check_input(jpeg, policy);
     }
 
+    /// Whether this harness's model predicts the library's answer for an
+    /// input of this sniffed format. An allow-list, typed here and not
+    /// computed from the library, so the harness stays independent of it:
+    /// a JPEG, and the sniffs `strip` refuses whole (`NotJpeg` for `Empty`
+    /// and `Unknown`; `Unsupported` for `BigTiff`, `Heic` and `Gif`).
+    ///
+    /// Left out, each with a target of its own: a classic TIFF (strippable
+    /// since SPEC-022, `rewrite_tiff`), a PNG (SPEC-037, `rewrite_png`) and a
+    /// WebP (SPEC-038, `rewrite_webp`). The wildcard arm is false because
+    /// `Sniffed` is `#[non_exhaustive]`: a sniff added later is skipped, not
+    /// mispredicted, and `jpeg_harness_models_exactly_the_formats_strip_refuses`
+    /// (`tests/fuzz_layout.rs`) names it until this list learns it.
+    pub fn models(s: exif_core::audit::Sniffed) -> bool {
+        use exif_core::audit::Sniffed;
+        matches!(
+            s,
+            Sniffed::Jpeg
+                | Sniffed::Empty
+                | Sniffed::Unknown
+                | Sniffed::BigTiff
+                | Sniffed::Heic
+                | Sniffed::Gif
+        )
+    }
+
     pub fn check_input(jpeg: &[u8], policy: StripPolicy) {
-        // A classic TIFF is stripped in place since SPEC-022 and a PNG since
-        // SPEC-037; those surfaces have their own targets (`rewrite_tiff`,
-        // `rewrite_png`), so this JPEG harness leaves them out.
-        if matches!(
-            exif_core::audit::sniff(jpeg),
-            exif_core::audit::Sniffed::Tiff | exif_core::audit::Sniffed::Png
-        ) {
+        // Check only the formats `models` predicts; every other sniff has
+        // its own target or is not modelled here (see `models`).
+        if !models(exif_core::audit::sniff(jpeg)) {
             return;
         }
         let spec = policy.spec();
