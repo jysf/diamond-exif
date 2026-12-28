@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-27
-  status: pending                  # pending | accepted | completed | rejected
+  status: accepted                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-087
@@ -61,100 +61,193 @@ handback:
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
-# HANDOFF-244: <Task Title — same as the spec's title>
+# HANDOFF-244: Rewrite JPEG harness checks only the formats it models (SPEC-087) (build)
 
 ## Delegation Summary
 
-One sentence: `<from_agent>` (acting as `<from_role>`) hands `SPEC-087`
-to `<to_agent>` (acting as `<to_role>`) for the **`<cycle>`** cycle.
+`claude-opus-5-5` (architect) hands SPEC-087 to `claude-sonnet-5-5`
+(implementer) for **build**. The third 24 h run crashed `rewrite_jpeg` on
+a `RIFF....WEBP` input. The library has stripped WebP since SPEC-038, but
+the rewrite harness's `check_input` skips only TIFF and PNG, so it
+predicted `NotAJpeg` where the library refused the WebP. The library is
+right. You:
+- add `pub fn models(s: Sniffed) -> bool` to `fuzz/shared/rewrite_invariants.rs`
+  and make `check_input` return early when it is false; it becomes an
+  allow-list (`Jpeg`, `Empty`, `Unknown`, `BigTiff`, `Heic`, `Gif`);
+- add a test in `tests/fuzz_layout.rs` that compares `models` with the
+  library's `strip` on one sample input per `Sniffed` variant;
+- commit the crash input under `fuzz/regressions/rewrite_jpeg/`;
+- add a note to `docs/fuzzing.md` and a CHANGELOG line.
 
-## Context the Receiving Agent Needs
+**`src/` does not change.** Build it red, then green.
 
-The receiving agent MUST read these before starting work. Keep the
-list tight, but don't omit anything necessary.
+- **Branch:** `spec/harness-webp-skip`, from `origin/main` `d447b154`
+  plus the design and the cycle advance.
+- **Draft PR:** jysf/diamond-exif#135, already open. Do not open another,
+  and do not mark it ready.
+- **Read first, in order:**
+  1. `AGENTS.md`;
+  2. the whole spec,
+     `projects/PROJ-001-diamond-exif-m1/specs/SPEC-087-rewrite-jpeg-harness-checks-only-the-formats-it-models.md`.
+     "Measured at design" and "The rule" are binding;
+  3. the code it names: `check_input` (about line 2150), `predict`
+     (about line 1418), `flatten_err` (about line 158) and `decode` in
+     `fuzz/shared/rewrite_invariants.rs`; the allow-lists at
+     `fuzz/shared/rewrite_png_invariants.rs:933` and
+     `fuzz/shared/rewrite_webp_invariants.rs:1055`; `src/audit/sniff.rs`
+     and `fn strip` in `src/write/mod.rs` (about lines 404–437), both
+     read only; and in `tests/fuzz_layout.rs`, the `include!` of
+     `rewrite_invariants` (about line 6128) and
+     `fuzz_regressions_replay_through_their_harness` (about line 6740).
 
-### Primary
+## The crash input
 
-- **Project brief:** `./projects/PROJ-001-<slug>/brief.md`
-- **Stage:** `./projects/PROJ-001-<slug>/stages/STAGE-021-<slug>.md`
-- **Spec:** `./projects/PROJ-001-<slug>/specs/SPEC-087-<slug>.md`
-- **Reviewer brief (OPTIONAL, verify handoffs):** `./guidance/agents/<lens>.md` —
-  pick a lens if this review should look at one thing hard. Omit for a
-  general review; see `./guidance/agents/README.md`.
-- **Toolchain brief:** `./guidance/toolchain-brief.md` — this repo's test
-  framework, lint quirks, runtime globals and gotchas. Read it; it exists so a
-  cold agent doesn't rediscover them (DEC-004 rule 5).
+It is already downloaded, but this is not your directory, so **copy** it
+and do not change it:
+`/private/tmp/claude-501/s/621862471984/scratchpad/run3_art/rewrite_jpeg/crash-105c67ba7ef13e7e4b8fd12b6a9394be80e79884`
+(403 bytes; its first byte is `0x42`, policy `all`; then `RIFF`).
 
-### Decisions that apply
+If it is missing, run
+`gh run download 52185955403 -n crash-rewrite_jpeg-1 -D <new empty dir>`.
+Check the SHA-1 with `shasum`: it must equal the hex in the name.
 
-- `DEC-NNN` — <one-line summary of why this matters here>
-- `DEC-MMM` — <one-line summary>
+## Work order
 
-### Constraints that apply
+1. **Red.**
+   - Add `models` holding the **old** rule (false for `Tiff` and `Png`,
+     true otherwise, wildcard included), and make `check_input` call it,
+     so behaviour is unchanged.
+   - Add the crash input and the new test
+     `jpeg_harness_models_exactly_the_formats_strip_refuses` (spec rule
+     2). Its samples: one per `Sniffed` variant, built from the magic
+     bytes in `src/audit/sniff.rs` and padded with zeros to at least 12
+     bytes, plus `&[]` (`Empty`) and a few bytes no magic matches
+     (`Unknown`). Assert each sample's `sniff` is the intended variant,
+     and that the samples cover nine distinct variants. Then, for each
+     sample and each policy `decode` can produce: `models(sniff(x))` is
+     true iff the sniff is `Jpeg` or `strip(x, policy)` is
+     `Err(StripError::NotJpeg)` or `Err(StripError::Unsupported { .. })`.
+     The failure message names the variant and the policy.
+   - Run `cargo test --test fuzz_layout`. Record which tests fail and
+     each panic message. Expected red:
+     - `fuzz_regressions_replay_through_their_harness`, with guards
+       `[ErrClass]`, facts `Err Unstrippable("other", 20)`, prediction
+       `NotAJpeg`;
+     - `jpeg_harness_models_exactly_the_formats_strip_refuses`, naming
+       `Webp`.
+     Any other failure: stop and report.
+   - Commit that alone as red.
+2. **Green.**
+   - Change `models` to the allow-list: true for `Jpeg`, `Empty`,
+     `Unknown`, `BigTiff`, `Heic` and `Gif`; the wildcard arm is false.
+     Its comment names the spec that made each skipped format strippable
+     (TIFF SPEC-022, PNG SPEC-037, WebP SPEC-038) and says why a new
+     sniff is skipped.
+   - Update the comment above the early return in `check_input` to
+     match.
+   - Rerun `fuzz_layout`. It must all pass.
+3. **Show the equality test can fail (AC2).** Each of these trials goes
+   red and names the variant. Revert each one, and commit none of them:
+   - make `models` true for `Png` (a strippable format);
+   - make `models` false for `Heic` (a refused one);
+   - make `models` false for `Jpeg`.
+   Record the trials and their messages in the handback.
+4. **AC3, locally:**
+   - `cargo fuzz run rewrite_jpeg <the regression file>` exits 0.
+   - A 60 s smoke of `rewrite_jpeg` and of `rewrite_webp`. The **first**
+     directory must be a new scratch corpus under
+     `/private/tmp/claude-501/spec087-build/`, and `fuzz/seeds/<t>`
+     comes second. libFuzzer writes new inputs into the first directory,
+     so never put `fuzz/seeds/` first.
+5. **Docs.**
+   - In `docs/fuzzing.md`, "The run that gates M1", after the paragraph
+     on the rerun 52020029585, add one on the third run:
+     - 52185955403, dispatched 2026-12-27 at `d447b154`;
+     - `rewrite_jpeg` crashed in chunk 1, after 1 h 19 min, on a WebP
+       input: the harness's skip list predated the WebP strip
+       (SPEC-038), so it predicted "not a JPEG" where the library
+       refused the WebP;
+     - the crash input is under `fuzz/regressions/`, and the harness now
+       checks only the formats it models, tested against the library's
+       strip dispatch.
+   - Change the placeholder's "after SPEC-086 merges" to "after SPEC-087
+     merges", and keep the placeholder.
+   - Add a CHANGELOG line under Unreleased, at the top of "Added", the
+     way SPEC-086 did.
+6. **Push, then read the PR's runs once.**
+   - Run `./scripts/gate-audit.sh` locally before pushing.
+   - After pushing, list **every** workflow run on the hand-back commit
+     with `gh run list --commit <sha>`. Report each run's conclusion, not
+     only CI's. Process is the one most often missed. Do not poll; if a
+     run is still going, wait for it with one `gh run watch <id>`.
+7. **Full suite and gates**, on the commit you hand back.
 
-Check `./guidance/constraints.yaml` for full text. These constraints
-apply to the paths touched by this task:
+## Stop and report
 
-- `constraint-id-1` — <one-line summary>
-- `constraint-id-2` — <one-line summary>
+Stop and report, rather than working around it, if:
+- the equality test shows any difference other than `Webp`;
+- the library's answer for a sample differs by policy;
+- a fix seems to need a `src/` change;
+- the 60 s smoke on either target finds a new crash. Save the input,
+  report its panic, and do not fix it here.
 
-### Prior related work
+## Toolchain and housekeeping
 
-- `HANDOFF-YYY` — <one-line summary, if relevant>
-- `PR #NNN` — <link, if relevant>
-
-## Expected Deliverables
-
-*(For a `verify` handoff, replace this block with the verify contract below.)*
-
-- Code changes implementing SPEC-087's Acceptance Criteria.
-- All failing tests in SPEC-087 now passing.
-- Any new tests required to cover edge cases.
-- A PR against `main` from branch `feat/spec-XXX-<slug>`.
-- PR description referencing: this handoff ID, the spec ID, the stage
-  ID, the project ID, all referenced `DEC-*`, and any new `DEC-*`
-  created during implementation.
-
-### If `cycle: verify` — the verify contract
-
-You are **not** the agent that implemented this. Review it cold.
-
-- Acceptance criteria met? Tests actually pass? Build reflection answered
-  honestly (*"nothing was unclear"* is suspicious)?
-- Decision drift — run `just decisions-audit --changed`.
-- Constraint violations; non-trivial choices missing a `DEC-*`.
-- For any criterion claiming **runtime behavior** (a component registers, a hook
-  fires, a binary resolves on PATH, a config takes effect), confirm the
-  *behavioral* surface was exercised — not just the shape validated. That is the
-  defect class that escapes (AGENTS.md §12).
-- Output exactly ONE of: ✅ APPROVED / ⚠ PUNCH LIST / ❌ REJECTED.
+- `export RUSTUP_TOOLCHAIN=1.90.0 PATH="$HOME/.cargo/bin:$PATH"` in every
+  shell call: the shell state does not persist. Clippy:
+  `cargo +stable clippy --all-targets --all-features -- -D warnings`.
+- Fuzz runs locally as
+  `~/.cargo/bin/cargo +nightly-2026-07-11 fuzz run <target> <scratch corpus> fuzz/seeds/<target> -- -max_total_time=60`.
+  `cargo-fuzz` 0.13.2 is installed.
+- macOS has no `timeout`: use `perl -e 'alarm N; exec @ARGV' --`.
+- Work in the worktree
+  `/Users/jyashinsky/PSeven/experiments/crustimg_redo_plus/diamond-exif/.claude/worktrees/exciting-williams-fc4ccd`,
+  using absolute paths. Put scratch files in
+  `/private/tmp/claude-501/spec087-build/`. Never `cd` to the main
+  repository.
+- Local fuzz runs write to `fuzz/corpus/` and `fuzz/artifacts/`, which
+  are git-ignored. Clean up only what you created. Before every commit,
+  `git status --short fuzz/` must show only the regression file you
+  added (and `fuzz/shared/rewrite_invariants.rs`).
+- Never run a bare `git stash`. Never commit `decisions/INDEX.md`. Leave
+  `fuzz/Cargo.lock` unmodified.
+- Never kill a process you did not start, and leave none running.
+- Never merge, mark the PR ready, enable auto-merge, or dispatch
+  `fuzz-long`. The 24 h run 52185955403 may still be running on GitHub:
+  do not cancel or touch it.
+- The full suite
+  (`DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 cargo test --no-fail-fast`)
+  takes about 12 minutes, so run it in the background. **The last
+  full-suite run must be on the exact commit you hand back.** If you
+  commit after it, say so and say what that commit changes.
+- Commit messages end
+  `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
 ## Out of Scope
 
-Explicit list of what this handoff does NOT include. If the receiving agent
-thinks any of these need to happen, they should create a new spec in
-the stage's backlog, not expand this handoff.
-
-- ...
+- Any `src/` change, and DEC-020 or DEC-022.
+- Naming WebP refusal reasons in `flatten_err`.
+- The next 24 h rerun, and reading run 52185955403.
+- `fuzz/seeds/` and `examples/fuzz_seeds.rs`.
 
 ## Return Criteria — how to hand back
 
-**Completing this handoff means filling in the `handback:` front-matter block
-above AND the `## Handback` section below.** An unfilled handback is an
-incomplete cycle, and `just handback-sync` will tell the orchestrator so.
-
-On success:
-1. Fill the `handback:` front-matter — **including a real `tokens_total`**.
-2. Fill the `## Handback` section (the reflection is part of it, not optional).
-3. Set `handoff.status` → `completed` and `handback.status` → `completed`.
-4. Open a PR (build) or return your verdict (verify).
-
-If you cannot complete the task:
-1. Fill the `## Handback` section with what was done and what blocked you.
-2. Set `handoff.status` → `rejected`, `handback.status` → `blocked`.
-3. **Still report your token usage** — blocked work costs money too.
-4. Set the spec's `task.blocked: true` and add a question to
-   `/guidance/questions.yaml`.
+1. Fill the `handback:` front matter:
+   - `status`, `agent`, `basis: agent-result`, `branch`,
+     `pr: "jysf/diamond-exif#135"` and `completed_at`;
+   - `tokens_total: null` and `duration_minutes: null`, with a note that
+     the orchestrator records both.
+2. Fill the `## Handback` section below:
+   - the commits, with the red one named;
+   - the red evidence: each failing test's name and panic message on the
+     red commit;
+   - AC evidence for AC1–AC4, including the AC2 trials;
+   - **every** workflow run on the hand-back commit, with its conclusion;
+   - the gates, naming the commit the full suite ran on;
+   - deviations from the spec;
+   - the reflection.
+3. Run `just advance-cycle SPEC-087 verify`, tick the build line of the
+   spec's timeline, commit, and push `spec/harness-webp-skip`.
 
 ---
 
