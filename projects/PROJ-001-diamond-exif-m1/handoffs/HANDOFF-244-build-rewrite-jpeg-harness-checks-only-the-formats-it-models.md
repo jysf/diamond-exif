@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: agent-result
-  tokens_total: null
+  tokens_total: 128337
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 54
   branch: spec/harness-webp-skip
   pr: "jysf/diamond-exif#135"
   completed_at: 2026-12-27
-  notes: "tokens_total and duration_minutes are null: the orchestrator records both from the agent result."
-  synced_at: null
+  notes: "From the final task-notification usage: 128337 subagent tokens, 3231415 ms (53.9 min, rounded up to 54)."
+  synced_at: 2026-12-27
 ---
 
 # HANDOFF-244: Rewrite JPEG harness checks only the formats it models (SPEC-087) (build)

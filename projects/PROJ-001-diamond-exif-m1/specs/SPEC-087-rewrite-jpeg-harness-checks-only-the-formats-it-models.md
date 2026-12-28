@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 220000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-244
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 128337
+      estimated_usd: null
+      duration_minutes: 54
+      recorded_at: 2026-12-27
+      notes: "From the final task-notification usage: 128337 subagent tokens, 3231415 ms (53.9 min, rounded up to 54)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 128337
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-087: Rewrite JPEG harness checks only the formats it models
