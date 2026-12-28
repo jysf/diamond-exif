@@ -79,10 +79,20 @@ cost:
       duration_minutes: 54
       recorded_at: 2026-12-27
       notes: "From the final task-notification usage: 128337 subagent tokens, 3231415 ms (53.9 min, rounded up to 54)."
+    - cycle: verify
+      handoff: HANDOFF-245
+      agent: claude-opus-5-5
+      interface: other
+      basis: agent-result
+      tokens_total: 101606
+      estimated_usd: null
+      duration_minutes: 5
+      recorded_at: 2026-12-27
+      notes: "From the final task-notification usage: 101606 subagent tokens, 296394 ms (4.9 min, rounded up to 5)."
   totals:
-    tokens_total: 128337
+    tokens_total: 229943
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-087: Rewrite JPEG harness checks only the formats it models

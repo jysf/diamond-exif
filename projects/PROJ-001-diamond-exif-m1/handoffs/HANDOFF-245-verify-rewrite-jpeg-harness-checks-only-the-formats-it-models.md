@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                    # verify handoffs: approved | punch-list | rejected
   basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 101606             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 5
   branch: spec/harness-webp-skip
   pr: "jysf/diamond-exif#135"
   completed_at: 2026-12-27               # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes are recorded by the orchestrator from the agent result. Approved at 96f1ab9d (build code 7c017066/70126ed5/72fd53d4)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 101606 subagent tokens, 296394 ms (4.9 min, rounded up to 5)."
+  synced_at: 2026-12-27
 ---
 
 # HANDOFF-245: Rewrite JPEG harness checks only the formats it models (SPEC-087) (verify)
