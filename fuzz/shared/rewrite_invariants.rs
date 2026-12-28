@@ -2147,14 +2147,20 @@ mod rewrite_invariants {
         check_input(jpeg, policy);
     }
 
+    /// Whether this harness's model predicts the library's answer for an
+    /// input of this sniffed format.
+    pub fn models(s: exif_core::audit::Sniffed) -> bool {
+        !matches!(
+            s,
+            exif_core::audit::Sniffed::Tiff | exif_core::audit::Sniffed::Png
+        )
+    }
+
     pub fn check_input(jpeg: &[u8], policy: StripPolicy) {
         // A classic TIFF is stripped in place since SPEC-022 and a PNG since
         // SPEC-037; those surfaces have their own targets (`rewrite_tiff`,
         // `rewrite_png`), so this JPEG harness leaves them out.
-        if matches!(
-            exif_core::audit::sniff(jpeg),
-            exif_core::audit::Sniffed::Tiff | exif_core::audit::Sniffed::Png
-        ) {
+        if !models(exif_core::audit::sniff(jpeg)) {
             return;
         }
         let spec = policy.spec();
