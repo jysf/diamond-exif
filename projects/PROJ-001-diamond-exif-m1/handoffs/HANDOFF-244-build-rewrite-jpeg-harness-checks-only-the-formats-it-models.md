@@ -278,7 +278,8 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Gates and runs
 
-- (filled in below once the full suite and the PR's runs finish)
+- **Full suite** (`DIAMOND_EXIF_REQUIRE_ORACLE=1 DIAMOND_EXIF_REQUIRE_CLI_FS=1 cargo test --no-fail-fast`) ran on `c5d6bbc9` (the handback commit before this one): exit 0, 65 test binaries, 2,529 passed, 0 failed, 35 ignored (pre-existing `#[ignore]`), 0 SKIP lines. This commit changes only this file, so it does not change what the suite ran.
+- **Workflow runs on the hand-back commit:** listed in the implementer's report (they cannot be known before the push).
 
 ### Cost self-report
 
