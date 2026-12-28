@@ -6,19 +6,19 @@
 task:
   id: SPEC-087
   type: bug                        # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,21 @@ cost:
       duration_minutes: 5
       recorded_at: 2026-12-27
       notes: "From the final task-notification usage: 101606 subagent tokens, 296394 ms (4.9 min, rounded up to 5)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-27
+      notes: "Main-loop ship; counted in STAGE-021's orchestration cost."
   totals:
     tokens_total: 229943
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-27
 ---
 
 # SPEC-087: Rewrite JPEG harness checks only the formats it models
@@ -244,17 +255,17 @@ sniffed format.
 
 ## Acceptance Criteria
 
-- [ ] **AC1** `rewrite_invariants::check` passes on the new crash input,
+- [x] **AC1** `rewrite_invariants::check` passes on the new crash input,
   and fails on it at `d447b154`'s harness with the panic above.
-- [ ] **AC2** The equality test passes. It fails on `d447b154`'s skip
+- [x] **AC2** The equality test passes. It fails on `d447b154`'s skip
   list (with `models` holding that list) and names `Webp`. Add a
   strippable sniff to `models`, or drop a refused one from it, and it
   fails.
-- [ ] **AC3** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg <file>`
+- [x] **AC3** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg <file>`
   on the new input exits 0. A 60 s smoke of `rewrite_jpeg` and
   `rewrite_webp` is clean, using a scratch corpus as the **first**
   directory (never a `fuzz/seeds/` directory first).
-- [ ] **AC4** The full suite passes with 0 SKIP. PR CI and Process are
+- [x] **AC4** The full suite passes with 0 SKIP. PR CI and Process are
   green, and the handback lists every workflow run on its commit.
 
 ## Failing Tests
@@ -285,6 +296,26 @@ before the fix, and records the red commit.
 - List every workflow run on the handback's commit (CI and Process), and
   its conclusion.
 
+## Changed at build / verify
+
+- **Build (HANDOFF-244, Sonnet):** `7c017066` red (121 passed, 2 failed:
+  the replay with `[ErrClass]` / `NotAJpeg`, and the equality test naming
+  `Webp under policy gps`), `70126ed5` green, `72fd53d4` docs. Full suite
+  on `c5d6bbc9`: 2,529 passed, 0 failed, 35 ignored, no SKIP. Its AC2
+  trials (`Png` true, `Heic` false, `Jpeg` false) each went red and named
+  the variant.
+- **As built:** `models` is a `matches!` over the six modelled sniffs, not
+  a `match` with a wildcard arm (clippy's `match_like_matches_macro`
+  rejects that); any sniff not named is still false. The test's policies
+  are `decode(&[b, 0xFF, 0xFF, 0xFF])` for `b` in `0..=7`, every arm of
+  `decode`.
+- **Verify (HANDOFF-245, Opus): approved at `96f1ab9d`.** All seven of
+  its mutations went red: `Tiff` or `Webp` true; `Gif`, `BigTiff`,
+  `Empty` or `Unknown` false; a sample dropped (the nine-variant check);
+  the early return dropped (the replay).
+- **Follow-up, not blocking:** the comment on `models` still says "the
+  wildcard arm", though `matches!` supplies it.
+
 ---
 
 ## Reflection
@@ -292,22 +323,24 @@ before the fix, and records the red commit.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Write a dispatch-equality test at SPEC-038, when WebP became
+   strippable. Better still, gate every harness on an allow-list from the
+   start, as the PNG and WebP harnesses already were.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No template change. Signal `a-rule-change-must-reach-every-independent-model`
+   reaches N=3, its bar, and goes to `open` for the STAGE-021 close: three
+   stale harness models in three runs (SPEC-085, SPEC-086, SPEC-087).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — None now. The next 24 h run is jysf's dispatch after merge; the
+   `models` comment wording joins the STAGE-021 close list.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — none
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -319,4 +352,4 @@ before the fix, and records the red commit.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none: a test-harness fix; the library's answer was already right.
