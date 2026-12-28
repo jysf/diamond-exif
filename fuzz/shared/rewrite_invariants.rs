@@ -1346,6 +1346,9 @@ mod rewrite_invariants {
         if unlink.is_none() {
             keep.extend(thumb.clone());
         }
+        // An empty range holds no bytes, so it cannot be touched (as with the
+        // scrubs above, and the library's `merge_ranges`).
+        keep.retain(|r| r.start < r.end);
         for m in &merged {
             if keep
                 .iter()
