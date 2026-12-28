@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/harness-empty-keep
+  pr: "jysf/diamond-exif#136"
+  completed_at: 2026-12-28         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are recorded by the orchestrator from the agent result."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -174,38 +174,61 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/harness-empty-keep`, jysf/diamond-exif#136 (draft, untouched).
+- **Completed at:** 2026-12-28
+- **All acceptance criteria met?** yes. The HANDOFF-247 punch item is closed. CI on the tip was still queued when read (see check 5).
+- **For `verify`:** the verdict:
+
+✅ APPROVED (code at `5db95118`, branch tip `e791eda7`)
+
+**Evidence per check.** All at tip `e791eda7`, in this worktree. Each mutation was reverted with `git checkout -- <file>`, and `cargo test --test fuzz_layout --no-fail-fast` was run for each.
+
+1. **The punch item is closed.** `5db95118` changes only `tests/fuzz_layout.rs` (+17). `jpeg_harness_ignores_an_empty_kept_thumbnail` now asserts `predict(&empty, spec)` is `Pred::Ok { .. }` (`:10867`) and `predict(&one, spec)` is `Pred::EntryRefused` (`:10881`). It still asserts the library's two `strip` answers and calls `check_input` for both cases.
+   - M1 (`retain` removed): red, 122/2. Exactly `fuzz_regressions_replay_through_their_harness` (`rewrite_invariants.rs:2188`) and the new test at `:10867`, "the harness edits an empty thumbnail inside a scrub".
+   - M3 (`keep.retain(|r| r.end - r.start > 1)`): **red**, 123/1. The new test fails at `:10881`, "the harness refuses a one-byte thumbnail inside a scrub". This was green in HANDOFF-247 and is now caught.
+2. **My own mutations:**
+   - M5 (harness, careless fix: drop the thumbnail from `keep` entirely, `keep.extend(thumb.clone())` removed): green, 124/124. This is correct, not a gap. The prediction for this input does not change, because `kept_targets` (`rewrite_invariants.rs:726`) already keeps the target of the kept IFD1 0x0201/0x0202 pair when it is non-empty (`if at < end`). So the one-byte case still predicts `EntryRefused`, and the test's new assertion holds. Today `thumb` in `keep` is redundant with `kept_targets` for this layout.
+   - M6 (harness, misplaced fix: the `retain` moved before `keep.extend(thumb.clone())`, so the empty thumbnail is added after the filter): red, 122/2. The replay and the new test fail at `:10867`.
+   - M7 (test fixture: `0x0201` = 74, the end of Model's value, so it is no longer inside the scrub): red, 123/1. The test fails at `:10877`, "the library refuses a one-byte thumbnail inside a scrub". The fixture's placement is guarded.
+3. **Nothing else moved.**
+   - `git diff 57cc9a42..HEAD --stat -- src/` is empty.
+   - `git diff 57cc9a42..HEAD -- fuzz/shared/` is exactly the `keep.retain(|r| r.start < r.end);` and its two-line comment (`rewrite_invariants.rs:1349-1351`).
+   - The regression file `fuzz/regressions/rewrite_jpeg/crash-0e4bbff1d93054788c54f1bf47f7c61e3344d5ff` has SHA-1 `0e4bbff1d93054788c54f1bf47f7c61e3344d5ff` and is 4,913 bytes.
+   - `fuzz/Cargo.lock` has no diff, neither from `57cc9a42` nor in the worktree, including after the fuzz run.
+4. **Gates.**
+   - `cargo test --test fuzz_layout`: 124 passed, 0 failed.
+   - `cargo fmt --check` is clean.
+   - `cargo +stable clippy --all-targets --all-features -- -D warnings` is clean.
+   - `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg fuzz/regressions/rewrite_jpeg/crash-0e4bbff1...` exits 0: "Executed ... in 2 ms".
+5. **CI** (read once, not polled):
+   - tip `e791eda7`: Process 52400437873 success; CI 52400437780 **queued**.
+   - `5db95118`: no runs (it was pushed together with later commits).
+
+`git status --short` was empty before this handback edit.
+
+**Punch list:** none.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator records it from the agent result)
+- **Estimated USD:** null
+- **Duration (minutes):** null (the orchestrator records it)
+- **Source of the number:** harness report, read by the orchestrator
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none required. Observation only: on this layout `thumb`'s entry in `keep` duplicates `kept_targets` (M5 green). That matters only if a later spec relies on `thumb` alone.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing; the brief named the commits, the mutations and the invariants exactly.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That `kept_targets` also keeps a non-empty thumbnail target, so removing `thumb` from `keep` does not change the one-byte case's prediction. Knowing this up front would have saved working out why M5 stayed green.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Grep every path that pushes into `keep` before I design my own mutations. That way I can predict which ones are equivalent.
