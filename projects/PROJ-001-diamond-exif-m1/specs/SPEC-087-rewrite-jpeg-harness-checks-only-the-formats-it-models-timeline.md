@@ -7,4 +7,5 @@ Cycle prompts live in `prompts/SPEC-087-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] build: HANDOFF-244 (claude-sonnet-5-5), red `7c017066`, green `70126ed5`, docs `72fd53d4`.
+- [ ] verify

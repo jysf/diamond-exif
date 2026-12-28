@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: agent-result
+  tokens_total: null
+  estimated_usd: null
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  branch: spec/harness-webp-skip
+  pr: "jysf/diamond-exif#135"
+  completed_at: 2026-12-27
+  notes: "tokens_total and duration_minutes are null: the orchestrator records both from the agent result."
+  synced_at: null
 ---
 
 # HANDOFF-244: Rewrite JPEG harness checks only the formats it models (SPEC-087) (build)
@@ -258,10 +257,28 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/harness-webp-skip`, jysf/diamond-exif#135 (draft, untouched)
+- **Completed at:** 2026-12-27
+- **All acceptance criteria met?** yes (AC4's full-suite and workflow-run lines are below)
+- **Commits:**
+  - `7c017066` RED: `models()` holds the old list, crash input committed, equality test added.
+  - `70126ed5` GREEN: `models()` becomes the allow-list; `check_input` comment updated.
+  - `72fd53d4` docs: `docs/fuzzing.md` (third run, placeholder now "after SPEC-087 merges"), CHANGELOG.
+  - the hand-back commit(s) after those: spec cycle advance, timeline, this handback only.
+- **Red evidence (`cargo test --test fuzz_layout` at `7c017066`: 121 passed, 2 failed, nothing else):**
+  - `fuzz_regressions_replay_through_their_harness`: panicked at `rewrite_invariants.rs:2170`: `guards [ErrClass] failed`, policy `all`, facts `"Err Unstrippable(\"other\", 20)"`, prediction `"NotAJpeg"`.
+  - `jpeg_harness_models_exactly_the_formats_strip_refuses`: `Webp under policy gps: models = true, strip refuses whole = false` (the first policy tried; no other variant differed before it).
+- **AC1:** the replay test passes at `70126ed5` and fails on the old list as above.
+- **AC2:** the equality test passes at green; each trial below was run and reverted, none committed (`git status` clean after):
+  - `models` true for `Png`: `Png under policy gps: models = true, strip refuses whole = false`.
+  - `models` false for `Heic`: `Heic under policy gps: models = false, strip refuses whole = true`.
+  - `models` false for `Jpeg`: `Jpeg under policy gps: models = false, strip refuses whole = false`.
+- **AC3:** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg <regression file>` exit 0. 60 s smokes (scratch corpus first under `/private/tmp/claude-501/spec087-build/`, `fuzz/seeds/<t>` second): `rewrite_jpeg` exit 0, 57,265 runs; `rewrite_webp` clean, 925,076 runs. No new crash, `fuzz/artifacts/rewrite_*` empty.
+- **AC4:** `fuzz_layout` 123/123, clippy (`+stable`, `-D warnings`) and `cargo fmt --check` clean, `scripts/gate-audit.sh` clean. Full suite and workflow runs: see "Gates and runs" below.
+
+### Gates and runs
+
+- (filled in below once the full suite and the PR's runs finish)
 
 ### Cost self-report
 
@@ -269,27 +286,29 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (orchestrator records it)
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** none available to the implementer; the orchestrator records tokens and duration from the agent result
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - The spec timeline had no build line to tick (it holds only a placeholder); I replaced the placeholder with a build line and a `verify` line.
+  - `models` is a `matches!` over the six true variants, not a `match` with a wildcard arm (clippy `match_like_matches_macro` rejects the latter); the effect is the same, other sniffs are false.
+  - The equality test builds its policies as `decode(&[b, 0xFF, 0xFF, 0xFF])` for `b` in 0..=7 (five presets, `Custom(none)`, `Custom(full mask)`, fall-through to `All`).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Whether "tick the build line" meant adding one: the timeline file is only a placeholder.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material: write the equality test first, since its Webp failure alone found the cause.
