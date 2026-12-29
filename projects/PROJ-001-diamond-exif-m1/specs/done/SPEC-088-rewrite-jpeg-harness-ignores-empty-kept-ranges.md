@@ -6,19 +6,19 @@
 task:
   id: SPEC-088
   type: bug                        # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,21 @@ cost:
       duration_minutes: 4
       recorded_at: 2026-12-28
       notes: "From the final task-notification usage: 93,962 subagent tokens, 231,312 ms (3.9 min, rounded up to 4)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-28
+      notes: "Main-loop ship; counted in STAGE-021's orchestration cost."
   totals:
     tokens_total: 355321
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
+shipped_at: 2026-12-28
 ---
 
 # SPEC-088: Rewrite JPEG harness ignores empty kept ranges
@@ -257,16 +268,16 @@ input is replayed in CI.
 
 ## Acceptance Criteria
 
-- [ ] **AC1** `rewrite_invariants::check` passes on the new crash input.
+- [x] **AC1** `rewrite_invariants::check` passes on the new crash input.
   On `57cc9a42`'s harness it fails with the panic above.
-- [ ] **AC2** `jpeg_harness_ignores_an_empty_kept_thumbnail` passes. On
+- [x] **AC2** `jpeg_harness_ignores_an_empty_kept_thumbnail` passes. On
   the red commit its empty case fails with `EntryRefused` and the
   one-byte case passes. Removing the new `retain` makes it fail again.
-- [ ] **AC3** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg <file>`
+- [x] **AC3** `cargo +nightly-2026-07-11 fuzz run rewrite_jpeg <file>`
   exits 0 on the new input. A 60 s smoke of `rewrite_jpeg` is clean, with
   a scratch corpus as the **first** directory (never a `fuzz/seeds/`
   directory first).
-- [ ] **AC4** The full suite passes with 0 SKIP. PR CI and Process are
+- [x] **AC4** The full suite passes with 0 SKIP. PR CI and Process are
   green, and the handback lists every workflow run on its commit.
 
 ## Failing Tests
@@ -296,6 +307,33 @@ before the fix and records the red commit.
 - List every workflow run on the handback's commit (CI and Process) with
   its conclusion.
 
+## Changed at build / verify
+
+- **Build (HANDOFF-246, Sonnet):** `328da281` red (the crash replay and
+  `jpeg_harness_ignores_an_empty_kept_thumbnail`, the only two failures),
+  `22d9dd8d` green, `2a77a074` docs. Full suite on `2a77a074`: 2,530
+  passed, 0 failed, 35 ignored, no SKIP. Its AC2 trial (the `retain`
+  removed) went red. The rule-4 probe (CameraModel plus Thumbnail,
+  policy bytes `06 10 04`) strips to 88 bytes and `check_input` passes,
+  so no further spec is needed. 60 s smoke: 93,719 runs clean.
+- **As built:** the test reads the policy's categories with
+  `StripSpec::contains` (`spec_cats` is private).
+- **Verify (HANDOFF-247, Opus): punch list.** Mutation M3 (`retain`
+  keeping only ranges longer than one byte) stayed green: `check_input`
+  accepts a library refusal against any harness prediction (its guards
+  fail closed), so the one-byte case could not show the harness still
+  refuses.
+- **Punch fix (`5db95118`):** the test asserts `predict` for both cases
+  (`Pred::Ok` for the empty thumbnail, `Pred::EntryRefused` for the
+  one-byte one). M3 and M1 (the `retain` removed) each went red;
+  fuzz_layout 124 passed.
+- **Re-verify (HANDOFF-248, Opus): approved at `f63f0d71`.** M1, M3, M6
+  (the `retain` moved before the thumbnail push) and M7 (`0x0201` at 74)
+  went red. M5 (the thumbnail push dropped from `keep`) stayed green:
+  `kept_targets` already holds a non-empty thumbnail's range.
+- **Follow-up, not blocking:** M5 shows the thumbnail push in `n_edit`'s
+  `keep` duplicates `kept_targets` for this layout.
+
 ---
 
 ## Reflection
@@ -303,22 +341,27 @@ before the fix and records the red commit.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Compare the harness's range handling with `merge_ranges` when the
+   scrub filter was written: the scrubs dropped empty ranges, the kept
+   ranges did not. And assert a model's prediction directly whenever the
+   check's guards fail closed.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No template change. This crash is not a fourth instance of
+   `a-rule-change-must-reach-every-independent-model`: no library rule
+   changed; the harness never matched the library's empty-range rule.
+   Noted on that signal. New signal `fail-closed-guards-hide-a-models-refusal`
+   at N=1 (the HANDOFF-247 punch list).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — None now. The next 24 h run is jysf's dispatch after merge; the M5
+   observation joins the STAGE-021 close list.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -330,4 +373,4 @@ before the fix and records the red commit.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none: a test-harness fix; the library's answer was already right.
