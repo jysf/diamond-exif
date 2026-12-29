@@ -542,9 +542,20 @@ signals:
     status: open
     disposition_at: stage-close
     first_flagged: 2026-12-26
-    last_touched: 2026-12-27
+    last_touched: 2026-12-28
     raised_by: claude
-    notes: "New at SPEC-085 ship; watch at N=1. A spec that changes a parse rule can list, in its Outputs, the harness models it searched and what each now says."
+    notes: "New at SPEC-085 ship; watch at N=1. A spec that changes a parse rule can list, in its Outputs, the harness models it searched and what each now says. SPEC-088 (fourth run, 52256786038) is not counted: no rule changed; the rewrite harness never dropped empty kept ranges as merge_ranges does."
+  - id: fail-closed-guards-hide-a-models-refusal
+    type: lesson
+    summary: "When a check's guards accept a library refusal against any prediction (fail closed), a test through the check cannot show the model still refuses; assert the model's prediction directly for both sides."
+    evidence: "SPEC-088 verify (HANDOFF-247, 2026-12-28): jpeg_harness_ignores_an_empty_kept_thumbnail went through check_input only, so mutation M3 (retain keeping only ranges over one byte) stayed green. Fixed in 5db95118 by asserting predict for both cases; M3 then went red. N=1."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-28
+    last_touched: 2026-12-28
+    raised_by: claude
+    notes: "New at SPEC-088 ship; watch at N=1. Handoffs for harness fixes can require a predict assertion alongside the check."
   - id: a-handback-reads-every-workflow-on-its-commit
     type: lesson
     summary: "A build that pushes must report every workflow run on the commit it hands back, not only the one named in its acceptance criteria; a second workflow can be red while the first is green."

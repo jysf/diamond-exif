@@ -10807,3 +10807,83 @@ fn jpeg_harness_models_exactly_the_formats_strip_refuses() {
         }
     }
 }
+
+// ── SPEC-088: an empty kept range never blocks an edit ──────────────────────
+
+/// A JPEG built by hand (no library writer): SOI, one `Exif\0\0` APP1 with a
+/// little-endian TIFF, EOI. IFD0 holds Model (ASCII, 18 bytes, out of line at
+/// 56..74); IFD1 holds `0x0201` = 60 (strictly inside Model's value) and
+/// `0x0202` = `thumb_len`.
+fn jpeg_with_thumbnail_inside_model(thumb_len: u32) -> Vec<u8> {
+    let mut t: Vec<u8> = b"II*\0".to_vec();
+    t.extend(8u32.to_le_bytes()); // IFD0 at 8
+    t.extend(1u16.to_le_bytes()); // IFD0: one entry
+    t.extend(0x0110u16.to_le_bytes()); // Model
+    t.extend(2u16.to_le_bytes()); // ASCII
+    t.extend(18u32.to_le_bytes());
+    t.extend(56u32.to_le_bytes()); // value at 56..74
+    t.extend(26u32.to_le_bytes()); // next IFD at 26
+    t.extend(2u16.to_le_bytes()); // IFD1: two entries
+    for (tag, v) in [(0x0201u16, 60u32), (0x0202, thumb_len)] {
+        t.extend(tag.to_le_bytes());
+        t.extend(4u16.to_le_bytes()); // LONG
+        t.extend(1u32.to_le_bytes());
+        t.extend(v.to_le_bytes());
+    }
+    t.extend(0u32.to_le_bytes()); // no further IFD
+    assert_eq!(t.len(), 56);
+    t.extend(b"Camera Model Name\0"); // 18 bytes
+    let mut app1 = b"Exif\0\0".to_vec();
+    app1.extend(t);
+    let mut j = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    j.extend(u16::try_from(app1.len() + 2).unwrap().to_be_bytes());
+    j.extend(app1);
+    j.extend([0xFF, 0xD9]);
+    j
+}
+
+/// A thumbnail of length 0 holds no bytes, so it cannot be touched by the
+/// scrub of the Model value it points into: the library edits and the harness
+/// agrees. With one byte the pointer lies inside the scrub: both refuse.
+#[test]
+fn jpeg_harness_ignores_an_empty_kept_thumbnail() {
+    // Custom policy: CameraModel only (bit 10 of `Category::ALL`), no Thumbnail.
+    let (policy, _) = rewrite_invariants::decode(&[6, 0x00, 0x04]);
+    let spec = policy.spec();
+    assert!(
+        spec.contains(exif_core::audit::Category::CameraModel)
+            && !spec.contains(exif_core::audit::Category::Thumbnail),
+        "the policy strips CameraModel and keeps Thumbnail"
+    );
+
+    let empty = jpeg_with_thumbnail_inside_model(0);
+    assert!(
+        exif_core::write::strip(&empty, policy).is_ok(),
+        "the library edits an empty thumbnail inside a scrub"
+    );
+    // `check_input` alone cannot show the refusal side: its guards accept a
+    // library refusal against any harness prediction (fail closed). So the
+    // harness's own prediction is asserted for both cases.
+    assert!(
+        matches!(
+            rewrite_invariants::predict(&empty, spec),
+            rewrite_invariants::Pred::Ok { .. }
+        ),
+        "the harness edits an empty thumbnail inside a scrub"
+    );
+    rewrite_invariants::check_input(&empty, policy);
+
+    let one = jpeg_with_thumbnail_inside_model(1);
+    assert!(
+        exif_core::write::strip(&one, policy).is_err(),
+        "the library refuses a one-byte thumbnail inside a scrub"
+    );
+    assert!(
+        matches!(
+            rewrite_invariants::predict(&one, spec),
+            rewrite_invariants::Pred::EntryRefused
+        ),
+        "the harness refuses a one-byte thumbnail inside a scrub"
+    );
+    rewrite_invariants::check_input(&one, policy);
+}

@@ -150,5 +150,12 @@ WebP. The crash input is under `fuzz/regressions/`, and the harness now checks o
 models (`rewrite_invariants::models`, an allow-list), tested against the library's strip dispatch
 by `jpeg_harness_models_exactly_the_formats_strip_refuses` (SPEC-087).
 
-*Filled in by the rerun after SPEC-087 merges: the run id, the commit, the dates and the summary
+The fourth run, 52256786038 (dispatched 2026-12-28 at `57cc9a42`), did not pass either.
+`rewrite_jpeg` passed chunks 1 and 2, then crashed in chunk 3 after 25 min. The input's IFD1 names a
+thumbnail of length 0. The harness counted that empty kept range as overlapping a Model scrub and
+predicted a refusal, where the library edits the entry (an empty range holds no bytes, and
+`merge_ranges` drops it). The crash input is under `fuzz/regressions/`, and the harness now drops
+empty kept ranges before its overlap checks, as the library does (SPEC-088).
+
+*Filled in by the rerun after SPEC-088 merges: the run id, the commit, the dates and the summary
 lines copied from the `summary` job.*
