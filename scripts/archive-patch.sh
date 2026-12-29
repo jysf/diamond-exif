@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/archive-patch.sh — move a shipped patch to patches/done/ (DEC-003).
+# scripts/archive-patch.sh — move a shipped patch to patches/done/ (template DEC-003).
 # Unlike archive-spec there is NO stage bookkeeping — a patch attaches to the
 # project, not a stage. Usage: archive-patch.sh PATCH-NNN
 set -euo pipefail
@@ -38,4 +38,4 @@ mv "$PATCH_FILE" "$TARGET"
 success "Archived: ${PATCH_FILE} → ${TARGET}"
 # Recompute cost.totals from the recorded sessions (same as archive-spec).
 write_cost_totals "$TARGET"
-echo "${DIM}No stage bookkeeping — a patch attaches to the project, not a stage (DEC-003).${RESET}"
+echo "${DIM}No stage bookkeeping — a patch attaches to the project, not a stage (template DEC-003).${RESET}"

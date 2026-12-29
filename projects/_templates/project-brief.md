@@ -57,7 +57,7 @@ value_realized:
   evidence: null                    # one line — the number if you have one, the observation if not
   notes: null                       # what you'd predict differently next time
 
-# OPTIONAL declared roadmap (DEC-011). Forward intent that is NOT a stage yet —
+# OPTIONAL declared roadmap (template DEC-011). Forward intent that is NOT a stage yet —
 # themes and outcomes too coarse or too early to frame. `just roadmap` merges
 # these with the DERIVED roadmap (framed STAGE-*.md files + the Stage Plan
 # below) and emits both via `--json`, so a portfolio tracker reads one surface

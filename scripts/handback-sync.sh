@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/handback-sync.sh — transcribe agent-reported cost from handoffs into
-# the spec's cost.sessions (claude-plus-agents; DEC-002 / DEC-005).
+# the spec's cost.sessions (claude-plus-agents; template DEC-002 / template DEC-005).
 #
 # The problem this solves: with build and verify delegated to external agents,
 # the orchestrator has no meter of its own for those cycles. Rather than the

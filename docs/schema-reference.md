@@ -26,11 +26,11 @@ apiVersion: contextcore.io/v2 ✅      kind: RepoContext ✅
 metadata.repo: { id ✅, name ◦, purpose ◦, url ◦ }
 metadata.business: { criticality ◦ enum{critical,high,medium,low}, owner ◦, contacts[] ◦ }
 spec.stack: { language, runtime, framework, database, hosting }  ◦
-spec.agent: { default_model ◦, tier_map{design,build,verify} ◦ }              # DEC-005
-spec.cost:  { metering_source ◦ enum{subagent_tokens,api_usage,manual,none}, rate_per_mtok ◦, currency ◦ }  # DEC-005
+spec.agent: { default_model ◦, tier_map{design,build,verify} ◦ }              # template DEC-005
+spec.cost:  { metering_source ◦ enum{subagent_tokens,api_usage,manual,none}, rate_per_mtok ◦, currency ◦ }  # template DEC-005
 ```
 
-`spec.agent` / `spec.cost` (DEC-005) parameterize the model + cost seams so the
+`spec.agent` / `spec.cost` (template DEC-005) parameterize the model + cost seams so the
 template runs on a non-Claude agent by config, not a fork. Defaults reproduce the
 Claude-Code workflow. `just cost-audit` honors `spec.cost.metering_source`:
 `none` disables the gate (no token source on the platform); anything else keeps
@@ -66,7 +66,7 @@ a fabricated `yes`.
 coarse machine state; this says *why* work stopped, the signal `cancelled`
 flattens. It also decides which refusals above apply.
 
-### The declared `roadmap:` block (DEC-011)
+### The declared `roadmap:` block (template DEC-011)
 
 **A project's roadmap has two halves, and only one of them is a file.**
 `just roadmap` **derives** the first half — `framed` (a `STAGE-*.md` exists) and
@@ -189,13 +189,13 @@ unrecognized). Paired with the optional `cost.tokens_estimate` prediction, they
 feed `just calibration` — expected vs actual, warn-only. `S|M|L` predate the
 t-shirt widening (v0.6.26) and remain valid.
 
-A **release spec** (`task.type: release`, DEC-006) is a spec subtype: it reuses
+A **release spec** (`task.type: release`, template DEC-006) is a spec subtype: it reuses
 this exact schema (so `validate` / `cost-audit` / `status` treat it as a normal
 spec — `status` tags it `[release]` and exposes `task.type` in `--json`) and
 adds a generic runtime **pre-flight checklist** in the body. Scaffold it with
 `just new-release-spec "vX.Y.Z" STAGE-NNN` (or `just new-spec … --release`).
 
-## `projects/PROJ-*/patches/PATCH-*.md` — a patch (the patch lane, DEC-003)
+## `projects/PROJ-*/patches/PATCH-*.md` — a patch (the patch lane, template DEC-003)
 
 A **patch** is a bounded fix to already-shipped behavior; it uses the same
 `task.*` schema as a spec so `just validate` / `cost-audit` / `status` treat it
@@ -214,9 +214,9 @@ cost: …                                 ◦ structurally; ✅ on shipped patch
 `just validate` requires `task.id/type/complexity`, `task.cycle` ∈
 {patch,verify,ship}, `project.id`, `repo.id` (not `project.stage`). `cost-audit`
 requires a real `tokens_total` on the **patch** and **verify** cycles of a
-shipped patch. See the patch-lane section in `AGENTS.md` and DEC-003.
+shipped patch. See the patch-lane section in `AGENTS.md` and template DEC-003.
 
-### The `cost` block (template extension — see DEC-002)
+### The `cost` block (template extension — see template DEC-002)
 
 ```
 cost:
@@ -236,7 +236,7 @@ cost:
 `cost-audit` requires a positive `tokens_total` on the `build` and `verify`
 cycles of shipped specs; `design`/`ship` (main-loop) may be null. No
 ContextCore/OTel cost convention exists — this is a documented template
-extension (DEC-002).
+extension (template DEC-002).
 
 ## `decisions/DEC-*.md` — a decision (ContextCore `insight.*`)
 
@@ -337,12 +337,12 @@ task.spec_id ✅   project: { id ✅, stage ✅ }   repo.id ✅
 
 The field names above mirror ContextCore's semantic conventions (verified
 against its `docs/reference/` + `semconv/registry/`); see
-DEC-001 §5 for the full crosswalk.
+template DEC-001 §5 for the full crosswalk.
 In short: `task.*`, `project.*`, `business.*`, `insight.*`, `guidance.*`,
 `agent.*`, `handoff.*` align; `task.cycle` is the template's SDLC specialization
 of `task.status` (no 1:1); and `cost.*` is a template extension that ContextCore
-and OTel GenAI don't yet have (DEC-002 proposes it upstream). `--json` output
-(DEC-001 §2) carries these attribute names so the repo can feed a ContextCore /
+and OTel GenAI don't yet have (template DEC-002 proposes it upstream). `--json` output
+(template DEC-001 §2) carries these attribute names so the repo can feed a ContextCore /
 OTel pipeline without scraping.
 
 > Versioning: a `schema_version` per artifact is planned so changes are
@@ -375,7 +375,7 @@ not `--json` — their files are already a portable artifact.
 > If your `just` version intercepts the flag, pass it after `--`:
 > `just status -- --json`.
 
-Exit-code contract (DEC-001 §2):
+Exit-code contract (template DEC-001 §2):
 
 | Code | Meaning |
 |---|---|

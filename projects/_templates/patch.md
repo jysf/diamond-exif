@@ -1,7 +1,8 @@
 ---
 # A PATCH is a lightweight fix to ALREADY-SHIPPED behavior (a bug or UX
 # papercut) that adds NO new feature/command and doesn't warrant a full
-# spec + stage. See AGENTS.md "Patch lane" and docs/decisions/DEC-003.
+# spec + stage. See AGENTS.md "Patch lane" and template DEC-003
+# (docs/decisions/DEC-003-patch-lane.md).
 #
 # Collapsed cycle: patch -> verify -> ship (design+build fused into one
 # test-first pass; the INDEPENDENT verify is KEPT). It uses the same task.*
@@ -23,7 +24,7 @@ repo:
   id: __REPO_ID__
 
 agents:
-  implementer: __IMPLEMENTER_MODEL__  # the patch pass (tier_map.build; DEC-005)
+  implementer: __IMPLEMENTER_MODEL__  # the patch pass (tier_map.build; template DEC-005)
   verifier: __VERIFIER_MODEL__        # independent verify — KEPT (tier_map.verify; a separate session/agent)
   created_at: __TODAY__
 

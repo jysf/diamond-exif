@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/patches-view.sh — the `just dash patches` lens: the patch lane (DEC-003).
+# scripts/patches-view.sh — the `just dash patches` lens: the patch lane (template DEC-003).
 # Lists the active project's patches grouped by cycle (patch|verify|ship), with a
 # shipped patch flagged when it's missing its metered (patch+verify) cost. --json
 # emits the same task.*/cost.* attribute names as status's patches[]. Read-only.

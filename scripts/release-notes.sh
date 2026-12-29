@@ -76,7 +76,7 @@ done
 ROWS=$(printf '%s' "$ROWS" | grep -v '^$' || true)
 N_NOTES=$(printf '%s\n' "$ROWS" | grep -c '|' || true); N_NOTES=${N_NOTES:-0}
 
-# ---- JSON (DEC-001 §2) ----
+# ---- JSON (template DEC-001 §2) ----
 if [ "$JSON_OUT" = 1 ]; then
     notes_json=()
     while IFS='|' read -r pr st id ti ou; do

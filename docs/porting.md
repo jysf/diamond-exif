@@ -6,7 +6,7 @@ Codex CLI, Continue, Gemini CLI all read it), the front-matter schema and `just`
 recipes are runtime-neutral, and the whole workflow rests on
 **spec-as-source-of-truth**, which is what lets *any* fresh agent pick up a cycle.
 The coupling to Claude is concentrated in one place — the **model + cost** layer —
-and this doc is how you parameterize it. (Design record: `DEC-005`.)
+and this doc is how you parameterize it. (Design record: template DEC-005.)
 
 ## 1. Point the tool at `AGENTS.md`
 
@@ -74,7 +74,7 @@ without cheap fresh contexts might not have.
 
 ## Status
 
-**Fully implemented** (DEC-005, v0.5.25–v0.5.26): the `agent`/`cost` config block,
+**Fully implemented** (template DEC-005, v0.5.25–v0.5.26): the `agent`/`cost` config block,
 a `cost-audit` that honors `metering_source`, `agents.*` stamped from the config,
 and generalized session wording. Set the config in `.repo-context.yaml` and you're
 running on your agent — nothing here is left to edit by hand.

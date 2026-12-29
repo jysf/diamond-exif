@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/new-spike.sh — scaffold a new spike (the bounded-exploration lane, DEC-012).
+# scripts/new-spike.sh — scaffold a new spike (the bounded-exploration lane, template DEC-012).
 #
 # A spike is the phase BEFORE you know the shape. Two modes, one discipline:
 #   question — a timeboxed investigation (code is evidence, usually discarded)
@@ -60,7 +60,7 @@ case "$MODE" in
 esac
 
 # Spikes live at the REPO root, not under a project — a spike may precede any
-# project (DEC-012). An optional PROJ-NNN is recorded as a back-link.
+# project (template DEC-012). An optional PROJ-NNN is recorded as a back-link.
 SPIKES_DIR="${REPO_ROOT}/spikes"
 mkdir -p "${SPIKES_DIR}/done"
 
@@ -114,7 +114,7 @@ sed_inplace "s|__IMPLEMENTER_MODEL__|$(get_tier_model build)|g" "$SPIKE_FILE"
 
 success "Created ${SPIKE_FILE}"
 echo ""
-echo "Spike lane (DEC-012): spike -> land.  mode=${MODE}  timebox=${TIMEBOX}"
+echo "Spike lane (template DEC-012): spike -> land.  mode=${MODE}  timebox=${TIMEBOX}"
 echo ""
 echo "During the spike: no spec, no failing tests, no DEC required. Speed IS the value."
 echo "Hitting the timebox without an answer is 'inconclusive' — a real result. Don't extend twice."

@@ -99,7 +99,7 @@ fi
 [ "${#PROJECTS[@]}" -gt 0 ] || die "No projects found under projects/."
 
 # ---------------------------------------------------------------------
-# JSON output (DEC-001 §2). Flat specs[] with ContextCore attribute names
+# JSON output (template DEC-001 §2). Flat specs[] with ContextCore attribute names
 # + totals. Mirrors the human render below; exits before it.
 # ---------------------------------------------------------------------
 if [ "$JSON_OUT" = 1 ]; then

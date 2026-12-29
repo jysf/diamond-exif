@@ -46,7 +46,7 @@ find "${ACTIVE_PROJECT_DIR}/stages" -name "STAGE-*.md" 2>/dev/null | sort \
     | sed "${rel_prefix}; s|^|- |" || true
 echo ""
 
-echo "## Recently shipped specs in ${ACTIVE_PROJECT} (read Reflection sections)"
+echo "## Recently shipped specs in ${ACTIVE_PROJECT} (read Reflection and Design Decisions sections)"
 if [ -d "${ACTIVE_PROJECT_DIR}/specs/done" ]; then
     # Last 10 by mtime
     if [ "$(uname)" = "Darwin" ]; then
@@ -82,7 +82,9 @@ cat <<'EOF'
 ## Report to produce
 
 1. Stale decisions — DEC-* that should be superseded given recent learning.
-   Flag with reasoning; don't supersede yet.
+   Flag with reasoning; don't supersede yet. Also misfiled ones (AGENTS.md,
+   "DEC or spec?"): a spec's `## Design Decisions` item that later work
+   depends on (promote it to a DEC-*), or a DEC-* that binds only its own spec.
 
 2. Missing constraints — patterns in reflections or PRs that should be
    formalized as constraints. Propose specific YAML entries.

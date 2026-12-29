@@ -1,7 +1,8 @@
 ---
 # Maps to ContextCore task.* semantic conventions.
-# This variant assumes a separate implementer agent — context for the
-# implementer lives in handoffs/HANDOFF-*.md, not in the spec itself.
+# Build and verify run as separate agents (usually fresh Claude sessions
+# or subagents) — context for them lives in handoffs/HANDOFF-*.md, not in
+# the spec itself.
 
 task:
   id: SPEC-XXX
@@ -31,7 +32,7 @@ repo:
   id: __REPO_ID__
 
 handoff:
-  from_agent: __ARCHITECT_MODEL__  # from .repo-context tier_map.design (DEC-005)
+  from_agent: __ARCHITECT_MODEL__  # from .repo-context tier_map.design (template DEC-005)
   to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
   created_at: null
 
@@ -125,6 +126,16 @@ job in **build** is to make these pass.
 - **`path/to/test.file`**
   - `"test description 1"` — asserts: ...
   - `"test description 2"` — asserts: ...
+
+## Design Decisions
+
+Choices that bind only this spec: wording, placement, test and gate detail,
+build order. A choice that binds work beyond this spec is a `DEC-*` instead;
+the test is whether a session in a later project would need it (AGENTS.md,
+"DEC or spec?"). Both are reviewed at the weekly review. Number items from D1,
+never reuse a number, and write `none` if there are none.
+
+- **SPEC-XXX/D1:** <choice> — <why> — <alternatives>
 
 ## Non-Goals
 

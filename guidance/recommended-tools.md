@@ -124,7 +124,7 @@ embedding-based semantic search across a large decision history.
 ## Accomplishment logging (at ship) — on by default via `brag`
 
 When a spec, stage, or project ships, **record the win with impact** — for
-retros, performance reviews, and résumés. This is **on by default** (DEC-010):
+retros, performance reviews, and résumés. This is **on by default** (template DEC-010):
 the tool is [`brag`](https://github.com/) — a local-first CLI (`brag add`) that
 also exposes an MCP server (`brag mcp serve`). Declared in `.repo-context.yaml` →
 `spec.accomplishments` (`enabled` / `tool`); set `enabled: false` to opt out, or

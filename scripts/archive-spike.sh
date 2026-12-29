@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/archive-spike.sh — move a landed spike to spikes/done/ (DEC-012).
+# scripts/archive-spike.sh — move a landed spike to spikes/done/ (template DEC-012).
 #
 # Unlike archive-spec there is NO stage bookkeeping, and unlike archive-patch the
 # spike lives at the REPO root (a spike may precede any project).
@@ -32,7 +32,7 @@ case "$OUTCOME" in
     ""|null)
         die "${SPIKE_ID} has no spike.outcome — refusing to archive an UN-LANDED spike.
 
-The land step is the entire point of the lane (DEC-012). Fill the ## Land section:
+The land step is the entire point of the lane (template DEC-012). Fill the ## Land section:
   - answer the question
   - emit DEC-* for the load-bearing choices this exploration already made
   - decide the code's fate
@@ -78,7 +78,7 @@ write_cost_totals "$TARGET"
 case "$OUTCOME" in
     graduated)
         echo ""
-        echo "${DIM}Graduated. The five-item contract (DEC-012) — confirm each landed:${RESET}"
+        echo "${DIM}Graduated. The five-item contract (template DEC-012) — confirm each landed:${RESET}"
         echo "  .repo-context.yaml · AGENTS.md · guidance/toolchain-brief.md"
         echo "  retroactive DEC-* (load-bearing only) · a brief framed on what comes NEXT"
         echo "${DIM}Do NOT retro-write specs for code that already works.${RESET}"

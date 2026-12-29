@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/spikes-view.sh — the `just dash spikes` lens: the spike lane (DEC-012).
+# scripts/spikes-view.sh — the `just dash spikes` lens: the spike lane (template DEC-012).
 #
 # Lists spikes grouped by cycle (spike|land), open first then archived, and flags
 # the one state that matters: a spike at `cycle: land` with no `spike.outcome` —
