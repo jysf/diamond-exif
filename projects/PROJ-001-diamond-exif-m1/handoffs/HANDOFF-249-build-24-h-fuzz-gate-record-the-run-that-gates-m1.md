@@ -13,7 +13,7 @@
 handoff:
   id: HANDOFF-249
   cycle: build                 # build | verify — which cycle is delegated
-  from_agent: claude-opus-5-5       # the orchestrator (tier_map.design; DEC-005)
+  from_agent: claude-opus-5-6       # the orchestrator (tier_map.design; DEC-005)
   to_agent: claude-sonnet-5-5           # from tier_map.<cycle> — the executing agent
   from_role: architect
   to_role: implementer             # implementer | verifier
