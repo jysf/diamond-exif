@@ -621,4 +621,4 @@ signals:
     first_flagged: 2026-12-30
     last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at STAGE-021 close. Three larger follow-ups are to be specs in the next stage instead (jysf, 2026-12-30): a single-target rerun for fuzz-long, a truncation check in the example smoke, and pinning release.yml (a DEC-016 amendment)."
+    notes: "New at STAGE-021 close. Three larger follow-ups are to be specs in the next stage instead (jysf, 2026-12-30): a single-target rerun for fuzz-long, a truncation check in the example smoke, and pinning release.yml (a DEC-016 amendment). Corrected 2026-12-31: the truncation check already exists (SPEC-083, check_length), so two remain, both in STAGE-022."
