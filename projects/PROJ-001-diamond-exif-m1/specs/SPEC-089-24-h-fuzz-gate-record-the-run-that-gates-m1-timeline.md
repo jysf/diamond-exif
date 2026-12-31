@@ -7,4 +7,4 @@ Cycle prompts live in `prompts/SPEC-089-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] build: docs `1ca8c2e5` (HANDOFF-249)

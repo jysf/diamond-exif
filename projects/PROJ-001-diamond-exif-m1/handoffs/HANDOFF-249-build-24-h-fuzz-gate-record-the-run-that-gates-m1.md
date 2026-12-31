@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                     # completed | blocked | rejected
+  agent: claude-sonnet-5-6                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/fuzz-gate-run
+  pr: "jysf/diamond-exif#138"
+  completed_at: 2026-12-30               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left null: the orchestrator records both. agent is the model that ran (5.6), not the predicted to_agent (5.5)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -137,38 +137,55 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/fuzz-gate-run`, draft jysf/diamond-exif#138
+- **Completed at:** 2026-12-30
+- **All acceptance criteria met?** AC1 to AC3 yes. AC4's local half yes (empty diff, `just validate`,
+  `gate-audit`, `ci_layout`); the PR's CI and Process are for verify to confirm.
+- **For `verify`:** not applicable.
+
+**Commits:** `1ca8c2e5` (the two documents), then this handback commit.
+
+**Evidence**
+
+- **AC1:** 65 `.stats` files from run 52613892121;
+  `scripts/fuzz-long.sh summary <dir> 5 86400` exit 0, 13 lines. The `text` block extracted from
+  `docs/fuzzing.md` is byte-identical (`cmp`) to that output, which also equals the lines in the
+  run's `summary` job log.
+- **AC2:** `gh run view`: both runs dispatched 2026-12-29 (04:01, 21:06 UTC) at `1a4c753a`. Fifth:
+  `cancelled`, 61 stats records, the only non-success jobs are `chunk 2 (cli_args)` (cancelled,
+  annotation "exceeded the maximum execution time of 5h30m0s", log `BlobNotFound`, artifacts for
+  `cli_args` only from chunk 1, no crash artifact) and `summary`. Judged again: 12 targets clean,
+  `cli_args MISSING` chunks 2 to 5, exit 1. Sixth: `success`, 66 jobs, attempt 1, finished
+  2026-12-31 05:40 UTC, 65 records. The placeholder is gone.
+- **AC3:** the lost-job paragraph is in "The policy after a crash".
+- **AC4:** `git diff 1a4c753a -- src fuzz tests scripts .github Cargo.toml Cargo.lock` is empty;
+  `just validate` and `./scripts/gate-audit.sh` pass; `cargo test --test ci_layout` 28 passed.
+
+**Runs on the commit:** listed in the implementer's report, because this file is part of the
+commit they run on.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records it
+- **Estimated USD:** null
+- **Duration (minutes):** null; the orchestrator records it
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The commit trailer names Claude Sonnet 5.6, the model that ran, not 5.5 as the handoff says.
+  - The fifth-run paragraph leaves out the local 300 s rerun, which GitHub cannot confirm.
+- **Follow-up work identified:** none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing significant.
