@@ -164,8 +164,8 @@ empty kept ranges before its overlap checks, as the library does (SPEC-088).
 The fifth run, 52445438359 (dispatched 2026-12-29 at `1a4c753a`), did not pass either, though no
 target crashed. The other 12 targets were each clean, with at least 86,405 s, but `cli_args` lost a
 job: its chunk 2 leg was cancelled at the 330-minute job timeout and left no log, stats record or
-corpus, so chunks 3 to 5 fuzzed nothing and the summary printed `cli_args MISSING` for chunks 2 to
-5. The cause is not proven. A lost runner fits best.
+corpus. So chunks 3 to 5 fuzzed nothing, and the summary printed `cli_args MISSING` for each chunk
+from 2 to 5. The cause is not proven. A lost runner fits best.
 
 The sixth run, 52613892121 (dispatched 2026-12-29 at `1a4c753a`, finished 2026-12-31), passed: all
 13 targets are clean. These are the lines of its `summary` job:
