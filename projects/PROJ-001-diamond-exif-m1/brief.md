@@ -87,11 +87,11 @@ The design and porting brief are complete and carry named failure modes. The fir
 - [x] STAGE-016 (shipped on 2026-12-04; 5 specs, 4,033,709 spec tokens + 1,684,117 orchestration) — external review hardening (baseline 46659be): preview parity for PNG/WebP carriers, the CLI walk closed against symlink swaps, linear strip bookkeeping and the output_offset contract, borrowed verify comparison, fuzz lock and crate docs; SPEC-043 to SPEC-047
 - [x] STAGE-017 (shipped on 2026-12-07; 1 spec, 294,893 spec tokens + 313,130 orchestration) — exif-core 0.2.0-alpha.2 on crates.io and the v0.2.0-alpha.2 binaries from one tag: STAGE-016's fixes published (SPEC-048); the alpha line continues until the M1 close (jysf)
 - [x] STAGE-010 (shipped on 2026-11-27) — M1d PNG and WebP strip: tag-level inventory parity (SPEC-036), PNG strip (SPEC-037, DEC-021), WebP strip (SPEC-038, DEC-022), ExifTool write parity and audit switch-over (SPEC-039, DEC-023); 4 specs, `exif-audit` now previews PNG and WebP as strippable; `set` operations and MakerNote rules stay out
-- [ ] STAGE-020 (active; framed 2026-12-08) — M1e: HEIC read-only (ISOBMFF walker, `heic_boxes`, ExifTool read parity, audit wiring), C2PA detection with the carrier rule kept (jysf), the IPTC/ICC passthrough check
-- [ ] STAGE-021 (proposed; sketched 2026-12-08, refined at STAGE-020's close) — M1f: public-API review, CI against design §11, the oracle matrix, README and examples, the 24 h fuzz gate, the release out of the alpha line
+- [x] STAGE-020 (shipped on 2026-12-18; 11 specs, 9,915,712 spec tokens + 4,959,665 orchestration) — M1e: HEIC read-only (ISOBMFF walker, `heic_boxes`, ExifTool read parity, audit wiring), C2PA detection with the carrier rule kept (jysf), the IPTC/ICC passthrough check
+- [x] STAGE-021 (shipped on 2026-12-30; 21 specs, 8,442,414 spec tokens + 9,402,596 orchestration) — M1f release gates: HEIC C2PA and top-level `udta` findings, a read-succeeded check in every ExifTool judge that reads absence, public API tiers and guard (DEC-027), CI on Linux, macOS and Windows (DEC-028), README parity evidence and an upload example, all 13 fuzz targets clean for 24 h; the oracle matrix and the release out of alpha need a later stage (jysf, 2026-12-18)
 - [ ] STAGE-012 (active, priority low; framed 2026-12-07, demo moved to jysf/rust-imaging-demos 2026-12-13) — In-browser EXIF viewer and stripper, built in rust-imaging-demos beside the lut-rs demo: the DEC for the home, M1 or M2 and the pin (SPEC-054; the site is out of scope above), the demo crate over exif-core plus a wasm32 check here (SPEC-055), the page (SPEC-056), a smoke test checked by ExifTool gating that repo's Pages deploy (SPEC-057)
 
-**Count:** 15 shipped / 2 active / 1 pending
+**Count:** 17 shipped / 1 active / 0 pending
 
 ## Dependencies
 

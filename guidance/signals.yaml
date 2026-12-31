@@ -203,9 +203,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-11-07
-    last_touched: 2026-12-18
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "At N=1. Walk at STAGE-003 close alongside the SPEC-014/015 guard lesson. Walked at STAGE-010 close (2026-11-27): no new occurrence. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. Walked at STAGE-016 close (2026-12-04): related data point, not counted: SPEC-045's builder called the dropped PNG kept-chunk length check an equivalent mutant, but a missing IEND plus a same-length chunk reached it; closer to 'an equivalent-mutant claim needs a written argument that verify checks' than to plant variety. Stays watch at N=1. Walked at STAGE-017 close (2026-12-07): no occurrence (a release spec; no equality guard); stays watch at N=1. Walked at STAGE-014 close (2026-12-07): no occurrence (SPEC-050's punch list was untested rules, recorded as a-rule-stated-in-prose-needs-its-own-test, not plants of one kind); stays watch at N=1. Walked at STAGE-020 close (2026-12-18): no occurrence (SPEC-058's sub-check mutants are counted under a-rule-stated-in-prose-needs-its-own-test); stays watch at N=1."
+    notes: "At N=1. Walk at STAGE-003 close alongside the SPEC-014/015 guard lesson. Walked at STAGE-010 close (2026-11-27): no new occurrence. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. Walked at STAGE-016 close (2026-12-04): related data point, not counted: SPEC-045's builder called the dropped PNG kept-chunk length check an equivalent mutant, but a missing IEND plus a same-length chunk reached it; closer to 'an equivalent-mutant claim needs a written argument that verify checks' than to plant variety. Stays watch at N=1. Walked at STAGE-017 close (2026-12-07): no occurrence (a release spec; no equality guard); stays watch at N=1. Walked at STAGE-014 close (2026-12-07): no occurrence (SPEC-050's punch list was untested rules, recorded as a-rule-stated-in-prose-needs-its-own-test, not plants of one kind); stays watch at N=1. Walked at STAGE-020 close (2026-12-18): no occurrence (SPEC-058's sub-check mutants are counted under a-rule-stated-in-prose-needs-its-own-test); stays watch at N=1. Walked at STAGE-021 close (2026-12-30): no occurrence in the stage; stays watch."
 
   - id: check-then-open-needs-a-safe-open
     type: lesson
@@ -215,9 +215,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-11-07
-    last_touched: 2026-12-18
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "At N=1. Walk at STAGE-003 close. Walked at STAGE-010 close (2026-11-27): no new occurrence. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. Walked at STAGE-016 close (2026-12-04): second occurrence (review #2); stays watch at N=2. Walked at STAGE-017 close (2026-12-07): no recurrence; the SPEC-047 fix now ships in the v0.2.0-alpha.2 binaries; stays watch at N=2. Walked at STAGE-014 close (2026-12-07): no occurrence (test-harness and block work only); stays watch at N=2. Walked at STAGE-020 close (2026-12-18): no occurrence (no filesystem work); stays watch at N=2."
+    notes: "At N=1. Walk at STAGE-003 close. Walked at STAGE-010 close (2026-11-27): no new occurrence. Walked at STAGE-007 close (2026-12-02): no new occurrence. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. Walked at STAGE-016 close (2026-12-04): second occurrence (review #2); stays watch at N=2. Walked at STAGE-017 close (2026-12-07): no recurrence; the SPEC-047 fix now ships in the v0.2.0-alpha.2 binaries; stays watch at N=2. Walked at STAGE-014 close (2026-12-07): no occurrence (test-harness and block work only); stays watch at N=2. Walked at STAGE-020 close (2026-12-18): no occurrence (no filesystem work); stays watch at N=2. Walked at STAGE-021 close (2026-12-30): no occurrence in the stage; stays watch."
 
   - id: fuzz-shared-files-outside-the-fmt-gate
     type: process-debt
@@ -284,12 +284,12 @@ signals:
     summary: "A decision table that tests and fuzz models re-type by hand (DEC-020's PNG text keywords: the library, two fuzz models, one oracle test) was amended in one spec and two of its four mirrors were missed; independent typing is the point, but the design must list every mirror the amendment has to reach."
     evidence: "SPEC-039 AC1 (DEC-020 amendment of 2026-11-24): the rewrite_png fuzz model was missed and failed the 60 s CI smoke on PR #67 (Records guard, a Model text chunk); tests/audit_png_webp_oracle.rs category_of_printed_name was missed and found by verify round 5; a third, fuzz/shared/audit_invariants.rs category_shape (text-chunk categories lacked CameraModel), failed the 60 s audit smoke on PR #72 on 2026-11-28 (fixed in 88976b0). N=1 (three misses, one amendment)."
     bar: "N=3 same-outcome"
-    status: watch
+    status: dropped
     disposition_at: stage-close
     first_flagged: 2026-11-27
-    last_touched: 2026-12-18
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "Candidate codification: when a design amends a category or keyword table, its handoff lists every hand-typed mirror (grep the table's row names across src, tests and fuzz) as part of the AC, and a seed or fixture carries each new row so the mirror is exercised. Walked at STAGE-010 close (2026-11-27): stays watch at N=1. SPEC-025 ship (2026-11-27): positive data point, no recurrence; the design listed the DEC-014 omission table's mirrors and tests/exif_block.rs omission_table_mirrors_agree checks them (its Interop sweep was added at verify fix round 1). Stays watch at N=1. SPEC-041 ship (2026-11-28): no recurrence in the spec; the verifier checked the four copies of the ByteOrder table agree. Stays watch at N=1. SPEC-026 and SPEC-027 ships (2026-12-02): no recurrence; SPEC-027 typed its AC4 table by hand from DEC-009 and its verifier confirmed every cell a literal. Walked at STAGE-007 close (2026-12-02): stays watch at N=1. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. SPEC-046 ship (2026-12-04): a data point, not a miss: the preview re-typed the PNG planner's unlocated-chunk arms inside src/ (right answers, no input reached them); verify round 1 found it by planting faults per arm, and the punch round replaced the copy with one shared policy::png_chunk_rule. Stays watch at N=1. Walked at STAGE-016 close (2026-12-04): no further occurrence; stays watch at N=1. Walked at STAGE-017 close (2026-12-07): no occurrence; stays watch at N=1. Walked at STAGE-014 close (2026-12-07): no occurrence (no decision table amended); stays watch at N=1. Walked at STAGE-020 close (2026-12-18): no occurrence. SPEC-068 re-pinned 13 hand-typed seed counts, all measured at design and all moved by the measured amount: a positive data point, not a miss. Stays watch at N=1."
+    notes: "Candidate codification: when a design amends a category or keyword table, its handoff lists every hand-typed mirror (grep the table's row names across src, tests and fuzz) as part of the AC, and a seed or fixture carries each new row so the mirror is exercised. Walked at STAGE-010 close (2026-11-27): stays watch at N=1. SPEC-025 ship (2026-11-27): positive data point, no recurrence; the design listed the DEC-014 omission table's mirrors and tests/exif_block.rs omission_table_mirrors_agree checks them (its Interop sweep was added at verify fix round 1). Stays watch at N=1. SPEC-041 ship (2026-11-28): no recurrence in the spec; the verifier checked the four copies of the ByteOrder table agree. Stays watch at N=1. SPEC-026 and SPEC-027 ships (2026-12-02): no recurrence; SPEC-027 typed its AC4 table by hand from DEC-009 and its verifier confirmed every cell a literal. Walked at STAGE-007 close (2026-12-02): stays watch at N=1. Walked at STAGE-015 close (2026-12-03): no recurrence (a release spec; none of its areas touched); stays watch. SPEC-046 ship (2026-12-04): a data point, not a miss: the preview re-typed the PNG planner's unlocated-chunk arms inside src/ (right answers, no input reached them); verify round 1 found it by planting faults per arm, and the punch round replaced the copy with one shared policy::png_chunk_rule. Stays watch at N=1. Walked at STAGE-016 close (2026-12-04): no further occurrence; stays watch at N=1. Walked at STAGE-017 close (2026-12-07): no occurrence; stays watch at N=1. Walked at STAGE-014 close (2026-12-07): no occurrence (no decision table amended); stays watch at N=1. Walked at STAGE-020 close (2026-12-18): no occurrence. SPEC-068 re-pinned 13 hand-typed seed counts, all measured at design and all moved by the measured amount: a positive data point, not a miss. Stays watch at N=1. Walked at STAGE-021 close (2026-12-30): dropped as a separate signal and folded into a-rule-change-must-reach-every-independent-model, codified at that close (jysf). SPEC-086 (the harness's typed copy of the DNG identity tags) is the same failure and is counted there, not here."
   - id: oracle-probe-filters-hide-differences
     type: lesson
     summary: "A design probe that narrows the oracle's output (a group allow-list) or uses one payload shape can call two readings equal when they are not; a measured table built on it then has gaps the build's independent sweep finds."
@@ -320,9 +320,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-03
-    last_touched: 2026-12-18
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "Candidate rule: a design that adds a text guard over a config file names the mutant classes it must reject and the ones it deliberately accepts (with the runtime check that catches them), and verify judges against that list. Walked at STAGE-016 close (2026-12-04): stays watch at N=1. SPEC-044 is a positive data point (its design named the guard set and verify found no code defect in one round); SPEC-047 had the same open-ended-rounds outcome from a different cause, recorded as design-must-tabulate-the-state-it-introduces. Walked at STAGE-017 close (2026-12-07): positive data point, not an occurrence: SPEC-048 applied it at design (the README guard named its five sites and three rules, one red-proof per site, residuals accepted in writing) and verify approved in one round with no guard findings; stays watch at N=1. Walked at STAGE-014 close (2026-12-07): two more positive data points, not occurrences: SPEC-051's text guard and SPEC-053's lossy-decode guard were closed in writing at design (rules and files named, residuals accepted), and both verifies approved in one round; SPEC-053's verifier listed six residual shapes, none present, as an optional follow-up rather than a punch list. Stays watch at N=1. Walked at STAGE-020 close (2026-12-18): no occurrence (no text guard over a config file added); stays watch at N=1."
+    notes: "Candidate rule: a design that adds a text guard over a config file names the mutant classes it must reject and the ones it deliberately accepts (with the runtime check that catches them), and verify judges against that list. Walked at STAGE-016 close (2026-12-04): stays watch at N=1. SPEC-044 is a positive data point (its design named the guard set and verify found no code defect in one round); SPEC-047 had the same open-ended-rounds outcome from a different cause, recorded as design-must-tabulate-the-state-it-introduces. Walked at STAGE-017 close (2026-12-07): positive data point, not an occurrence: SPEC-048 applied it at design (the README guard named its five sites and three rules, one red-proof per site, residuals accepted in writing) and verify approved in one round with no guard findings; stays watch at N=1. Walked at STAGE-014 close (2026-12-07): two more positive data points, not occurrences: SPEC-051's text guard and SPEC-053's lossy-decode guard were closed in writing at design (rules and files named, residuals accepted), and both verifies approved in one round; SPEC-053's verifier listed six residual shapes, none present, as an optional follow-up rather than a punch list. Stays watch at N=1. Walked at STAGE-020 close (2026-12-18): no occurrence (no text guard over a config file added); stays watch at N=1. Walked at STAGE-021 close (2026-12-30): no occurrence in the stage; stays watch."
   - id: design-must-tabulate-the-state-it-introduces
     type: lesson
     summary: "A design that makes code own new process state (here, the working directory) must list that state's edge cases at design, with the record the old code gives for each. A mutant list that only covers the change's own logic leaves verify to find them one round at a time."
@@ -331,9 +331,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-18
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "Candidate rule: design names every new state the change introduces, tabulates its cases against origin/main's record, and the verify brief judges against that table. Related: text-guards-over-config-invite-open-ended-mutant-rounds, the same open-ended-rounds outcome from a different cause. Walked at STAGE-016 close (2026-12-04): new this stage; stays watch at N=1. Walked at STAGE-017 close (2026-12-07): applied at SPEC-048 design (the bump surface and README sites tabulated from a measured probe); no occurrence; stays watch at N=1. Walked at STAGE-014 close (2026-12-07): no occurrence of new process state. SPEC-052's reflection proposed extending this lesson to the population a spec inherits; that form, with SPEC-050 and SPEC-053, is its own signal, design-must-measure-every-number-it-states (codified this close). Stays watch at N=1. Walked at STAGE-020 close (2026-12-18): no new process state. A near relative is recorded separately as cap-change-needs-its-bound-re-stressed (SPEC-061). Stays watch at N=1."
+    notes: "Candidate rule: design names every new state the change introduces, tabulates its cases against origin/main's record, and the verify brief judges against that table. Related: text-guards-over-config-invite-open-ended-mutant-rounds, the same open-ended-rounds outcome from a different cause. Walked at STAGE-016 close (2026-12-04): new this stage; stays watch at N=1. Walked at STAGE-017 close (2026-12-07): applied at SPEC-048 design (the bump surface and README sites tabulated from a measured probe); no occurrence; stays watch at N=1. Walked at STAGE-014 close (2026-12-07): no occurrence of new process state. SPEC-052's reflection proposed extending this lesson to the population a spec inherits; that form, with SPEC-050 and SPEC-053, is its own signal, design-must-measure-every-number-it-states (codified this close). Stays watch at N=1. Walked at STAGE-020 close (2026-12-18): no new process state. A near relative is recorded separately as cap-change-needs-its-bound-re-stressed (SPEC-061). Stays watch at N=1. Walked at STAGE-021 close (2026-12-30): stays watch at N=1. Related, not counted: SPEC-084's design did not say what an empty dispatch input does (it fell back to 60 s); that is a workflow input, not process state."
   - id: design-must-measure-every-number-it-states
     type: lesson
     summary: "A design that measures what the spec adds but states an inherited claim, an input population or a guard threshold without measuring it leaves the build to find the gap; each number the spec states needs its own measurement or an 'estimate' label."
@@ -397,9 +397,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-11
-    last_touched: 2026-12-18
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at STAGE-020 close; watch at N=1. Related: design-must-tabulate-the-state-it-introduces."
+    notes: "New at STAGE-020 close; watch at N=1. Related: design-must-tabulate-the-state-it-introduces. Walked at STAGE-021 close (2026-12-30): no occurrence in the stage; stays watch."
   - id: measure-every-writer-layout-and-policy
     type: lesson
     summary: "Before writing an AC about what a writer produces, or a rule that departs from ExifTool, measure every layout a writer could produce and every policy, not only the expected one."
@@ -408,9 +408,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-16
-    last_touched: 2026-12-18
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at STAGE-020 close; watch at N=2. Close to the codified design-must-measure-every-number-it-states ('every population it acts on'), here the population of writer outputs and policies."
+    notes: "New at STAGE-020 close; watch at N=2. Close to the codified design-must-measure-every-number-it-states ('every population it acts on'), here the population of writer outputs and policies. Walked at STAGE-021 close (2026-12-30): no occurrence in the stage; stays watch."
   - id: survey-where-the-oracle-reads
     type: lesson
     summary: "A parity design surveys every place the oracle reads metadata, by sweeping placements, not only the places the format or the known families put it."
@@ -419,9 +419,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-17
-    last_touched: 2026-12-18
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at STAGE-020 close; watch at N=2. Close to the codified design-must-measure-every-number-it-states and design-must-measure-hostile-edges-not-only-the-happy-keys."
+    notes: "New at STAGE-020 close; watch at N=2. Close to the codified design-must-measure-every-number-it-states and design-must-measure-hostile-edges-not-only-the-happy-keys. Walked at STAGE-021 close (2026-12-30): stays watch at N=2. Two more places SPEC-067's survey missed turned up in this stage, a top-level C2PA uuid (the STAGE-021 frame, SPEC-069) and a top-level udta/©xyz (SPEC-069 verify round 3, SPEC-070). Not counted: SPEC-067's design is already the second instance. SPEC-067 had measured one child of a top-level udta (XMP_) and found nothing read."
   - id: fuzz-model-must-derive-from-the-reader
     type: lesson
     summary: "A fuzz model that takes its expectation from the code under test checks nothing; it must derive from the reader (or another independent source), and the handoff states that independence as an AC."
@@ -430,9 +430,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-18
-    last_touched: 2026-12-18
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at STAGE-020 close; watch at N=1."
+    notes: "New at STAGE-020 close; watch at N=1. Walked at STAGE-021 close (2026-12-30): no occurrence in the stage; stays watch."
   - id: oracle-absence-must-prove-the-read-succeeded
     type: lesson
     summary: "A judge that reads an empty oracle output as 'removed' must first prove the oracle read the file (exit status, stderr, and the file type it reports)."
@@ -441,9 +441,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-08
-    last_touched: 2026-12-25
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at STAGE-020 close; watch at N=1. The shared helpers' blind spot is in stage-020-cleanups. SPEC-082 verify (2026-12-25, N=2): example-smoke's check requires ExifTool to print only `jpg` with no Error, but on the first 64 bytes of the stripped file ExifTool prints the same (exit 0, a Warning only), so a truncated output passes. Type plus no Error proves a read began, not that the whole file was read; pair it with a size or structure witness. Not fixed at ship; a STAGE-021 close follow-up."
+    notes: "New at STAGE-020 close; watch at N=1. The shared helpers' blind spot is in stage-020-cleanups. SPEC-082 verify (2026-12-25, N=2): example-smoke's check requires ExifTool to print only `jpg` with no Error, but on the first 64 bytes of the stripped file ExifTool prints the same (exit 0, a Warning only), so a truncated output passes. Type plus no Error proves a read began, not that the whole file was read; pair it with a size or structure witness. Not fixed at ship; a STAGE-021 close follow-up. Walked at STAGE-021 close (2026-12-30): stays watch at N=2. SPEC-071 to SPEC-080 gave every ExifTool judge that reads absence a read-succeeded check; SPEC-082's truncation gap is scheduled as a spec for the next stage (jysf)."
   - id: fuzz-locked-text-guard-residuals
     type: process-debt
     summary: "The SPEC-043 `--locked` layout check (`fuzz_clippy_locked_problems` in tests/release_layout.rs) still accepts five wrong forms, R1-R5, recorded at HANDOFF-110 and accepted at ship as not worth a fourth round."
@@ -487,9 +487,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-18
-    last_touched: 2026-12-19
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-069 ship; watch at N=1. SPEC-070 verify round 1 P2 is a second instance (N=2): the D2 case list in walk.rs and DEC-026 named an empty (c) payload as counted, which rule 2 never counts (row U agrees); the code and tests were right. Related: a-rule-stated-in-prose-needs-its-own-test (codified), which asks for the test; this one is about the prose itself."
+    notes: "New at SPEC-069 ship; watch at N=1. SPEC-070 verify round 1 P2 is a second instance (N=2): the D2 case list in walk.rs and DEC-026 named an empty (c) payload as counted, which rule 2 never counts (row U agrees); the code and tests were right. Related: a-rule-stated-in-prose-needs-its-own-test (codified), which asks for the test; this one is about the prose itself. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: a-live-check-reads-the-file-as-the-recorder-did
     type: lesson
     summary: "A live check that compares ExifTool's answer to a committed record must read the file exactly as the recorder did (original or copy, and the copy's extension); ExifTool's type and Error depend on the file name."
@@ -498,9 +498,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-20
-    last_touched: 2026-12-20
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-076 ship; watch at N=1. Design can cite the recorder's read for each live site."
+    notes: "New at SPEC-076 ship; watch at N=1. Design can cite the recorder's read for each live site. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: a-design-probe-matches-the-field-not-the-text
     type: lesson
     summary: "A design measurement reads the field it counts (the tag column of an ExifTool line), never a text search over the line; a value can contain the word being counted."
@@ -509,9 +509,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-20
-    last_touched: 2026-12-20
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-075 ship; watch at N=1. Related: a decision put to jysf should quote the measured lines, not only the counts."
+    notes: "New at SPEC-075 ship; watch at N=1. Related: a decision put to jysf should quote the measured lines, not only the counts. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: builder-reruns-the-full-suite-after-its-last-change
     type: lesson
     summary: "A builder that fixes a late failure must re-run the full suite on the final commit, not only the files it touched; a handback's gate line is about the commit it hands over."
@@ -520,9 +520,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-20
-    last_touched: 2026-12-20
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-074 ship; watch at N=1. Handoffs can say: the last gate run is on the commit you hand back. SPEC-077 build (2026-12-20): a data point, not counted: the full suite ran on 84f61550 and the hand-back head 5cd9c483 changed only the handback's gate line; verify re-ran it on 2cad9159."
+    notes: "New at SPEC-074 ship; watch at N=1. Handoffs can say: the last gate run is on the commit you hand back. SPEC-077 build (2026-12-20): a data point, not counted: the full suite ran on 84f61550 and the hand-back head 5cd9c483 changed only the handback's gate line; verify re-ran it on 2cad9159. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: an-exactness-check-on-an-empty-set-needs-a-count
     type: lesson
     summary: "A check that a run used exactly an expected set of exemptions passes when the check is never called if that set is empty; pair it with a count of the items checked, so skipping the call fails."
@@ -531,20 +531,20 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-20
-    last_touched: 2026-12-20
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-077 ship; watch at N=1. Caught at build, not by the design."
+    notes: "New at SPEC-077 ship; watch at N=1. Caught at build, not by the design. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: a-rule-change-must-reach-every-independent-model
     type: lesson
     summary: "When a spec changes a library rule, every independent model of that rule (fuzz harness predictors, oracles, test builders) must change with it; grep the models for the rule's code shape, not only the library."
     evidence: "SPEC-066 (2026-12-18) made the TIFF engine read an IFD 0 or 2 bytes short of its next word; the MPF readers in fuzz/shared/jpeg_metadata_invariants.rs (mpf_images) and rewrite_invariants.rs (read_mpf) kept the strict 4-byte rule. The first 24 h fuzz run (51912806225) crashed jpeg_segments on it; read_mpf was found by grep at SPEC-085 build. N=1. Second: SPEC-023 (2026-11-19) filed the DNG ids 0xC614/0xC615/0xC68B/0xC634 in the library's table; rewrite_invariants::ncat kept the old rows, and the 24 h rerun (52020029585) crashed rewrite_jpeg on 0xC614 (SPEC-086, now guarded by a table-equality test). N=2. Third: SPEC-038 (2026-11-22) made WebP strippable; rewrite_invariants::check_input kept its TIFF/PNG skip list, and the third run (52185955403) crashed rewrite_jpeg on a RIFF/WEBP input (SPEC-087, now an allow-list guarded by a dispatch-equality test). N=3 same-outcome."
     bar: "N=3 same-outcome"
-    status: open
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-26
-    last_touched: 2026-12-28
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-085 ship; watch at N=1. A spec that changes a parse rule can list, in its Outputs, the harness models it searched and what each now says. SPEC-088 (fourth run, 52256786038) is not counted: no rule changed; the rewrite harness never dropped empty kept ranges as merge_ranges does."
+    notes: "New at SPEC-085 ship; watch at N=1. A spec that changes a parse rule can list, in its Outputs, the harness models it searched and what each now says. SPEC-088 (fourth run, 52256786038) is not counted: no rule changed; the rewrite harness never dropped empty kept ranges as merge_ranges does. Codified at STAGE-021 close (2026-12-30, jysf): AGENTS.md section 15, During design, 'Before design is done, check the rules and red-proofs', fifth item. hand-typed-mirrors-of-a-decision-table-drift is folded in here."
   - id: fail-closed-guards-hide-a-models-refusal
     type: lesson
     summary: "When a check's guards accept a library refusal against any prediction (fail closed), a test through the check cannot show the model still refuses; assert the model's prediction directly for both sides."
@@ -553,9 +553,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-28
-    last_touched: 2026-12-28
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-088 ship; watch at N=1. Handoffs for harness fixes can require a predict assertion alongside the check."
+    notes: "New at SPEC-088 ship; watch at N=1. Handoffs for harness fixes can require a predict assertion alongside the check. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: a-handback-reads-every-workflow-on-its-commit
     type: lesson
     summary: "A build that pushes must report every workflow run on the commit it hands back, not only the one named in its acceptance criteria; a second workflow can be red while the first is green."
@@ -564,9 +564,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-25
-    last_touched: 2026-12-25
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-084 ship; watch at N=1. Handoffs can say: list every run on the hand-back commit (gh run list --commit) with its conclusion, and run ./scripts/gate-audit.sh locally."
+    notes: "New at SPEC-084 ship; watch at N=1. Handoffs can say: list every run on the hand-back commit (gh run list --commit) with its conclusion, and run ./scripts/gate-audit.sh locally. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: a-count-check-must-count-the-things
     type: lesson
     summary: "A count a document cites must be asserted by counting the things themselves; an assertion between constants, or through a helper whose bound derives from the same constant, holds whatever the data is."
@@ -575,9 +575,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-25
-    last_touched: 2026-12-25
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-083 ship; watch at N=1. Caught at verify, and the circular fix caught at fix by changing the constant. Show a count red by changing the data or the constant, never by reading the assertion."
+    notes: "New at SPEC-083 ship; watch at N=1. Caught at verify, and the circular fix caught at fix by changing the constant. Show a count red by changing the data or the constant, never by reading the assertion. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: a-guard-reads-every-position-it-renders
     type: lesson
     summary: "A check over rendered output must read the references from every position the renderer visits; a position whose references are dropped (passed as an empty list) is silently exempt, and no existing test notices."
@@ -586,9 +586,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-24
-    last_touched: 2026-12-24
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-081 ship; watch at N=1. Caught at verify by a planted fault; the design listed type forms to render but not the item positions that name types."
+    notes: "New at SPEC-081 ship; watch at N=1. Caught at verify by a planted fault; the design listed type forms to render but not the item positions that name types. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: a-refactor-keeps-its-call-sites-guards
     type: lesson
     summary: "When a change rewrites a call site that went through a guarded helper, it must keep going through that helper; decoding or parsing inline drops the helper's existing tests from covering that path, and nothing fails."
@@ -597,9 +597,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-22
-    last_touched: 2026-12-22
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-079 ship; watch at N=1. Caught at verify; the design did not name the guarded helper. SPEC-080 (no count change): the design named the guards and the build kept them; its verifier noted that a guard on a helper does not guard the call site (a lossy decode inline in exiftool_json passes every test), which predates SPEC-080."
+    notes: "New at SPEC-079 ship; watch at N=1. Caught at verify; the design did not name the guarded helper. SPEC-080 (no count change): the design named the guards and the build kept them; its verifier noted that a guard on a helper does not guard the call site (a lossy decode inline in exiftool_json passes every test), which predates SPEC-080. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
   - id: a-red-test-must-trip-only-its-own-check
     type: lesson
     summary: "A red test that edits the input and asserts only that the failure names a check can pass on another check's message; it must assert the target check's own line (and that no other check fired), and be shown red with that check disabled."
@@ -608,6 +608,17 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-19
-    last_touched: 2026-12-19
+    last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at SPEC-070 ship; watch at N=1. A design-time habit: for each red test, name the check it proves and run it with that check disabled before handing it to the build. SPEC-071 (N=2): list every half of every check at design and name its red test; when disabling a compound condition, wrap all of it (if false && (a || b)), or a live || b hides the result."
+    notes: "New at SPEC-070 ship; watch at N=1. A design-time habit: for each red test, name the check it proves and run it with that check disabled before handing it to the build. SPEC-071 (N=2): list every half of every check at design and name its red test; when disabling a compound condition, wrap all of it (if false && (a || b)), or a live || b hides the result. Walked at STAGE-021 close (2026-12-30): no further occurrence; stays watch."
+  - id: stage-021-cleanups
+    type: process-debt
+    summary: "Small follow-ups from STAGE-021's specs, none a wrong output: do each when next editing the file it names."
+    evidence: "SPEC-070 verify: the LOCATES_MORE doc in tests/audit_heic_oracle.rs names only XMP and ICC, but the list also holds the gps pins. SPEC-078 verify: no test pins the [ExifTool] group on the Error match (a '[PNG] Error' line in the unit fixture would). SPEC-079: try_read_pass decodes ExifTool's output twice. SPEC-080 verify: the files-checked count goes up beside the check, not inside it; a lossy decode inline in exiftool_json passes every test. SPEC-082 verify: the CI red proofs call only their own check, so 'only its own check fails' is true but not enforced. SPEC-083 verify: the '249 inputs, 180 distinct' comments in tests/inventory_oracle.rs are stale; the README's [example] check accepts a rust block holding only a blank line. SPEC-084 verify: the empty-target-list message in scripts/fuzz-long.sh names fuzz/Cargo.toml, not ${CARGO_TOML}, and the red proof has no empty-list case; fuzz-smoke runs on an unpinned nightly (offered to jysf as a spec at the close, not picked). SPEC-085 verify: check_plants checks that the planted guard is among the failures, not the only one; the replay test would fail on a stray .DS_Store under fuzz/regressions/. SPEC-086 verify: no fuzz_layout test notices a flipped ifd1_jpeg in ncat's 0x0111 rule. SPEC-087 verify: the comment on models says 'the wildcard arm', though matches! supplies it. SPEC-088 re-verify: the thumbnail push in n_edit's keep duplicates kept_targets."
+    bar: null
+    status: open
+    disposition_at: project-close
+    first_flagged: 2026-12-30
+    last_touched: 2026-12-30
+    raised_by: claude
+    notes: "New at STAGE-021 close. Three larger follow-ups are to be specs in the next stage instead (jysf, 2026-12-30): a single-target rerun for fuzz-long, a truncation check in the example smoke, and pinning release.yml (a DEC-016 amendment)."
