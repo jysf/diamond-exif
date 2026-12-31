@@ -120,6 +120,10 @@ A crash becomes its own fix spec, with the crashing input committed byte for byt
 own name, as `fuzz/regressions/<target>/crash-<sha1>` (SPEC-085). **Then every target runs 24 h
 again**, not only the one that crashed, because the targets share the library.
 
+A leg that ends with no stats record and no crash artifact (a timeout or a lost runner) is not a
+crash and gets no fix spec, but the run does not pass (`MISSING` in the summary), and every target
+runs again. If the same target loses a job again, investigate it as a hang.
+
 `fuzz/regressions/` holds only inputs that once crashed a target, each in a directory named for
 that target. It is not `fuzz/seeds/`: `examples/fuzz_seeds.rs` generates the seeds and
 `tests/fuzz_layout.rs` counts them, while a regression input is a fixed file. CI replays every
@@ -157,5 +161,27 @@ predicted a refusal, where the library edits the entry (an empty range holds no 
 `merge_ranges` drops it). The crash input is under `fuzz/regressions/`, and the harness now drops
 empty kept ranges before its overlap checks, as the library does (SPEC-088).
 
-*Filled in by the rerun after SPEC-088 merges: the run id, the commit, the dates and the summary
-lines copied from the `summary` job.*
+The fifth run, 52445438359 (dispatched 2026-12-29 at `1a4c753a`), did not pass either, though no
+target crashed. The other 12 targets were each clean, with at least 86,405 s, but `cli_args` lost a
+job: its chunk 2 leg was cancelled at the 330-minute job timeout and left no log, stats record or
+corpus, so chunks 3 to 5 fuzzed nothing and the summary printed `cli_args MISSING` for chunks 2 to
+5. The cause is not proven. A lost runner fits best.
+
+The sixth run, 52613892121 (dispatched 2026-12-29 at `1a4c753a`, finished 2026-12-31), passed: all
+13 targets are clean. These are the lines of its `summary` job:
+
+```text
+tiff_ifd clean, 86405 s in 5 chunks, 627491362 runs, corpus 0 -> 4220 files, peak rss 590 MB
+jpeg_segments clean, 86405 s in 5 chunks, 66125495 runs, corpus 0 -> 19867 files, peak rss 691 MB
+audit clean, 86405 s in 5 chunks, 58163991 runs, corpus 0 -> 23714 files, peak rss 894 MB
+audit_render clean, 86405 s in 5 chunks, 2880863 runs, corpus 0 -> 9687 files, peak rss 937 MB
+cli_args clean, 86405 s in 5 chunks, 1362671186 runs, corpus 0 -> 3409 files, peak rss 671 MB
+rewrite_jpeg clean, 86405 s in 5 chunks, 18765775 runs, corpus 0 -> 25563 files, peak rss 941 MB
+png_chunks clean, 86405 s in 5 chunks, 706061602 runs, corpus 0 -> 7537 files, peak rss 686 MB
+webp_riff clean, 86405 s in 5 chunks, 1606085461 runs, corpus 0 -> 6606 files, peak rss 714 MB
+heic_boxes clean, 86405 s in 5 chunks, 12629892 runs, corpus 0 -> 4263 files, peak rss 740 MB
+rewrite_tiff clean, 86405 s in 5 chunks, 116204534 runs, corpus 0 -> 37738 files, peak rss 890 MB
+rewrite_png clean, 86405 s in 5 chunks, 128236953 runs, corpus 0 -> 13653 files, peak rss 714 MB
+rewrite_webp clean, 86405 s in 5 chunks, 328709590 runs, corpus 0 -> 14363 files, peak rss 743 MB
+exif_block clean, 86407 s in 5 chunks, 10749762 runs, corpus 0 -> 3648 files, peak rss 882 MB
+```
