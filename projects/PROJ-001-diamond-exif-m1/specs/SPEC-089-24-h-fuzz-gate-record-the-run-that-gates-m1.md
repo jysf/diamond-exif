@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 120000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-249
+      agent: claude-sonnet-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 96201
+      estimated_usd: null
+      duration_minutes: 4
+      recorded_at: 2026-12-30
+      notes: "From the final task-notification usage: 96,201 subagent tokens, 204,383 ms (3.4 min, rounded up to 4)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 96201
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-089: 24 h fuzz gate: record the run that gates M1
