@@ -670,8 +670,8 @@ character, and no PNG seed held an unlocated text, `iCCP` or `tIME` chunk after
 `IEND` (signal `fuzz-guard-needs-seeds-for-every-class`, codified at STAGE-016
 close, N=3).
 
-**Before design is done, check the rules and red-proofs** (four signals,
-codified at STAGE-020 close, each N=3):
+**Before design is done, check the rules and red-proofs** (five signals, each
+N=3; the first four codified at STAGE-020 close, the fifth at STAGE-021 close):
 - **One test for every rule and every check within it.** Failing Tests name
   a test for each rule the spec states in prose, and for each separate check
   inside a rule, not only one per AC (`a-rule-stated-in-prose-needs-its-own-test`:
@@ -692,6 +692,13 @@ codified at STAGE-020 close, each N=3):
   every red-proof the spec writes at design too: a red-proof that was never
   run may stay green (`measure-at-design-by-mutating`: SPEC-065, SPEC-066,
   SPEC-068).
+- **A rule change reaches every copy of the rule.** A spec that changes
+  a library rule or table searches the fuzz harness models, oracles and
+  test builders for their own copy of it, by the rule's code shape and
+  not only its name. The spec lists each copy and what it now says. A
+  copy that can be compared gets a test that it equals the library's
+  (`a-rule-change-must-reach-every-independent-model`: SPEC-085,
+  SPEC-086, SPEC-087).
 
 ### During **build** (implementer reads this)
 

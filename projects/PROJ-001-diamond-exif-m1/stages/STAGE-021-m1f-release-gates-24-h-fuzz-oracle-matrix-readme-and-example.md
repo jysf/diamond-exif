@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-021                     # stable, zero-padded, continuous across the repo
-  status: active                    # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: medium                  # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: diamond-exif
 
 created_at: 2026-12-08
-shipped_at: null
+shipped_at: 2026-12-30
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -46,7 +46,16 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 8680414
+      estimated_usd: null
+      recorded_at: 2026-12-30
+      notes: "Measured by the orchestrator from transcript 6543613a, every main-loop message from 2026-12-18T22:08Z (where STAGE-020's measurement stopped) to 2026-12-31T07:39Z (this close): 1,369 de-duplicated messages, each counted once with its largest output, sidechains excluded (claude-opus-5-5 1323 messages, 7,526,225 tokens; claude-opus-5-6 46 messages, 1,154,189 tokens); input 2,934 + output 1,133,665 + cache_creation 7,543,815, cache reads (266,080,960) excluded, as at STAGE-014 to STAGE-020. Covers the tail of STAGE-020's close (not separable), this stage's frame, 21 spec designs with their probes, 56 handoffs and their reconciliation, the punch-list fixes the orchestrator made, watching six 24 h fuzz runs, 21 ships, 14 context compactions, and this close up to the measurement, so it is a floor: the close's last edits are not in it. The build and verify subagents are in the specs' cost sessions. USD left null: no Opus rate is recorded in the repo."
+    - tokens_total: 722182
+      estimated_usd: null
+      recorded_at: 2026-12-30
+      notes: "The three survey subagents that belong to no handoff, so they are in no spec's cost sessions: 'Sweep ExifTool judges for absence' (2026-12-19, 221,536), 'Map strip-side judges' ExifTool readings' (2026-12-19, 228,830) and 'Survey part 3 ExifTool reading sites' (2026-12-20, 271,816). Dates are local. Figures from the harness task-notification <usage> (subagent_tokens)."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -168,21 +177,59 @@ Ordering: the 24 h run comes last, on code that no longer changes. If it finds a
 
 ## Stage-Level Reflection
 
-*Filled in when status moves to shipped. Run Prompt 1c (Stage Ship) in
-FIRST_SESSION_PROMPTS.md to draft this.*
+Drafted at the close (2026-12-30, Prompt 1d).
 
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m — only if this stage was
-  framed with `just frame-stage`. Counts outlines whose scope held from frame to
-  ship. A low number means framing ran ahead of what was knowable; a high one
-  means it's paying for itself.>
-- **What changed between starting and shipping?** <one sentence>
+**Success criteria against what shipped:**
+
+| Criterion | Status | Shipped by |
+|---|---|---|
+| A HEIC with a C2PA manifest is reported as C2PA, never clean; checked against ExifTool and shown red; which presets keep it is unchanged | Met | SPEC-069 |
+| Every ExifTool judge that reads absence as "removed" first proves that ExifTool read the file; each listed at design and shown red | Met. The check proves the file's type and no `Error`, not that the whole file was read | SPEC-071 to SPEC-080 |
+| The public API is listed and its stability recorded in a DEC; a test fails on an accidental change | Met: 1,481 items in `api/exif-core.txt`, DEC-027 | SPEC-081 |
+| CI tests Linux, macOS and Windows, checks for `-sys` crates and runs the README's example; anything dropped is recorded | Met. Windows runs without ExifTool (jysf, 2026-12-25, recorded in SPEC-082) | SPEC-082, SPEC-083 |
+| The README carries the parity claim with its evidence and a server-side example that CI runs; USAGE matches the CLI | Met: a 20-row evidence table and `examples/axum_upload.rs` | SPEC-083 |
+| Every fuzz target has a recorded 24 h clean run on the stage's final code; the procedure is in the repo; crashes are fixed with their seeds committed | Met: run 52613892121 at `1a4c753a`, 13 targets, each at least 86,405 s | SPEC-084 to SPEC-089 |
+
+"The stage's final code" was checked at the close. From `1a4c753a` to `main` at `8949b1a1`, nothing changed under `src`, `fuzz`, `tests`, `examples`, `scripts`, `api` or `.github`, nor in `Cargo.toml` or `Cargo.lock`.
+
+**Value contribution:** each `value_link` delivered. Four specs changed what a user sees: SPEC-069 and SPEC-070 (HEIC findings), SPEC-081 (the API promise) and SPEC-083 (README and example). The other 17 are tests, CI and fuzzing, by design. SPEC-070 was not in the frame. It fixed a real gap: a location in a top-level `udta` was reported `ok` with no finding.
+
+**Summary.**
+- **Built against planned:** 21 specs shipped where the frame named 6.
+  - The ExifTool-judges outline became 10 specs (SPEC-071 to SPEC-080), split by jysf as three surveys found more judges and record formats.
+  - The fuzz outline became 6: the workflow, four harness fixes and the record.
+  - SPEC-070 was added from SPEC-069's verify.
+- **Against the estimate:** specs used 8,442,414 subagent tokens against 9,010,000 estimated (0.94×). STAGE-020 was 1.45×.
+  - Sizes were estimated as 10 S, 10 M and 1 L. They came out as 10 S and 11 M.
+  - There were 35 verify rounds. Ten specs were approved at the first. SPEC-069 took four.
+  - The five fuzz fix and record specs (SPEC-085 to SPEC-089) went over: 1,444,036 against 990,000 (1.46×).
+- **Harder than expected:** the 24 h gate took six runs. Four crashed and one lost a job. All four crashes were faults in the fuzz harnesses, not in the library.
+- **Emergent integration behaviour:** a fuzz harness keeps its own copy of the library's rules, so that it can disagree with the library. Three of the four crashes were copies that an earlier spec's rule change had not reached. The 60 s smoke never found them.
+
+- **Did we deliver the outcome in "What This Stage Is"?** Yes, all six criteria. M1 does not close here: the oracle matrix and the release out of alpha need a later stage (jysf, 2026-12-18).
+- **How many specs did it actually take?** 21 against 6 planned. 56 build and verify subagents ran, plus three surveys.
+- **How many outlines survived unchanged?** 4 of 6: HEIC C2PA, the API review, CI and the README. The other two are the ones that split.
+- **What changed between starting and shipping?** Two checks that looked like single items, "did ExifTool read the file?" and "is every target clean for 24 h?", each needed work in many places, so 6 outlines became 21 specs.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** (Prompt 1d step 7) Every
-  `type: lesson` signal in `/guidance/signals.yaml` owned by this stage close
-  was walked — codified (at its bar), left `watch`, or dropped. No silent carry.
-  - <note what codified / what's still watch + its N>
-- **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items — record below-bar ones as `watch` signals; don't codify yet>
+  - AGENTS.md §15 During design gains a fifth item in "Before design is done, check the rules and red-proofs": a rule change reaches every copy of the rule. jysf approved it at this close.
+- **Signals dispositioned at this close?** All 22 stage-close lessons that were `open` or `watch` were walked.
+  - **Codified:** `a-rule-change-must-reach-every-independent-model` (N=3: SPEC-085, 086, 087).
+  - **Dropped, folded into it:** `hand-typed-mirrors-of-a-decision-table-drift` (N=1), the same failure.
+  - **Still watch, from before this stage:**
+    - N=2: `check-then-open-needs-a-safe-open`, `measure-every-writer-layout-and-policy`, `survey-where-the-oracle-reads`, `oracle-absence-must-prove-the-read-succeeded`;
+    - N=1: `equality-guard-plants-must-vary-in-kind`, `text-guards-over-config-invite-open-ended-mutant-rounds`, `design-must-tabulate-the-state-it-introduces`, `cap-change-needs-its-bound-re-stressed`, `fuzz-model-must-derive-from-the-reader`.
+  - **Still watch, new in this stage:**
+    - N=2: `a-red-test-must-trip-only-its-own-check`, `state-placement-claims-by-reference-or-check-every-branch`;
+    - N=1: `a-live-check-reads-the-file-as-the-recorder-did`, `a-design-probe-matches-the-field-not-the-text`, `builder-reruns-the-full-suite-after-its-last-change`, `an-exactness-check-on-an-empty-set-needs-a-count`, `fail-closed-guards-hide-a-models-refusal`, `a-handback-reads-every-workflow-on-its-commit`, `a-count-check-must-count-the-things`, `a-guard-reads-every-position-it-renders`, `a-refactor-keeps-its-call-sites-guards`.
+  - **New process debt:** `stage-021-cleanups`, owned by the project close.
+- **Should any spec-level reflections be promoted to stage-level lessons?** Only the codified one. The rest are recorded above as watch signals.
+
+## Follow-ups
+
+- **Specs for the next stage** (jysf, 2026-12-30). None is written yet.
+  - **A single-target rerun for `fuzz-long`.** One lost `cli_args` job cost the fifth run a full day, though its other 12 targets were clean.
+  - **A truncation check in the example smoke.** It passes on a stripped JPEG cut to its first 64 bytes, because ExifTool still prints `jpg` with no `Error` (SPEC-082 verify).
+  - **Pin `release.yml`.** It uses `dtolnay/rust-toolchain@stable`, while CI is pinned (DEC-028). It needs a DEC-016 amendment, and belongs before the release out of alpha.
+- **Windows walk, not documented for users.** The frame asked how to treat the missing file identity on Windows (SPEC-047's protection against a swap mid-walk). SPEC-082 chose to test the CLI there but records no answer to that. No Windows binary ships today. Settle it before one does.
+- **Small items** are in the `stage-021-cleanups` signal.
+- **Next stage:** the oracle matrix with the JPEG/TIFF write differential, and the release out of alpha (DEC-024), which close M1. It is not framed.
