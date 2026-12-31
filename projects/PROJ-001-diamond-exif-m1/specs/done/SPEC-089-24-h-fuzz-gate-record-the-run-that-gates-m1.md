@@ -6,19 +6,19 @@
 task:
   id: SPEC-089
   type: chore                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,31 @@ cost:
       duration_minutes: 4
       recorded_at: 2026-12-30
       notes: "From the final task-notification usage: 96,201 subagent tokens, 204,383 ms (3.4 min, rounded up to 4)."
+    - cycle: verify
+      handoff: HANDOFF-250
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 113666
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-30
+      notes: "From the final task-notification usage: 113,666 subagent tokens, 178,627 ms (3.0 min, rounded up to 3)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-30
+      notes: "Main-loop ship; counted in STAGE-021's orchestration cost."
   totals:
-    tokens_total: 96201
+    tokens_total: 209867
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-30
 ---
 
 # SPEC-089: 24 h fuzz gate: record the run that gates M1
@@ -194,14 +215,14 @@ evidence outlives GitHub's logs.
 
 ## Acceptance Criteria
 
-- [ ] **AC1** The 13 lines in `docs/fuzzing.md` are byte for byte the
+- [x] **AC1** The 13 lines in `docs/fuzzing.md` are byte for byte the
   output of `scripts/fuzz-long.sh summary <dir> 5 86400` on the 65
   records downloaded from run 52613892121, which exits 0.
-- [ ] **AC2** Every id, commit, date and count in the two new paragraphs
+- [x] **AC2** Every id, commit, date and count in the two new paragraphs
   matches `gh run view`. The placeholder is gone.
-- [ ] **AC3** The lost-job policy (rule 3) is in "The policy after a
+- [x] **AC3** The lost-job policy (rule 3) is in "The policy after a
   crash".
-- [ ] **AC4** `git diff 1a4c753a -- src fuzz tests scripts .github
+- [x] **AC4** `git diff 1a4c753a -- src fuzz tests scripts .github
   Cargo.toml Cargo.lock` is empty. `just validate`,
   `scripts/gate-audit.sh` and the PR's CI and Process are green.
 
@@ -216,6 +237,19 @@ build: the document has no summary line for run 52613892121.
 - The document's example block under "Reading the summary" also has a
   `tiff_ifd clean` line. Leave it alone, and compare only the new block.
 
+## Changed at build / verify
+
+- **Build (HANDOFF-249, Sonnet):** `1ca8c2e5`. The block equals the
+  judge's output on the 65 downloaded records. `src/`, `fuzz/`, `tests/`,
+  `scripts/` and `.github/` are unchanged from `1a4c753a`.
+- **After the build (`a7b22d4b`, architect):** one sentence reworded,
+  because a line began with "5." and could render as a list item.
+- **Verify (HANDOFF-250, Opus): approved at `6b1d3b60`.** The verifier
+  downloaded the records again, summed the seconds independently (86,405 s
+  for 12 targets, 86,407 s for `exif_block`), and compared the block with
+  both the judge's output and the run's `summary` log. One changed digit
+  made the comparison fail.
+
 ---
 
 ## Reflection
@@ -223,22 +257,22 @@ build: the document has no summary line for run 52613892121.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Give the workflow a way to rerun one target. One lost job cost the
+   fifth run a full day, though its other 12 targets were clean.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — `docs/fuzzing.md` now has a policy for a lost job. No template,
+   constraint or decision changes.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Not a spec yet. A single-target rerun for `fuzz-long` joins the
+   STAGE-021 close list, for jysf to keep or drop.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — none
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -250,4 +284,5 @@ build: the document has no summary line for run 52613892121.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — before, no 24 h fuzz run had passed; now `docs/fuzzing.md` shows one
+   where all 13 targets fuzzed clean for at least 86,405 s each.

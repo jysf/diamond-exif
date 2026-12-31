@@ -139,9 +139,9 @@ Order: the two STAGE-020 gaps first, then the API (which README and examples doc
 - [x] SPEC-086 (shipped on 2026-12-27) — [S] Rewrite harness tag table catches up with the DNG identity tags: the rerun (52020029585) crashed `rewrite_jpeg` on `ncat` lacking SPEC-023's four ids; a test now keeps every typed copy equal to the library's (jysf, 2026-12-27: fix now, while the run finishes)
 - [x] SPEC-087 (shipped on 2026-12-27) — [S] Rewrite JPEG harness checks only the formats it models: the third run (52185955403) crashed `rewrite_jpeg` on a WebP input its deny list did not skip since SPEC-038; it becomes an allow-list, tested against the library's strip dispatch (jysf, 2026-12-27: start the fix spec)
 - [x] SPEC-088 (shipped on 2026-12-28) — [S] Rewrite JPEG harness ignores empty kept ranges: the fourth run (52256786038) crashed `rewrite_jpeg` in chunk 3 on an IFD1 thumbnail of length 0, an empty kept range the harness counted as overlapping a scrub; it drops empty kept ranges, as the library's `merge_ranges` does (jysf, 2026-12-28: start the fix spec)
-- [ ] SPEC-089 (build) — [S] 24 h fuzz gate, the run: record 52613892121, the first run with all 13 targets clean for 86,400 s, in `docs/fuzzing.md`, with the fifth run (52445438359, no crash, one lost `cli_args` job) and a policy for a lost job
+- [x] SPEC-089 (shipped on 2026-12-30) — [S] 24 h fuzz gate, the run: record 52613892121, the first run with all 13 targets clean for 86,400 s, in `docs/fuzzing.md`, with the fifth run (52445438359, no crash, one lost `cli_args` job) and a policy for a lost job
 
-**Count:** 20 shipped / 1 active / 0 pending
+**Count:** 21 shipped / 0 active / 0 pending
 
 ## Design Notes
 

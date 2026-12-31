@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved # verify handoffs: approved | punch-list | rejected
   basis: agent-result # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 113666             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 3
   branch: spec/fuzz-gate-run
   pr: "jysf/diamond-exif#138"
   completed_at: 2026-12-30 # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes are null: the orchestrator records both from the agent result. The model that ran is claude-opus-5-6, not the to_agent prediction." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 113,666 subagent tokens, 178,627 ms (3.0 min, rounded up to 3)." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-30
 ---
 
 # HANDOFF-250: Record the 24 h fuzz run that gates M1 (SPEC-089) (verify)
