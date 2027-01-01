@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2027-01-01
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-092
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-6           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/jpeg-tiff-write-differential
+  pr: 142
+  completed_at: 2027-01-01         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left null for the orchestrator, as the handoff asks."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -128,38 +128,62 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/jpeg-tiff-write-differential`, https://github.com/jysf/diamond-exif/pull/142 (draft, untouched)
+- **Completed at:** 2027-01-01
+- **Verdict:** ✅ **APPROVED**, at `f5ec6c66` (the code is that of `01364a66`). No findings.
+- **All acceptance criteria met?** Yes.
+
+### Answers to the handoff's questions
+
+1. **The three items of HANDOFF-260 are fixed.** I put its library fault into a scratch copy, after the self-check: under `Everything`, a JPEG that does not end in EOI keeps its Exif segment, with IFD0's table zeroed and its values not. After a fresh re-record, `joracle-jpeg-truncated-mid-scan` is red: "left in our output: File:ExifByteOrder=II". Zeroing only the entry count, or only the entries, is red there too. The red test for `check_bytes` now catches a shorter and a changed output, and the DEC names the silent segments.
+2. **No other line on the closed list can be all ExifTool prints of metadata left in, on these fixtures.**
+   - Where both tools write, any extra printed line changes the pinned difference, whatever the list says. The list decides alone only where ExifTool refuses or neither output reads: 11 `Everything` outputs.
+   - 8 of the 11 are compared as bytes. The other three are `jshape-missing-eoi`, `joracle-jpeg-truncated-mid-scan` and `tpass-tiff`. Their only listed input lines are the file type lines, the JFIF header of the first, and the byte order of the last. ExifTool prints those for the clean output as well.
+   - The altered outputs below agree: every one that passed has exactly the lines of the real output. What it hides is unprinted, which the DEC lists.
+3. **Mutations:** in the table below. The right test goes red each time.
+4. **The amendment's text is true.** I recounted 114 `Gps` outputs, and 8 and 7 outputs where ExifTool stops early. No `everything` record of a JPEG has a byte order line. Extended XMP, JUMBF and MPF segments with two bytes zeroed are silent, and were the only kinds that were.
+5. **Gates:** below.
+
+### What I tried
+
+- **Altered outputs, read by ExifTool and judged (10,934).**
+  - *JPEG:* each removed segment put back whole, with its first bytes zeroed, under another marker, and (Exif) with the count, table, entries, TIFF header, byte order or identifier zeroed. Under `Everything`, also with two bytes zeroed at each of 24 positions.
+  - *TIFF and DNG:* each run of edited bytes undone, one at a time, in both pairs.
+  - *Caught:* every alteration that changed a line ExifTool prints.
+  - *Not caught, all listed in the DEC:* values or dead table bytes that were not zeroed; a segment relabelled as a quantisation table; damaged extended XMP, JUMBF and MPF segments; and a whole MPF segment that the input's reading hides too.
+- **Mutations (16; every test but `records_reproduce_live`).**
+
+| Mutated | Red | Survived |
+|---|---|---|
+| The byte order rule | always allowed; never; inverted; arm removed; `01364a66` reverted | none |
+| `check_bytes` | never run; length only; same length, shorter or longer accepted | digest only (equivalent) |
+| The other groups of `may_be_left` | any `File`, `JFIF`, `Adobe`, `Composite` or image IFD tag | none |
+
+### Gates
+
+- All pass: `cargo fmt --check`; clippy with `-D warnings`; the three named test files with the oracle required (46, 56 and 12 tests); `just validate`. Nothing changed under `src/`, `fuzz/`, `Cargo.toml` or `Cargo.lock` against `main`. The records are those of `ce602b46`.
+- **CI, read once:** at `0cdcb62c`, `CI` and `Process` both succeeded. At `f5ec6c66`, both were still in progress.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report.
+- **Estimated USD:** null
+- **Duration (minutes):** null, the same.
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none.
+- **Follow-up work identified:** none new. The two known library findings (HANDOFF-257, HANDOFF-258) stay open.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing: counting first which outputs the closed list judges alone answered question 2 quickly.
