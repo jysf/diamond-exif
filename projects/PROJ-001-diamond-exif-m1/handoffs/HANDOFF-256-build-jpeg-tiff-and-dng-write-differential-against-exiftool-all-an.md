@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2027-01-01
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-092
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                     # completed | blocked | rejected
+  agent: claude-sonnet-5-6                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/jpeg-tiff-write-differential
+  pr: 142
+  completed_at: 2027-01-01               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left null: the orchestrator fills them from the harness report"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -135,38 +135,86 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/jpeg-tiff-write-differential`, https://github.com/jysf/diamond-exif/pull/142 (draft, left as it was)
+- **Completed at:** 2027-01-01
+- **All acceptance criteria met?** yes
+- **For `verify`:** not applicable (build).
+
+**Counts: every one matched the spec.** Per family (JPEG, TIFF and DNG): same
+101, 35; neither readable 1, 0; different 39, 37; only ExifTool refuses 16, 7;
+only we refuse 14, 17; both refuse 9, 2. Pairs per class: W1 36, W2 37, W3 9,
+W4 2, W5 2. No line without a class, none that the input does not print outside
+W4. `just oracle-record` added the 139 files and changed no other record.
+
+**Each rule disabled in turn** (in `tests/support/write_records.rs`, restored
+after each, none committed), with the tests that went red:
+
+| Disabled | Red |
+|---|---|
+| read check | `red_when_a_pinned_read_failure_reads`, `red_when_an_unread_output_is_not_pinned` |
+| read check: pinned section must say the error | `red_when_a_pinned_read_failure_reads` |
+| read check: pinned section must have a reading | `red_when_a_pinned_read_failure_reads` |
+| `BothUnread` | the differential, `red_when_only_one_side_is_a_pinned_read_failure` |
+| `BothUnread` on either side alone | `red_when_only_one_side_is_a_pinned_read_failure` |
+| pins equal: unpinned lines | `red_when_a_comment_is_left_in`, `red_when_a_gps_tag_is_left_in`, `red_when_a_strip_payload_changes`, `red_when_an_outcome_is_not_the_pinned_one` |
+| pins equal: refusal detail | `red_when_an_outcome_is_not_the_pinned_one` |
+| stale: lines of a pair that still differs | `red_on_a_stale_pin` (nothing went red at first; the case was added) |
+| stale: pin on a pair that agrees | `red_on_a_stale_pin` |
+| stale: refusal pin on a differing pair, or wrong refusal pin | `red_when_an_outcome_is_not_the_pinned_one` |
+| stale: pin that names no pair | `red_when_a_pin_names_no_pair` |
+| class rule | `red_when_a_kept_exif_tag_is_not_on_the_w3_list` |
+| W3 closed list | the same, and `classes_refuse_each_condition_they_name` |
+| AC5 input rule | `red_when_a_line_is_in_neither_the_pin_nor_the_input` |
+| AC5 W4 exemption | the differential |
+| digest | `red_when_an_output_digest_differs` |
+| payload substitution | the differential, `payload_lines_follow_the_bytes_not_the_offset`, `records_reproduce_live` |
+
+**Gates:** `cargo fmt --check`; `cargo +stable clippy --all-targets
+--all-features -- -D warnings`; with `DIAMOND_EXIF_REQUIRE_ORACLE=1`,
+`strip_write_oracle`, `strip_png_webp_oracle`, `strip_oracle`,
+`strip_tiff_oracle`, `readme_claims`, `crate_policy`, `strip_png_live`,
+`strip_webp_live`, `strip_png_sweep_live`, `png_mutation_oracle`,
+`webp_mutation_oracle`, `passthrough_oracle`, `ci_layout`, `release_layout`,
+`lossless_decode`; `just validate`; `./scripts/gate-audit.sh`. All passed. The
+full suite was not run.
+
+**Time of `strip_write_oracle`** (built binary, this host): replay about 1 s,
+most of it the timeout tests of `tools.rs`; live about 7 to 8 s (the record of
+139 fixtures on 8 threads).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report.
+- **Estimated USD:** null
+- **Duration (minutes):** null, the same.
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Tests beyond the spec's list, so each check can fail:
+    `classes_refuse_each_condition_they_name`,
+    `red_when_only_one_side_is_a_pinned_read_failure`,
+    `red_when_an_outcome_is_not_the_pinned_one`,
+    `red_when_a_pin_names_no_pair`.
+  - `write_records::refusal_name` repeats `i3_records::variant_name` (the spec
+    does not move it, and including `i3_records` would bring its fixtures).
+  - The W2 rule accepts a bare `SubIFD` group: ExifTool prints the first SubIFD
+    without a number (`tshape-dng-*`).
+- **Follow-up work identified:** none. Nothing seen that looks like a fault in
+  the library.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Little. The red test for a GPS tag left in a TIFF needs a fixture ExifTool
+   does not refuse under `-gps:all=`; the full-shape `texif` ones are refused
+   for their maker notes.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the disable-each-rule pass before writing the red tests' fixtures, so
+   each arm of the stale-pin rule has its own case from the start.
