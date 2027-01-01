@@ -198,7 +198,7 @@ just mutation-oracle  # SPEC-008 red-proofs: faults in a throw-away copy of src/
 ├── guidance/                          # Repo-level rules (across all projects)
 │   ├── constraints.yaml
 │   ├── questions.yaml
-│   ├── toolchain-brief.md             # Per-repo toolchain facts for cold build agents (DEC-004)
+│   ├── toolchain-brief.md             # Per-repo toolchain facts for cold build agents (template DEC-004)
 │   ├── agents/                        # OPTIONAL reviewer briefs (correctness, design, QA-at-close)
 │   └── signals.yaml                   # Typed feedback ledger (see docs/signals.md)
 ├── decisions/                         # Repo-level DEC-* (across all projects)
@@ -207,8 +207,8 @@ just mutation-oracle  # SPEC-008 red-proofs: faults in a throw-away copy of src/
 ├── projects/                          # Waves of work
 │   ├── _templates/                    # Shared templates
 │   │   ├── spec.md
-│   │   ├── release-spec.md            # Release cut + runtime pre-flight (DEC-006)
-│   │   ├── patch.md                   # The patch lane (DEC-003)
+│   │   ├── release-spec.md            # Release cut + runtime pre-flight (template DEC-006)
+│   │   ├── patch.md                   # The patch lane (template DEC-003)
 │   │   ├── stage.md
 │   │   ├── handoff.md
 │   │   └── project-brief.md
@@ -236,7 +236,7 @@ Every spec moves through five cycles. **Cycles are tags, not gates** — edit an
 |---|---|---|
 | **frame** | Go/no-go on the spec | Human + Claude (1 min) |
 | **design** | Spec + failing tests + handoff | Claude (architect) |
-| **build** | Make failing tests pass | Implementer agent |
+| **build** | Make failing tests pass | Implementer agent (usually a fresh Claude session or subagent) |
 | **verify** | Review + validation | Claude (reviewer) |
 | **ship** | Merge, deploy, reflect, archive | Human + light agent |
 
@@ -284,7 +284,7 @@ Projects and stages have lighter lifecycles (not full cycles):
 A stage is `active` when its first spec enters design. `shipped` when
 its spec backlog is complete AND the stage-level reflection is written.
 
-### The patch lane (lightweight fixes — DEC-003)
+### The patch lane (lightweight fixes — template DEC-003)
 
 A **patch** is a bounded fix to *already-shipped* behavior (a bug or UX papercut)
 that adds **no new feature/command** and doesn't warrant a full spec + stage. It
@@ -311,14 +311,31 @@ files it under `patches/done/`.
 
 ### Delegated cycles: the handoff / handback contract
 
+**The implementer is usually Claude, and the handoff still applies.** Build and
+verify normally run in a fresh Claude session or subagent (`to_agent` is whatever
+`tier_map` names); another tool is an option, not the premise. Writing the
+handoff even then is the point (template DEC-015):
+
+- build starts from a clean context holding only what design wrote down, so a
+  gap in the spec surfaces as a question instead of being filled from the
+  designer's memory;
+- verify stays independent of the session that built it;
+- the agent that ran the cycle reports its own cost, model and verdict, so
+  `cost.sessions` and `verify_rounds` hold measured values, not recollections.
+
 **One handoff per delegated CYCLE.** With build and verify on different agents
 you get two per spec — `handoff.cycle` distinguishes them, and `to_agent` comes
-from `.repo-context.yaml` → `spec.agent.tier_map.<cycle>` (DEC-005).
+from `.repo-context.yaml` → `spec.agent.tier_map.<cycle>` (template DEC-005).
 
 ```bash
 just new-handoff SPEC-042 build     # → HANDOFF-NNN, to_agent = tier_map.build
 just new-handoff SPEC-042 verify    # → HANDOFF-MMM, to_agent = tier_map.verify
+just new-handoff SPEC-043 build --to gpt-5-codex   # this one handoff only
 ```
+
+`--to` sends a single cycle to a different agent without changing `tier_map`,
+which stays the repo default. The handback contract is unchanged: whatever agent
+runs the cycle fills `handback:`, including `tokens_total`.
 
 **The handback is the return path, and it is mandatory.** The executing agent
 fills the `handback:` front-matter block before reporting done — **including a
@@ -326,6 +343,14 @@ real `tokens_total`**. This is not a courtesy: build and verify are the *metered
 cycles the cost gate requires, and the orchestrator has no meter for an agent it
 doesn't host. The agent that ran the cycle is the only party that knows the
 number.
+
+**One exception: a Claude Code sub-agent (the `Agent` tool).** It cannot see its
+own usage, but the orchestrator can, because `subagent_tokens` comes back in the
+`Agent` result. So the sub-agent fills everything else in `handback:`, leaves
+`tokens_total: null` and sets `basis: agent-result`. The orchestrator copies
+the figure into the handoff before `handback-sync` (template DEC-016). That is
+transcribing a meter, not estimating. A separate session or another tool still
+fills its own number.
 
 ```bash
 just handback-sync SPEC-042         # transcribe reported cost → cost.sessions
@@ -338,9 +363,9 @@ no number, because it looks real in every downstream rollup.
 
 If a platform genuinely exposes no token count, say so once in
 `.repo-context.yaml` → `cost.metering_source: none` (which disables the gate,
-DEC-005) rather than guessing per-spec. Full contract: DEC-013.
+template DEC-005) rather than guessing per-spec. Full contract: template DEC-013.
 
-### The spike lane (bounded exploration — DEC-012)
+### The spike lane (bounded exploration — template DEC-012)
 
 A **spike** is the phase *before* you know the shape: a bounded exploration whose
 job is to produce information, not shipped behavior. It runs a collapsed
@@ -443,6 +468,12 @@ Every spec has these relationships, encoded in front-matter:
 When a spec references a DEC, the DEC does not reciprocally list the
 spec. DECs are stable repo-level records; specs come and go.
 
+**Two sets of DECs, two forms.** A bare `DEC-NNN` is this repo's own decision,
+in `/decisions/`. `template DEC-NNN` is one of the template's, in
+`/docs/decisions/`. Both number from 001, so the prefix is what tells them
+apart. Write `template DEC-NNN` whenever you cite the template's, in any
+file, and keep a section or rule after it (`template DEC-001 §2`).
+
 ---
 
 ## 11. Coding Conventions
@@ -494,7 +525,7 @@ spec. DECs are stable repo-level records; specs come and go.
 - **TDD:** Tests live in the spec's `## Failing Tests` section, written
   during **design**, made to pass during **build**.
 - **Exception — the spike lane.** `test-before-implementation` does NOT apply
-  during a `cycle: spike` exploration (DEC-012): a spike has no acceptance
+  during a `cycle: spike` exploration (template DEC-012): a spike has no acceptance
   criteria to test against, and the speed is the point. It applies again the
   moment anything graduates into a spec.
 - **Behavioral pre-flight (design-time).** When a spec's literal/artifact makes a
@@ -537,14 +568,15 @@ spec. DECs are stable repo-level records; specs come and go.
 - **Branch:** `feat/spec-NNN-<slug>`, `fix/spec-NNN-<slug>`, `chore/<slug>`
 - **One spec per branch, one PR per branch.**
 - **Commits:** Conventional Commits (`feat(core): …`, `fix(audit): …`, `chore: …`), referencing the SPEC id in the body.
-- **PR description must include:**
-  - Project: `PROJ-NNN`
-  - Stage: `STAGE-NNN`
-  - Spec: `SPEC-NNN`
-  - Handoff: `HANDOFF-NNN`
-  - Decisions referenced: `DEC-NNN, DEC-MMM`
-  - Constraints checked: `[list]`
-  - New `DEC-*` files created during build
+- **PR description: generate it, don't type it.**
+  `gh pr create --title "<title>" --body "$(just pr-body SPEC-NNN <cycle>)"`
+  fills project, stage, spec, the spec's handoffs (with their cycles), the DECs the spec references, the DECs
+  this branch adds, and an unticked box for every constraint whose `paths:`
+  match the diff. Tick the boxes you actually checked and write the summary;
+  the ids are derived, the prose is yours. Pass the cycle: after
+  `advance-cycle`, the spec's own `task.cycle` names the *next* one.
+  (A `.github` PR template would not help here: `gh pr create --body`
+  never loads it.)
 
 **One git worktree per concurrent session.** This variant routinely has
 two agents in flight (architect and implementer). If more than one session
@@ -555,10 +587,10 @@ the wrong branch). `git worktree add <path> <branch>`, work there, commit +
 push, then `git worktree remove`. Always check `git branch --show-current`
 before any commit. Sub-agent worktrees under `.claude/worktrees/agent-*` each build their own `target/` (150-700 MB); run `just worktree-prune` after their branches merge, or set a shared `CARGO_TARGET_DIR` for them.
 
-### Delegated execution (sub-agents) — DEC-004
+### Delegated execution (sub-agents) — template DEC-004
 
-This variant delegates build/verify to a separate implementer/reviewer agent via
-`HANDOFF-*`. Five rules keep that delegation honest:
+This variant delegates build/verify to a separate implementer/reviewer agent (a
+fresh Claude session or subagent, or another tool) via `HANDOFF-*`. Six rules keep that delegation honest:
 
 1. **Reconcile over self-report — never flip `handoff.status` to `completed` (or
    advance `task.cycle`) on the sub-agent's word alone.** After it reports, verify
@@ -583,15 +615,20 @@ This variant delegates build/verify to a separate implementer/reviewer agent via
    *cheap* and it is *mechanical* — it needs no judgement, only the habit of
    looking before acting. In this variant the surface is larger, because a
    delegated agent's handback is a claim too.
-2. **One sub-agent at a time; no interleaved tree ops.** Launch exactly one
-   build/verify sub-agent, then do **no** git/tree operations in the shared
-   checkout — no `new-spec`, `checkout`, or commits, and don't design the next
-   spec — until it reports complete and its branch is merged. The structural fix
-   is per-agent `git worktree` isolation (the worktree habit above).
+2. **Isolated or sequential.** Give a build/verify sub-agent its own worktree:
+   the Agent tool's `isolation: "worktree"` does it mechanically, and isolated
+   sub-agents may run in parallel. An isolated sub-agent starts from the
+   default branch, so name the branch it works on in its prompt or handoff.
+   Claude Code loads its `CLAUDE.md` from the main checkout, not the worktree
+   copy. A sub-agent **without** isolation shares the working tree: launch
+   exactly one, then do **no** git/tree operations in the shared checkout (no
+   `new-spec`, `checkout` or commits, and don't design the next spec) until it
+   reports complete and its branch is merged. Interleaving corrupts a branch.
+   (Rule amended by template DEC-016.)
 3. **Set the sub-agent's model explicitly** from `.repo-context.yaml`
    `spec.agent.tier_map` (design/build/verify) — don't rely on a default (a silent
    Opus default is a ~6× cost surprise). `new-spec`/`new-patch` stamp `agents.*` /
-   `handoff.from_agent` from it (DEC-005).
+   `handoff.from_agent` from it (template DEC-005).
 4. **Sanction a trivial dev-dep + its DEC in one build pass.** The implementer
    can't stop-and-ask mid-run, so the `no-new-top-level-deps-without-decision`
    constraint carves out an exception: a build cycle MAY add a clearly-trivial
@@ -604,6 +641,12 @@ This variant delegates build/verify to a separate implementer/reviewer agent via
    assertion lib, lint/format quirks, runtime globals, installed dev utilities,
    gotchas) so it doesn't. The template ships the slot; the instance fills the
    truth — keep the brief current or the implementer will trust a stale fact.
+6. **Wait with the harness, never with `sleep`.** Run a long gate (the full
+   suite, a fuzz run, a release build) with `run_in_background` and watch it
+   with `Monitor`, or whatever your harness offers instead. Claude Code blocks
+   `sleep N; cat log`, and where it doesn't, the agent spends a turn guessing.
+   Put this rule in a sub-agent's brief too, since it is the one running the
+   gates (template DEC-016).
 
 ---
 
@@ -619,6 +662,30 @@ This variant delegates build/verify to a separate implementer/reviewer agent via
 ---
 
 ## 15. Cycle-Specific Agent Rules
+
+### DEC or spec?
+
+Write a `DEC-*` only for a choice that binds work beyond the spec that makes
+it. The test: would a session in a later project need to know it? If so, it is
+a `DEC-*` in `/decisions/`.
+
+Any other non-trivial choice (wording, placement, test and gate detail, build
+order) is an item in the spec's own `## Design Decisions` section:
+
+```
+- **SPEC-NNN/D1:** <choice> — <why> — <alternatives>
+```
+
+Items are numbered from D1 within the spec, and a number is never reused. Cite
+one as `SPEC-NNN/Dn`.
+
+- **Both kinds are reviewed together.** The weekly review (Prompt 6,
+  `just review`) reads both, and may promote an item to a `DEC-*` or fold a
+  `DEC-*` that binds only its own spec back into that spec.
+- **Build applies the same test.** A choice made during build is a `DEC-*` or a
+  new `Dn` item in the spec, never neither.
+- **A constraint that asks for a decision by name still gets a `DEC-*`**,
+  whatever its reach.
 
 ### During **design**
 
@@ -710,15 +777,26 @@ Before writing code:
 5. Read `/guidance/toolchain-brief.md` — the per-repo toolchain facts (test
    framework, lint quirks, runtime globals, installed dev utilities, gotchas) a
    cold implementer otherwise re-derives loop by loop. **The coordinator injects
-   this brief into the handoff / implementer prompt** (DEC-004 rule 5).
+   this brief into the handoff / implementer prompt** (template DEC-004 rule 5).
 6. If anything is ambiguous, add to `/guidance/questions.yaml` and stop.
+7. Put scratch files (logs, probes, throwaway checkouts) in `.scratch/` at the
+   repo root. It is git-ignored, and it is inside whichever worktree you run
+   in. Not `/tmp`: Claude Code refuses writes outside an isolated agent's
+   worktree (template DEC-016).
 
 When done:
 1. Fill in the handoff's `## Completion` section (including reflection).
 2. Update `handoff.status` → `completed`; update spec's `task.cycle` → `verify`.
-3. Append a build cost session entry to the spec's `cost.sessions`.
-4. Create `DEC-*` files for non-trivial implementer decisions. When a
-   decision is tied to specific code, fill in its `affected_scope`
+3. Fill the handoff's `handback:` block, including a real `tokens_total`
+   (as a Claude Code sub-agent, leave it null with `basis: agent-result`; see
+   the handback contract in §8).
+   **Do not write the spec's `cost.sessions` yourself** — the orchestrator's
+   `just handback-sync` transcribes it. One owner per field: when both the
+   agent and the script wrote it, cycles landed twice.
+4. Record each non-trivial choice ("DEC or spec?" above): a `DEC-*` for one
+   that binds work beyond this spec, a `SPEC-NNN/Dn` item in the spec's
+   `## Design Decisions` for any other. When a `DEC-*` is tied to
+   specific code, fill in its `affected_scope`
    with the path globs it governs (e.g. `src/lib/log.ts`,
    `src/api/**`). This is required for file-bound decisions — it's
    what lets `just decisions-audit --changed` surface the decision
@@ -735,7 +813,8 @@ Check:
 2. Failing tests from spec now pass?
 3. No drift from referenced decisions?
 4. No constraint violations?
-5. Non-trivial implementer choices have accompanying `DEC-*`?
+5. Every non-trivial implementer choice recorded: a `DEC-*` if it binds work
+   beyond this spec, else a `SPEC-NNN/Dn` item ("DEC or spec?")?
 6. Implementer reflection answered (not mailed in)?
 7. `cost.sessions` has entries for prior cycles? Flag if missing
    (don't block).
@@ -752,7 +831,10 @@ confirm the work stayed consistent with them. `just decisions-audit`
 for optional, heavier verify tooling (e.g. LineSpec for protocol-level
 integration tests).
 
-Append a verify cost session entry before returning the verdict.
+Fill the verify handoff's `handback:` block (with a real `tokens_total`, or
+null with `basis: agent-result` as a Claude Code sub-agent) before returning
+the verdict — not `cost.sessions`; `just handback-sync`
+transcribes it.
 
 Output: ✅ APPROVED (with SHA) / ⚠ PUNCH LIST / ❌ REJECTED.
 
@@ -782,7 +864,7 @@ Then:
   recurring coding pattern; `type: process-debt` for tooling friction) so a
   close forces the decision. See `docs/signals.md`; browse `just dash signals`.
 - If stage backlog is complete, run the Stage Ship prompt.
-- Log the win — **on by default** (DEC-010). Call the configured tool directly
+- Log the win — **on by default** (template DEC-010). Call the configured tool directly
   (default `brag`): `brag add -t "<what shipped>" -k shipped -i "<IMPACT>"` (CLI),
   or the `brag_add` tool over `brag mcp serve` (MCP). Seed it from the spec's
   `value_link` + `cost.totals`, and frame the **impact** (the outcome / who's
@@ -794,13 +876,13 @@ Then:
 `just new-release-spec "<version>" STAGE-NNN` (or `just new-spec … --release`).
 It carries a generic runtime **pre-flight checklist** (tag integrity, artifact
 trust on a clean host, channel trust, data isolation, runtime smoke, rollback —
-DEC-006); fill in the tool-specific command for each before you publish. At design, compare the `[Unreleased]` section with every
+template DEC-006); fill in the tool-specific command for each before you publish. At design, compare the `[Unreleased]` section with every
 spec shipped since the last tag (`specs/done/`), and check each release-notes
 claim against the code: the notes are cut from that section. Every
 defect that escaped design→build→verify across the dogfood projects was
 operational/runtime, so don't skip it. For the version to cut, run
 `just next-version` — it follows this app's `spec.version.scheme` (default
-`calver`; DEC-007). That app version lives in git tags; the top-level `VERSION`
+`calver`; template DEC-007). That app version lives in git tags; the top-level `VERSION`
 file is template provenance, not the app's version (see `docs/versioning.md`).
 
 ---
@@ -828,13 +910,13 @@ should land between 0.7 and 0.95.
 
 - Constraints: `/guidance/constraints.yaml`
 - Open questions: `/guidance/questions.yaml`
-- Toolchain brief (per-repo facts for cold build agents): `/guidance/toolchain-brief.md` (DEC-004 rule 5)
+- Toolchain brief (per-repo facts for cold build agents): `/guidance/toolchain-brief.md` (template DEC-004 rule 5)
 - Reviewer briefs (OPTIONAL review lenses — correctness, design fit, QA at close):
   `/guidance/agents/` — see its README. Only meaningful in a session that did NOT do the work.
 - Signals (typed feedback ledger): `/guidance/signals.yaml` (browse `just dash signals`; ritual + bar in `docs/signals.md`)
 - Decisions: `/decisions/` (audit with `just decisions-audit`)
 - Recommended (optional) tools: `/guidance/recommended-tools.md`
-- Versioning (app scheme + `just next-version`): `/docs/versioning.md` (DEC-007)
+- Versioning (app scheme + `just next-version`): `/docs/versioning.md` (template DEC-007)
 - Projects: `/projects/`
 - Templates: `/projects/_templates/`
 - What we're building (architecture): `/docs/architecture.md`

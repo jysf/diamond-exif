@@ -26,7 +26,7 @@ fi
 ACTIVE_PROJECT=$(get_active_project)
 ACTIVE_PROJECT_DIR="${REPO_ROOT}/projects/${ACTIVE_PROJECT}"
 
-# --- JSON output (DEC-001 §2) ------------------------------------------------
+# --- JSON output (template DEC-001 §2) ------------------------------------------------
 if [ "$(has_json_flag "$@")" = 1 ]; then
     specs_json=(); missing_specs=()
     while IFS= read -r f; do
@@ -67,7 +67,7 @@ if [ "$(has_json_flag "$@")" = 1 ]; then
     total_specs=$(find "${ACTIVE_PROJECT_DIR}/specs" -name "SPEC-*.md" 2>/dev/null | awk '!/-timeline\.md/ && !/\/prompts\//' | wc -l | tr -d ' ' || true)
     shipped_specs=$(find "${ACTIVE_PROJECT_DIR}/specs/done" -name "SPEC-*.md" 2>/dev/null | awk '!/-timeline\.md/' | wc -l | tr -d ' ' || true)
     total_decisions=$(find "${REPO_ROOT}/decisions" -name "DEC-*.md" 2>/dev/null | wc -l | tr -d ' ' || true)
-    # Patches (the patch lane, DEC-003) — same task.* attribute names as specs.
+    # Patches (the patch lane, template DEC-003) — same task.* attribute names as specs.
     patches_json=()
     while IFS= read -r f; do
         [ -n "$f" ] || continue
@@ -98,7 +98,7 @@ if [ "$(has_json_flag "$@")" = 1 ]; then
     done < <(find_all_patches "$ACTIVE_PROJECT_DIR")
     [ "${#patches_json[@]}" -gt 0 ] && patches_arr=$(json_arr "${patches_json[@]}") || patches_arr="[]"
 
-    # Spikes (the bounded-exploration lane, DEC-012) — REPO-level, so this is not
+    # Spikes (the bounded-exploration lane, template DEC-012) — REPO-level, so this is not
     # scoped to the active project. Only un-landed spikes are interesting here.
     spikes_json=()
     while IFS= read -r f; do
@@ -207,7 +207,7 @@ else
 fi
 echo ""
 
-# --- Active project: patches (the patch lane, DEC-003) ---
+# --- Active project: patches (the patch lane, template DEC-003) ---
 patches_dir="${ACTIVE_PROJECT_DIR}/patches"
 patch_total=0
 if [ -d "$patches_dir" ]; then
@@ -234,7 +234,7 @@ if [ "${patch_total:-0}" -gt 0 ]; then
     echo ""
 fi
 
-# --- Spikes (the bounded-exploration lane, DEC-012) ---
+# --- Spikes (the bounded-exploration lane, template DEC-012) ---
 # Repo-level, not project-scoped: a spike may precede any project. Only open
 # (un-archived) spikes are shown — a landed spike is settled history.
 spike_open=0

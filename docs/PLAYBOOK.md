@@ -78,7 +78,7 @@ This is the design, not a shortcut around it:
   only to point at it. The primary reader of this repo's conventions is a
   model.
 - **Every read command takes `--json` with a documented exit-code contract**
-  ([DEC-001](decisions/DEC-001-interface-contract.md)), which states outright
+  ([template DEC-001](decisions/DEC-001-interface-contract.md)), which states outright
   that the front-matter *is* the public API — what "scripts, reports, and any
   future package/MCP/UI consume."
 - **`just review` is a command whose output is a prompt.** Its job is to load
@@ -143,7 +143,7 @@ owe in writing when you get there.
 | On-ramp | You have | Enter at | Notes |
 |---|---|---|---|
 | **Greenfield** | An idea | Phase 0 | The default path. Everything below applies in order. |
-| **Prototype-first** | An itch to just build it | `just new-spike … build`, then land it | The spike lane (DEC-012). See [Prototype-first](#the-prototype-first-on-ramp) below. |
+| **Prototype-first** | An itch to just build it | `just new-spike … build`, then land it | The spike lane (template DEC-012). See [Prototype-first](#the-prototype-first-on-ramp) below. |
 | **Existing repo** | A mature codebase | Phase 2, then a conversion | Same conversion ritual, more archaeology. Frame PROJ-001 around the *next* wave, never around what's already there. |
 
 ---
@@ -434,7 +434,7 @@ describe behavior the tests already assert.
 > direction, because the vibe-coding→production path otherwise has no forcing
 > function at all — which is the exact problem the template exists to solve.
 > Recorded as an exception in
-> [DEC-012](decisions/DEC-012-spike-lane.md), with a revisit trigger: **if
+> [template DEC-012](decisions/DEC-012-spike-lane.md), with a revisit trigger: **if
 > spikes get created and actually *landed*, it earned its place; if they get
 > created and abandoned un-landed, the lane is failing at its only job and
 > should be cut back to prose.**
@@ -514,7 +514,7 @@ Stated plainly so you don't discover it as a surprise. All tracked in
 [`ROADMAP.md`](ROADMAP.md):
 
 - **Pre-commitment vision is only half-housed.** A spike now gives
-  *exploration* a home (DEC-012), but there's still nowhere for a
+  *exploration* a home (template DEC-012), but there's still nowhere for a
   candidate-idea backlog or repo-level vision — Phase 0's "should we
   even?" still lives in chat logs. Tracked in `ROADMAP.md` as an
   unearned convention.

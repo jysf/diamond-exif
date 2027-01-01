@@ -30,7 +30,7 @@
 #              the two guides describe how to use what was just scaffolded.
 #   VERSION  — template provenance; an instance reports the version it came from
 #              (CONTRIBUTING.md "Versioning"). Not the app's version, which
-#              lives in git tags (DEC-007).
+#              lives in git tags (template DEC-007).
 #   LICENSE  — never auto-deleted: removing it could leave a repo unlicensed.
 #              Flagged for review instead.
 set -euo pipefail
@@ -109,7 +109,7 @@ All notable changes to this app. Newest at top.
 
 Keep an `## [Unreleased]` section on top and add entries under it as you work —
 the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
-(DEC-006) promotes the section to a version heading when it cuts the tag.
+(template DEC-006) promotes the section to a version heading when it cuts the tag.
 
 ## [Unreleased]
 

@@ -34,7 +34,7 @@ Usage: just backlog [--all] [--json]
   --all    Include in-flight specs and un-promoted bullets across all
            stages, not just the active one. Counts for upcoming stages
            stay rolled up.
-  --json   Machine-readable output (DEC-001 §2).
+  --json   Machine-readable output (template DEC-001 §2).
 EOF
             exit 0
             ;;
@@ -133,7 +133,7 @@ project_backlog_totals() {
     printf '%d|%d\n' "$n_st" "$n_b"
 }
 
-# --- JSON output (DEC-001 §2) ---------------------------------------
+# --- JSON output (template DEC-001 §2) ---------------------------------------
 if [ "$JSON_OUT" = 1 ]; then
     scope=$([ "$SHOW_ALL" = 1 ] && printf all || printf active)
     inflight_json=(); unpromoted_json=(); upcoming_json=()

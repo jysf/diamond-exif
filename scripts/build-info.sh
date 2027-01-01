@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/build-info.sh — the build provenance stamp (DEC-008).
+# scripts/build-info.sh — the build provenance stamp (template DEC-008).
 #
 # Emits a string that traces a build back to its exact source commit, so a user
 # (or an external report reader) knows precisely what they're looking at. Inject

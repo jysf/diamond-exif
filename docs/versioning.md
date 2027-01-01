@@ -2,7 +2,7 @@
 
 How **this app** versions its own releases. Configured once in
 `.repo-context.yaml` (`spec.version.scheme`) and consumed by the release-spec
-(DEC-006) and `just next-version`. See [DEC-007](decisions/DEC-007-versioning-default.md).
+(template DEC-006) and `just next-version`. See [template DEC-007](decisions/DEC-007-versioning-default.md).
 
 ## Two different "versions" — don't conflate them
 
@@ -64,7 +64,7 @@ just next-version --json   # { "scheme": "calver", "next": "v2026.07.0" }
 Use it when you cut a release (fill the release-spec's `Version / tag` line),
 then tag the release commit with that version.
 
-## Build provenance — trace a build back to its commit (DEC-008)
+## Build provenance — trace a build back to its commit (template DEC-008)
 
 A version number isn't enough: a user (or an external report reader) should be
 able to trace the exact **build** they're running back to its **source commit**.

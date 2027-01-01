@@ -29,7 +29,7 @@ spec:
     database: "none"
     hosting: "crates.io + GitHub releases"
 
-  # Agent + cost model config (DEC-005). Defaults reproduce the Claude-Code
+  # Agent + cost model config (template DEC-005). Defaults reproduce the Claude-Code
   # workflow, so an existing instance changes nothing. A NON-Claude instance
   # edits these once to run the template on another agent — see docs/porting.md.
   # diamond-exif runs on Claude today; other models may be added later by
@@ -47,10 +47,10 @@ spec:
     #   subagent_tokens | api_usage | manual  -> gate enforced (real number required)
     #   none                                   -> gate DISABLED (no token source here)
     metering_source: subagent_tokens
-    rate_per_mtok: 6.60               # USD per 1M tokens for the estimate (DEC-002 basis)
+    rate_per_mtok: 6.60               # USD per 1M tokens for the estimate (template DEC-002 basis)
     currency: USD
 
-  # How THIS app versions its own releases (DEC-007). The release-spec (DEC-006)
+  # How THIS app versions its own releases (template DEC-007). The release-spec (template DEC-006)
   # cuts tags in this scheme; `just next-version` suggests the next one.
   #   calver    -> vYYYY.MM.PATCH (e.g. v2026.07.0) — date decides; ZERO judgment
   #   semver    -> vMAJOR.MINOR.PATCH — for a library/public API whose number
@@ -64,7 +64,7 @@ spec:
     scheme: semver
     # current: null                   # optional pin; else derived from git tags
 
-  # Accomplishment logging at ship (DEC-010). ON by default: at ship, the agent
+  # Accomplishment logging at ship (template DEC-010). ON by default: at ship, the agent
   # records the win WITH IMPACT (for retros/reviews/résumés) by calling the tool
   # below directly — the `brag` CLI (`brag add -i "<impact>"`) or its MCP server
   # (`brag mcp serve` → the brag_add tool). This is coaching, not a wrapper: the

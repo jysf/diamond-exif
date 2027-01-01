@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# scripts/validate.sh — the schema gate (DEC-001 §1).
+# scripts/validate.sh — the schema gate (template DEC-001 §1).
 #
 # Checks that every spec's front-matter carries the required STRUCTURAL fields
 # with valid values, so the front-matter stays a reliable contract for reports,
 # `--json`, and any downstream consumer (MCP, exporter, UI). Exits non-zero on
-# any violation — the CI gate contract (DEC-001 §2, exit 1).
+# any violation — the CI gate contract (template DEC-001 §2, exit 1).
 #
 # Two scopes, on purpose:
 #   * Required-KEYS check — specs, patches, spikes. Schema-specific, so it stays
@@ -38,7 +38,7 @@ fm_scalar() {
 
 VALID_CYCLE=" frame design build verify ship "
 VALID_PATCH_CYCLE=" patch verify ship "
-VALID_SPIKE_CYCLE=" spike land "        # the spike lane (DEC-012)
+VALID_SPIKE_CYCLE=" spike land "        # the spike lane (template DEC-012)
 VALID_SPIKE_OUTCOME=" answered inconclusive graduated discarded "
 VALID_COMPLEXITY=" XS S M L XL XXL "   # t-shirt scale; S|M|L predate it and stay valid
 # The verify cycle's outcome. ADVISORY, never a gate: every spec that shipped
@@ -47,9 +47,9 @@ VALID_VERDICT=" approved punch-list rejected "
 # `project.activity` is an OPEN, suggested set — not a hard enum. An
 # unrecognized value is advisory (warn-only), never a gate failure, so
 # people can extend the vocabulary. `spike` was the documented example
-# extension and became official with the spike lane (DEC-012).
+# extension and became official with the spike lane (template DEC-012).
 SUGGESTED_ACTIVITY=" requirements design build test blocked spike "
-# The declared roadmap block (DEC-011). Both vocabularies are SUGGESTED sets on
+# The declared roadmap block (template DEC-011). Both vocabularies are SUGGESTED sets on
 # the same principle as `activity`: a roadmap you can't express is worse than an
 # unrecognized value, so validate advises and never gates. `framed`/`planned`
 # are derived from files rather than authored, but accepted here so a brief can
@@ -153,7 +153,7 @@ while IFS= read -r pdir; do
         fi
     done < <(find_all_specs "$pdir")
 
-    # Patches (the patch lane, DEC-003): same task.* schema as specs, but the
+    # Patches (the patch lane, template DEC-003): same task.* schema as specs, but the
     # cycle enum is patch/verify/ship and there is NO project.stage requirement
     # (a patch attaches to the project, not a stage).
     while IFS= read -r f; do
@@ -210,7 +210,7 @@ while IFS= read -r pdir; do
         esac
     fi
 
-    # Declared roadmap block (DEC-011). Optional; advisory-only on both
+    # Declared roadmap block (template DEC-011). Optional; advisory-only on both
     # vocabularies, never counted as an offender.
     while IFS='|' read -r r_item r_kind r_hz r_resume r_target; do
         [ -n "$r_item" ] || continue
@@ -231,7 +231,7 @@ $(parse_declared_roadmap "$pdir")
 EOF
 done < <(find "${REPO_ROOT}/projects" -maxdepth 1 -type d -name 'PROJ-*' 2>/dev/null | sort)
 
-# Spikes (the bounded-exploration lane, DEC-012). REPO-level, not project-scoped
+# Spikes (the bounded-exploration lane, template DEC-012). REPO-level, not project-scoped
 # — a spike may precede any project, so this loop sits outside the project walk.
 # Cycle enum is spike|land; `project.stage` is absent and `project.id` optional.
 #
@@ -345,7 +345,7 @@ if [ "${#parse_targets[@]}" -gt 0 ]; then
     fi
 fi
 
-# --- Machine-readable output (DEC-001 §2): the gate's findings, not just its
+# --- Machine-readable output (template DEC-001 §2): the gate's findings, not just its
 # exit code. An agent that hits a red gate can act on WHICH artifact failed
 # WHICH check instead of screen-scraping prose.
 if [ "$JSON_OUT" = 1 ]; then
@@ -386,7 +386,7 @@ if [ -n "$activity_notes" ]; then
     printf '%s' "$activity_notes"
 fi
 
-# Advisory: an unrecognized declared-roadmap `kind`/`horizon` (DEC-011). Both
+# Advisory: an unrecognized declared-roadmap `kind`/`horizon` (template DEC-011). Both
 # are suggested sets, not enums — never changes the exit code.
 if [ -n "$roadmap_notes" ]; then
     warn "validate: unrecognized roadmap kind/horizon (advisory — suggested sets, not enforced):"
@@ -431,6 +431,6 @@ fi
 
 if [ "$offenders" -gt 0 ]; then
     echo ""
-    die "validate: ${offenders} artifact(s) failed front-matter validation: ${checked} checked for required keys (specs + patches + spikes), ${parsed} parsed (${PARSER}) under projects/ + decisions/. See DEC-001 §1 / docs/schema-reference.md."
+    die "validate: ${offenders} artifact(s) failed front-matter validation: ${checked} checked for required keys (specs + patches + spikes), ${parsed} parsed (${PARSER}) under projects/ + decisions/. See template DEC-001 §1 / docs/schema-reference.md."
 fi
 success "validate: ${checked} artifact(s) (specs + patches + spikes) have valid required front-matter; ${parsed} artifact(s) under projects/ + decisions/ parse (${PARSER})."

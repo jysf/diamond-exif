@@ -27,8 +27,8 @@ default:
 # ONE-TIME SETUP
 # ----------------------------------------------------------------------------
 
-# `just init` asks, then confirms; `just init claude-only` (or
-# claude-plus-agents) runs without prompting. See scripts/init.sh.
+# `just init` asks, then confirms; `just init claude-plus-agents` (or the
+# deprecated claude-only, template DEC-015) runs without prompting. See scripts/init.sh.
 # Initialize the repo: pick a variant and scaffold files to the root.
 init variant="":
     @./scripts/init.sh {{quote(variant)}}
@@ -42,8 +42,8 @@ fresh-start:
 # List the available variants (useful before init)
 list-variants:
     @echo "Available variants:"
-    @echo "  claude-only         — Claude plays every role; no handoff documents"
-    @echo "  claude-plus-agents  — Claude architects, separate agent implements; adds /handoffs/"
+    @echo "  claude-plus-agents  — recommended; a handoff per build/verify, usually to a fresh Claude session"
+    @echo "  claude-only         — deprecated (template DEC-015); one session plays every role, no handoffs"
     @echo ""
     @echo "Run 'just init' to pick one."
 
@@ -52,7 +52,7 @@ list-variants:
 # ----------------------------------------------------------------------------
 
 # Print repo state: active project, stage, specs by cycle, stale items.
-# Pass --json for machine-readable output (DEC-001 §2).
+# Pass --json for machine-readable output (template DEC-001 §2).
 status *ARGS:
     @./scripts/status.sh {{ARGS}}
 
@@ -60,7 +60,7 @@ status *ARGS:
 new-spec TITLE STAGE_ID PROJECT_ID="":
     @./scripts/new-spec.sh "{{TITLE}}" "{{STAGE_ID}}" "{{PROJECT_ID}}"
 
-# Scaffold a release spec (DEC-006): a release cut with the generic runtime
+# Scaffold a release spec (template DEC-006): a release cut with the generic runtime
 # pre-flight checklist. Same as `new-spec --release`.
 # Usage: just new-release-spec "short title" STAGE-NNN [PROJ-NNN]
 new-release-spec TITLE STAGE_ID PROJECT_ID="":
@@ -84,12 +84,19 @@ new-stage TITLE PROJECT_ID="":
 advance-cycle SPEC_ID NEW_CYCLE *FLAGS:
     @./scripts/advance-cycle.sh "{{SPEC_ID}}" "{{NEW_CYCLE}}" {{FLAGS}}
 
+# Print a spec PR's description (AGENTS.md §13), filled from front-matter and
+# the diff: project, stage, handoffs, DECs referenced + new, and the
+# constraints whose paths the diff touches. Pass the PR's cycle.
+# Usage: gh pr create --body "$(just pr-body SPEC-NNN build)"
+pr-body SPEC_ID *ARGS:
+    @./scripts/pr-body.sh "{{SPEC_ID}}" {{ARGS}}
+
 # Archive a shipped spec: move to done/ and update stage backlog.
 # Usage: just archive-spec SPEC-NNN
 archive-spec SPEC_ID:
     @./scripts/archive-spec.sh "{{SPEC_ID}}"
 
-# Scaffold a patch (the lightweight fix lane, DEC-003): a bounded fix to
+# Scaffold a patch (the lightweight fix lane, template DEC-003): a bounded fix to
 # shipped behavior, patch -> verify -> ship. Usage: just new-patch "title" [PROJ-NNN]
 new-patch TITLE PROJECT_ID="":
     @./scripts/new-patch.sh "{{TITLE}}" "{{PROJECT_ID}}"
@@ -110,9 +117,10 @@ archive-patch PATCH_ID:
 
 # Scaffold a delegation handoff (claude-plus-agents). ONE per delegated CYCLE —
 # with build and verify on different agents you get two per spec. Picks to_agent
-# from .repo-context tier_map.<cycle>. Usage: just new-handoff SPEC-NNN build|verify
-new-handoff SPEC_ID CYCLE:
-    @./scripts/new-handoff.sh "{{SPEC_ID}}" "{{CYCLE}}"
+# from .repo-context tier_map.<cycle>; --to <agent> overrides it for this handoff.
+# Usage: just new-handoff SPEC-NNN build|verify [--to <agent>]
+new-handoff SPEC_ID CYCLE *FLAGS:
+    @./scripts/new-handoff.sh "{{SPEC_ID}}" "{{CYCLE}}" {{FLAGS}}
 
 # Transcribe agent-reported cost from a spec's handoffs into its cost.sessions.
 # The orchestrator never estimates: the agent that ran the cycle self-reports in
@@ -121,7 +129,7 @@ new-handoff SPEC_ID CYCLE:
 handback-sync SPEC_ID *FLAGS:
     @./scripts/handback-sync.sh "{{SPEC_ID}}" {{FLAGS}}
 
-# Scaffold a spike (the bounded-exploration lane, DEC-012): the phase BEFORE you
+# Scaffold a spike (the bounded-exploration lane, template DEC-012): the phase BEFORE you
 # know the shape. spike -> land; no verify (nothing to verify against). Lives at
 # the repo root — a spike may precede any project.
 #   MODE=question  a timeboxed investigation (default; code is evidence)
@@ -142,7 +150,7 @@ archive-spike SPIKE_ID:
 #   just report status                 → uncurated status snapshot (reports/daily/YYYY-MM-DD-status.md)
 # `--json` emits a lean quantitative envelope to stdout (skips the prose file).
 # `report-daily` / `report-weekly` remain permanent aliases (defined below).
-# One report namespace (DEC-001 §3, Phase 3): daily | weekly [DATE] | status.
+# One report namespace (template DEC-001 §3, Phase 3): daily | weekly [DATE] | status.
 report SUB="" *REST:
     @case "{{SUB}}" in \
         daily)  ./scripts/report_daily.sh {{REST}} ;; \
@@ -154,7 +162,7 @@ report SUB="" *REST:
         *) echo "Usage: just report {daily [--json] | weekly [DATE] [--json] | status}" >&2; exit 2 ;; \
     esac
 
-# Print the Weekly Review prompt with recent activity pre-loaded (DEC-001 §3).
+# Print the Weekly Review prompt with recent activity pre-loaded (template DEC-001 §3).
 review:
     @./scripts/weekly-review.sh
 
@@ -174,7 +182,7 @@ lifetime-save:
         ./scripts/lifetime-report.sh data > "reports/lifetime/$TS.md" \
         && echo "✓ Wrote reports/lifetime/$TS.md"
 
-# --- Permanent aliases (DEC-001 §3): muscle-memory wins over tidiness. ---
+# --- Permanent aliases (template DEC-001 §3): muscle-memory wins over tidiness. ---
 
 # Alias for `just report daily`. Generate today's daily report (`--json` for the
 # quantitative envelope on stdout).
@@ -186,7 +194,7 @@ report-daily *REST:
 report-weekly *REST:
     @./scripts/report_weekly.sh {{REST}}
 
-# The project dashboard — one read view, many lenses (DEC-001 §4). With no
+# The project dashboard — one read view, many lenses (template DEC-001 §4). With no
 # argument it stitches a single overview (now + future + cost + flags). The
 # lenses are the existing views, which keep working as their own commands:
 #   just dash now=status · next=backlog · future=roadmap · ledger=specs-by-stage
@@ -266,7 +274,7 @@ id-audit *FLAGS:
 cost-audit *FLAGS:
     @./scripts/cost-audit.sh {{FLAGS}}
 # Validate that every spec's front-matter carries the required structural
-# fields with valid values (the schema contract; DEC-001 §1 /
+# fields with valid values (the schema contract; template DEC-001 §1 /
 # docs/schema-reference.md). Exits non-zero on any violation — gate-style,
 # suitable for CI. Cost-on-shipped is enforced separately by `just cost-audit`.
 validate *FLAGS:
@@ -285,13 +293,13 @@ info:
 template-version *ARGS:
     @./scripts/template-version.sh {{ARGS}}
 
-# Suggest this APP's next release version per spec.version.scheme (DEC-007).
+# Suggest this APP's next release version per spec.version.scheme (template DEC-007).
 # Default calver → vYYYY.MM.PATCH. Distinct from `template-version` (which
 # reports the TEMPLATE this repo came from). `--json` for machine-readable.
 next-version *ARGS:
     @./scripts/next-version.sh {{ARGS}}
 
-# The build provenance stamp (DEC-008): a string that traces a build back to its
+# The build provenance stamp (template DEC-008): a string that traces a build back to its
 # exact source commit (git-describe + SHA + dirty flag). Inject it into your
 # artifact at build time so users know exactly what they're running — see
 # docs/versioning.md "Build provenance". `--json` for machine-readable.

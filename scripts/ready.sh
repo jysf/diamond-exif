@@ -78,7 +78,7 @@ n_ready=$(printf '%s\n'   "$ROWS" | grep -c '^ready|'   || true);   n_ready=${n_
 n_blocked=$(printf '%s\n' "$ROWS" | grep -c '^blocked|' || true); n_blocked=${n_blocked:-0}
 n_claimed=$(printf '%s\n' "$ROWS" | grep -c '^claimed|' || true); n_claimed=${n_claimed:-0}
 
-# ---- JSON (DEC-001 §2) ----
+# ---- JSON (template DEC-001 §2) ----
 if [ "$JSON_OUT" = 1 ]; then
     specs_json=()
     while IFS='|' read -r st pr id ti cy cl bl; do

@@ -34,7 +34,7 @@ value_contribution:
 # session total (`/cost` in Claude Code; the `usage` object via API) and append
 # one entry. Stage grain ONLY: do not try to split orchestration across specs —
 # that is a division you cannot observe, so any per-spec number is invented.
-# Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
+# Warn-only, never a gate. A null here is honest; a guess is not. (template DEC-013 §5)
 orchestration_cost:
   sessions: []                      # - tokens_total: N
                                     #   estimated_usd: N

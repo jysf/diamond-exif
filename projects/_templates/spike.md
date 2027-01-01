@@ -3,7 +3,8 @@
 # Two modes, one discipline:
 #   mode: question — a timeboxed investigation. Code is evidence, usually thrown away.
 #   mode: build    — a vibe-coding session. Code is the deliverable, you intend to keep it.
-# See AGENTS.md "Spike lane" and docs/decisions/DEC-012.
+# See AGENTS.md "Spike lane" and template DEC-012
+# (docs/decisions/DEC-012-spike-lane.md).
 #
 # Collapsed cycle: spike -> land.
 #   spike — explore. NO spec, NO failing tests, NO DEC required. Speed IS the value.
@@ -11,7 +12,7 @@
 #           emit the DECs the exploration already made, decide the code's fate.
 #
 # There is deliberately NO verify step: a spike has no acceptance criteria, so an
-# "independent verify" would have nothing to check (DEC-012). The timebox and the
+# "independent verify" would have nothing to check (template DEC-012). The timebox and the
 # mandatory land step are the disciplines that replace it.
 
 task:
@@ -47,13 +48,13 @@ repo:
   id: __REPO_ID__
 
 agents:
-  explorer: __IMPLEMENTER_MODEL__  # who ran the spike (tier_map.build; DEC-005)
+  explorer: __IMPLEMENTER_MODEL__  # who ran the spike (tier_map.build; template DEC-005)
   created_at: __TODAY__
 
 references:
   decisions: []                    # DECs EMITTED AT LAND (not during — that's the point)
 
-# Cost is ADVISORY for spikes — `just cost-audit` does NOT gate them (DEC-012 v1).
+# Cost is ADVISORY for spikes — `just cost-audit` does NOT gate them (template DEC-012 v1).
 # A spike is often pre-project and deliberately cheap; a cost gate on exploration
 # is exactly the friction that would make people skip the artifact.
 cost:
@@ -128,7 +129,7 @@ Pick one and complete its block.
 - What's worth keeping in writing instead: <one or two lines>
 - *(A discarded spike is a win: you bought an answer cheaply.)*
 
-**`graduated`** — the code becomes real work. **The five-item contract (DEC-012):**
+**`graduated`** — the code becomes real work. **The five-item contract (template DEC-012):**
 - [ ] `.repo-context.yaml` describes what now exists
 - [ ] `AGENTS.md` carries the real tech stack, commands, conventions
 - [ ] `guidance/toolchain-brief.md` filled in from what this spike learned the

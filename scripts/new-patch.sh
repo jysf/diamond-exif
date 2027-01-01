@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/new-patch.sh — scaffold a new patch (the lightweight fix lane, DEC-003).
+# scripts/new-patch.sh — scaffold a new patch (the lightweight fix lane, template DEC-003).
 # A patch is a bounded fix to already-shipped behavior; it runs the collapsed
 # patch -> verify -> ship cycle and attaches to the PROJECT, not a stage.
 # Usage: new-patch.sh "short title" [PROJ-NNN]
@@ -55,7 +55,7 @@ sed_inplace "s|PROJ-XXX|${PROJECT_ID}|g" "$PATCH_FILE"
 sed_inplace "s|<the shipped behavior this fixes>|${TITLE_ESC}|g" "$PATCH_FILE"
 sed_inplace "s|__TODAY__|$(today)|g" "$PATCH_FILE"
 sed_inplace "s|__REPO_ID__|${REPO_ID_ESC}|g" "$PATCH_FILE"
-# Stamp the build/verify models from .repo-context tier_map (DEC-005).
+# Stamp the build/verify models from .repo-context tier_map (template DEC-005).
 sed_inplace "s|__IMPLEMENTER_MODEL__|$(get_tier_model build)|g" "$PATCH_FILE"
 sed_inplace "s|__VERIFIER_MODEL__|$(get_tier_model verify)|g" "$PATCH_FILE"
 
@@ -64,7 +64,7 @@ mkdir -p "${PROJECT_DIR}/patches/prompts"
 
 success "Created ${PATCH_FILE}"
 echo ""
-echo "Patch lane (DEC-003): patch -> verify -> ship. The independent verify is KEPT."
+echo "Patch lane (template DEC-003): patch -> verify -> ship. The independent verify is KEPT."
 echo "Next:"
 echo "  1. Fill in Problem / Fix / Failing Tests (design+build fused, test-first)."
 echo "  2. Run the gate suite + an INDEPENDENT verify session, then:"

@@ -109,7 +109,7 @@ if [ "$SHIPPED_COUNT" -gt 0 ]; then
     AVG_USD=$(awk -v t="$TOTAL_USD" -v n="$SHIPPED_COUNT" 'BEGIN{printf "%.2f", t/n}')
 fi
 
-# --- JSON output (DEC-001 §2): the week's quantitative envelope on stdout;
+# --- JSON output (template DEC-001 §2): the week's quantitative envelope on stdout;
 # skips the prose file. ---
 if [ "$JSON_OUT" = 1 ]; then
     ship_ids=()
@@ -325,7 +325,7 @@ fi
         echo ""
     fi
 
-    # ---------- Patches (the patch lane, DEC-003) ----------
+    # ---------- Patches (the patch lane, template DEC-003) ----------
     PATCHES_DIR="${ACTIVE_DIR}/patches"
     patch_total=0
     if [ -d "$PATCHES_DIR" ]; then

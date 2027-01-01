@@ -32,7 +32,7 @@ if [ -n "$ACTIVE_STAGE_FILE" ]; then
     ACTIVE_STAGE_ID=$(echo "$ACTIVE_STAGE_NAME" | sed -E 's/^(STAGE-[0-9]+).*/\1/')
 fi
 
-# --- JSON output (DEC-001 §2): a lean quantitative envelope on stdout. Machine
+# --- JSON output (template DEC-001 §2): a lean quantitative envelope on stdout. Machine
 # consumers want the numbers, not the narrative, so --json skips the prose file. ---
 if [ "$(has_json_flag "$@")" = 1 ]; then
     shipped_specs=0
@@ -244,7 +244,7 @@ fi
     fi
     echo ""
 
-    # ---------- Patches (the patch lane, DEC-003) ----------
+    # ---------- Patches (the patch lane, template DEC-003) ----------
     PATCHES_DIR="${ACTIVE_DIR}/patches"
     patch_total=0
     if [ -d "$PATCHES_DIR" ]; then

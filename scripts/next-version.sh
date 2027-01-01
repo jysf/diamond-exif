@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/next-version.sh — suggest this app's next release version (DEC-007).
+# scripts/next-version.sh — suggest this app's next release version (template DEC-007).
 #
 # Reads the configured scheme (spec.version.scheme in .repo-context.yaml,
 # default calver) and derives the next version from existing git tags. This is

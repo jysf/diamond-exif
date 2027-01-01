@@ -75,7 +75,7 @@ $(parse_stage_plan "$ACTIVE_DIR")
 EOF
 }
 
-# --- The declared half (DEC-011) ---------------------------------------------
+# --- The declared half (template DEC-011) ---------------------------------------------
 # A declared item may REFERENCE a stage (`item: STAGE-004`). When it does, the
 # derived record wins on status and dates — it's read from the file, which is
 # ground truth — and the declared horizon rides along as an annotation. Emitting
@@ -116,7 +116,7 @@ $(parse_declared_roadmap "$ACTIVE_DIR")
 EOF
 }
 
-# --- JSON output (DEC-001 §2) ------------------------------------------------
+# --- JSON output (template DEC-001 §2) ------------------------------------------------
 if [ "$(has_json_flag "$@")" = 1 ]; then
     active_stage_file=$(get_active_stage_file "$ACTIVE_DIR" || true)
     active_stage_id=""
@@ -181,7 +181,7 @@ $(collect_planned_rows)
 EOF
     [ "${#planned_json[@]}" -gt 0 ] && planned_arr=$(json_arr "${planned_json[@]}") || planned_arr="[]"
 
-    # Declared-only items (DEC-011): intent with no stage file behind it.
+    # Declared-only items (template DEC-011): intent with no stage file behind it.
     declared_json=()
     while IFS='|' read -r ditem dkind dhz dresume dtarget; do
         [ -n "$ditem" ] || continue
@@ -312,7 +312,7 @@ $planned_rows
 EOF
 fi
 
-# Declared-only items (DEC-011): forward intent that isn't a stage yet, and so
+# Declared-only items (template DEC-011): forward intent that isn't a stage yet, and so
 # can't be derived from any file. Rendered last — this is the coarsest altitude.
 declared_rows=$(collect_declared_rows)
 if [ -n "$declared_rows" ]; then

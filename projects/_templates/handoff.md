@@ -8,12 +8,13 @@
 # The `handback:` block below is the RETURN path and it is not optional: it is
 # how cost gets into the spec without the orchestrator hand-counting anything.
 # `just handback-sync SPEC-NNN` reads it and appends the cost session for you.
-# Rationale + the full contract: docs/decisions/DEC-013-delegated-cost-handback.md
+# Rationale + the full contract: template DEC-013
+# (docs/decisions/DEC-013-delegated-cost-handback.md)
 
 handoff:
   id: HANDOFF-XXX
   cycle: __CYCLE__                 # build | verify — which cycle is delegated
-  from_agent: __FROM_AGENT__       # the orchestrator (tier_map.design; DEC-005)
+  from_agent: __FROM_AGENT__       # the orchestrator (tier_map.design; template DEC-005)
   to_agent: __TO_AGENT__           # from tier_map.<cycle> — the executing agent
   from_role: architect
   to_role: __TO_ROLE__             # implementer | verifier
@@ -40,6 +41,10 @@ repo:
 #                   largest output_tokens, include subagents/ (basis: transcript).
 #                   Summing every line over-counts ~2×. `/cost` in the desktop
 #                   Code tab reports context size, not spend.
+#   Claude Code SUB-AGENT (the Agent tool) → you cannot see your own usage.
+#                   Leave tokens_total null and set basis: agent-result. The
+#                   orchestrator copies subagent_tokens from the Agent result
+#                   into this block before handback-sync (template DEC-016).
 #   API           → the `usage` objects, summed (basis: api-usage)
 #   another agent → whatever your harness reports as total tokens
 # If your platform genuinely exposes NO token count, set tokens_total: null AND
@@ -83,12 +88,14 @@ list tight, but don't omit anything necessary.
   general review; see `./guidance/agents/README.md`.
 - **Toolchain brief:** `./guidance/toolchain-brief.md` — this repo's test
   framework, lint quirks, runtime globals and gotchas. Read it; it exists so a
-  cold agent doesn't rediscover them (DEC-004 rule 5).
+  cold agent doesn't rediscover them (template DEC-004 rule 5).
 
 ### Decisions that apply
 
 - `DEC-NNN` — <one-line summary of why this matters here>
 - `DEC-MMM` — <one-line summary>
+- `SPEC-XXX/D1` — <one-line summary of an item in the spec's own
+  `## Design Decisions` that this cycle must follow, if any>
 
 ### Constraints that apply
 
@@ -111,9 +118,9 @@ apply to the paths touched by this task:
 - All failing tests in SPEC-XXX now passing.
 - Any new tests required to cover edge cases.
 - A PR against `main` from branch `feat/spec-XXX-<slug>`.
-- PR description referencing: this handoff ID, the spec ID, the stage
-  ID, the project ID, all referenced `DEC-*`, and any new `DEC-*`
-  created during implementation.
+- PR description from `just pr-body SPEC-XXX build`: it fills this
+  handoff ID, the spec, stage and project IDs, the referenced and new
+  `DEC-*`, and the constraints the diff touches (tick the ones you checked).
 
 ### If `cycle: verify` — the verify contract
 
@@ -122,7 +129,9 @@ You are **not** the agent that implemented this. Review it cold.
 - Acceptance criteria met? Tests actually pass? Build reflection answered
   honestly (*"nothing was unclear"* is suspicious)?
 - Decision drift — run `just decisions-audit --changed`.
-- Constraint violations; non-trivial choices missing a `DEC-*`.
+- Constraint violations; non-trivial choices recorded nowhere. One that binds
+  work beyond this spec needs a `DEC-*`; any other needs a `SPEC-XXX/Dn` item
+  in the spec (AGENTS.md, "DEC or spec?").
 - For any criterion claiming **runtime behavior** (a component registers, a hook
   fires, a binary resolves on PATH, a config takes effect), confirm the
   *behavioral* surface was exercised — not just the shape validated. That is the
@@ -184,13 +193,15 @@ transcribes it via `just handback-sync`, it does not estimate it.
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - `DEC-NNN` — <title> (if any; only a choice that binds work beyond this spec)
+- **New items in the spec's `## Design Decisions`:**
+  - `SPEC-XXX/Dn` — <choice> (if any; every other non-trivial choice)
 - **Deviations from spec:**
   - [list]
 - **Follow-up work identified:**
   - [any new specs that should be added to the stage's backlog]
 
-### Reflection (3 questions, short answers)
+### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
    — <answer>
@@ -200,3 +211,14 @@ transcribes it via `just handback-sync`, it does not estimate it.
 
 3. **If you did this task again, what would you do differently?**
    — <answer>
+
+4. **Which kind of context problem was the worst one above?** — one word from a
+   fixed vocabulary, so `just dash context` can count it across handoffs.
+   Name what the context did wrong, not how it felt:
+   `clarity` (it could be read more than one way) | `actionability` (something
+   you needed was never said) | `fidelity` (something it said was wrong or
+   stale) | `none` (nothing slowed you down).
+   — <one word>
+   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
+   answers, "unclear" most often meant "wrong". See
+   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*

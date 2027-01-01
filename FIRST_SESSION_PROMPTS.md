@@ -41,7 +41,7 @@ Read first (briefly — do NOT do a full cold-read; this is a spike):
 
 Rules for this session:
 - NO spec, NO failing tests, NO DEC-* required while exploring. Speed is
-  the value; `test-before-implementation` does not apply here (DEC-012).
+  the value; `test-before-implementation` does not apply here (template DEC-012).
 - Do NOT ship user-facing behavior. If that's what we're doing, stop and
   tell me it's a spec.
 - Keep rough notes in the spike's ## Log — no structure required.
@@ -477,8 +477,10 @@ When writing the spec:
   NOW. Record the verified calls / baseline number in the spec + handoff.
   This turns build into transcription, not discovery.
 - List applicable decisions and constraints in front-matter references.
-- If you make NEW decisions while writing, emit
-  /decisions/DEC-NNN-<slug>.md files for each.
+- Record NEW decisions made while writing (AGENTS.md, "DEC or spec?"):
+  a /decisions/DEC-NNN-<slug>.md for one that binds work beyond this
+  spec, a SPEC-NNN/Dn item in ## Design Decisions for any other (or
+  `none`).
 - Populate `value_link:` at the bottom of front-matter. One
   sentence on what this spec contributes to its stage's
   value_contribution. If the spec is infrastructure with no
@@ -567,12 +569,14 @@ don't know what to do" — ask first if unsure.
 Implement:
 - Make the failing tests pass.
 - Don't violate constraints. If one needs breaking, STOP and ask.
-- For non-trivial decisions (library, pattern, API shape), create
-  /decisions/DEC-NNN-<slug>.md files. Use honest confidence values.
+- Record each non-trivial choice (AGENTS.md, "DEC or spec?"). One that
+  binds work beyond this spec (library, pattern, API shape) gets a
+  /decisions/DEC-NNN-<slug>.md with an honest confidence value; any other
+  is a SPEC-NNN/Dn item in the spec's ## Design Decisions.
 - If the spec is ambiguous, STOP and ask. Don't guess.
 
 When done:
-1. Fill in the handoff's "Completion" section INCLUDING the three
+1. Fill in the handoff's "Completion" section INCLUDING the four
    implementer reflection questions. Not optional.
 2. Update handoff.status → "completed".
 3. Append a build cost session entry to the spec's `cost.sessions`:
@@ -591,8 +595,8 @@ When done:
    report: null fields + `notes: "agent does not report cost"`.
 4. Run: just advance-cycle SPEC-NNN verify
 5. Open PR from feat/spec-NNN-<slug>.
-6. PR description references: project ID, stage ID, spec ID, handoff
-   ID, decisions used, constraints checked, new DEC-* files.
+6. PR description: `just pr-body SPEC-NNN build` (pass it to
+   `gh pr create --body`); tick the constraints you checked.
 7. Mark build `[x]` in the timeline with PR number, cost, and date:
      - [x] **build** — prompt: `prompts/SPEC-NNN-build.md`
             PR #NNN, $X.XX, completed <YYYY-MM-DD>
@@ -629,7 +633,7 @@ COMPLETING THIS CYCLE HAS TWO PARTS, AND THE SECOND IS NOT OPTIONAL:
      handback.notes. Do NOT invent or estimate a number — a fabricated cost is
      worse than a missing one, because it looks real downstream.
    - handback.estimated_usd, duration_minutes, branch, pr, completed_at
-   - The three reflection questions in the ## Handback section.
+   - The four reflection questions in the ## Handback section.
 
 If you hit a real blocker: still fill the handback (including tokens — blocked
 work costs money too), set handoff.status: rejected, and say what blocked you.
@@ -668,7 +672,8 @@ Flag:
 - Untested acceptance criteria
 - Decision drift without supersession
 - Constraint violations
-- Non-trivial choices missing DEC-*
+- Non-trivial choices recorded nowhere: a DEC-* if it binds work beyond
+  this spec, else a SPEC-NNN/Dn item (AGENTS.md, "DEC or spec?")
 - Mailed-in reflection ("nothing was unclear" is suspicious)
 - Any decisions referenced at confidence < 0.6 (yellow flag)
 - Follow-up specs this PR implies
@@ -783,12 +788,15 @@ Read:
 - /AGENTS.md
 - /projects/<active-project>/brief.md
 - All stages in the active project
-- Reflection sections of recent specs in specs/done/
+- Reflection and ## Design Decisions sections of recent specs in
+  specs/done/
 
 Produce a short report covering:
 
 1. Stale decisions — DEC-* that should be superseded given recent
-   learning. Flag with reasoning; don't supersede yet.
+   learning. Flag with reasoning; don't supersede yet. Also misfiled
+   ones (AGENTS.md, "DEC or spec?"): a spec's Dn item that later work
+   depends on (promote it), or a DEC-* that binds only its own spec.
 
 2. Low-confidence decisions — any DEC at confidence < 0.8 where
    recent work has strengthened or weakened the underlying bet.

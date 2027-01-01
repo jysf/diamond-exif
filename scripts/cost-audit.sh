@@ -25,7 +25,7 @@ source "${SCRIPT_DIR}/_lib.sh"
 require_initialized
 JSON_OUT=$(has_json_flag "$@")
 
-# DEC-005: with no token meter on this platform, tokens_total can't exist, so
+# template DEC-005: with no token meter on this platform, tokens_total can't exist, so
 # the gate would block on an impossible number. Honor the configured metering
 # source — `none` disables the gate (cost is still captured where possible).
 METERING=$(get_metering_source)
@@ -34,7 +34,7 @@ if [ "$METERING" = none ]; then
         json_emit cost-audit "$(json_obj gate "$(json_qs "disabled")" metering_source "$(json_qs "none")" offenders 0 ok true violations "[]")"
         exit 0
     fi
-    info "cost-audit: metering_source=none — this platform exposes no token count, so the cost gate is disabled (DEC-005). Capture cost where you can; see docs/cost-tracking.md."
+    info "cost-audit: metering_source=none — this platform exposes no token count, so the cost gate is disabled (template DEC-005). Capture cost where you can; see docs/cost-tracking.md."
     exit 0
 fi
 
@@ -76,7 +76,7 @@ while IFS= read -r f; do
     [ -n "$imp" ] && warnings+=("${name}: ${imp}")
 done < <(find_all_specs "$project_dir")
 
-# Patches (DEC-003) are gated the same way, but their metered cycles are
+# Patches (template DEC-003) are gated the same way, but their metered cycles are
 # `patch verify` (a patch has no separate build cycle).
 while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -136,7 +136,7 @@ while IFS= read -r f; do
     fi
 done < <(find_all_stages "$project_dir")
 
-# Machine-readable findings (DEC-001 §2) — which artifact is missing which
+# Machine-readable findings (template DEC-001 §2) — which artifact is missing which
 # metered cycle, so an agent can fix it rather than screen-scrape.
 if [ "$JSON_OUT" = 1 ]; then
     items=()

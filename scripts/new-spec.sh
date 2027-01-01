@@ -4,7 +4,7 @@
 #
 # --release scaffolds from release-spec.md (task.type: release) instead of
 # spec.md — a release cut with the generic runtime pre-flight checklist
-# (DEC-006). `just new-release-spec` is the ergonomic wrapper for it.
+# (template DEC-006). `just new-release-spec` is the ergonomic wrapper for it.
 #
 # --outline scaffolds an OUTLINE spec: the standard spec.md, but parked at
 # `cycle: frame` with a banner saying what an outline is for — SCOPE and
@@ -81,7 +81,7 @@ if [ -f "$SPEC_FILE" ]; then
 fi
 
 # Choose template: a release cut uses release-spec.md (task.type: release,
-# DEC-006); everything else uses the standard spec.md. Both variants ship both.
+# template DEC-006); everything else uses the standard spec.md. Both variants ship both.
 if [ "$RELEASE" = "1" ]; then
     TEMPLATE="${REPO_ROOT}/projects/_templates/release-spec.md"
 else
@@ -117,7 +117,7 @@ sed_inplace "s|PROJ-XXX|${PROJECT_ID}|g" "$SPEC_FILE"
 sed_inplace "s|<Short Title>|${TITLE_ESC}|g" "$SPEC_FILE"
 sed_inplace "s|__TODAY__|$(today)|g" "$SPEC_FILE"
 sed_inplace "s|__REPO_ID__|${REPO_ID_ESC}|g" "$SPEC_FILE"
-# Stamp the design/build models from .repo-context tier_map (DEC-005). Model
+# Stamp the design/build models from .repo-context tier_map (template DEC-005). Model
 # ids are alphanumeric+hyphen, so no sed-escaping needed.
 sed_inplace "s|__ARCHITECT_MODEL__|$(get_tier_model design)|g" "$SPEC_FILE"
 sed_inplace "s|__IMPLEMENTER_MODEL__|$(get_tier_model build)|g" "$SPEC_FILE"
@@ -178,7 +178,7 @@ success "Created ${SPEC_FILE}"
 success "Created ${TIMELINE_FILE}"
 if [ "$RELEASE" = "1" ]; then
     echo ""
-    echo "Release spec (DEC-006): fill in the ## Release Pre-Flight checklist with"
+    echo "Release spec (template DEC-006): fill in the ## Release Pre-Flight checklist with"
     echo "the tool-specific command for each generic category before you ship."
 fi
 if [ "$OUTLINE" = "1" ]; then

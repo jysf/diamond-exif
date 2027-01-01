@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/dash.sh — one read command, many lenses (DEC-001 §4).
+# scripts/dash.sh — one read command, many lenses (template DEC-001 §4).
 #
 # The antidote to view sprawl: the now/next/future/ledger lenses ARE the
 # existing read views (which keep working as their own commands — permanent
@@ -16,9 +16,10 @@
 #   just dash decisions  browse DEC-* (confidence, superseded, scope)
 #   just dash questions  open questions (what's blocking)
 #   just dash signals    the typed feedback ledger (what's queued / un-adopted)
-#   just dash patches    the patch lane by cycle (DEC-003)
-#   just dash spikes     the spike lane by cycle (DEC-012) — repo-level
+#   just dash patches    the patch lane by cycle (template DEC-003)
+#   just dash spikes     the spike lane by cycle (template DEC-012) — repo-level
 #   just dash defects    where defects are caught (ship Q4) — the escape distribution
+#   just dash context    which kind of context problem build/verify reported (CAFE word)
 #   just dash constraints repo-level rules by severity (guidance/constraints.yaml)
 #   just dash handoffs   delegation handoffs by status (plus-agents)
 set -euo pipefail
@@ -40,6 +41,7 @@ case "$lens" in
     patches)     shift; exec "${SCRIPT_DIR}/patches-view.sh" "$@" ;;
     spikes)      shift; exec "${SCRIPT_DIR}/spikes-view.sh" "$@" ;;
     defects)     shift; exec "${SCRIPT_DIR}/defects-view.sh" "$@" ;;
+    context)     shift; exec "${SCRIPT_DIR}/context-view.sh" "$@" ;;
     constraints) shift; exec "${SCRIPT_DIR}/constraints-view.sh" "$@" ;;
     handoffs)    shift; exec "${SCRIPT_DIR}/handoffs-view.sh" "$@" ;;
     help|-h|--help)
@@ -53,16 +55,17 @@ just dash [lens] [--json]
   decisions   browse DEC-* (confidence, active/superseded, scope)
   questions   open questions from guidance/questions.yaml (what's blocking)
   signals     the typed feedback ledger (guidance/signals.yaml) — what's queued / un-adopted
-  patches     the patch lane by cycle (patch|verify|ship), DEC-003
-  spikes      the spike lane by cycle (spike|land), DEC-012 — repo-level, flags un-landed
+  patches     the patch lane by cycle (patch|verify|ship), template DEC-003
+  spikes      the spike lane by cycle (spike|land), template DEC-012 — repo-level, flags un-landed
   defects     defect-escape distribution from ship Reflection Q4 (all projects; --active to scope)
+  context     context-problem kind from the build reflection: clarity | actionability | fidelity
   constraints repo-level rules from guidance/constraints.yaml, by severity
   handoffs    delegation handoffs (HANDOFF-*.md) by status (plus-agents)
   --json      machine-readable output (works on the dashboard and every lens)
 EOF
         exit 0 ;;
     ""|--json) : ;;  # no lens → stitched dashboard (human or, with --json, JSON)
-    *)      die "Unknown lens: '$lens' (use: now | next | future | ledger | decisions | questions | signals | patches | spikes | defects | constraints | handoffs | help, or no arg for the dashboard)" ;;
+    *)      die "Unknown lens: '$lens' (use: now | next | future | ledger | decisions | questions | signals | patches | spikes | defects | context | constraints | handoffs | help, or no arg for the dashboard)" ;;
 esac
 
 if ! has_projects; then

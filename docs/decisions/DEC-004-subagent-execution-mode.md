@@ -39,6 +39,15 @@ tags: [architecture, process, methodology, sub-agents, delegation, orchestration
 > On the helper open question (#2): a `_lib.sh` reconcile helper was judged
 > low-value — the rule ships the exact `git log`/`git ls-remote` commands, which
 > is the mechanical part; a wrapper adds little.
+>
+> **Amended 2026-12-28 by [DEC-016](DEC-016-harness-native-delegation.md)
+> (shipped v0.6.62).** Phase 3 is retired: the harness's `isolation:
+> "worktree"` does it, so no bash worktree manager is built and open question
+> #1 is closed. Rule 2 is now "isolated or sequential". There is a new rule 6
+> (wait with `Monitor`, not `sleep`). A Claude sub-agent's `tokens_total` is
+> copied by the orchestrator from the `Agent` result. The reconcile-helper
+> question is reopened as DEC-016 Phase 3. Where the text below disagrees,
+> DEC-016 wins.
 
 ## Context
 
