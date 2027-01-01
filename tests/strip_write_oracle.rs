@@ -598,6 +598,22 @@ fn red_on_a_stale_pin() {
         .retain(|l| l.group != "JFIF");
     let j = judged(name, &rec, &pins());
     assert_says(&j.stale, &[name, "all", "stale pin", "JFIF:"]);
+    // A pair that still differs, with one pinned line gone.
+    let other = "texif-full-le";
+    let mut rec = control(other);
+    let make = Line::new("IFD0", "Make", "CANARY-MAKE-0001");
+    let theirs = &mut rec.section_mut("exiftool:all").lines;
+    let at = theirs
+        .iter()
+        .position(|l| *l == make)
+        .expect("ExifTool keeps the make");
+    theirs.remove(at);
+    let j = judged(other, &rec, &pins());
+    assert!(matches!(j.results[0].1, Outcome::Differ { .. }));
+    assert_says(
+        &j.stale,
+        &[other, "all", "no longer only ExifTool has", &make.text()],
+    );
     // A pin on a pair that now agrees or is refused is stale too.
     let agree = "jexif-full-le";
     let mut planted = pins();
