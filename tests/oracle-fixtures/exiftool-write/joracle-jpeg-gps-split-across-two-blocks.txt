@@ -1,0 +1,34 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: joracle-jpeg-gps-split-across-two-blocks
+## input
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	ExifByteOrder	II
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	37.5
+GPS	GPSLatitudeRef	S
+Composite	GPSLatitude	-37.5
+## everything
+# output: 16 84850df48b7af05c
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## gps
+# output: 160 0cb1746da637c800
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	ExifByteOrder	II
+## exiftool:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:gps:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg

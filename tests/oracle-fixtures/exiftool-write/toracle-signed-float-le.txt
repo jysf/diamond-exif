@@ -1,0 +1,59 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: toracle-signed-float-le
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	SignedFloat
+ExifIFD	ExposureTime	0.125
+ExifIFD	ExposureProgram	-2
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+Composite	ShutterSpeed	0.125
+Composite	FocalLength35efl	4.5
+## everything
+# output: 112 b6507bb4f21b2a3e
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+ExifIFD	ExposureTime	0.125
+ExifIFD	ExposureProgram	-2
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+Composite	ShutterSpeed	0.125
+Composite	FocalLength35efl	4.5
+## gps
+# output: 112 31fb2907556c7707
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	SignedFloat
+ExifIFD	ExposureTime	0.125
+ExifIFD	ExposureProgram	-2
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+Composite	ShutterSpeed	0.125
+Composite	FocalLength35efl	4.5
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	SignedFloat
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	SignedFloat
+ExifIFD	ExposureTime	0.125
+ExifIFD	ExposureProgram	-2
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+Composite	ShutterSpeed	0.125
+Composite	FocalLength35efl	4.5

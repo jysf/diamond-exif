@@ -1,0 +1,69 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: textra-pagejpeg-be
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	Compression	6
+IFD1	StripOffsets	payload 150:c1094b928b61ee90
+IFD1	Orientation	1
+IFD1	StripByteCounts	150
+IFD1	ThumbnailOffset	payload 25:52fe61e27f1c1aff
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+## gps
+# output: 534 fff91e241806b3ca
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	Compression	6
+IFD1	StripOffsets	payload 150:c1094b928b61ee90
+IFD1	Orientation	1
+IFD1	StripByteCounts	150
+IFD1	ThumbnailOffset	payload 25:52fe61e27f1c1aff
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	Compression	6
+IFD1	StripOffsets	payload 150:c1094b928b61ee90
+IFD1	Orientation	1
+IFD1	StripByteCounts	150
+IFD1	ThumbnailOffset	payload 25:52fe61e27f1c1aff
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	Compression	6
+IFD1	StripOffsets	payload 150:c1094b928b61ee90
+IFD1	Orientation	1
+IFD1	StripByteCounts	150
+IFD1	ThumbnailOffset	payload 25:52fe61e27f1c1aff
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)

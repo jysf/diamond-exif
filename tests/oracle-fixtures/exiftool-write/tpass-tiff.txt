@@ -1,0 +1,91 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: tpass-tiff
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+File	CurrentIPTCDigest	8bded9b456caa64ad0917efb52751551
+IPTC	Keywords	kwd
+IPTC	By-line	byme
+ICC-header	ProfileCMMType	
+ICC-header	ProfileVersion	528
+ICC-header	ProfileClass	mntr
+ICC-header	ColorSpaceData	RGB
+ICC-header	ProfileConnectionSpace	XYZ
+ICC-header	ProfileDateTime	0000:00:00 00:00:00
+ICC-header	ProfileFileSignature	acsp
+ICC-header	PrimaryPlatform	
+ICC-header	CMMFlags	0
+ICC-header	DeviceManufacturer	
+ICC-header	DeviceModel	
+ICC-header	DeviceAttributes	0 0
+ICC-header	RenderingIntent	0
+ICC-header	ConnectionSpaceIlluminant	0 0 0
+ICC-header	ProfileCreator	
+ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ICC_Profile	ProfileDescription	abcd
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	10
+Composite	GPSLatitude	10
+## everything
+# output: 284 4bf8cae4a432f1ed
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+## gps
+# output: 284 71f8c59df036fbfc
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+File	CurrentIPTCDigest	8bded9b456caa64ad0917efb52751551
+IPTC	Keywords	kwd
+IPTC	By-line	byme
+ICC-header	ProfileCMMType	
+ICC-header	ProfileVersion	528
+ICC-header	ProfileClass	mntr
+ICC-header	ColorSpaceData	RGB
+ICC-header	ProfileConnectionSpace	XYZ
+ICC-header	ProfileDateTime	0000:00:00 00:00:00
+ICC-header	ProfileFileSignature	acsp
+ICC-header	PrimaryPlatform	
+ICC-header	CMMFlags	0
+ICC-header	DeviceManufacturer	
+ICC-header	DeviceModel	
+ICC-header	DeviceAttributes	0 0
+ICC-header	RenderingIntent	0
+ICC-header	ConnectionSpaceIlluminant	0 0 0
+ICC-header	ProfileCreator	
+ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ICC_Profile	ProfileDescription	abcd
+## exiftool:all
+# refused: Error: Can't delete all meta information from TIFF file - <file>
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+File	CurrentIPTCDigest	8bded9b456caa64ad0917efb52751551
+IPTC	Keywords	kwd
+IPTC	By-line	byme
+ICC-header	ProfileCMMType	
+ICC-header	ProfileVersion	528
+ICC-header	ProfileClass	mntr
+ICC-header	ColorSpaceData	RGB
+ICC-header	ProfileConnectionSpace	XYZ
+ICC-header	ProfileDateTime	0000:00:00 00:00:00
+ICC-header	ProfileFileSignature	acsp
+ICC-header	PrimaryPlatform	
+ICC-header	CMMFlags	0
+ICC-header	DeviceManufacturer	
+ICC-header	DeviceModel	
+ICC-header	DeviceAttributes	0 0
+ICC-header	RenderingIntent	0
+ICC-header	ConnectionSpaceIlluminant	0 0 0
+ICC-header	ProfileCreator	
+ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ICC_Profile	ProfileDescription	abcd

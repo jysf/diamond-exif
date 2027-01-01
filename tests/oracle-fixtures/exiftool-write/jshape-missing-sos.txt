@@ -1,0 +1,41 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: jshape-missing-sos
+## input
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	Comment	CANARY-COMMENT-ONE
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	0
+JFIF	XResolution	1
+JFIF	YResolution	1
+XMP-xmp	CreatorTool	CANARY-XMP-PACKET
+## everything
+# output: 89 b85b001807cc1229
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	0
+JFIF	XResolution	1
+JFIF	YResolution	1
+## gps
+# output: 528 1934418a559d4f64
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	Comment	CANARY-COMMENT-ONE
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	0
+JFIF	XResolution	1
+JFIF	YResolution	1
+XMP-xmp	CreatorTool	CANARY-XMP-PACKET
+## exiftool:all
+# refused: Error: Corrupted JPEG image - <file>
+## exiftool:gps:all
+# refused: Error: Corrupted JPEG image - <file>

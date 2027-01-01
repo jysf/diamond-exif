@@ -1,0 +1,169 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: joracle-jpeg-exif-full-two-one
+## input
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	ExifByteOrder	II
+IFD0	ImageWidth	200
+IFD0	ImageHeight	100
+IFD0	Make	MakeTwo
+IFD0	Model	ModelTwo
+IFD0	Orientation	8
+IFD0	XResolution	144
+IFD0	Software	SoftTwo
+IFD0	ModifyDate	2020:01:02 00:00:00
+IFD0	Artist	ArtistTwo
+IFD0	Copyright	CopyTwo
+IFD0	ImageWidth	100
+IFD0	ImageHeight	50
+IFD0	Make	MakeOne
+IFD0	Model	ModelOne
+IFD0	Orientation	1
+IFD0	XResolution	72
+IFD0	Software	SoftOne
+IFD0	ModifyDate	2020:01:01 00:00:00
+IFD0	Artist	ArtistOne
+IFD0	Copyright	CopyOne
+ExifIFD	ExposureTime	0.25
+ExifIFD	FNumber	5.6
+ExifIFD	ExposureProgram	-2
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2021:02:02 01:02:03
+ExifIFD	ExposureCompensation	-0.5
+ExifIFD	FocalLength	9
+ExifIFD	ExifImageWidth	-10
+ExifIFD	ExposureTime	0.125
+ExifIFD	FNumber	2.8
+ExifIFD	ExposureProgram	-1
+ExifIFD	ISO	100
+ExifIFD	DateTimeOriginal	2021:02:01 01:02:03
+ExifIFD	ExposureCompensation	-0.25
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	32.4252083333333
+GPS	GPSLongitudeRef	E
+GPS	GPSLongitude	122.096916666667
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	31.4252083333333
+GPS	GPSLongitudeRef	E
+GPS	GPSLongitude	121.096916666667
+Composite	Aperture	2.8
+Composite	ImageSize	200 100
+Composite	Megapixels	0.02
+Composite	ShutterSpeed	0.125
+Composite	GPSLatitude	31.4252083333333
+Composite	GPSLongitude	121.096916666667
+Composite	FocalLength35efl	4.5
+Composite	GPSPosition	31.4252083333333 121.096916666667
+Composite	LightValue	5.97085365434048
+## everything
+# output: 16 84850df48b7af05c
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## gps
+# output: 992 38f20c4ff80b9140
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	ExifByteOrder	II
+IFD0	ImageWidth	200
+IFD0	ImageHeight	100
+IFD0	Make	MakeTwo
+IFD0	Model	ModelTwo
+IFD0	Orientation	8
+IFD0	XResolution	144
+IFD0	Software	SoftTwo
+IFD0	ModifyDate	2020:01:02 00:00:00
+IFD0	Artist	ArtistTwo
+IFD0	Copyright	CopyTwo
+IFD0	ImageWidth	100
+IFD0	ImageHeight	50
+IFD0	Make	MakeOne
+IFD0	Model	ModelOne
+IFD0	Orientation	1
+IFD0	XResolution	72
+IFD0	Software	SoftOne
+IFD0	ModifyDate	2020:01:01 00:00:00
+IFD0	Artist	ArtistOne
+IFD0	Copyright	CopyOne
+ExifIFD	ExposureTime	0.25
+ExifIFD	FNumber	5.6
+ExifIFD	ExposureProgram	-2
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2021:02:02 01:02:03
+ExifIFD	ExposureCompensation	-0.5
+ExifIFD	FocalLength	9
+ExifIFD	ExifImageWidth	-10
+ExifIFD	ExposureTime	0.125
+ExifIFD	FNumber	2.8
+ExifIFD	ExposureProgram	-1
+ExifIFD	ISO	100
+ExifIFD	DateTimeOriginal	2021:02:01 01:02:03
+ExifIFD	ExposureCompensation	-0.25
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+Composite	Aperture	2.8
+Composite	ImageSize	200 100
+Composite	Megapixels	0.02
+Composite	ShutterSpeed	0.125
+Composite	FocalLength35efl	4.5
+Composite	LightValue	5.97085365434048
+## exiftool:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:gps:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	ExifByteOrder	II
+IFD0	ImageWidth	200
+IFD0	ImageHeight	100
+IFD0	Make	MakeTwo
+IFD0	Model	ModelTwo
+IFD0	Orientation	8
+IFD0	XResolution	144
+IFD0	Software	SoftTwo
+IFD0	ModifyDate	2020:01:02 00:00:00
+IFD0	Artist	ArtistTwo
+IFD0	Copyright	CopyTwo
+IFD0	ImageWidth	100
+IFD0	ImageHeight	50
+IFD0	Make	MakeOne
+IFD0	Model	ModelOne
+IFD0	Orientation	1
+IFD0	XResolution	72
+IFD0	Software	SoftOne
+IFD0	ModifyDate	2020:01:01 00:00:00
+IFD0	Artist	ArtistOne
+IFD0	Copyright	CopyOne
+ExifIFD	ExposureTime	0.25
+ExifIFD	FNumber	5.6
+ExifIFD	ExposureProgram	-2
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2021:02:02 01:02:03
+ExifIFD	ExposureCompensation	-0.5
+ExifIFD	FocalLength	9
+ExifIFD	ExifImageWidth	-10
+ExifIFD	ExposureTime	0.125
+ExifIFD	FNumber	2.8
+ExifIFD	ExposureProgram	-1
+ExifIFD	ISO	100
+ExifIFD	DateTimeOriginal	2021:02:01 01:02:03
+ExifIFD	ExposureCompensation	-0.25
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+Composite	Aperture	2.8
+Composite	ImageSize	200 100
+Composite	Megapixels	0.02
+Composite	ShutterSpeed	0.125
+Composite	FocalLength35efl	4.5
+Composite	LightValue	5.97085365434048

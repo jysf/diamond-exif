@@ -1,0 +1,35 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: joracle-jpeg-iptc
+## input
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	CurrentIPTCDigest	0dbcd3f20dc0588b62d798529828d213
+IPTC	ObjectName	DiamondTitle
+IPTC	By-line	A. Byline
+## everything
+# output: 16 84850df48b7af05c
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## gps
+# output: 78 42f98aac31f02792
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	CurrentIPTCDigest	0dbcd3f20dc0588b62d798529828d213
+IPTC	ObjectName	DiamondTitle
+IPTC	By-line	A. Byline
+## exiftool:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:gps:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	CurrentIPTCDigest	0dbcd3f20dc0588b62d798529828d213
+IPTC	ObjectName	DiamondTitle
+IPTC	By-line	A. Byline

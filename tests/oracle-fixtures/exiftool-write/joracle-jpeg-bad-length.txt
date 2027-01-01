@@ -1,0 +1,13 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: joracle-jpeg-bad-length
+## input
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:all
+# refused: Error: Corrupted JPEG image - <file>
+## exiftool:gps:all
+# refused: Error: Corrupted JPEG image - <file>

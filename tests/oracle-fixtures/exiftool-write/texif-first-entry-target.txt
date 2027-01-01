@@ -1,0 +1,45 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: texif-first-entry-target
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2
+## everything
+# output: 68 d456d64b3e3d4a49
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2
+## gps
+# output: 68 0058f45730aa3902
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2

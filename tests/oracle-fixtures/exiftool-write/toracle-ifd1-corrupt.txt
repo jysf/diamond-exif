@@ -1,0 +1,16 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: toracle-ifd1-corrupt
+## input
+ExifTool	Warning	Bad IFD1 directory
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	ThumbBroken
+IFD0	Orientation	1
+## exiftool:all
+# refused: Error: Error reading IFD1 - <file>
+## exiftool:gps:all
+# refused: Error: Error reading IFD1 - <file>

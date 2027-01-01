@@ -1,0 +1,28 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: joracle-jpeg-exif-after-eoi
+## input
+ExifTool	Warning	Missing JPEG SOS
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## everything
+# output: 4 daae8965f470989a
+ExifTool	Warning	Missing JPEG SOS
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## gps
+# output: 348 9cf5a4e6c5114a92
+ExifTool	Warning	Missing JPEG SOS
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:all
+# refused: Error: Corrupted JPEG image - <file>
+## exiftool:gps:all
+# refused: Error: Corrupted JPEG image - <file>

@@ -1,0 +1,104 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: tshape-dngidentity-le
+## input
+File	FileType	DNG
+File	FileTypeExtension	DNG
+File	MIMEType	image/x-adobe-dng
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 180:fc1a3166d02b882f
+IFD0	Orientation	1
+IFD0	StripByteCounts	180
+IFD0	DNGVersion	1 4 0 0
+IFD0	UniqueCameraModel	CANARY-DNG-UNIQUE-CAMERA
+IFD0	LocalizedCameraModel	CANARY-DNG-LOCALIZED-CAMERA
+IFD0	DNGPrivateData	(Binary data 28 bytes, use -b option to extract)
+IFD0	OriginalRawFileName	CANARY-DNG-ORIGINAL-RAW-NAME
+SubIFD	Compression	7
+SubIFD	TileWidth	64
+SubIFD	TileLength	64
+SubIFD	TileOffsets	payload 1500:4334eb190677c831 payload 1500:91b357443c4cce39
+SubIFD	TileByteCounts	1500 1500
+SubIFD	UniqueCameraModel	CANARY-SUBIFD-UNIQUE-CAMERA
+SubIFD	DNGPrivateData	(Binary data 31 bytes, use -b option to extract)
+## everything
+# output: 3609 9ea5951b01d0deef
+File	FileType	DNG
+File	FileTypeExtension	DNG
+File	MIMEType	image/x-adobe-dng
+File	ExifByteOrder	II
+IFD0	StripOffsets	payload 180:fc1a3166d02b882f
+IFD0	Orientation	1
+IFD0	StripByteCounts	180
+IFD0	DNGVersion	1 4 0 0
+SubIFD	Compression	7
+SubIFD	TileWidth	64
+SubIFD	TileLength	64
+SubIFD	TileOffsets	payload 1500:4334eb190677c831 payload 1500:91b357443c4cce39
+SubIFD	TileByteCounts	1500 1500
+## gps
+# output: 3609 43363b11b5055cd0
+File	FileType	DNG
+File	FileTypeExtension	DNG
+File	MIMEType	image/x-adobe-dng
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 180:fc1a3166d02b882f
+IFD0	Orientation	1
+IFD0	StripByteCounts	180
+IFD0	DNGVersion	1 4 0 0
+IFD0	UniqueCameraModel	CANARY-DNG-UNIQUE-CAMERA
+IFD0	LocalizedCameraModel	CANARY-DNG-LOCALIZED-CAMERA
+IFD0	DNGPrivateData	(Binary data 28 bytes, use -b option to extract)
+IFD0	OriginalRawFileName	CANARY-DNG-ORIGINAL-RAW-NAME
+SubIFD	Compression	7
+SubIFD	TileWidth	64
+SubIFD	TileLength	64
+SubIFD	TileOffsets	payload 1500:4334eb190677c831 payload 1500:91b357443c4cce39
+SubIFD	TileByteCounts	1500 1500
+SubIFD	UniqueCameraModel	CANARY-SUBIFD-UNIQUE-CAMERA
+SubIFD	DNGPrivateData	(Binary data 31 bytes, use -b option to extract)
+## exiftool:all
+File	FileType	DNG
+File	FileTypeExtension	DNG
+File	MIMEType	image/x-adobe-dng
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 180:fc1a3166d02b882f
+IFD0	Orientation	1
+IFD0	StripByteCounts	180
+IFD0	DNGVersion	1 4 0 0
+IFD0	UniqueCameraModel	CANARY-DNG-UNIQUE-CAMERA
+IFD0	LocalizedCameraModel	CANARY-DNG-LOCALIZED-CAMERA
+IFD0	DNGPrivateData	(Binary data 28 bytes, use -b option to extract)
+IFD0	OriginalRawFileName	CANARY-DNG-ORIGINAL-RAW-NAME
+SubIFD	Compression	7
+SubIFD	TileWidth	64
+SubIFD	TileLength	64
+SubIFD	TileOffsets	payload 1500:4334eb190677c831 payload 1500:91b357443c4cce39
+SubIFD	TileByteCounts	1500 1500
+SubIFD	UniqueCameraModel	CANARY-SUBIFD-UNIQUE-CAMERA
+SubIFD	DNGPrivateData	(Binary data 31 bytes, use -b option to extract)
+## exiftool:gps:all
+File	FileType	DNG
+File	FileTypeExtension	DNG
+File	MIMEType	image/x-adobe-dng
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 180:fc1a3166d02b882f
+IFD0	Orientation	1
+IFD0	StripByteCounts	180
+IFD0	DNGVersion	1 4 0 0
+IFD0	UniqueCameraModel	CANARY-DNG-UNIQUE-CAMERA
+IFD0	LocalizedCameraModel	CANARY-DNG-LOCALIZED-CAMERA
+IFD0	DNGPrivateData	(Binary data 28 bytes, use -b option to extract)
+IFD0	OriginalRawFileName	CANARY-DNG-ORIGINAL-RAW-NAME
+SubIFD	Compression	7
+SubIFD	TileWidth	64
+SubIFD	TileLength	64
+SubIFD	TileOffsets	payload 1500:4334eb190677c831 payload 1500:91b357443c4cce39
+SubIFD	TileByteCounts	1500 1500
+SubIFD	UniqueCameraModel	CANARY-SUBIFD-UNIQUE-CAMERA
+SubIFD	DNGPrivateData	(Binary data 31 bytes, use -b option to extract)

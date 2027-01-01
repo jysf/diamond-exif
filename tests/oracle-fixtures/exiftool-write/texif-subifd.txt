@@ -1,0 +1,49 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: texif-subifd
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+SubIFD	Artist	CANARY-SUBARTIST-0014
+SubIFD	ImageWidth	8
+## everything
+# output: 120 9b5fddf1d02bae26
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Orientation	6
+SubIFD	ImageWidth	8
+## gps
+# output: 120 c7cb74c1b5792f12
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+SubIFD	Artist	CANARY-SUBARTIST-0014
+SubIFD	ImageWidth	8
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+SubIFD	ImageWidth	8
+SubIFD	Artist	CANARY-SUBARTIST-0014
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+SubIFD	ImageWidth	8
+SubIFD	Artist	CANARY-SUBARTIST-0014

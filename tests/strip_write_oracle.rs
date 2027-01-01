@@ -530,13 +530,13 @@ fn control(name: &str) -> Record {
 }
 
 fn assert_says(messages: &[String], needles: &[&str]) {
-    assert!(
-        messages
-            .iter()
-            .any(|m| needles.iter().all(|n| m.contains(n))),
-        "{needles:?} not in {messages:#?}"
-    );
-    println!("red: {}", messages.first().cloned().unwrap_or_default());
+    let found = messages
+        .iter()
+        .find(|m| needles.iter().all(|n| m.contains(n)));
+    let Some(found) = found else {
+        panic!("{needles:?} not in {messages:#?}");
+    };
+    println!("red: {found}");
 }
 
 fn input_line(rec: &Record, group: &str, tag: &str) -> Line {
@@ -581,7 +581,7 @@ fn red_when_a_strip_payload_changes() {
 
 #[test]
 fn red_when_a_gps_tag_is_left_in() {
-    for name in ["jexif-full-le", "texif-full-le"] {
+    for name in ["jexif-full-le", "toracle-exif-gps-ne-le"] {
         let mut rec = control(name);
         let gps = input_line(&rec, "GPS", "GPSLatitude");
         rec.section_mut("gps").lines.push(gps.clone());

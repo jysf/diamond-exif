@@ -174,7 +174,53 @@ pub const PAYLOAD_TAGS: [(&str, &str); 7] = [
 ];
 
 /// Replace the value of every offset line with what it points at in `file`.
-pub fn substitute_payloads(_lines: &mut [Line], _file: &[u8]) {}
+pub fn substitute_payloads(lines: &mut [Line], file: &[u8]) {
+    let mut new: Vec<(usize, String)> = Vec::new();
+    for (offset_tag, length_tag) in PAYLOAD_TAGS {
+        // How many offset lines each group has had so far.
+        let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+        for (i, line) in lines.iter().enumerate() {
+            if line.tag != offset_tag {
+                continue;
+            }
+            let k = seen.entry(line.group.as_str()).or_insert(0);
+            let length = lines
+                .iter()
+                .filter(|l| l.group == line.group && l.tag == length_tag)
+                .nth(*k);
+            *k += 1;
+            new.push((
+                i,
+                payload(&line.value, length.map(|l| l.value.as_str()), file),
+            ));
+        }
+    }
+    for (i, value) in new {
+        lines[i].value = value;
+    }
+}
+
+/// What the ranges of one offset line hold.
+fn payload(offsets: &str, lengths: Option<&str>, file: &[u8]) -> String {
+    let numbers =
+        |v: &str| -> Option<Vec<usize>> { v.split_whitespace().map(|n| n.parse().ok()).collect() };
+    let (Some(o), Some(n)) = (numbers(offsets), lengths.and_then(numbers)) else {
+        return format!("unpaired {offsets}");
+    };
+    if o.len() != n.len() || o.is_empty() {
+        return format!("unpaired {offsets}");
+    }
+    o.iter()
+        .zip(&n)
+        .map(
+            |(&at, &len)| match at.checked_add(len).and_then(|end| file.get(at..end)) {
+                Some(bytes) => format!("payload {len}:{:016x}", fnv1a64(bytes)),
+                None => format!("outside {at}+{len}"),
+            },
+        )
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 // ── making a record ─────────────────────────────────────────────────────────
 
@@ -427,13 +473,40 @@ pub fn refusal_name(e: &exif_core::StripError) -> String {
 
 /// Compare one pair of a record. `refusal` names why we refuse today.
 pub fn compare(
-    _fixture: &str,
-    _rec: &Record,
-    _pair: &str,
-    _refusal: &dyn Fn() -> String,
-    _read_fails: &[ReadFail],
+    fixture: &str,
+    rec: &Record,
+    pair: &str,
+    refusal: &dyn Fn() -> String,
+    read_fails: &[ReadFail],
 ) -> Outcome {
-    Outcome::Same
+    let (_, ours, _, theirs) = PAIRS
+        .into_iter()
+        .find(|p| p.0 == pair)
+        .unwrap_or_else(|| panic!("no pair {pair}"));
+    let t = rec
+        .section(theirs)
+        .unwrap_or_else(|| panic!("{fixture}: no {theirs} section"));
+    match (rec.section(ours), &t.refused) {
+        (None, Some(_)) => Outcome::BothRefuse,
+        (None, None) => Outcome::WeRefuse(refusal()),
+        (Some(_), Some(line)) => Outcome::ExiftoolRefuses(line.clone()),
+        (Some(o), None) => {
+            if pinned_unread(read_fails, fixture, ours)
+                && pinned_unread(read_fails, fixture, theirs)
+            {
+                return Outcome::BothUnread;
+            }
+            let (only_o, only_t) = (minus(&o.lines, &t.lines), minus(&t.lines, &o.lines));
+            if only_o.is_empty() && only_t.is_empty() {
+                Outcome::Same
+            } else {
+                Outcome::Differ {
+                    ours: only_o,
+                    theirs: only_t,
+                }
+            }
+        }
+    }
 }
 
 // ── the classes ─────────────────────────────────────────────────────────────
@@ -483,8 +556,50 @@ const W3_EXIF: [&str; 8] = [
 const W3_COMPOSITE: [&str; 3] = ["Aperture", "ShutterSpeed", "FocalLength35efl"];
 
 /// The W1 to W5 conditions of the DEC, and nothing wider.
-pub fn class_of(_line: &Line, _side: Side, _pair: &str, _family: Family) -> Option<Class> {
-    None
+pub fn class_of(line: &Line, side: Side, pair: &str, family: Family) -> Option<Class> {
+    let (group, tag) = (line.group.as_str(), line.tag.as_str());
+    let all = pair == "all";
+    let jpeg = family == Family::Jpeg;
+    let ours = side == Side::Ours;
+    if ours && all && jpeg && group == "JFIF" {
+        Some(Class::W1)
+    } else if !ours && all && !jpeg && image_ifd(group) {
+        Some(Class::W2)
+    } else if ours && all && !jpeg && on_w3_list(group, tag) {
+        Some(Class::W3)
+    } else if ours
+        && jpeg
+        && group == "ExifTool"
+        && tag == "Warning"
+        && line.value.starts_with("[minor] Skipped unknown")
+    {
+        Some(Class::W4)
+    } else if ours && pair == "gps" && jpeg && group == "File" && tag == "ExifByteOrder" {
+        Some(Class::W5)
+    } else {
+        None
+    }
+}
+
+/// `IFD<n>` or `SubIFD<n>` (ExifTool prints the first SubIFD without a number).
+fn image_ifd(group: &str) -> bool {
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if let Some(n) = group.strip_prefix("SubIFD") {
+        digits(n)
+    } else {
+        group
+            .strip_prefix("IFD")
+            .is_some_and(|n| !n.is_empty() && digits(n))
+    }
+}
+
+fn on_w3_list(group: &str, tag: &str) -> bool {
+    match group {
+        "ExifIFD" => W3_EXIF.contains(&tag),
+        "InteropIFD" => tag == "InteropIndex",
+        "Composite" => W3_COMPOSITE.contains(&tag),
+        _ => false,
+    }
 }
 
 // ── the pins ────────────────────────────────────────────────────────────────
@@ -511,10 +626,628 @@ pub enum Pin {
 /// The pins, by `(fixture, pair)`.
 pub type Pins = BTreeMap<(String, String), Pin>;
 
-pub const DIFFERENCES: &[Difference] = &[];
+// Generated from the records with ExifTool 13.55 (SPEC-092 build), then checked
+// against the classes. A difference that is not here fails, and so does one
+// here that no longer occurs.
+pub const DIFFERENCES: &[Difference] = &[
+    Difference {
+        pair: "all",
+        fixtures: &[
+            "jshape-kitchen-sink",
+            "jshape-no-exif",
+            "jshape-exif-orientation-only",
+            "jshape-exif-without-gps",
+            "jshape-two-exif-blocks",
+            "jshape-unreadable-exif",
+            "jshape-gps-count-overflow",
+            "jshape-comment-only",
+            "jshape-mpo-late-xmp-le",
+            "jshape-mpo-late-xmp-be",
+            "jshape-mpo-trailer-gaps",
+            "jshape-mpo-plain",
+            "jshape-unindexed-mpf",
+            "jshape-unindexed-mpf-last",
+            "jshape-second-mpf",
+            "jshape-mpf-malformed-entry",
+            "jshape-mpf-entry-not-jpeg",
+            "jshape-second-mpf-unlocated-entry",
+            "jshape-com-over-embedded",
+            "jshape-jfif-two-segments",
+            "joracle-jpeg-jfif-then-exif",
+            "joracle-jpeg-exif-then-jfif",
+            "jexif-full-le",
+            "jexif-full-be",
+            "jexif-first-entry-target",
+            "jexif-last-entry-target",
+            "jexif-every-entry-target",
+            "jexif-no-gps-no-thumb",
+            "jexif-subifd",
+            "jexif-chain-ifd2",
+            "jexif-xmp-tag-inside",
+            "jexif-makernote-canon-style",
+            "jexif-at-the-ceiling",
+            "jexif-two-blocks",
+        ],
+        ours_only: &[
+            "JFIF:JFIFVersion=1 1",
+            "JFIF:ResolutionUnit=0",
+            "JFIF:XResolution=1",
+            "JFIF:YResolution=1",
+        ],
+        theirs_only: &[],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["jshape-fill-bytes"],
+        ours_only: &[
+            "ExifTool:Warning=[minor] Skipped unknown 6 bytes after JPEG APP0 segment",
+            "JFIF:JFIFVersion=1 1",
+            "JFIF:ResolutionUnit=0",
+            "JFIF:XResolution=1",
+            "JFIF:YResolution=1",
+        ],
+        theirs_only: &[],
+    },
+    Difference {
+        pair: "gps",
+        fixtures: &["jshape-fill-bytes"],
+        ours_only: &[
+            "ExifTool:Warning=[minor] Skipped unknown 1 bytes after JPEG APP1 segment",
+            "ExifTool:Warning=[minor] Skipped unknown 2 bytes after JPEG COM segment",
+            "ExifTool:Warning=[minor] Skipped unknown 3 bytes after JPEG APP0 segment",
+        ],
+        theirs_only: &[],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["jshape-jfif-no-thumbnail"],
+        ours_only: &[
+            "JFIF:JFIFVersion=1 1",
+            "JFIF:ResolutionUnit=1",
+            "JFIF:XResolution=72",
+            "JFIF:YResolution=72",
+        ],
+        theirs_only: &[],
+    },
+    Difference {
+        pair: "gps",
+        fixtures: &["joracle-jpeg-gps-split-across-two-blocks"],
+        ours_only: &["File:ExifByteOrder=II", "File:ExifByteOrder=II"],
+        theirs_only: &[],
+    },
+    Difference {
+        pair: "gps",
+        fixtures: &["jpass-jpeg"],
+        ours_only: &["File:ExifByteOrder=II"],
+        theirs_only: &[],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["tshape-stripped-le", "tshape-stripped-be"],
+        ours_only: &[],
+        theirs_only: &[
+            "IFD0:Artist=CANARY-TIFF-ARTIST",
+            "IFD0:ImageDescription=CANARY-TIFF-DESCRIPTION",
+            "IFD0:Make=CANARY-TIFF-MAKE",
+            "IFD0:Model=CANARY-TIFF-MODEL",
+            "IFD0:ModifyDate=2031:02:03 04:05:06",
+            "IFD0:Software=CANARY-TIFF-SOFTWARE",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["tshape-tiled-le", "tshape-tiled-be"],
+        ours_only: &[],
+        theirs_only: &["IFD0:Make=CANARY-TIFF-MAKE"],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["tshape-multipage-le", "tshape-multipage-be"],
+        ours_only: &[],
+        theirs_only: &[
+            "IFD0:Make=CANARY-TIFF-MAKE",
+            "IFD1:Software=CANARY-PAGE1-SOFTWARE",
+            "IFD2:Artist=CANARY-TIFF-ARTIST",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["tshape-thumb-le", "tshape-thumb-be"],
+        ours_only: &[],
+        theirs_only: &[
+            "IFD0:Make=CANARY-TIFF-MAKE",
+            "IFD1:Compression=6",
+            "IFD1:ThumbnailImage=(Binary data 25 bytes, use -b option to extract)",
+            "IFD1:ThumbnailLength=25",
+            "IFD1:ThumbnailOffset=payload 25:52fe61e27f1c1aff",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["tshape-dng-le", "tshape-dng-be"],
+        ours_only: &[],
+        theirs_only: &[
+            "IFD0:CameraSerialNumber=CANARY-DNG-SERIAL",
+            "IFD0:Make=CANARY-TIFF-MAKE",
+            "SubIFD:Artist=CANARY-SUBIFD-ARTIST",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["tshape-dngidentity-le", "tshape-dngidentity-be"],
+        ours_only: &[],
+        theirs_only: &[
+            "IFD0:DNGPrivateData=(Binary data 28 bytes, use -b option to extract)",
+            "IFD0:LocalizedCameraModel=CANARY-DNG-LOCALIZED-CAMERA",
+            "IFD0:Make=CANARY-TIFF-MAKE",
+            "IFD0:OriginalRawFileName=CANARY-DNG-ORIGINAL-RAW-NAME",
+            "IFD0:UniqueCameraModel=CANARY-DNG-UNIQUE-CAMERA",
+            "SubIFD:DNGPrivateData=(Binary data 31 bytes, use -b option to extract)",
+            "SubIFD:UniqueCameraModel=CANARY-SUBIFD-UNIQUE-CAMERA",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["tshape-tiledpage-le", "tshape-tiledpage-be"],
+        ours_only: &[],
+        theirs_only: &[
+            "IFD0:Make=CANARY-TIFF-MAKE",
+            "IFD1:Software=CANARY-PAGE1-SOFTWARE",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["tshape-pageidentity-le", "tshape-pageidentity-be"],
+        ours_only: &[],
+        theirs_only: &[
+            "IFD0:Make=CANARY-TIFF-MAKE",
+            "IFD1:Artist=CANARY-TIFF-ARTIST",
+            "IFD1:Model=CANARY-TIFF-MODEL",
+            "IFD1:ModifyDate=2031:02:03 04:05:06",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &[
+            "toracle-exif-basic-le",
+            "toracle-exif-basic-be",
+            "toracle-exif-gps-full-le",
+        ],
+        ours_only: &[
+            "Composite:Aperture=2.8",
+            "ExifIFD:ExposureCompensation=-0.3333333333",
+            "ExifIFD:FNumber=2.8",
+            "ExifIFD:ISO=400",
+        ],
+        theirs_only: &[
+            "IFD0:Artist=A. Photographer",
+            "IFD0:Copyright=(c) nobody",
+            "IFD0:Make=DiamondCam",
+            "IFD0:Model=Model One",
+            "IFD0:ModifyDate=2024:05:06 07:08:09",
+            "IFD0:Software=oracle-fixtures 1.0",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &[
+            "toracle-exif-gps-ne-le",
+            "toracle-exif-gps-nw-le",
+            "toracle-exif-gps-se-be",
+            "toracle-exif-gps-sw-be",
+        ],
+        ours_only: &[],
+        theirs_only: &["IFD0:Make=GpsCam"],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["toracle-ascii-edges"],
+        ours_only: &[],
+        theirs_only: &["IFD0:Artist=", "IFD0:Make=NoTerminator", "IFD0:Model=ab"],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["toracle-signed-float-le", "toracle-signed-float-be"],
+        ours_only: &[
+            "Composite:FocalLength35efl=4.5",
+            "Composite:ShutterSpeed=0.125",
+            "ExifIFD:ExifImageWidth=-5",
+            "ExifIFD:ExposureProgram=-2",
+            "ExifIFD:ExposureTime=0.125",
+            "ExifIFD:FocalLength=4.5",
+        ],
+        theirs_only: &["IFD0:Make=SignedFloat"],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &[
+            "texif-full-le",
+            "texif-full-be",
+            "texif-makernote-canon-style",
+            "texif-at-the-ceiling",
+        ],
+        ours_only: &[
+            "Composite:ShutterSpeed=0.004",
+            "ExifIFD:ColorSpace=1",
+            "ExifIFD:ExposureTime=0.004",
+            "InteropIFD:InteropIndex=R98",
+        ],
+        theirs_only: &[
+            "IFD0:Artist=CANARY-ARTIST-0004",
+            "IFD0:CameraSerialNumber=CANARY-CAMSERIAL-0018",
+            "IFD0:Copyright=CANARY-COPYRIGHT-0005",
+            "IFD0:ImageDescription=CANARY-DESCRIPTION-0006",
+            "IFD0:Make=CANARY-MAKE-0001",
+            "IFD0:Model=CANARY-MODEL-0002",
+            "IFD0:ModifyDate=2031:02:03 04:05:06",
+            "IFD0:Software=CANARY-SOFTWARE-0003",
+            "IFD1:Compression=6",
+            "IFD1:ThumbnailImage=(Binary data 25 bytes, use -b option to extract)",
+            "IFD1:ThumbnailLength=25",
+            "IFD1:ThumbnailOffset=payload 25:0c9851f9d4452ea1",
+            "IFD1:XResolution=300",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &[
+            "texif-first-entry-target",
+            "texif-no-gps-no-thumb",
+            "texif-xmp-tag-inside",
+            "texif-two-blocks",
+        ],
+        ours_only: &[],
+        theirs_only: &["IFD0:Make=CANARY-MAKE-0001"],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["texif-last-entry-target"],
+        ours_only: &[],
+        theirs_only: &["IFD0:Artist=CANARY-ARTIST-0004"],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["texif-every-entry-target"],
+        ours_only: &[],
+        theirs_only: &[
+            "IFD0:Artist=CANARY-ARTIST-0004",
+            "IFD0:Make=CANARY-MAKE-0001",
+            "IFD0:Model=CANARY-MODEL-0002",
+        ],
+    },
+    Difference {
+        pair: "all",
+        fixtures: &["texif-subifd"],
+        ours_only: &[],
+        theirs_only: &[
+            "IFD0:Make=CANARY-MAKE-0001",
+            "SubIFD:Artist=CANARY-SUBARTIST-0014",
+        ],
+    },
+];
 
 /// `(fixture, pair, who refuses, detail)`.
-pub const OUTCOMES: &[(&str, &str, &str, &str)] = &[];
+pub const OUTCOMES: &[(&str, &str, &str, &str)] = &[
+    (
+        "jshape-gps-count-overflow",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    ("jshape-overlapping-images", "all", "we-refuse", "Overlap"),
+    (
+        "jshape-halted-walk",
+        "all",
+        "we-refuse",
+        "Unstrippable(TooManySegments)",
+    ),
+    (
+        "jshape-halted-walk",
+        "gps",
+        "we-refuse",
+        "Unstrippable(TooManySegments)",
+    ),
+    (
+        "jshape-missing-eoi",
+        "all",
+        "exiftool-refuses",
+        "Error: JPEG EOI marker not found - <file>",
+    ),
+    (
+        "jshape-missing-sos",
+        "all",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "jshape-missing-sos",
+        "gps",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-ifd0-next-missing",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "joracle-jpeg-ifd0-next-two-bytes",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "joracle-jpeg-exif-ifd-next-missing",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "joracle-jpeg-ifd0-next-three-bytes",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "joracle-jpeg-seventeen-exif-last-differs",
+        "gps",
+        "we-refuse",
+        "Uneditable(TooManyExifSegments)",
+    ),
+    (
+        "joracle-jpeg-exif-good-then-fatal",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "joracle-jpeg-exif-before-and-after-scan",
+        "all",
+        "we-refuse",
+        "Overlap",
+    ),
+    (
+        "joracle-jpeg-exif-before-and-after-scan",
+        "gps",
+        "we-refuse",
+        "Uneditable(AfterScan)",
+    ),
+    (
+        "joracle-jpeg-exif-after-scan",
+        "all",
+        "we-refuse",
+        "Overlap",
+    ),
+    (
+        "joracle-jpeg-exif-after-scan",
+        "gps",
+        "we-refuse",
+        "Uneditable(AfterScan)",
+    ),
+    (
+        "joracle-jpeg-exif-after-eoi",
+        "all",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-exif-after-eoi",
+        "gps",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-exif-last-segment-at-eof",
+        "all",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-exif-last-segment-at-eof",
+        "gps",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-exif-then-com-at-eof",
+        "all",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-exif-then-com-at-eof",
+        "gps",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-exif-eoi-no-sos",
+        "all",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-exif-eoi-no-sos",
+        "gps",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-truncated-between-app1-and-sos",
+        "all",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-truncated-between-app1-and-sos",
+        "gps",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-truncated-mid-scan",
+        "all",
+        "exiftool-refuses",
+        "Error: JPEG EOI marker not found - <file>",
+    ),
+    (
+        "joracle-jpeg-truncated-mid-app1",
+        "all",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "joracle-jpeg-truncated-mid-app1",
+        "gps",
+        "exiftool-refuses",
+        "Error: Corrupted JPEG image - <file>",
+    ),
+    (
+        "tshape-stripped-le",
+        "gps",
+        "exiftool-refuses",
+        "Error: Bad Photoshop IRB resource - <file>",
+    ),
+    (
+        "tshape-stripped-be",
+        "gps",
+        "exiftool-refuses",
+        "Error: Bad Photoshop IRB resource - <file>",
+    ),
+    (
+        "toracle-gps-corrupt-exif-ok",
+        "all",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "toracle-gps-corrupt-exif-ok",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "toracle-ifd0-next-missing",
+        "all",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "toracle-ifd0-next-missing",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "toracle-ifd0-next-two-bytes",
+        "all",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "toracle-ifd0-next-two-bytes",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "toracle-exif-ifd-next-missing",
+        "all",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "toracle-exif-ifd-next-missing",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "toracle-ifd0-next-three-bytes",
+        "all",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "toracle-ifd0-next-three-bytes",
+        "gps",
+        "we-refuse",
+        "Uneditable(BlockNotClean)",
+    ),
+    (
+        "texif-full-le",
+        "gps",
+        "exiftool-refuses",
+        "Error: [minor] Maker notes could not be parsed - <file>",
+    ),
+    (
+        "texif-full-be",
+        "gps",
+        "exiftool-refuses",
+        "Error: [minor] Maker notes could not be parsed - <file>",
+    ),
+    (
+        "texif-chain-ifd2",
+        "all",
+        "we-refuse",
+        "Uneditable(ChainAfterThumbnail)",
+    ),
+    (
+        "texif-makernote-canon-style",
+        "gps",
+        "exiftool-refuses",
+        "Error: [minor] Maker notes could not be parsed - <file>",
+    ),
+    (
+        "texif-at-the-ceiling",
+        "gps",
+        "exiftool-refuses",
+        "Error: [minor] Maker notes could not be parsed - <file>",
+    ),
+    (
+        "tpass-tiff",
+        "all",
+        "exiftool-refuses",
+        "Error: Can't delete all meta information from TIFF file - <file>",
+    ),
+    (
+        "textra-pagejpeg-le",
+        "all",
+        "we-refuse",
+        "Uneditable(ThumbnailNotLocated)",
+    ),
+    (
+        "textra-jumbf-le",
+        "all",
+        "we-refuse",
+        "Uneditable(HiddenPointer)",
+    ),
+    (
+        "textra-jumbf-le",
+        "gps",
+        "we-refuse",
+        "Uneditable(HiddenPointer)",
+    ),
+    (
+        "textra-pagejpeg-be",
+        "all",
+        "we-refuse",
+        "Uneditable(ThumbnailNotLocated)",
+    ),
+    (
+        "textra-jumbf-be",
+        "all",
+        "we-refuse",
+        "Uneditable(HiddenPointer)",
+    ),
+    (
+        "textra-jumbf-be",
+        "gps",
+        "we-refuse",
+        "Uneditable(HiddenPointer)",
+    ),
+];
 
 pub fn pins() -> Pins {
     let mut m = Pins::new();
