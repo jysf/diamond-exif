@@ -19,7 +19,7 @@ const TARGETS: [&str; 3] = [
 /// The only actions the release workflow may use (DEC-016 decision 3).
 const ALLOWED_ACTIONS: [&str; 4] = [
     "actions/checkout@v4",
-    "dtolnay/rust-toolchain@stable",
+    "dtolnay/rust-toolchain@master",
     "actions/upload-artifact@v4",
     "actions/download-artifact@v4",
 ];
@@ -692,6 +692,18 @@ fn red_proof_workflow_level_write_is_rejected() {
 #[test]
 fn red_proof_disallowed_action_is_rejected() {
     let p = mutated("actions/checkout@v4", "softprops/action-gh-release@v2");
+    assert!(
+        p.iter().any(|m| m.contains("not in the allowed set")),
+        "{p:?}"
+    );
+}
+
+#[test]
+fn red_proof_floating_stable_toolchain_is_rejected() {
+    let p = mutated(
+        "dtolnay/rust-toolchain@master",
+        "dtolnay/rust-toolchain@stable",
+    );
     assert!(
         p.iter().any(|m| m.contains("not in the allowed set")),
         "{p:?}"
