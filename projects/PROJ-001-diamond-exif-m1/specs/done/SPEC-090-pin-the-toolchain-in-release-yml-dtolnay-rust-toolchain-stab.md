@@ -6,19 +6,19 @@
 task:
   id: SPEC-090
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,31 @@ cost:
       duration_minutes: 2
       recorded_at: 2026-12-31
       notes: "From the final task-notification usage: 140,375 subagent tokens, 116,831 ms (1.9 min, rounded up to 2). The agent's own estimate was 10 minutes."
+    - cycle: verify
+      handoff: HANDOFF-252
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 137253
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-31
+      notes: "From the final task-notification usage: 137,253 subagent tokens, 179,234 ms (3.0 min, rounded up to 3)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-31
+      notes: "Main-loop ship; counted in STAGE-022's orchestration cost."
   totals:
-    tokens_total: 140375
+    tokens_total: 277628
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 3
+shipped_at: 2026-12-31
 ---
 
 # SPEC-090: Pin the toolchain in `release.yml`, with a layout test and a DEC-016 amendment
@@ -121,10 +142,10 @@ cost:
 
 ## Acceptance Criteria
 
-- [ ] AC1: `release.yml` installs Rust only as `@master` with `toolchain: ${{ env.RUST_STABLE }}`, and its `RUST_STABLE` equals `ci.yml`'s.
-- [ ] AC2: `release_toolchain_problems` returns nothing on the real files, and each of the five problems is shown red by a mutated copy, where the named problem is the only one reported.
-- [ ] AC3: `tests/release_layout.rs` accepts `@master`, rejects `@stable` (a new red proof), and every existing red proof there still passes.
-- [ ] AC4: the diff of `release.yml` is the `env` block and the toolchain step only.
+- [x] AC1: `release.yml` installs Rust only as `@master` with `toolchain: ${{ env.RUST_STABLE }}`, and its `RUST_STABLE` equals `ci.yml`'s.
+- [x] AC2: `release_toolchain_problems` returns nothing on the real files, and each of the five problems is shown red by a mutated copy, where the named problem is the only one reported.
+- [x] AC3: `tests/release_layout.rs` accepts `@master`, rejects `@stable` (a new red proof), and every existing red proof there still passes.
+- [x] AC4: the diff of `release.yml` is the `env` block and the toolchain step only.
 - [x] AC5: a dry run of `release.yml` on the branch is green for all three targets, creates no release, and its logs show `rustc 1.101.0`. The orchestrator dispatches it; it is not the builder's job. Done 2026-12-31: run 53080990263 at `850352a9`; the three build jobs log `rustc 1.101.0 (4fe83d837 2026-12-22)` and pass their smoke checks, and `create the pre-release` was skipped.
 
 ## Failing Tests
@@ -157,6 +178,14 @@ Write these first and commit them red. On today's `release.yml` the first and th
 - Rules 2 and 3 are judged on the use that rule 1 finds in `build`. With two uses, report rule 1 only.
 - Do not dispatch any workflow, push a tag or open a PR.
 
+## Changed at build / verify
+
+- **Build (HANDOFF-251, Sonnet):** `daae08a0` red (nine tests, as designed), `096ae02d` green, `cdd3f8c6` docs. Each of the five rules disabled in turn: only its own red proof failed.
+- **Dry run (orchestrator):** run 53080990263 at `850352a9`, green; `rustc 1.101.0` on all three targets; no release created.
+- **Verify (HANDOFF-252, Opus): approved at `c887183b`.** It repeated the red and the rule-by-rule check, and tried 19 mutations.
+- **Not caught, accepted:** a later `rustup default stable`; `RUSTUP_TOOLCHAIN` in the workflow `env`; the toolchain step placed after the build step; a job-level `RUST_STABLE` written with a quoted key or in flow style. `if: false` on the step is caught only by accident. The first three and `if: false` are outside the five rules; the spellings are a gap in SPEC-082's `rust_stable_problems`, so `ci.yml` has it too. Recorded in the signal `stage-022-cleanups`.
+- **Fixed at ship:** DEC-028 now lists `release.yml` in its scope and says a bump touches two files; the header of `scripts/lint-fuzz-red-proof.sh` no longer says CI's stable floats.
+
 ---
 
 ## Reflection
@@ -164,22 +193,19 @@ Write these first and commit them red. On today's `release.yml` the first and th
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Test the goal's sentence, not only the listed rules. "Fails if the release toolchain floats" promised more than the five rules check, and the verifier found four ways around them.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-016 and DEC-028 were amended. The toolchain-check gaps are in the signal `stage-022-cleanups` (process-debt).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — none
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -191,4 +217,4 @@ Write these first and commit them red. On today's `release.yml` the first and th
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — The published `exif-audit` binaries are built by the Rust version CI tested, 1.101.0, where before they used whatever stable was newest when the tag was pushed.

@@ -20,6 +20,7 @@ status: accepted
 deciders: [jysf, claude]
 affected_scope:
   - ".github/workflows/ci.yml"
+  - ".github/workflows/release.yml"
   - "tests/ci_layout.rs"
   - "guidance/toolchain-brief.md"
 tags:
@@ -67,9 +68,9 @@ exact, recorded version.
 
 `RUST_STABLE` is a full `x.y.z` version.
 
-## Amendment 2026-12-31 (SPEC-090, proposed): `release.yml` follows the same pin
+## Amendment 2026-12-31 (SPEC-090; accepted when it merges): `release.yml` follows the same pin
 
-`release.yml` uses the first form in the table above, with its own `RUST_STABLE` in its top-level `env`. Workflows cannot share an `env`, so the value is written twice, and `tests/ci_layout.rs` fails if the two differ. A bump edits both files in one commit. This replaces the consequence below that `release.yml` keeps `@stable`.
+`release.yml` uses the first form in the table above, with its own `RUST_STABLE` in its top-level `env`. Workflows cannot share an `env`, so the value is written twice, and `tests/ci_layout.rs` fails if the two differ. A bump edits both files in one commit. This replaces two consequences below: that `release.yml` keeps `@stable`, and that a bump is a one-line change (it is now one line in each file).
 
 ## Alternatives Considered
 

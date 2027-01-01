@@ -8,5 +8,6 @@ Cycle prompts live in `prompts/SPEC-090-<cycle>.md`.
 ## Instructions
 
 - [x] design: 2026-12-31 (claude-opus-5-6)
-- [x] build: HANDOFF-251
-- [ ] verify: HANDOFF-252
+- [x] build: red `daae08a0`, green `096ae02d`, docs `cdd3f8c6` (HANDOFF-251)
+- [x] verify: HANDOFF-252 (claude-opus-5-6) approved at `c887183b`
+- [x] ship: 2026-12-31 (claude-opus-5-6)
