@@ -61,7 +61,7 @@ handback:
   synced_at: 2026-12-31
 ---
 
-# HANDOFF-253: <Task Title — same as the spec's title>
+# HANDOFF-253: `fuzz-long` single-target rerun (SPEC-091) (build)
 
 ## Delegation Summary
 

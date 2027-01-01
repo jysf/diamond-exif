@@ -89,10 +89,20 @@ cost:
       duration_minutes: 13
       recorded_at: 2026-12-31
       notes: "From the final task-notification usage: 206,496 subagent tokens, 754,543 ms (12.6 min, rounded up to 13)."
+    - cycle: verify
+      handoff: HANDOFF-255
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 174313
+      estimated_usd: null
+      duration_minutes: 9
+      recorded_at: 2026-12-31
+      notes: "From the final task-notification usage: 174,313 subagent tokens, 491,730 ms (8.2 min, rounded up to 9)."
   totals:
-    tokens_total: 421850
+    tokens_total: 596163
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-091: `fuzz-long` single-target rerun, joined to an earlier run's records for the same library code

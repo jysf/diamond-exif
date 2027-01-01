@@ -51,17 +51,17 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 174313             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 9
   branch: spec/fuzz-long-single-target
   pr: https://github.com/jysf/diamond-exif/pull/141
   completed_at: 2026-12-31               # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes are left for the orchestrator to fill from the harness report."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 174,313 subagent tokens, 491,730 ms (8.2 min, rounded up to 9)."
+  synced_at: 2026-12-31
 ---
 
-# HANDOFF-255: <Task Title — same as the spec's title>
+# HANDOFF-255: `fuzz-long` single-target rerun (SPEC-091) (verify, round 2)
 
 ## Delegation Summary
 
