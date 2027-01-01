@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2027-01-01
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-092
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-6           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/jpeg-tiff-write-differential
+  pr: 142
+  completed_at: 2027-01-01               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left null for the orchestrator, as the handoff asks."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -128,38 +128,67 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/jpeg-tiff-write-differential`, https://github.com/jysf/diamond-exif/pull/142 (draft, untouched)
+- **Completed at:** 2027-01-01
+- **Verdict:** ⚠ **PUNCH LIST**, at `1f88bdf8b777202374c1c4d790a7f45400027599` (the code is that of `fd2f5e04`). One Medium, one Low. No output of today's 139 fixtures is shown to leak anything new.
+- **All acceptance criteria met?** AC1 to AC7 pass as written. Item 1 is about `check_alone` and the amendment's claim for it.
+
+### Punch list
+
+1. **Medium. Metadata can still be left behind the two warnings on the list, and behind the pinned error, and DEC-023 does not say so.** `tests/support/write_records.rs:660` (`LEFT_WARNINGS`, whose comment says "with no metadata behind them"), `:709` (`check_alone` drops errors) and `:396` (`check_reads` asks only whether the pinned error is there); `decisions/DEC-023-*.md:213`.
+   - **Behind `JPEG format error`.** Fault: under `Everything`, a JPEG without SOS keeps its whole Exif segment with the two length bytes zeroed. Fresh records: `joracle-jpeg-exif-eoi-no-sos` 4 to 348 bytes, `joracle-jpeg-truncated-between-app1-and-sos` 71 to 415, make and model included. ExifTool prints only `JPEG format error`, which the input has too. `judge_fixture` and `check_reads` report nothing for either. (Two other fixtures go red, only because they are pinned in `READ_FAILS`.)
+   - **Behind `File format error`.** Fault: a comment that follows stray bytes is not removed. `joracle-jpeg-stray-bytes` under `Everything` goes from 19 to 25 bytes and holds the comment `ho`. Nothing is reported. In the same way `joracle-jpeg-exif-then-com-at-eof` can keep its comment's text (2 to 6 bytes).
+   - **The cover the DEC names does not see the first two.** With each fault on, all of `tests/strip.rs` (106), `tests/strip_oracle.rs` (50) and the library's own tests (489) pass: they do not use these fixtures. So the table row "Bytes ExifTool does not print" does not cover it. In the whole suite the comment fault is red only in `records_replay_and_bind_to_todays_output_bytes` and `records_reproduce_live`, which a re-record clears; the Exif fault also in `tests/strip_digests.rs`, which pins output digests of the fuzz seeds and is not named as a cover. I skipped the writer's self-check where a fault fired, as it may share a fault.
+   - **Passes when** these outputs are judged by their bytes, not by their reading. Only eight `everything` outputs read with one of these three messages, so a pinned or computed expected output for each would do, with a red test. `joracle-jpeg-truncated-mid-app1` is among them and keeps its cut segment: that is the known library finding, so pin it as such. Or, at the least, the DEC's table gets this row with "nothing" as its cover, and line 213 and the comment at `:660` stop implying that a warning always shows.
+2. **Low. Two conditions of the new warning rules can be opened with every test green.** `tests/support/write_records.rs:679` and `:739`.
+   - `LEFT_WARNINGS` matched by substring instead of by the whole value.
+   - Any warning, not only a skipped-bytes one, excused from "the input does not print it" under `all`. So a strip that newly causes `JPEG format error` is not shown red.
+   - **Passes when** the table test has a longer warning that contains a listed one, and a red test adds `JPEG format error` to `everything` of `jshape-missing-eoi` only.
+
+### Answers to the handoff's questions
+
+- **Item 1 of HANDOFF-258, repeated:** fixed. With the byte-order bytes zeroed, both `joracle-jpeg-exif-eoi-no-sos` and `joracle-jpeg-truncated-between-app1-and-sos` are red on fresh records (`Malformed APP1 EXIF segment`). Items 2 and 4 are fixed in the DEC; item 3 has its table test, and each widening HANDOFF-258 listed is now red.
+- **"Skipped unknown" and the total.** Sound today. No `everything` pair that ExifTool refuses has such a warning in its input, so any skipped byte is red; `jshape-missing-sos` keeping 18 bytes of a payload is caught. `jshape-fill-bytes` has the exact warning pinned. In principle a payload could take the place of fill bytes of the same length.
+- **Errors left to `check_reads`:** not sound for the pinned failures (item 1). Sound elsewhere: any other error is red.
+- **The amendment and the question:** apart from item 1, true. The preview of the crafted DNG of HANDOFF-258 does hold a make and a GPS position. I did not repeat the CLI run.
+
+### Mutations tried (every test but `records_reproduce_live`)
+
+| Mutated | Red | Survived |
+|---|---|---|
+| `LEFT_WARNINGS` | an entry swapped or dropped; any warning; warnings in a TIFF; errors | item 2, substring |
+| `skipped_bytes` | not allowed at all; any `[minor]` text | its group and tag checks (harmless: no other line has that text) |
+| the total | off; `>=`; count or maximum for the sum | none |
+| the `continue` for skipped bytes | removed | any warning (item 2); also for `gps` (equivalent: the lost line is reported) |
+| `is_gps` | no warning; any warning | its tag check (harmless: errors are dropped before) |
+| the error filter | drops warnings too; off | none |
+| other lists | any `Composite`, `JFIF` or `Adobe`; image IFD or W3 tags in a JPEG; `Artist` listed | `Software` listed (the table names four of the identity tags) |
+
+### Gates
+
+- All pass: `cargo fmt --check`; clippy with `-D warnings`; the three named test files with the oracle required (45, 56 and 12 tests); `just validate`. Nothing changed under `src/`, `fuzz/`, `Cargo.toml` or `Cargo.lock`.
+- **CI, read once.** `ce602b46`: every job succeeded, including "test (with pinned ExifTool, oracle REQUIRED)" on Linux and "oracle records are reproducible", so reproduction on Linux is confirmed for the records, which have not changed since. `1f88bdf8`: both of those jobs were still in progress; no job had failed.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report.
+- **Estimated USD:** null
+- **Duration (minutes):** null, the same.
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none.
+- **Follow-up work identified:** none beyond the punch list.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The second question pointed straight at the main finding.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start from the eight outputs ExifTool cannot read properly and ask what each byte is, before reading the rules.
