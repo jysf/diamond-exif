@@ -1153,6 +1153,10 @@ questions:
       does not mention it, and a policy that removes the Thumbnail category leaves it. The writer cannot
       remove what the audit does not name (DEC-013 part 3), so this is an audit/DEC-008 gap, not a writer
       defect. Related: makernote-internal-offsets.
+      2027-01-01 (HANDOFF-258 verifier): it also holds under Everything, and the preview's own metadata stays
+      with it. A DNG whose SubIFD preview JPEG has a make and a GPS position strips to Ok with both still
+      readable, and `exif-audit --policy everything` reports `residual findings 0`. ExifTool's `-all=` keeps
+      them too. SPEC-093 must not claim a clean DNG cell without this limit.
 
   - id: field-type-129-utf8
     question: "Exif 3.0 adds field type 129 (UTF-8 string). The writer refuses a deleted or removed entry of any type outside 1 to 12 (PayloadUnreadable), so a UTF-8 tag of a removed category is refused rather than stripped. Accept type 129?"

@@ -6,7 +6,7 @@
 task:
   id: SPEC-092
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,20 @@ cost:
       duration_minutes: 12
       recorded_at: 2027-01-01
       notes: "From the final task-notification usage: 239,048 subagent tokens, 663,603 ms (11.1 min, rounded up to 12)."
+    - cycle: verify
+      handoff: HANDOFF-258
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 210342
+      estimated_usd: null
+      duration_minutes: 10
+      recorded_at: 2027-01-01
+      notes: "From the final task-notification usage: 210,342 subagent tokens, 552,746 ms (9.2 min, rounded up to 10)."
   totals:
-    tokens_total: 555760
+    tokens_total: 766102
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-092: JPEG, TIFF and DNG write differential against `exiftool -all=` and `-gps:all=`
@@ -220,6 +230,11 @@ Write these first and commit them red. In `tests/strip_write_oracle.rs`:
   3. The amendment now says that W2 covers a bare `SubIFD`.
   4. A red test for a line that is there twice.
   5. The amendment lists what the differential cannot see, and what covers it.
+- **Verify 2 (HANDOFF-258, Opus): punch list at `a5606a85`.** The orchestrator fixed all four:
+  1. *(Medium)* `check_alone` dropped warnings, and a segment ExifTool cannot read shows only as one. Warnings are now judged too, and skipped bytes may not exceed the input's.
+  2. *(Medium)* The amendment did not say that metadata inside a TIFF or DNG preview JPEG goes unseen. It does now, and the open question `preview-outside-ifd1-not-thumbnail` records that `Everything` keeps it.
+  3. The closed list for `Everything` has a table test.
+  4. The amendment names `tests/strip_tiff.rs` for TIFF and DNG.
 - **Found in the library, not fixed here:** a JPEG cut inside a metadata segment strips to `Ok` with every byte kept (`src/write/jpeg.rs`, `refuse_untrusted_walk` passes over `Error::Truncated`). It predates this spec and needs its own.
 
 ---

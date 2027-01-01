@@ -654,12 +654,30 @@ const LEFT_IMAGE_IFD: [&str; 18] = [
 ];
 const LEFT_COMPOSITE: [&str; 2] = ["ImageSize", "Megapixels"];
 
+/// Warnings about the JPEG's own structure, with no metadata behind them. Closed
+/// too: a segment ExifTool cannot read shows only as a warning ("Malformed APP1
+/// EXIF segment").
+const LEFT_WARNINGS: [&str; 2] = ["JPEG format error", "Missing JPEG SOS"];
+
+/// The byte count of a "Skipped unknown N bytes" warning (W4), else `None`.
+fn skipped_bytes(line: &Line) -> Option<usize> {
+    if line.group != "ExifTool" || line.tag != "Warning" {
+        return None;
+    }
+    let rest = line.value.strip_prefix("[minor] Skipped unknown ")?;
+    rest.split(' ').next()?.parse().ok()
+}
+
 /// May `Everything` leave this line in our output?
-fn may_be_left(line: &Line, family: Family) -> bool {
+pub fn may_be_left(line: &Line, family: Family) -> bool {
     let (group, tag) = (line.group.as_str(), line.tag.as_str());
     let jpeg = family == Family::Jpeg;
     match group {
         "File" => LEFT_FILE.contains(&tag),
+        "ExifTool" => {
+            jpeg && tag == "Warning"
+                && (LEFT_WARNINGS.contains(&line.value.as_str()) || skipped_bytes(line).is_some())
+        }
         "JFIF" => jpeg && JFIF_HEADER.contains(&tag),
         "Adobe" => jpeg && LEFT_ADOBE.contains(&tag),
         "Composite" if LEFT_COMPOSITE.contains(&tag) => true,
@@ -668,26 +686,33 @@ fn may_be_left(line: &Line, family: Family) -> bool {
     }
 }
 
+/// A GPS line, or a warning about one ("Invalid EXIF text encoding for
+/// GPSAreaInformation").
 fn is_gps(line: &Line) -> bool {
-    line.group == "GPS" || (line.group == "Composite" && line.tag.starts_with("GPS"))
-}
-
-/// A warning or an error is about the file, not in it. `check_reads` judges the
-/// errors.
-fn is_message(line: &Line) -> bool {
-    line.group == "ExifTool" && (line.tag == "Warning" || line.tag == "Error")
+    match line.group.as_str() {
+        "GPS" => true,
+        "Composite" => line.tag.starts_with("GPS"),
+        "ExifTool" => line.tag == "Warning" && line.value.contains("GPS"),
+        _ => false,
+    }
 }
 
 /// Our output against the input alone, without ExifTool's writer. It is the only
 /// judge of the pairs in which ExifTool refuses or neither output can be read,
 /// and it runs on every pair.
 ///
-/// `Everything`: every line is on the closed list and the input prints it too.
+/// `Everything`: every line is on the closed list and the input prints it too,
+/// and no more bytes are skipped as unknown than in the input.
 /// `Gps`: the output reads as the input less its GPS lines, and no GPS line is
 /// left.
+/// Warnings are judged like any line. Errors are left to `check_reads`.
 fn check_alone(at: &str, pair: &str, family: Family, ours: &[Line], input: &[Line]) -> Vec<String> {
     let real = |lines: &[Line]| -> Vec<Line> {
-        lines.iter().filter(|l| !is_message(l)).cloned().collect()
+        lines
+            .iter()
+            .filter(|l| !(l.group == "ExifTool" && l.tag == "Error"))
+            .cloned()
+            .collect()
     };
     let (ours, input) = (real(ours), real(input));
     let mut out = Vec::new();
@@ -700,7 +725,20 @@ fn check_alone(at: &str, pair: &str, family: Family, ours: &[Line], input: &[Lin
             out.push(format!("{at}: left in our output: {}", l.text()));
         }
     }
+    // Removing the segments between them joins runs of fill bytes, so under
+    // `Everything` the total counts and not each warning.
+    let skipped = |lines: &[Line]| lines.iter().filter_map(skipped_bytes).sum::<usize>();
+    if skipped(&ours) > skipped(&input) {
+        out.push(format!(
+            "{at}: our output has {} unknown bytes, the input {}",
+            skipped(&ours),
+            skipped(&input)
+        ));
+    }
     for l in minus(&ours, &input) {
+        if pair == "all" && skipped_bytes(&l).is_some() {
+            continue;
+        }
         out.push(format!(
             "{at}: our output has a line the input does not: {}",
             l.text()

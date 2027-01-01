@@ -55,9 +55,9 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use write_records::{
-    check_digest, check_reads, class_of, compare, judge_fixture, pins, pins_for_no_pair,
-    substitute_payloads, Class, Family, Judged, Line, Outcome, Pin, Pins, Record, Side, PAIRS,
-    READ_FAILS,
+    check_digest, check_reads, class_of, compare, judge_fixture, may_be_left, pins,
+    pins_for_no_pair, substitute_payloads, Class, Family, Judged, Line, Outcome, Pin, Pins, Record,
+    Side, PAIRS, READ_FAILS,
 };
 use write_shapes::Fixture;
 
@@ -524,6 +524,63 @@ fn classes_refuse_each_condition_they_name() {
     }
 }
 
+/// Each condition of the closed list for our `Everything` output.
+#[test]
+fn what_everything_may_leave_is_a_closed_list() {
+    use Family::{Jpeg, Tiff};
+    let l = |group: &str, tag: &str| Line::new(group, tag, "1");
+    let warning = |value: &str| Line::new("ExifTool", "Warning", value);
+    // (line, in a JPEG, in a TIFF)
+    let cases = [
+        (l("File", "FileType"), true, true),
+        (l("File", "Comment"), false, false),
+        (l("File", "CurrentIPTCDigest"), false, false),
+        (l("JFIF", "XResolution"), true, false),
+        (l("JFIF", "ThumbnailTIFF"), false, false),
+        (l("Adobe", "ColorTransform"), true, false),
+        (l("Adobe", "Other"), false, false),
+        (l("Composite", "ImageSize"), true, true),
+        (l("Composite", "GPSPosition"), false, false),
+        (l("Composite", "Aperture"), false, true),
+        (l("IFD0", "Orientation"), false, true),
+        (l("SubIFD", "TileOffsets"), false, true),
+        (l("IFD0", "Make"), false, false),
+        (l("IFD0", "Artist"), false, false),
+        (l("IFD0", "Copyright"), false, false),
+        (l("IFD0", "ModifyDate"), false, false),
+        (l("IFD1", "ThumbnailImage"), false, false),
+        (l("ExifIFD", "Orientation"), false, false),
+        (l("ExifIFD", "ISO"), false, true),
+        (l("ExifIFD", "SerialNumber"), false, false),
+        (l("InteropIFD", "InteropIndex"), false, true),
+        (l("GPS", "GPSLatitude"), false, false),
+        (l("XMP-dc", "Creator"), false, false),
+        (warning("JPEG format error"), true, false),
+        (warning("Missing JPEG SOS"), true, false),
+        (
+            warning("[minor] Skipped unknown 6 bytes after x"),
+            true,
+            false,
+        ),
+        (warning("Malformed APP1 EXIF segment"), false, false),
+        (warning("[minor] Unknown APP1 'Exif' segment"), false, false),
+        (
+            Line::new("ExifTool", "Error", "JPEG format error"),
+            false,
+            false,
+        ),
+        (
+            Line::new("XMP-dc", "Warning", "JPEG format error"),
+            false,
+            false,
+        ),
+    ];
+    for (line, jpeg, tiff) in cases {
+        assert_eq!(may_be_left(&line, Jpeg), jpeg, "{line:?} in a JPEG");
+        assert_eq!(may_be_left(&line, Tiff), tiff, "{line:?} in a TIFF");
+    }
+}
+
 // ── AC6: each rule is shown red ─────────────────────────────────────────────
 
 fn judged(name: &str, rec: &Record, pins: &Pins) -> Judged {
@@ -719,6 +776,45 @@ fn red_when_our_output_alone_keeps_what_it_should_remove() {
         let text = line.text();
         assert_says(&j.alone, &[name, pair, "left in our output", &text]);
     }
+}
+
+/// A segment ExifTool cannot read leaves no tag, only a warning.
+#[test]
+fn red_when_only_a_warning_shows_what_was_left_in() {
+    let add = |rec: &mut Record, section: &str, value: &str| {
+        let line = Line::new("ExifTool", "Warning", value);
+        rec.section_mut(section).lines.push(line);
+    };
+    let malformed = "Malformed APP1 EXIF segment";
+    for (name, pair, section) in [
+        ("joracle-jpeg-exif-eoi-no-sos", "all", "everything"),
+        ("joracle-jpeg-stray-bytes", "all", "everything"),
+        ("tpass-tiff", "all", "everything"),
+    ] {
+        let mut rec = control(name);
+        add(&mut rec, "input", malformed);
+        add(&mut rec, section, malformed);
+        let j = judged(name, &rec, &pins());
+        assert_says(&j.alone, &[name, pair, "left in our output", malformed]);
+    }
+    // `Gps` keeps the input's warnings, but none about GPS and no new one.
+    let name = "texif-full-le";
+    let mut rec = control(name);
+    add(&mut rec, "gps", malformed);
+    let j = judged(name, &rec, &pins());
+    assert_says(&j.alone, &[name, "gps", "the input does not", malformed]);
+    let mut rec = control(name);
+    add(&mut rec, "input", "Bad GPS directory");
+    add(&mut rec, "gps", "Bad GPS directory");
+    let j = judged(name, &rec, &pins());
+    assert_says(&j.alone, &[name, "gps", "left in our", "Bad GPS directory"]);
+    // A payload left without its marker is only "unknown bytes".
+    let name = "jshape-missing-eoi";
+    let mut rec = control(name);
+    let skip = "[minor] Skipped unknown 900 bytes after JPEG APP0 segment";
+    add(&mut rec, "everything", skip);
+    let j = judged(name, &rec, &pins());
+    assert_says(&j.alone, &[name, "all", "900 unknown bytes, the input 0"]);
 }
 
 #[test]
