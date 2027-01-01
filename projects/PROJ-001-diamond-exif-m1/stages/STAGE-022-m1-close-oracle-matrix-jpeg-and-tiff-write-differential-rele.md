@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-022                     # stable, zero-padded, continuous across the repo
-  status: proposed                  # proposed | active | shipped | cancelled | on_hold
+  status: active                    # proposed | active | shipped | cancelled | on_hold
   priority: high                  # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -87,13 +87,13 @@ STAGE-021 left these two items to a later stage (jysf, 2026-12-18). Everything e
 
 ## Spec Backlog
 
-- [ ] (not yet written) [S] — Pin the toolchain in `release.yml` (`dtolnay/rust-toolchain@stable` today), with a layout test and a DEC-016 amendment
-- [ ] (not yet written) [M] — `fuzz-long` single-target rerun: an input naming one target, and a summary that joins it to an earlier run's records for the same library code
-- [ ] (not yet written) [M] — JPEG, TIFF and DNG write differential against `exiftool -all=` and `-gps:all=`: records, comparator, pinned difference classes, red proofs
-- [ ] (not yet written) [M] — The oracle matrix test: every read and strip cell tied to evidence or to a stated reason; fixtures for the cells found empty
-- [ ] (not yet written) [M] — Release 0.2.0: version, changelog, README and crate docs out of alpha, `release.yml` making a normal release, then the cut (jysf publishes)
+- [ ] SPEC-090 (frame) [S] — Pin the toolchain in `release.yml` (`dtolnay/rust-toolchain@stable` today), with a layout test and a DEC-016 amendment
+- [ ] SPEC-091 (frame) [M] — `fuzz-long` single-target rerun: an input naming one target, and a summary that joins it to an earlier run's records for the same library code
+- [ ] SPEC-092 (frame) [M] — JPEG, TIFF and DNG write differential against `exiftool -all=` and `-gps:all=`: records, comparator, pinned difference classes, red proofs
+- [ ] SPEC-093 (frame) [M] — The oracle matrix test: every read and strip cell tied to evidence or to a stated reason; fixtures for the cells found empty
+- [ ] SPEC-094 (frame) [M] — Release 0.2.0: version, changelog, README and crate docs out of alpha, `release.yml` making a normal release, then the cut (jysf publishes)
 
-**Count:** 0 shipped / 0 active / 5 pending
+**Count:** 0 shipped / 5 active / 0 pending
 
 The first two are independent of the rest. The differential comes before the matrix, because the matrix cites it. The release is last. None looks like an L; the matrix is the least certain, since its empty cells have not been counted.
 

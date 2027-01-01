@@ -67,6 +67,10 @@ exact, recorded version.
 
 `RUST_STABLE` is a full `x.y.z` version.
 
+## Amendment 2026-12-31 (SPEC-090, proposed): `release.yml` follows the same pin
+
+`release.yml` uses the first form in the table above, with its own `RUST_STABLE` in its top-level `env`. Workflows cannot share an `env`, so the value is written twice, and `tests/ci_layout.rs` fails if the two differ. A bump edits both files in one commit. This replaces the consequence below that `release.yml` keeps `@stable`.
+
 ## Alternatives Considered
 
 - **Keep floating stable.** New lints show up early, but they fail whichever

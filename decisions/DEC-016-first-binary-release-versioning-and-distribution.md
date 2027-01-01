@@ -58,6 +58,10 @@ The first public release is `v0.1.0-alpha.1`: a GitHub pre-release carrying the 
 8. **Pre-release flag.** `gh release create --prerelease --verify-tag`, notes from the `CHANGELOG.md` section for the version (the job fails if it is empty), assets attached.
 9. **Not in this release, named so nobody assumes them:** code signing and macOS notarization (the binary is unsigned; the README documents the quarantine step), build attestations, a Homebrew tap, a `cargo install --git` recommendation, Windows (the binary has `#[cfg(unix)]` paths never built or tested there) and Linux arm64.
 
+## Amendment 2026-12-31 (SPEC-090, proposed): the release toolchain is pinned
+
+Decision 3's allowed set names `dtolnay/rust-toolchain@master` in place of `@stable`. There are still four actions. The step passes `toolchain: ${{ env.RUST_STABLE }}`, and `release.yml` sets `RUST_STABLE` once, in its top-level `env`, to the value `ci.yml` has (DEC-028). Before this, a release was built by whatever stable was current when the tag was pushed, which could be a compiler CI had never run. `tests/ci_layout.rs` requires the two values to be equal; `tests/release_layout.rs` rejects `@stable`.
+
 ## Alternatives Considered
 
 - **Publish the library to crates.io now.** Rejected: irreversible, and the writer API is not settled.
