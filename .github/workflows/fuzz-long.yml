@@ -96,15 +96,13 @@ jobs:
             exit 1
           fi
 
+      # `gh`, not actions/download-artifact@v4: from another run that action drops the
+      # last page of the listing, and a run has more than 100 artifacts.
       - name: Download the earlier run's stats records
         if: ${{ inputs.join_run != '' }}
-        uses: actions/download-artifact@v4
-        with:
-          pattern: stats-*
-          merge-multiple: true
-          path: earlier-stats
-          run-id: ${{ inputs.join_run }}
-          github-token: ${{ github.token }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$JOIN_RUN" -R "$GITHUB_REPOSITORY" -p 'stats-*' -D earlier-stats
 
       - name: The rerun can be joined
         if: ${{ inputs.join_run != '' }}
@@ -112,15 +110,15 @@ jobs:
           mkdir -p earlier-stats
           ./scripts/fuzz-long.sh check-join earlier-stats "$TARGET" 5 "$CHUNK_SECONDS"
 
-      # The records miss a crash whose stats upload failed; its artifact does not.
-      - name: The target left no crash artifact in the earlier run
+      # The records miss a crash whose stats upload failed or was replaced.
+      - name: The earlier run uploaded no crash artifact
         if: ${{ inputs.join_run != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$JOIN_RUN/artifacts?per_page=100" \
             --jq '.artifacts[].name' > earlier-artifacts.txt
-          ./scripts/fuzz-long.sh check-crash-artifacts "$TARGET" < earlier-artifacts.txt
+          ./scripts/fuzz-long.sh check-crash-artifacts < earlier-artifacts.txt
 
   chunk-1:
     name: chunk 1
@@ -206,13 +204,9 @@ jobs:
         id: earlier
         if: ${{ inputs.join_run != '' }}
         continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          pattern: stats-*
-          merge-multiple: true
-          path: earlier-stats
-          run-id: ${{ inputs.join_run }}
-          github-token: ${{ github.token }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$JOIN_RUN" -R "$GITHUB_REPOSITORY" -p 'stats-*' -D earlier-stats
 
       - name: Judge the run
         env:
@@ -254,6 +248,20 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+      # "Re-run failed jobs" can replace a crash record with a clean one; the crash
+      # artifact stays. Both runs are asked, as the earlier one can change after `check`.
+      - name: No crash artifact in this run or the earlier one
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for run in "$GITHUB_RUN_ID" $JOIN_RUN; do
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" \
+              --jq '.artifacts[].name' > run-artifacts.txt
+            echo "run $run:"
+            ./scripts/fuzz-long.sh check-crash-artifacts < run-artifacts.txt
+          done
 
       # A job that failed for a reason the records do not show still fails the run.
       - name: A needed job failed

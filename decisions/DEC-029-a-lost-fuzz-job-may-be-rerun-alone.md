@@ -54,7 +54,7 @@ jysf asked for this on 2026-12-30.
 ## The rules
 
 1. **Same code.** Every stats record carries `code`, a hash of the committed trees of `src/` and `fuzz/`, of `Cargo.toml`, and of the pinned nightly's name. The summary fails unless every record has the same one. A record made with uncommitted changes in those paths never passes.
-2. **A crash is never replaced.** If the earlier run has a crash record or a crash artifact for the target, the rerun is refused. A crash still means a fix spec and a run of every target.
+2. **A crash is never replaced.** If the earlier run has a crash record of the target, a damaged record of it, or any crash artifact, the rerun is refused. The summary is also red if either run holds a crash artifact, so GitHub's "Re-run failed jobs" cannot replace a crash. A crash still means a fix spec and a run of every target.
 3. **One target, whole.** The rerun supplies all five chunks. None of the earlier run's chunks for that target are used, even clean ones.
 4. **Same time.** 86,400 s per target, in chunks of the same length as the earlier run's.
 5. **Checked before, judged after.** The workflow refuses a rerun that could not pass, before it fuzzes anything. The summary judges the joined set by the same rules as a single run.
@@ -72,6 +72,7 @@ jysf asked for this on 2026-12-30.
 - **Negative:** the evidence for a milestone can be two runs, so the record in `docs/fuzzing.md` must name both.
 - **Neutral:** the earlier run's stats records expire after 30 days, so a rerun must finish within that time. Records made before SPEC-091 have no `code` and cannot be joined.
 - A version bump in `Cargo.toml`, or a comment edit in `src/`, changes the hash. That is stricter than necessary, and simple.
+- `code` does not cover how the code was fuzzed: the `cargo-fuzz` version, the libFuzzer flags and the workflow's environment. A commit that changes one of those should be followed by a full run.
 - The tool cannot see a crash in some other run. If a rerun crashes, its crash must be fixed; joining a third run over it would be dishonest, and `docs/fuzzing.md` says so.
 
 ## Validation

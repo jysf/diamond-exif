@@ -6,19 +6,19 @@
 task:
   id: SPEC-091
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 13
       recorded_at: 2026-12-31
       notes: "From the final task-notification usage: 215,354 subagent tokens, 739,716 ms (12.3 min, rounded up to 13)."
+    - cycle: verify
+      handoff: HANDOFF-254
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 206496
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-31
+      notes: "From the final task-notification usage: 206,496 subagent tokens, 754,543 ms (12.6 min, rounded up to 13)."
   totals:
-    tokens_total: 215354
+    tokens_total: 421850
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-091: `fuzz-long` single-target rerun, joined to an earlier run's records for the same library code
@@ -116,20 +126,20 @@ The 24 h run fuzzes 13 targets in five chained chunks each. In the fifth run (52
   - The command refuses any argument after the third (exit 2), so nobody can pass it the exception below.
 - **`check-join <earlier-dir> <target> <chunks> <chunk-seconds>`**: run before fuzzing. Exit 0 and one line saying the rerun can be joined, or exit 1 with every reason. The reasons:
   1. `<target>` is not a `[[bin]]`;
-  2. the earlier run has a record of `<target>` with `result=crash`: `<target> crashed in the earlier run; a crash is never replaced (DEC-029)`;
+  2. the earlier run has a record of `<target>` with `result=crash`: `<target> crashed in the earlier run; a crash is never replaced (DEC-029)`. A record of it that says anything but exactly `result=clean` is refused too, as it may have been a crash;
   3. an earlier record's `code` is not this checkout's `code` (name both);
   4. an earlier record's `requested_seconds` is not `<chunk-seconds>`;
   5. the earlier run's other targets do not all pass the summary's rules with `<chunks>` and `<chunks> x <chunk-seconds>` (print the summary's own lines).
 
   Reason 5 reuses the summary's awk, with an internal "do not judge this target" parameter. Do not copy the awk.
-- **`check-crash-artifacts <target>`** (added after the build; see "Changed at build"): reads the earlier run's artifact names on stdin. It refuses a `crash-<target>-<chunk>` name, and an empty list. The `check` job runs it on the earlier run's artifact listing.
-- **`join <earlier-dir> <rerun-dir> <target> <out-dir>`**: builds the joined set, for `summary` to judge. `<out-dir>` must not exist. It reads the target from each record's `target=` line, never from the file name. It copies the earlier run's records of every other target, and the rerun's records of `<target>`. It gives each copy a unique name, so that two records for one chunk both arrive and `summary` reports the duplicate. It refuses (exit 1, no `<out-dir>` left behind) when the earlier run has a crash record of `<target>`, when the rerun holds a record of any other target, or when the rerun holds no record of `<target>`.
+- **`check-crash-artifacts`** (added after the build; see "Changed at build"): reads one run's artifact names on stdin. It refuses any `crash-*` name, and an empty list. The `check` job runs it on the earlier run's listing, `summary` on this run's and the earlier one's.
+- **`join <earlier-dir> <rerun-dir> <target> <out-dir>`**: builds the joined set, for `summary` to judge. `<out-dir>` must not exist. It reads the target from each record's `target=` line, never from the file name. It copies the earlier run's records of every other target, and the rerun's records of `<target>`. It gives each copy a unique name, so that two records for one chunk both arrive and `summary` reports the duplicate. It refuses (exit 1, no `<out-dir>` left behind) when reason 2 above applies, when the rerun holds a record of any other target, or when the rerun holds no record of `<target>`.
 - **`--red-proof`**: the canned records gain a `code`. The control and the seven cases stay. New cases are listed under Failing Tests.
 
 ### `.github/workflows/fuzz-long.yml`
 
 - Two new inputs. `target`: `type: choice`, `default: all`, options `all` and the 13 targets. `join_run`: `type: string`, `default: ''`, described as the id of the earlier `fuzz-long` run.
-- A new first job **`check`** (`ubuntu-latest`, 15 minutes). It fails unless `chunk_seconds` is a number, `join_run` is empty or a number, and `target` and `join_run` are given together or not at all (`all` counts as not given). For a rerun it downloads the earlier run's `stats-*` artifacts with `actions/download-artifact@v4` (`run-id`, `github-token`) and runs `check-join`. A failed download fails the job.
+- A new first job **`check`** (`ubuntu-latest`, 15 minutes). It fails unless `chunk_seconds` is a number, `join_run` is empty or a number, and `target` and `join_run` are given together or not at all (`all` counts as not given). For a rerun it downloads the earlier run's `stats-*` artifacts with `gh run download` (not `actions/download-artifact@v4`; see "Changed at build") and runs `check-join`. A failed download fails the job.
 - `chunk-1` needs `check`. `chunk-2` to `chunk-5` have `if: ${{ !cancelled() && needs.chunk-<n-1>.result != 'skipped' }}`, so a refused run fuzzes nothing and starts no later legs.
 - Every chunk call passes `target: ${{ inputs.target || 'all' }}` (a push has no inputs).
 - **`summary`**: for a rerun, it downloads the earlier run's records to their own directory, runs `join`, and judges the joined directory. The required seconds are `5 x chunk_seconds`, as now. The step summary then also says which run the target came from and which run the other 12 came from. A failed join is red and its reason is in the step summary. Without a rerun it behaves as today. It also needs `check`, and it fails if any needed job failed.
@@ -206,6 +216,12 @@ Write these first and commit them red.
 
 - **Build (HANDOFF-253, Sonnet):** red `c65de4fc`, script `c41e3ece`, workflows `048d50e5`, docs `5cf8f3bd`, then `76e3b994` and `951c1d8c`. Each new rule disabled in turn: its own case went red. AC5 passed on the real records.
 - **Crash artifacts (orchestrator).** The builder reported that `check-join` and `join` see a crash only through a stats record, so a crash whose stats upload failed would look like a lost job. A crashed leg uploads its input in a separate step, so the `check` job now also refuses on that artifact. Shown on real listings: run 51912806225 is refused for `rewrite_jpeg` (`crash-rewrite_jpeg-1`) and allowed for `audit`; run 52445438359 is allowed for `cli_args`.
+- **Verify 1 (HANDOFF-254, Opus): punch list at `1667a3d7`.** The orchestrator fixed findings 1 to 4:
+  1. *(blocking)* `actions/download-artifact@v4` drops the last page when it lists another run's artifacts, so a run with 101 to 200 artifacts gives only its first 100. Every real run has more. Both steps now use `gh run download`; on the fifth run (122 artifacts) it fetched all 61 records. `ci_layout` rejects `run-id:`.
+  2. GitHub's "Re-run failed jobs" could replace a crash record with a clean one. `summary` is now red on any `crash-*` artifact in either run. `docs/fuzzing.md` says not to use the button.
+  3. A damaged crash record of the target counted as a lost job. Now only `result=clean`, exactly, does.
+  4. Rules without a red proof: `ci_layout` now pins the nine lines a refusal hangs on, whole (`JUDGING_LINES`), and the script has cases for edits in `fuzz/` and `Cargo.toml` and for a repeated key.
+  5. `code` leaves out the `cargo-fuzz` version, the libFuzzer flags and the workflow environment. Accepted, and said in DEC-029.
 
 ---
 

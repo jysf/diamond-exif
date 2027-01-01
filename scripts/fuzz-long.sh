@@ -11,7 +11,7 @@
 #   scripts/fuzz-long.sh summary <dir> <chunks> <required-seconds>
 #   scripts/fuzz-long.sh code            the id of the code a record is made on
 #   scripts/fuzz-long.sh check-join <earlier-dir> <target> <chunks> <chunk-seconds>
-#   scripts/fuzz-long.sh check-crash-artifacts <target>   reads artifact names on stdin
+#   scripts/fuzz-long.sh check-crash-artifacts   reads a run's artifact names on stdin
 #   scripts/fuzz-long.sh join <earlier-dir> <rerun-dir> <target> <out-dir>
 #   scripts/fuzz-long.sh --red-proof     the above on canned records: a control of
 #                                        13 clean targets and a good join pass, and
@@ -184,16 +184,25 @@ record_value() {
     sed -n "s/^$2=//p" "$1" | tail -n 1
 }
 
-# Whether <dir> holds a crash record of <target>. It looks at the records as text, so
-# that a crash record the summary would call bad still counts as a crash.
-has_crash() {
-    local f
+# Why the earlier run's records in <dir> do not let <target> be fuzzed again alone;
+# nothing if they do. Only records that say exactly `result=clean` are a lost job: a
+# crash is never replaced, and a damaged record may have been a crash.
+rerun_refusal() {
+    local f result
     while IFS= read -r f; do
-        if [ "$(record_value "${f}" target)" = "$2" ] && grep -qx 'result=crash' "${f}"; then
+        if [ "$(record_value "${f}" target)" != "$2" ]; then
+            continue
+        fi
+        # Every line that mentions a result, as it stands: no trimming, no last-wins.
+        result="$(grep -ai result "${f}" || true)"
+        if [ "${result}" = "result=crash" ]; then
+            echo "$2 crashed in the earlier run; a crash is never replaced (DEC-029)"
+            return 0
+        elif [ "${result}" != "result=clean" ]; then
+            echo "a record of $2 in the earlier run does not say result=clean, so it may be a crash (DEC-029)"
             return 0
         fi
     done < <(stats_files "$1")
-    return 1
 }
 
 # `summary <dir> <chunks> <required-seconds>`: the judge. Reads every *.stats record
@@ -433,8 +442,9 @@ check_join_with() {
         echo "fuzz-long: check-join: ${target} is not a [[bin]] of fuzz/Cargo.toml"
         refused=1
     fi
-    if has_crash "${dir}" "${target}"; then
-        echo "fuzz-long: check-join: ${target} crashed in the earlier run; a crash is never replaced (DEC-029)"
+    value="$(rerun_refusal "${dir}" "${target}")"
+    if [ -n "${value}" ]; then
+        echo "fuzz-long: check-join: ${value}"
         refused=1
     fi
     # Every earlier record, the target's own included, must be of this code and
@@ -481,26 +491,23 @@ check_join() {
     check_join_with "${here}" "$@"
 }
 
-# `check-crash-artifacts <target>`: the names of the earlier run's artifacts on
-# stdin, one per line. A leg that crashed uploads `crash-<target>-<chunk>` in its own
-# step, so this sees a crash whose stats record never arrived, which check-join
-# would take for a lost job. No names at all is a failed listing, not a clean run.
+# `check-crash-artifacts`: the names of one run's artifacts on stdin, one per line.
+# A leg that crashed uploads `crash-<target>-<chunk>` in its own step, so this sees two
+# crashes the records do not show: one whose stats record never arrived, and one whose
+# record was replaced when GitHub's "Re-run failed jobs" ran the leg again. No names at
+# all is a failed listing, not a clean run.
 check_crash_artifacts() {
-    local target=${1:-} names
-    if [ "$#" -ne 1 ] || [ -z "${target}" ]; then
-        echo "usage: $0 check-crash-artifacts <target> (artifact names on stdin)" >&2
-        return 2
-    fi
+    local names
     names="$(cat)"
     if [ -z "${names}" ]; then
         echo "fuzz-long: check-crash-artifacts: no artifact names read"
         return 1
     fi
-    if printf '%s\n' "${names}" | grep -E "^crash-${target}-[0-9]+\$"; then
-        echo "fuzz-long: check-crash-artifacts: ${target} crashed in the earlier run; a crash is never replaced (DEC-029)"
+    if printf '%s\n' "${names}" | grep '^crash-'; then
+        echo "fuzz-long: check-crash-artifacts: the run uploaded the crash artifact(s) above; a crash is never replaced (DEC-029)"
         return 1
     fi
-    echo "fuzz-long: check-crash-artifacts: the earlier run uploaded no crash of ${target}"
+    echo "fuzz-long: check-crash-artifacts: the run uploaded no crash artifact"
 }
 
 # `join <earlier-dir> <rerun-dir> <target> <out-dir>`: the earlier run's records of
@@ -517,11 +524,12 @@ join_runs() {
         return 1
     fi
     # Every refusal comes before <out-dir> is made, so none leaves one behind.
-    if has_crash "${earlier}" "${target}"; then
-        echo "fuzz-long: join: ${target} crashed in the earlier run; a crash is never replaced (DEC-029)" >&2
+    local f t found=0
+    t="$(rerun_refusal "${earlier}" "${target}")"
+    if [ -n "${t}" ]; then
+        echo "fuzz-long: join: ${t}" >&2
         return 1
     fi
-    local f t found=0
     while IFS= read -r f; do
         t="$(record_value "${f}" target)"
         if [ "${t}" != "${target}" ]; then
@@ -790,12 +798,42 @@ red_proof() {
     # 9. an unknown target.
     fresh 9
     expect "join 9: check-join, an unknown target" 1 "not_a_target is not a [[bin]]" "${check[@]}" "${e}" not_a_target 5 17280
-    # 9b. a crash that left an artifact and no stats record. `audit_render` is not
-    # `audit`: another target's crash is the summary's to report, not this check's.
-    artifacts() { printf '%s\n' "${@:2}" | check_crash_artifacts "$1"; }
-    expect "join 9b: a crash artifact of the target" 1 "audit crashed in the earlier run" artifacts audit stats-audit-1 crash-audit-2
-    expect "join 9b: a crash artifact of audit_render" 0 "no crash of audit" artifacts audit stats-audit-1 crash-audit_render-2
-    expect "join 9b: no artifact names" 1 "no artifact names read" artifacts audit
+    # 9b. a crash that the records do not show, in a list of artifact names.
+    artifacts() { printf '%s\n' "$@" | check_crash_artifacts; }
+    expect "join 9b: a crash artifact" 1 "crash-audit-2" artifacts stats-audit-1 crash-audit-2 corpus-audit-1
+    expect "join 9b: no crash artifact" 0 "uploaded no crash artifact" artifacts stats-audit-1 corpus-audit-1
+    expect "join 9b: no artifact names" 1 "no artifact names read" artifacts
+    # 9c. a damaged record of the target is not a lost job.
+    fresh 9c
+    damaged() {
+        local what=$1 name
+        name="join 9c: $1"
+        case "${what}" in
+            "a trailing space") sed 's/^result=.*/result=crash /' "${e}/cli_args-1.stats" ;;
+            "a CR") sed 's/^result=.*/result=crash@/' "${e}/cli_args-1.stats" | tr '@' '\r' ;;
+            "a leading space") sed 's/^result=.*/ result=crash/' "${e}/cli_args-1.stats" ;;
+            "capitals") sed 's/^result=.*/result=CRASH/' "${e}/cli_args-1.stats" ;;
+            "no result") sed '/^result=/d' "${e}/cli_args-1.stats" ;;
+            "crash, then clean") printf 'result=crash\n' | cat - "${e}/cli_args-1.stats" ;;
+        esac >"${tmp}/damaged"
+        cp "${e}/cli_args-1.stats" "${tmp}/good"
+        cp "${tmp}/damaged" "${e}/cli_args-1.stats"
+        expect "${name}: check-join" 1 "does not say result=clean" "${check[@]}" "${e}" cli_args 5 17280
+        expect "${name}: join" 1 "does not say result=clean" join_runs "${e}" "${r}" cli_args "${o}"
+        absent "${name}" "${o}"
+        cp "${tmp}/good" "${e}/cli_args-1.stats"
+    }
+    damaged "a trailing space"
+    damaged "a CR"
+    damaged "a leading space"
+    damaged "capitals"
+    damaged "no result"
+    damaged "crash, then clean"
+    # 9d. a key given twice: the last line wins, as in the summary's awk.
+    fresh 9d
+    printf 'target=audit\n' >>"${r}/cli_args-2.stats"
+    expect "join 9d: a second target= line in the rerun" 1 "the rerun holds a record of audit" \
+        join_runs "${e}" "${r}" cli_args "${o}"
     # 10. the output directory is already there.
     fresh 10
     mkdir "${o}"
@@ -878,6 +916,12 @@ red_proof() {
     printf 'y\n' >"${repo}/src/new.rs"
     expect "code: a new untracked file in src/" 0 "uncommitted" code_id "${repo}"
     rm "${repo}/src/new.rs"
+    printf 'y\n' >>"${repo}/fuzz/Cargo.toml"
+    expect "code: an edit in fuzz/" 0 "uncommitted" code_id "${repo}"
+    scratch_git checkout -q -- fuzz/Cargo.toml
+    printf 'y\n' >>"${repo}/Cargo.toml"
+    expect "code: an edit in Cargo.toml" 0 "uncommitted" code_id "${repo}"
+    scratch_git checkout -q -- Cargo.toml
     scratch_git rm -q -r fuzz
     scratch_git commit -q -m no-fuzz
     expect "code: a tree without fuzz/" 1 "want 3" code_id "${repo}"
@@ -891,7 +935,7 @@ red_proof() {
 
 usage() {
     echo "usage: $0 chunk <target> <n> <seconds> <stats> | summary <dir> <chunks> <required-seconds> | code |" \
-        "check-join <earlier-dir> <target> <chunks> <chunk-seconds> | check-crash-artifacts <target> | join <earlier-dir> <rerun-dir> <target> <out-dir> | --red-proof" >&2
+        "check-join <earlier-dir> <target> <chunks> <chunk-seconds> | check-crash-artifacts | join <earlier-dir> <rerun-dir> <target> <out-dir> | --red-proof" >&2
     exit 2
 }
 
@@ -901,7 +945,7 @@ case "${1:-}" in
     summary) shift; summary "$@" ;;
     code) [ "$#" -eq 1 ] || usage; code_id "${REPO_ROOT}" ;;
     check-join) shift; check_join "$@" ;;
-    check-crash-artifacts) shift; check_crash_artifacts "$@" ;;
+    check-crash-artifacts) [ "$#" -eq 1 ] || usage; check_crash_artifacts ;;
     join) shift; join_runs "$@" ;;
     *) usage ;;
 esac

@@ -112,8 +112,8 @@ gh workflow run fuzz-long.yml --ref main -f target=<target> -f join_run=<run id>
 
 `<run id>` is the earlier `fuzz-long` run. It is allowed only when:
 
-- the earlier run has **no crash record and no `crash-<target>-<chunk>` artifact** for the target.
-  A crash is never replaced;
+- the earlier run has **no crash record and no `crash-*` artifact**, and each record it has of the
+  target says `result=clean`. A crash is never replaced;
 - `src/`, `fuzz/`, `Cargo.toml` and the pinned nightly are what that run fuzzed (same `code`);
 - `chunk_seconds` is what that run used;
 - every other target of that run is clean.
@@ -129,6 +129,10 @@ It costs about 24 runner-hours instead of about 315, and still takes about 25 ho
 run's stats records are kept **30 days**, and the rerun's `summary` downloads them at its end, so
 the rerun must finish within that time. Runs made before SPEC-091 have no `code` and cannot be
 joined.
+
+**Do not use GitHub's "Re-run failed jobs" on this workflow.** It repeats a job inside the same run,
+and a clean repeat would replace the crash record. `summary` also looks for `crash-*` artifacts, in
+this run and the earlier one, and is red if it finds any.
 
 **A rerun that crashes must be fixed, not joined over.** The tool sees only the earlier run it is
 given, so nothing stops a third run from being joined to it. That would be dishonest: the crash
