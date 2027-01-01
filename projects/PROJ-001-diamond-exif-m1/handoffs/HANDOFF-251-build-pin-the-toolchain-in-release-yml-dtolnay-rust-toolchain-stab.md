@@ -50,15 +50,15 @@ handback:
   agent: claude-sonnet-5-6         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 140375             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 10
+  duration_minutes: 2
   branch: spec/release-toolchain-pin
-  pr: 140
+  pr: "jysf/diamond-exif#140"
   completed_at: 2026-12-31         # YYYY-MM-DD
-  notes: "tokens_total left null: the handoff says the orchestrator fills it from the harness report. AC5 (dry run) is the orchestrator's."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 140,375 subagent tokens, 116,831 ms (1.9 min, rounded up to 2). The agent's own estimate was 10 minutes."
+  synced_at: 2026-12-31
 ---
 
 # HANDOFF-251: Pin the toolchain in `release.yml` (SPEC-090) (build)

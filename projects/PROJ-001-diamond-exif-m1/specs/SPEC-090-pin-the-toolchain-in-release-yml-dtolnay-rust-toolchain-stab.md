@@ -6,7 +6,7 @@
 task:
   id: SPEC-090
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 200000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-251
+      agent: claude-sonnet-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 140375
+      estimated_usd: null
+      duration_minutes: 2
+      recorded_at: 2026-12-31
+      notes: "From the final task-notification usage: 140,375 subagent tokens, 116,831 ms (1.9 min, rounded up to 2). The agent's own estimate was 10 minutes."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 140375
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-090: Pin the toolchain in `release.yml`, with a layout test and a DEC-016 amendment
@@ -115,7 +125,7 @@ cost:
 - [ ] AC2: `release_toolchain_problems` returns nothing on the real files, and each of the five problems is shown red by a mutated copy, where the named problem is the only one reported.
 - [ ] AC3: `tests/release_layout.rs` accepts `@master`, rejects `@stable` (a new red proof), and every existing red proof there still passes.
 - [ ] AC4: the diff of `release.yml` is the `env` block and the toolchain step only.
-- [ ] AC5: a dry run of `release.yml` on the branch is green for all three targets, creates no release, and its logs show `rustc 1.101.0`. The orchestrator dispatches it; it is not the builder's job.
+- [x] AC5: a dry run of `release.yml` on the branch is green for all three targets, creates no release, and its logs show `rustc 1.101.0`. The orchestrator dispatches it; it is not the builder's job. Done 2026-12-31: run 53080990263 at `850352a9`; the three build jobs log `rustc 1.101.0 (4fe83d837 2026-12-22)` and pass their smoke checks, and `create the pre-release` was skipped.
 
 ## Failing Tests
 

@@ -9,3 +9,4 @@ Cycle prompts live in `prompts/SPEC-090-<cycle>.md`.
 
 - [x] design: 2026-12-31 (claude-opus-5-6)
 - [x] build: HANDOFF-251
+- [ ] verify: HANDOFF-252
