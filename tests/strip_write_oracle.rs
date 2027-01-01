@@ -562,6 +562,7 @@ fn what_everything_may_leave_is_a_closed_list() {
             true,
             false,
         ),
+        (warning("JPEG format error in APP1"), false, false),
         (warning("Malformed APP1 EXIF segment"), false, false),
         (warning("[minor] Unknown APP1 'Exif' segment"), false, false),
         (
@@ -808,6 +809,14 @@ fn red_when_only_a_warning_shows_what_was_left_in() {
     add(&mut rec, "gps", "Bad GPS directory");
     let j = judged(name, &rec, &pins());
     assert_says(&j.alone, &[name, "gps", "left in our", "Bad GPS directory"]);
+    // A listed warning is new too if the input does not print it.
+    let name = "jshape-missing-eoi";
+    let mut rec = control(name);
+    add(&mut rec, "everything", "JPEG format error");
+    let j = judged(name, &rec, &pins());
+    let needles = [name, "all", "the input does not", "JPEG format error"];
+    assert_says(&j.alone, &needles);
+    assert_says(&j.alone, &[name, "all", "no expected bytes are pinned"]);
     // A payload left without its marker is only "unknown bytes".
     let name = "jshape-missing-eoi";
     let mut rec = control(name);
@@ -815,6 +824,41 @@ fn red_when_only_a_warning_shows_what_was_left_in() {
     add(&mut rec, "everything", skip);
     let j = judged(name, &rec, &pins());
     assert_says(&j.alone, &[name, "all", "900 unknown bytes, the input 0"]);
+}
+
+/// ExifTool stops reading these outputs early, so more bytes in them change no
+/// line of the record except the length and the digest.
+#[test]
+fn red_when_bytes_are_left_in_where_exiftool_stops_early() {
+    let mut judged_by_bytes = [0usize; 2];
+    for fx in fixtures() {
+        let rec = control(&fx.name);
+        for (i, (pair, ours, policy, _)) in PAIRS.into_iter().enumerate() {
+            let Some(section) = rec.section(ours) else {
+                continue;
+            };
+            let stops = section.lines.iter().any(|l| {
+                l.group == "ExifTool"
+                    && ["JPEG format error", "Missing JPEG SOS", "File format error"]
+                        .contains(&l.value.as_str())
+            });
+            if !stops {
+                continue;
+            }
+            judged_by_bytes[i] += 1;
+            let mut bytes = exif_core::strip(&fx.bytes, policy)
+                .expect("strips")
+                .bytes()
+                .to_vec();
+            bytes.extend_from_slice(b"Exif left in");
+            let mut left = rec.clone();
+            left.section_mut(ours).output = Some((bytes.len(), exiftool_write::fnv1a64(&bytes)));
+            let j = judged(&fx.name, &left, &pins());
+            assert_eq!(j.faults().len(), 1, "{:#?}", j.faults());
+            assert_says(&j.alone, &[&fx.name, pair, "not the expected"]);
+        }
+    }
+    assert_eq!(judged_by_bytes, [8, 7], "`Everything` and `Gps` outputs");
 }
 
 #[test]

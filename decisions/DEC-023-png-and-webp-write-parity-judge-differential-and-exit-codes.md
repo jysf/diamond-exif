@@ -210,7 +210,8 @@ Rules 1, 4 and 5 now also apply to JPEG, TIFF and DNG, over 139 fixtures (90 JPE
 
 - **`Gps`:** the output reads as the input less its `GPS` and `Composite:GPS*` lines. Nothing else is lost and nothing is added. A warning that names GPS counts as a GPS line. This holds for all 114 `Gps` outputs.
 - **`Everything`:** every line left is on a closed list (what the file is, the JFIF header, the Adobe colour transform, how the image is stored, and the W3 list), and the input prints it too.
-- **Warnings are judged like tags,** because a segment ExifTool cannot read shows only as a warning. `Everything` may leave `JPEG format error`, `Missing JPEG SOS` and skipped fill bytes (W4), and no more skipped bytes in total than the input has. Errors are judged by the pinned read failures.
+- **Warnings are judged like tags,** because a segment ExifTool cannot read shows only as a warning. `Everything` may leave `JPEG format error`, `Missing JPEG SOS` and skipped fill bytes (W4), and no more skipped bytes in total than the input has.
+- **Where ExifTool stops reading early, the output is judged by its bytes.** Behind `JPEG format error`, `Missing JPEG SOS` or `File format error` anything could follow unseen. The 8 `Everything` outputs with one of these must equal bytes written out by hand, and the 7 `Gps` outputs must equal their input, which has no GPS data. One of the 8, `joracle-jpeg-truncated-mid-app1`, pins a known fault and not the right answer: the library returns a JPEG cut inside a segment unchanged.
 
 **What the differential cannot see,** and what covers it:
 

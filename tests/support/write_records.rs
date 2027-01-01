@@ -654,9 +654,10 @@ const LEFT_IMAGE_IFD: [&str; 18] = [
 ];
 const LEFT_COMPOSITE: [&str; 2] = ["ImageSize", "Megapixels"];
 
-/// Warnings about the JPEG's own structure, with no metadata behind them. Closed
-/// too: a segment ExifTool cannot read shows only as a warning ("Malformed APP1
-/// EXIF segment").
+/// Warnings about the JPEG's own structure. Closed too: a segment ExifTool
+/// cannot read shows only as a warning ("Malformed APP1 EXIF segment"). ExifTool
+/// stops reading at these two, so such an output is also judged by its bytes
+/// (`check_bytes`).
 const LEFT_WARNINGS: [&str; 2] = ["JPEG format error", "Missing JPEG SOS"];
 
 /// The byte count of a "Skipped unknown N bytes" warning (W4), else `None`.
@@ -705,7 +706,8 @@ fn is_gps(line: &Line) -> bool {
 /// and no more bytes are skipped as unknown than in the input.
 /// `Gps`: the output reads as the input less its GPS lines, and no GPS line is
 /// left.
-/// Warnings are judged like any line. Errors are left to `check_reads`.
+/// Warnings are judged like any line. Errors are left to `check_reads` and
+/// `check_bytes`.
 fn check_alone(at: &str, pair: &str, family: Family, ours: &[Line], input: &[Line]) -> Vec<String> {
     let real = |lines: &[Line]| -> Vec<Line> {
         lines
@@ -750,6 +752,72 @@ fn check_alone(at: &str, pair: &str, family: Family, ours: &[Line], input: &[Lin
         }
     }
     out
+}
+
+/// The bytes `Everything` must leave of the JPEGs ExifTool cannot read to the
+/// end, written out by hand: the input less its metadata segments.
+fn structural_output(fixture: &str) -> Option<Vec<u8>> {
+    const SOI: &[u8] = b"\xff\xd8";
+    const EOI: &[u8] = b"\xff\xd9";
+    const JFIF: &[u8] = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00";
+    const SCAN: &[u8] = b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00\x12\x34";
+    let dqt = |q: u8| [b"\xff\xdb\x00\x43\x00".as_slice(), &[q; 64]].concat();
+    Some(match fixture {
+        "jshape-missing-sos" => [SOI, JFIF, &dqt(8)].concat(),
+        "joracle-jpeg-truncated-between-app1-and-sos" => [SOI, &dqt(16)].concat(),
+        "joracle-jpeg-exif-after-eoi" | "joracle-jpeg-exif-eoi-no-sos" => [SOI, EOI].concat(),
+        "joracle-jpeg-exif-last-segment-at-eof" | "joracle-jpeg-exif-then-com-at-eof" => {
+            SOI.to_vec()
+        }
+        "joracle-jpeg-stray-bytes" => [SOI, b"\x01\x02\x03", SCAN, EOI].concat(),
+        // A known fault of the library, not the right answer: a JPEG cut inside a
+        // segment is returned unchanged, with the start of its Exif. SPEC-092,
+        // "Changed at build / verify". The fix must change this line.
+        "joracle-jpeg-truncated-mid-app1" => {
+            [SOI, b"\xff\xe1\x01\x56Exif\0\0", &MID_APP1_TIFF].concat()
+        }
+        _ => return None,
+    })
+}
+
+const MID_APP1_TIFF: [u8; 34] = *b"II*\0\x08\0\0\0\x0b\0\
+    \x00\x01\x04\0\x01\0\0\0\xa0\x0f\0\0\
+    \x01\x01\x04\0\x01\0\0\0\xb8\x0b\0\0";
+
+/// Did ExifTool stop before the end of the file?
+fn stopped_early(lines: &[Line]) -> bool {
+    lines.iter().any(|l| {
+        l.group == "ExifTool"
+            && ((l.tag == "Warning" && LEFT_WARNINGS.contains(&l.value.as_str()))
+                || (l.tag == "Error" && l.value == READ_FAIL_ERROR))
+    })
+}
+
+/// Where ExifTool stops early, its reading says nothing about the rest, so the
+/// output is compared as bytes (by the length and digest the record holds).
+/// `Gps`: none of these files has GPS data, so nothing may change.
+fn check_bytes(at: &str, pair: &str, fx: &Fixture, ours: &Section) -> Option<String> {
+    if !stopped_early(&ours.lines) {
+        return None;
+    }
+    let want = match pair {
+        "all" => match structural_output(&fx.name) {
+            Some(bytes) => bytes,
+            None => {
+                return Some(format!(
+                    "{at}: ExifTool stops early in our output and no expected bytes are pinned"
+                ))
+            }
+        },
+        _ => fx.bytes.clone(),
+    };
+    if ours.output == Some((want.len(), fnv1a64(&want))) {
+        return None;
+    }
+    Some(format!(
+        "{at}: ExifTool stops early in our output and its bytes are not the expected {}",
+        want.len()
+    ))
 }
 
 // ── the pins ────────────────────────────────────────────────────────────────
@@ -1469,7 +1537,7 @@ pub struct Judged {
     pub unclassed: Vec<String>,
     /// A line only one side has that the input did not print (outside W4).
     pub invented: Vec<String>,
-    /// What `check_alone` says about our output.
+    /// What `check_alone` and `check_bytes` say about our output.
     pub alone: Vec<String>,
     /// `(pair, outcome, classes of its differing lines)`.
     pub results: Vec<(&'static str, Outcome, BTreeSet<Class>)>,
@@ -1502,6 +1570,7 @@ pub fn judge_fixture(fx: &Fixture, rec: &Record, pins: &Pins, read_fails: &[Read
         if let Some(o) = rec.section(ours) {
             j.alone
                 .extend(check_alone(&at, pair, family, &o.lines, &input.lines));
+            j.alone.extend(check_bytes(&at, pair, fx, o));
         }
         let mut classes = BTreeSet::new();
         match (&outcome, pin) {
