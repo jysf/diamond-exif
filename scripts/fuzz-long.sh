@@ -645,6 +645,10 @@ red_proof() {
         rm "$1/tiff_ifd-4.stats" "$1/tiff_ifd-5.stats"
     }
     case_red "another code on a crashed target" "tiff_ifd OTHER CODE chunk 3: ${OTHER_CODE}, want ${CANNED_CODE}" m10b
+    # 10c. the first record in target order (not in file order, where audit comes
+    # first) says what the others must match.
+    m10c() { set_field "$1/tiff_ifd-1.stats" code "${OTHER_CODE}"; }
+    case_red "the first record has another code" "audit OTHER CODE chunk 1: ${CANNED_CODE}, want ${OTHER_CODE}" m10c
     # 11. one record of another chunk length.
     m11() { set_field "$1/rewrite_png-5.stats" requested_seconds 60; }
     case_red "one record of another chunk length" "rewrite_png OTHER CHUNK LENGTH chunk 5: 60 s, want 17280 s" m11
@@ -773,6 +777,13 @@ red_proof() {
     cp "${r}/cli_args-1.stats" "${r}/again/cli_args-1.stats"
     expect "join 11: join" 0 "join:" join_runs "${e}" "${r}" cli_args "${o}"
     expect "join 11: summary, a chunk twice" 1 "cli_args BAD RECORD chunk 1: duplicate record" summary "${o}" 5 86400
+
+    # 11b. the same in the earlier run.
+    fresh 11b
+    mkdir "${e}/again"
+    cp "${e}/audit-1.stats" "${e}/again/audit-1.stats"
+    expect "join 11b: join" 0 "join:" join_runs "${e}" "${r}" cli_args "${o}"
+    expect "join 11b: summary, an earlier chunk twice" 1 "audit BAD RECORD chunk 1: duplicate record" summary "${o}" 5 86400
 
     # code_id, on a scratch repository with made-up identity. A commit is judged by
     # what it changes under src/, fuzz/ and Cargo.toml.
