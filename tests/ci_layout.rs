@@ -923,6 +923,23 @@ fn fuzz_rerun_problems(f: &FuzzFiles) -> Vec<String> {
             ));
         }
     }
+
+    // 8. only the two downloads in `summary` may fail and go on: on a step that
+    // judges, `continue-on-error` would turn a red run green.
+    for (id, block) in &all {
+        let code = without_comments(block);
+        let allowed = code
+            .split("\n      - ")
+            .filter(|s| id == "summary" && s.starts_with("name: Download "))
+            .filter(|s| s.contains("continue-on-error: true"))
+            .count();
+        let found = code.matches("continue-on-error:").count();
+        if found != allowed {
+            p.push(format!(
+                "[fuzz-rerun] job {id} has continue-on-error outside summary's downloads"
+            ));
+        }
+    }
     p
 }
 
@@ -1446,6 +1463,25 @@ fn red_proof_rerun_7_the_action_downloads_another_run() {
         )
     });
     fuzz_red(&f, "fuzz-rerun", &["an action downloads from another run"]);
+}
+
+#[test]
+fn red_proof_rerun_8_a_judging_step_may_fail() {
+    for (id, step) in [
+        ("check", "- name: The rerun can be joined\n"),
+        ("summary", "- name: Judge the run\n"),
+        ("summary", "- name: A needed job failed\n"),
+    ] {
+        let mut f = fuzz_control();
+        f.long = mutate_job(&f.long, id, |b| {
+            replace_once(b, step, &format!("{step}        continue-on-error: true\n"))
+        });
+        fuzz_red(
+            &f,
+            "fuzz-rerun",
+            &[&format!("job {id} has continue-on-error")],
+        );
+    }
 }
 
 #[test]
