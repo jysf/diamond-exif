@@ -8,6 +8,11 @@
 # Run workflow. It takes about 25 hours. A push to a branch named fuzz-long/** runs it with
 # 60-second chunks, so the wiring can be shown without a 24 h run; never merge such a branch.
 # docs/fuzzing.md says how to read the result.
+#
+# One target that lost a job, with no crash, can be rerun alone and joined to that run's
+# records of the other targets (SPEC-091, DEC-029), within the 30 days they are kept:
+#   gh workflow run fuzz-long.yml --ref main -f target=<target> -f join_run=<run id>
+# The `check` job refuses a rerun that could not pass, before anything is fuzzed.
 name: fuzz-long
 
 on:
@@ -17,6 +22,29 @@ on:
         description: Seconds each target is fuzzed in each of the five chunks
         type: string
         default: '17280'
+      target:
+        description: The one target to fuzz again and join to join_run, or all of them
+        type: choice
+        default: all
+        options:
+          - all
+          - tiff_ifd
+          - jpeg_segments
+          - audit
+          - audit_render
+          - cli_args
+          - rewrite_jpeg
+          - png_chunks
+          - webp_riff
+          - heic_boxes
+          - rewrite_tiff
+          - rewrite_png
+          - rewrite_webp
+          - exif_block
+      join_run:
+        description: With target, the id of the earlier fuzz-long run to join
+        type: string
+        default: ''
   push:
     branches: ['fuzz-long/**']
 
@@ -34,55 +62,122 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Refuse wrong inputs, and a rerun that could not pass, before anything is fuzzed.
+  check:
+    name: check the inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # To download the earlier run's artifacts.
+      actions: read
+    env:
+      TARGET: ${{ inputs.target || 'all' }}
+      JOIN_RUN: ${{ inputs.join_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check the inputs
+        run: |
+          case "$CHUNK_SECONDS" in
+            '' | *[!0-9]*) echo "chunk_seconds must be a number, got: $CHUNK_SECONDS"; exit 1 ;;
+          esac
+          case "$JOIN_RUN" in
+            *[!0-9]*) echo "join_run must be empty or a run id, got: $JOIN_RUN"; exit 1 ;;
+          esac
+          if [ "$TARGET" = all ] && [ -n "$JOIN_RUN" ]; then
+            echo "join_run needs a target: give both or neither"
+            exit 1
+          fi
+          if [ "$TARGET" != all ] && [ -z "$JOIN_RUN" ]; then
+            echo "target needs join_run: give both or neither"
+            exit 1
+          fi
+
+      - name: Download the earlier run's stats records
+        if: ${{ inputs.join_run != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: stats-*
+          merge-multiple: true
+          path: earlier-stats
+          run-id: ${{ inputs.join_run }}
+          github-token: ${{ github.token }}
+
+      - name: The rerun can be joined
+        if: ${{ inputs.join_run != '' }}
+        run: |
+          mkdir -p earlier-stats
+          ./scripts/fuzz-long.sh check-join earlier-stats "$TARGET" 5 "$CHUNK_SECONDS"
+
   chunk-1:
     name: chunk 1
+    needs: check
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 1
+      target: ${{ inputs.target || 'all' }}
       seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   chunk-2:
     name: chunk 2
     needs: chunk-1
-    if: ${{ !cancelled() }}
+    # A skipped previous chunk means `check` refused the run: fuzz nothing.
+    if: ${{ !cancelled() && needs.chunk-1.result != 'skipped' }}
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 2
+      target: ${{ inputs.target || 'all' }}
       seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   chunk-3:
     name: chunk 3
     needs: chunk-2
-    if: ${{ !cancelled() }}
+    # A skipped previous chunk means `check` refused the run: fuzz nothing.
+    if: ${{ !cancelled() && needs.chunk-2.result != 'skipped' }}
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 3
+      target: ${{ inputs.target || 'all' }}
       seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   chunk-4:
     name: chunk 4
     needs: chunk-3
-    if: ${{ !cancelled() }}
+    # A skipped previous chunk means `check` refused the run: fuzz nothing.
+    if: ${{ !cancelled() && needs.chunk-3.result != 'skipped' }}
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 4
+      target: ${{ inputs.target || 'all' }}
       seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   chunk-5:
     name: chunk 5
     needs: chunk-4
-    if: ${{ !cancelled() }}
+    # A skipped previous chunk means `check` refused the run: fuzz nothing.
+    if: ${{ !cancelled() && needs.chunk-4.result != 'skipped' }}
     uses: ./.github/workflows/fuzz-chunk.yml
     with:
       chunk: 5
+      target: ${{ inputs.target || 'all' }}
       seconds: ${{ github.event_name == 'push' && '60' || inputs.chunk_seconds }}
 
   summary:
     name: summary (one line per target)
-    needs: [chunk-1, chunk-2, chunk-3, chunk-4, chunk-5]
+    needs: [check, chunk-1, chunk-2, chunk-3, chunk-4, chunk-5]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      # To download the earlier run's artifacts.
+      actions: read
+    env:
+      TARGET: ${{ inputs.target || 'all' }}
+      JOIN_RUN: ${{ inputs.join_run }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,27 +191,63 @@ jobs:
           merge-multiple: true
           path: fuzz-stats
 
+      # continue-on-error so that the next step can say why in the step summary.
+      - name: Download the earlier run's stats records
+        id: earlier
+        if: ${{ inputs.join_run != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: stats-*
+          merge-multiple: true
+          path: earlier-stats
+          run-id: ${{ inputs.join_run }}
+          github-token: ${{ github.token }}
+
       - name: Judge the run
+        env:
+          EARLIER_OUTCOME: ${{ steps.earlier.outcome }}
         run: |
           case "$CHUNK_SECONDS" in
             '' | *[!0-9]*) echo "chunk_seconds must be a number, got: $CHUNK_SECONDS"; exit 1 ;;
           esac
-          mkdir -p fuzz-stats
+          mkdir -p fuzz-stats earlier-stats
           status=0
-          ./scripts/fuzz-long.sh summary fuzz-stats 5 $((5 * CHUNK_SECONDS)) > fuzz-summary.txt 2>&1 || status=$?
+          judged=fuzz-stats
+          from=""
+          : > fuzz-summary.txt
+          # A rerun of one target is judged with the other targets' earlier records.
+          if [ -n "$JOIN_RUN" ]; then
+            from="$TARGET is from this run ($GITHUB_RUN_ID); the other targets are from run $JOIN_RUN."
+            judged=joined-stats
+            if [ "$EARLIER_OUTCOME" != success ]; then
+              echo "the stats records of run $JOIN_RUN did not download" > fuzz-summary.txt
+              status=1
+            else
+              ./scripts/fuzz-long.sh join earlier-stats fuzz-stats "$TARGET" "$judged" > fuzz-summary.txt 2>&1 || status=$?
+            fi
+          fi
+          if [ "$status" -eq 0 ]; then
+            ./scripts/fuzz-long.sh summary "$judged" 5 $((5 * CHUNK_SECONDS)) >> fuzz-summary.txt 2>&1 || status=$?
+          fi
+          if [ -n "$from" ]; then echo "$from"; fi
           cat fuzz-summary.txt
           {
             echo '### fuzz-long summary'
             echo
+            if [ -n "$from" ]; then
+              echo "$from"
+              echo
+            fi
             echo '```'
             cat fuzz-summary.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
-      # A chunk job that failed for a reason the records do not show still fails the run.
-      - name: A chunk job failed
+      # A job that failed for a reason the records do not show still fails the run.
+      - name: A needed job failed
         if: ${{ always() && contains(needs.*.result, 'failure') }}
         run: |
-          echo "a chunk job failed; see its log"
+          echo "the check job or a chunk job failed; see its log"
           exit 1
