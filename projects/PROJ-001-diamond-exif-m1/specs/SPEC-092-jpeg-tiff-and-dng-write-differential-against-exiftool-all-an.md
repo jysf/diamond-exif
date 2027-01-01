@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 500000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-256
+      agent: claude-sonnet-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 316712
+      estimated_usd: null
+      duration_minutes: 19
+      recorded_at: 2027-01-01
+      notes: "From the final task-notification usage: 316,712 subagent tokens, 1,105,552 ms (18.4 min, rounded up to 19)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 316712
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-092: JPEG, TIFF and DNG write differential against `exiftool -all=` and `-gps:all=`

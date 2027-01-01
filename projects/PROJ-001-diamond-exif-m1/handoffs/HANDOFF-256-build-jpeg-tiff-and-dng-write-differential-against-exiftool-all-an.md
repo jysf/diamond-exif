@@ -50,15 +50,15 @@ handback:
   agent: claude-sonnet-5-6                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 316712             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 19
   branch: spec/jpeg-tiff-write-differential
   pr: 142
   completed_at: 2027-01-01               # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes are left null: the orchestrator fills them from the harness report"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 316,712 subagent tokens, 1,105,552 ms (18.4 min, rounded up to 19)."
+  synced_at: 2027-01-01
 ---
 
 # HANDOFF-256: JPEG, TIFF and DNG write differential against ExifTool's own writer (SPEC-092) (build)
