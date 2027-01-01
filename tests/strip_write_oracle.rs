@@ -3,7 +3,9 @@
 //!
 //! `Everything` against `exiftool -all=` and `Gps` against `-gps:all=`, over 139
 //! fixtures: ExifTool's readings of the two outputs must agree, apart from the
-//! pinned differences, each of which belongs to a stated class (W1 to W5).
+//! pinned differences, each of which belongs to a stated class (W1 to W5). Our
+//! output is also judged on its own against the input, in every pair: that is
+//! the only judge where ExifTool refuses to write.
 //! The per-category judge for these formats is `strip_oracle.rs` and
 //! `strip_tiff_oracle.rs`.
 //!
@@ -456,8 +458,19 @@ fn classes_refuse_each_condition_they_name() {
             "{line:?} {side:?} {pair} {family:?}"
         );
     }
-    let sub = l("SubIFD1", "Artist", "a");
-    assert_eq!(class_of(&sub, Theirs, "all", Tiff), Some(Class::W2));
+    for group in ["SubIFD", "SubIFD1"] {
+        let sub = l(group, "Artist", "a");
+        assert_eq!(class_of(&sub, Theirs, "all", Tiff), Some(Class::W2));
+    }
+    for tag in [
+        "JFIFVersion",
+        "ResolutionUnit",
+        "XResolution",
+        "YResolution",
+    ] {
+        let line = l("JFIF", tag, "1");
+        assert_eq!(class_of(&line, Ours, "all", Jpeg), Some(Class::W1));
+    }
     for (group, tag) in [
         ("InteropIFD", "InteropIndex"),
         ("Composite", "Aperture"),
@@ -468,7 +481,8 @@ fn classes_refuse_each_condition_they_name() {
         assert_eq!(class_of(&line, Ours, "all", Tiff), Some(Class::W3));
     }
     let no = [
-        // W1: side, pair, family, group.
+        // W1: side, pair, family, group, and the closed list of header tags.
+        (l("JFIF", "ThumbnailTIFF", "x"), Ours, "all", Jpeg),
         (jfif.clone(), Theirs, "all", Jpeg),
         (jfif.clone(), Ours, "gps", Jpeg),
         (jfif.clone(), Ours, "all", Tiff),
@@ -658,10 +672,87 @@ fn red_when_a_kept_exif_tag_is_not_on_the_w3_list() {
 fn red_when_a_line_is_in_neither_the_pin_nor_the_input() {
     let name = "jexif-full-le";
     let mut rec = control(name);
-    let phantom = Line::new("JFIF", "PhantomTag", "1");
+    // On the W1 list, with a value the input does not have.
+    let phantom = Line::new("JFIF", "XResolution", "31337");
     let j = keep_and_pin(name, &mut rec, &phantom);
     assert!(j.unpinned.is_empty() && j.stale.is_empty() && j.unclassed.is_empty());
     assert_says(&j.invented, &[name, "does not print", &phantom.text()]);
+}
+
+/// The pairs ExifTool gives no reading for: only `check_alone` can see these.
+#[test]
+fn red_when_our_output_alone_keeps_what_it_should_remove() {
+    let cases = [
+        ("texif-full-le", "gps", "gps", "GPS", "GPSLatitude"),
+        ("tshape-stripped-le", "gps", "gps", "GPS", "GPSLatitude"),
+        ("tpass-tiff", "all", "everything", "IFD0", "Make"),
+        ("jshape-missing-eoi", "all", "everything", "File", "Comment"),
+        (
+            "joracle-jpeg-stray-bytes",
+            "all",
+            "everything",
+            "IFD0",
+            "Make",
+        ),
+    ];
+    for (name, pair, section, group, tag) in cases {
+        let mut rec = control(name);
+        let line = Line::new(group, tag, "left in");
+        // The input prints it, so only the rule about what may stay can object.
+        rec.section_mut("input").lines.push(line.clone());
+        rec.section_mut(section).lines.push(line.clone());
+        let j = judged(name, &rec, &pins());
+        let (_, outcome, _) = j
+            .results
+            .iter()
+            .find(|(p, _, _)| *p == pair)
+            .expect("the pair");
+        assert!(
+            matches!(outcome, Outcome::ExiftoolRefuses(_) | Outcome::BothUnread),
+            "{name} {pair}: {outcome:?}"
+        );
+        assert!(
+            j.unpinned.is_empty() && j.stale.is_empty(),
+            "{name}: {:?}",
+            j.faults()
+        );
+        let text = line.text();
+        assert_says(&j.alone, &[name, pair, "left in our output", &text]);
+    }
+}
+
+#[test]
+fn red_when_our_output_alone_loses_or_invents_a_line() {
+    let name = "texif-full-le";
+    let mut rec = control(name);
+    let make = input_line(&rec, "IFD0", "Make");
+    rec.section_mut("gps").lines.retain(|l| *l != make);
+    let j = judged(name, &rec, &pins());
+    assert_says(&j.alone, &[name, "gps", "lost from our", &make.text()]);
+
+    let mut rec = control(name);
+    let phantom = Line::new("IFD0", "Make", "nobody");
+    rec.section_mut("gps").lines.push(phantom.clone());
+    let j = judged(name, &rec, &pins());
+    assert_says(
+        &j.alone,
+        &[name, "gps", "the input does not", &phantom.text()],
+    );
+}
+
+#[test]
+fn red_when_a_line_both_sides_have_is_there_twice() {
+    let name = "jexif-full-le";
+    let mut rec = control(name);
+    let line = input_line(&rec, "IFD0", "Artist");
+    assert!(rec
+        .section("exiftool:gps:all")
+        .expect("their section")
+        .lines
+        .contains(&line));
+    rec.section_mut("gps").lines.push(line.clone());
+    let j = judged(name, &rec, &pins());
+    assert_says(&j.unpinned, &[name, "gps", "only we have", &line.text()]);
 }
 
 #[test]

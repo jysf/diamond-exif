@@ -6,19 +6,19 @@
 task:
   id: SPEC-092
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 19
       recorded_at: 2027-01-01
       notes: "From the final task-notification usage: 316,712 subagent tokens, 1,105,552 ms (18.4 min, rounded up to 19)."
+    - cycle: verify
+      handoff: HANDOFF-257
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 239048
+      estimated_usd: null
+      duration_minutes: 12
+      recorded_at: 2027-01-01
+      notes: "From the final task-notification usage: 239,048 subagent tokens, 663,603 ms (11.1 min, rounded up to 12)."
   totals:
-    tokens_total: 316712
+    tokens_total: 555760
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-092: JPEG, TIFF and DNG write differential against `exiftool -all=` and `-gps:all=`
@@ -200,6 +210,17 @@ Write these first and commit them red. In `tests/strip_write_oracle.rs`:
 - ExifTool's `-n` output is not always UTF-8: use `tools::decode_lossless`.
 - The offset values in a JPEG's Exif are printed by ExifTool as file offsets, so the same substitution works for both families.
 - Two `Composite` and `ExifIFD` lines can depend on each other (`ExposureTime` gives `ShutterSpeed`). Both are on the W3 list.
+
+## Changed at build / verify
+
+- **Build (HANDOFF-256, Sonnet):** `b25d34f6` runner moved, `d2c488b4` red, `c02dea1b` green, `424e90e7` docs, `0d8583dd` and `3423d712` red tests for rules that had none. Every count matched the design.
+- **Verify 1 (HANDOFF-257, Opus): punch list at `ce602b46`.** The orchestrator fixed all five:
+  1. *(Medium)* Where ExifTool refuses to write, nothing looked at our output (23 pairs, and the unreadable one). Our output is now also judged on its own against the input, in every pair (`check_alone`; DEC-023 amendment).
+  2. W1 took any `JFIF` tag, a thumbnail included. It is now a closed list of four.
+  3. The amendment now says that W2 covers a bare `SubIFD`.
+  4. A red test for a line that is there twice.
+  5. The amendment lists what the differential cannot see, and what covers it.
+- **Found in the library, not fixed here:** a JPEG cut inside a metadata segment strips to `Ok` with every byte kept (`src/write/jpeg.rs`, `refuse_untrusted_walk` passes over `Error::Truncated`). It predates this spec and needs its own.
 
 ---
 

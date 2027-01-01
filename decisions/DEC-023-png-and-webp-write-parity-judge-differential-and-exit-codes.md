@@ -196,8 +196,8 @@ Rules 1, 4 and 5 now also apply to JPEG, TIFF and DNG, over 139 fixtures (90 JPE
 
 **The classes** (ExifTool 13.55, 278 pairs, 76 that differ). A differing line must meet one of these conditions, and the exact lines are pinned per fixture:
 
-- **W1, we keep the JFIF header** (36 JPEG pairs under `Everything`). Lines only we have, group `JFIF`. ExifTool deletes the segment. We follow DEC-013 rule 3: a JFIF segment without a thumbnail has no category and stays. It holds a version and a pixel density.
-- **W2, ExifTool leaves a TIFF's image IFDs** (37 TIFF pairs under `Everything`, all that both tools write). Lines only ExifTool has, group `IFD<n>` or `SubIFD<n>`. Its `-all=` keeps those directories because they describe the image, so `Make`, `Artist`, `CameraSerialNumber` and an IFD1 thumbnail survive there. We delete every entry that has a category (DEC-013 D), and a thumbnail IFD whole.
+- **W1, we keep the JFIF header** (36 JPEG pairs under `Everything`). Lines only we have, and only `JFIF:` `JFIFVersion`, `ResolutionUnit`, `XResolution`, `YResolution`. ExifTool deletes the segment. We follow DEC-013 rule 3: a JFIF segment without a thumbnail has no category and stays. It holds a version and a pixel density.
+- **W2, ExifTool leaves a TIFF's image IFDs** (37 TIFF pairs under `Everything`, all that both tools write). Lines only ExifTool has, group `IFD<n>`, `SubIFD` or `SubIFD<n>` (ExifTool prints the first SubIFD without a number). Its `-all=` keeps those directories because they describe the image, so `Make`, `Artist`, `CameraSerialNumber` and an IFD1 thumbnail survive there. We delete every entry that has a category (DEC-013 D), and a thumbnail IFD whole.
 - **W3, we keep Exif entries of no category in a TIFF** (9 of the same 37 pairs). Lines only we have, and only these: `ExifIFD:` `ExposureTime`, `FNumber`, `ISO`, `ExposureProgram`, `ExposureCompensation`, `FocalLength`, `ExifImageWidth`, `ColorSpace`; `InteropIFD:InteropIndex`; and `Composite:` `Aperture`, `ShutterSpeed`, `FocalLength35efl`, which ExifTool computes from them. DEC-013 B.1 says an uncategorised entry stays. The list is closed: another tag here fails until someone decides that it is harmless.
 - **W4, we keep fill bytes between JPEG segments** (1 fixture, both pairs). Lines only we have: `ExifTool:Warning` starting `[minor] Skipped unknown`. DEC-013 rule 3: bytes between segments are never removed.
 - **W5, we keep an emptied Exif block** (2 JPEG pairs under `Gps`). Lines only we have: `File:ExifByteOrder`. When GPS was all a block held, ExifTool drops the segment; we leave it with no entries and its old values zeroed (DEC-013 B.2, B.3).
@@ -205,3 +205,17 @@ Rules 1, 4 and 5 now also apply to JPEG, TIFF and DNG, over 139 fixtures (90 JPE
 **W1, W3, W4 and W5 are what our output keeps and ExifTool's does not.** None holds a category the preset removes. A user who wants `Everything` to mean "every Exif entry" in a TIFF does not get that, and the README's strip section already says the deletion is by entry.
 
 **Outcomes:** 23 pairs only ExifTool refuses (damaged JPEGs, a damaged Photoshop block, maker notes it cannot parse, and a TIFF it cannot empty), 31 only we refuse (blocks the walk cannot trust, Exif after the scan, overlaps, a hidden pointer, caps), 11 both. In one pair (`joracle-jpeg-stray-bytes`, `Everything`) neither output is readable, because nothing but metadata was in the file. It is counted apart and never as agreement.
+
+**Our output is also judged on its own, in every pair.** Where ExifTool refuses to write, or neither output can be read, there is nothing to compare with, and a leftover tag would pass. So ExifTool's reading of our output is compared with its reading of the input:
+
+- **`Gps`:** the output reads as the input less its `GPS` and `Composite:GPS*` lines. Nothing else is lost and nothing is added. This holds for all 114 `Gps` outputs, warnings aside.
+- **`Everything`:** every line left is on a closed list (what the file is, the JFIF header, the Adobe colour transform, how the image is stored, and the W3 list), and the input prints it too.
+
+**What the differential cannot see,** and what covers it:
+
+| Not seen | Covered by |
+|---|---|
+| Bytes ExifTool does not print: the JPEG scan, its tables, bytes after EOI, a deleted value that was not zeroed | `tests/strip.rs`, which compares output bytes |
+| A value ExifTool prints only as a size (`DNGPrivateData`, `HDRGainCurve`), changed at the same length | the writer's self-check (g), which compares kept entry values (DEC-013 B.5) |
+| Metadata inside an embedded MPF image that the preset keeps | nothing: DEC-013 C, and the preview says `KeptUnread` |
+| A fault both tools share, or one the input's reading already hides | nothing here: a JPEG cut inside a segment is such a case, because ExifTool prints none of the cut segment |

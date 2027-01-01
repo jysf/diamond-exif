@@ -555,13 +555,22 @@ const W3_EXIF: [&str; 8] = [
 /// What ExifTool computes from those.
 const W3_COMPOSITE: [&str; 3] = ["Aperture", "ShutterSpeed", "FocalLength35efl"];
 
+/// The JFIF header tags W1 allows us to keep. Closed: a JFIF thumbnail prints in
+/// the same group (`JFIF:ThumbnailTIFF`) and has a category.
+const JFIF_HEADER: [&str; 4] = [
+    "JFIFVersion",
+    "ResolutionUnit",
+    "XResolution",
+    "YResolution",
+];
+
 /// The W1 to W5 conditions of the DEC, and nothing wider.
 pub fn class_of(line: &Line, side: Side, pair: &str, family: Family) -> Option<Class> {
     let (group, tag) = (line.group.as_str(), line.tag.as_str());
     let all = pair == "all";
     let jpeg = family == Family::Jpeg;
     let ours = side == Side::Ours;
-    if ours && all && jpeg && group == "JFIF" {
+    if ours && all && jpeg && group == "JFIF" && JFIF_HEADER.contains(&tag) {
         Some(Class::W1)
     } else if !ours && all && !jpeg && image_ifd(group) {
         Some(Class::W2)
@@ -581,7 +590,7 @@ pub fn class_of(line: &Line, side: Side, pair: &str, family: Family) -> Option<C
     }
 }
 
-/// `IFD<n>` or `SubIFD<n>` (ExifTool prints the first SubIFD without a number).
+/// `IFD<n>`, `SubIFD` or `SubIFD<n>` (ExifTool prints the first without a number).
 fn image_ifd(group: &str) -> bool {
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     if let Some(n) = group.strip_prefix("SubIFD") {
@@ -600,6 +609,109 @@ fn on_w3_list(group: &str, tag: &str) -> bool {
         "Composite" => W3_COMPOSITE.contains(&tag),
         _ => false,
     }
+}
+
+// ── our output on its own ───────────────────────────────────────────────────
+
+/// What may be left after `Everything`, by group, besides the W1 and W3 lists:
+/// what the file is, and how its image is stored. Closed, like those.
+const LEFT_FILE: [&str; 9] = [
+    "FileType",
+    "FileTypeExtension",
+    "MIMEType",
+    "ExifByteOrder",
+    "ImageWidth",
+    "ImageHeight",
+    "EncodingProcess",
+    "BitsPerSample",
+    "ColorComponents",
+];
+const LEFT_ADOBE: [&str; 4] = [
+    "DCTEncodeVersion",
+    "APP14Flags0",
+    "APP14Flags1",
+    "ColorTransform",
+];
+const LEFT_IMAGE_IFD: [&str; 18] = [
+    "ImageWidth",
+    "ImageHeight",
+    "Compression",
+    "SamplesPerPixel",
+    "Orientation",
+    "XResolution",
+    "ResolutionUnit",
+    "StripOffsets",
+    "StripByteCounts",
+    "TileWidth",
+    "TileLength",
+    "TileOffsets",
+    "TileByteCounts",
+    "DNGVersion",
+    "ColorMatrix1",
+    "PreviewImage",
+    "PreviewImageStart",
+    "PreviewImageLength",
+];
+const LEFT_COMPOSITE: [&str; 2] = ["ImageSize", "Megapixels"];
+
+/// May `Everything` leave this line in our output?
+fn may_be_left(line: &Line, family: Family) -> bool {
+    let (group, tag) = (line.group.as_str(), line.tag.as_str());
+    let jpeg = family == Family::Jpeg;
+    match group {
+        "File" => LEFT_FILE.contains(&tag),
+        "JFIF" => jpeg && JFIF_HEADER.contains(&tag),
+        "Adobe" => jpeg && LEFT_ADOBE.contains(&tag),
+        "Composite" if LEFT_COMPOSITE.contains(&tag) => true,
+        _ if !jpeg && image_ifd(group) => LEFT_IMAGE_IFD.contains(&tag),
+        _ => !jpeg && on_w3_list(group, tag),
+    }
+}
+
+fn is_gps(line: &Line) -> bool {
+    line.group == "GPS" || (line.group == "Composite" && line.tag.starts_with("GPS"))
+}
+
+/// A warning or an error is about the file, not in it. `check_reads` judges the
+/// errors.
+fn is_message(line: &Line) -> bool {
+    line.group == "ExifTool" && (line.tag == "Warning" || line.tag == "Error")
+}
+
+/// Our output against the input alone, without ExifTool's writer. It is the only
+/// judge of the pairs in which ExifTool refuses or neither output can be read,
+/// and it runs on every pair.
+///
+/// `Everything`: every line is on the closed list and the input prints it too.
+/// `Gps`: the output reads as the input less its GPS lines, and no GPS line is
+/// left.
+fn check_alone(at: &str, pair: &str, family: Family, ours: &[Line], input: &[Line]) -> Vec<String> {
+    let real = |lines: &[Line]| -> Vec<Line> {
+        lines.iter().filter(|l| !is_message(l)).cloned().collect()
+    };
+    let (ours, input) = (real(ours), real(input));
+    let mut out = Vec::new();
+    for l in &ours {
+        let left_in = match pair {
+            "all" => !may_be_left(l, family),
+            _ => is_gps(l),
+        };
+        if left_in {
+            out.push(format!("{at}: left in our output: {}", l.text()));
+        }
+    }
+    for l in minus(&ours, &input) {
+        out.push(format!(
+            "{at}: our output has a line the input does not: {}",
+            l.text()
+        ));
+    }
+    if pair == "gps" {
+        for l in minus(&input, &ours).iter().filter(|l| !is_gps(l)) {
+            out.push(format!("{at}: lost from our output: {}", l.text()));
+        }
+    }
+    out
 }
 
 // ── the pins ────────────────────────────────────────────────────────────────
@@ -1319,6 +1431,8 @@ pub struct Judged {
     pub unclassed: Vec<String>,
     /// A line only one side has that the input did not print (outside W4).
     pub invented: Vec<String>,
+    /// What `check_alone` says about our output.
+    pub alone: Vec<String>,
     /// `(pair, outcome, classes of its differing lines)`.
     pub results: Vec<(&'static str, Outcome, BTreeSet<Class>)>,
 }
@@ -1330,6 +1444,7 @@ impl Judged {
             .chain(&self.stale)
             .chain(&self.unclassed)
             .chain(&self.invented)
+            .chain(&self.alone)
             .collect()
     }
 }
@@ -1338,7 +1453,7 @@ pub fn judge_fixture(fx: &Fixture, rec: &Record, pins: &Pins, read_fails: &[Read
     let mut j = Judged::default();
     let family = family_of(fx.ext);
     let input = rec.section("input").expect("an input section");
-    for (pair, _, policy, _) in PAIRS {
+    for (pair, ours, policy, _) in PAIRS {
         let refusal = || match exif_core::strip(&fx.bytes, policy) {
             Err(e) => refusal_name(&e),
             Ok(_) => "it strips".to_string(),
@@ -1346,6 +1461,10 @@ pub fn judge_fixture(fx: &Fixture, rec: &Record, pins: &Pins, read_fails: &[Read
         let outcome = compare(&fx.name, rec, pair, &refusal, read_fails);
         let pin = pins.get(&(fx.name.clone(), pair.to_string()));
         let at = format!("{} {pair}", fx.name);
+        if let Some(o) = rec.section(ours) {
+            j.alone
+                .extend(check_alone(&at, pair, family, &o.lines, &input.lines));
+        }
         let mut classes = BTreeSet::new();
         match (&outcome, pin) {
             (Outcome::Differ { ours, theirs }, _) => {
