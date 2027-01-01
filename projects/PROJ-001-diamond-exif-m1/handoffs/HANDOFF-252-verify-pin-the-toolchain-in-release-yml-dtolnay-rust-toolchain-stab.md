@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-31
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-090
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-6           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/release-toolchain-pin
+  pr: "jysf/diamond-exif#140"
+  completed_at: 2026-12-31         # YYYY-MM-DD
+  notes: "tokens_total is left null on purpose: the orchestrator fills it from the harness report." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -125,38 +125,78 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/release-toolchain-pin`, https://github.com/jysf/diamond-exif/pull/140 (left as draft)
+- **Completed at:** 2026-12-31
+- **All acceptance criteria met?** yes, AC1 to AC5.
+- **Verdict:** ✅ APPROVED at `c887183b` (build `3144de84..850352a9`; later commits are records only). CI at the tip was still running when read; see Gates.
+
+**AC1, AC4.** `release.yml`'s diff is the `env` block and the toolchain step only. `ci.yml` gains one comment line. Nothing under `src/`, `fuzz/`, `Cargo.toml` or `Cargo.lock` changed. Both values are `"1.101.0"`.
+
+**The red.** At `daae08a0`: 7 failures in `ci_layout`, 2 in `release_layout`, the nine HANDOFF-251 lists and no others.
+
+**AC2, rules disabled one at a time** (`ci_layout` 35 and `release_layout` 44 pass unmodified). Only the rule's own proof failed: 1 → `red_proof_release_1`; 2 → `_2` and `_2b`; 3 → `_3`; 4 → `_4`; 5 → `_5`. `require_only` asserts a count of one, then the prefix and the needle.
+
+**AC3.** `release_layout` accepts `@master`, its new red proof rejects `@stable`, and all 44 tests pass.
+
+**My mutations of the real files.** U = `release_workflow_uses_the_ci_toolchain` (`ci_layout`), W = `release_workflow_triggers_permissions_and_actions_are_as_designed` (`release_layout`). A mutated real file also fails the red proofs at their control; those are not counted as catches.
+
+| Mutation | Caught by |
+|---|---|
+| `@nightly`, no `toolchain:` | U (rule 2), W |
+| `@v1` | U (rule 2), W |
+| `uses: "dtolnay/rust-toolchain@stable"`, quoted | U (rule 1), W |
+| `toolchain: 1.101.0` written literally | U (rule 2) |
+| `RUST_STABLE` moved into job `build` | U (rule 4) |
+| a second `RUST_STABLE:` in job `build` | U (rule 4) |
+| toolchain step moved to `check` | U (rule 1) |
+| toolchain step deleted | U (rule 1) |
+| `targets:` one fixed target | U (rule 3) |
+| `release.yml` value single-quoted, or unquoted | U (rules 4 and 5) |
+| `ci.yml` alone bumped to 1.102.0 | U (rule 5) |
+| `cargo +stable build` | W ("no cargo build step", by the literal text `cargo build`) |
+| `if: false` on the toolchain step | no real check; only `red_proof_release_2_back_to_at_stable`, by accident (its literal text no longer matches) |
+| later `run: rustup default stable` | **none, green** |
+| `RUSTUP_TOOLCHAIN: stable` in the top-level `env` | **none, green** |
+| toolchain step moved after the `cargo build` step | **none, green** |
+| a second `"RUST_STABLE":` (quoted key) in job `build` | **none, green** |
+| `env: { RUST_STABLE: "1.100.1" }` in job `build` | **none, green** |
+| both files bumped to 1.102.0 | green, as it should be |
+
+None of the green ones blocks. The first three are outside the five rules, though the Goal's "a test fails if the release toolchain floats" reads wider than the rules. The last two are YAML spellings that get past rule 4's "set once"; that is `rust_stable_problems` from SPEC-082, which the spec says to call and not copy, so `ci.yml` has the same gap. All need a deliberate, visible edit.
+
+**AC5.** Run 53080990263: `workflow_dispatch`, this branch, head `850352a9`, five jobs green, `create the pre-release` skipped. All three build logs show `rustc 1.101.0 (4fe83d837 2026-12-22)` and `smoke checks passed`. The releases are still the three alphas, with no draft visible.
+
+**Records.** The two amendments agree with the code and with each other. No live text says the release uses `@stable`, except DEC-028's old consequence, which its amendment says is replaced, and the STAGE-022 backlog line that describes this spec. Nits, not blocking:
+1. `decisions/DEC-028-ci-toolchains-are-pinned.md`, Consequences: "The bump is a one-line change" is now one line in each of two files. The amendment says so but names only the `release.yml` consequence as replaced.
+2. DEC-028's `affected_scope` does not list `.github/workflows/release.yml`.
+3. Both amendment headings still say "proposed"; settle that at ship.
+4. Older than this spec: `scripts/lint-fuzz-red-proof.sh` lines 69 and 73 say CI uses a floating `@stable`; stale since SPEC-082.
+
+**Gates.** `cargo fmt --check`, `cargo +stable clippy --all-targets --all-features -- -D warnings` (1.101.0) and `just validate` pass. CI for `c887183b`, read once: `Process` green, `CI` (run 53081217501) still in progress. Its result must be checked before merge. The full suite was not run here.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report.
+- **Estimated USD:** null
+- **Duration (minutes):** null; not measured
+- **Source of the number:** harness report (to be filled by the orchestrator)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none found
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - One small check for both workflows: no `rustup default`, `rustup override` or `RUSTUP_TOOLCHAIN`, the toolchain step unconditional and before the first `cargo`, and `RUST_STABLE` counted in any YAML spelling.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. The Goal is wider than the five rules, so I judged the criteria by the rules and reported the rest.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing.
