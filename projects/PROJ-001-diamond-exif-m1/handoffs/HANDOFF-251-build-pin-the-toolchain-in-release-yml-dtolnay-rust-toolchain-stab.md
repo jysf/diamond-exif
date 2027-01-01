@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-31
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-090
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-6         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 10
+  branch: spec/release-toolchain-pin
+  pr: 140
+  completed_at: 2026-12-31         # YYYY-MM-DD
+  notes: "tokens_total left null: the handoff says the orchestrator fills it from the harness report. AC5 (dry run) is the orchestrator's."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -129,38 +129,37 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/release-toolchain-pin`, https://github.com/jysf/diamond-exif/pull/140 (draft, left as draft)
+- **Completed at:** 2026-12-31
+- **All acceptance criteria met?** AC1 to AC4 yes. AC5 (dry run of `release.yml`) is not run: it is the orchestrator's.
+- **Commits:** red `daae08a0`, green `096ae02d`, docs `cdd3f8c6`.
+- **Red:** 7 failures in `ci_layout` (`release_workflow_uses_the_ci_toolchain`, and the six `red_proof_release_*` at their control), 2 in `release_layout` (`release_workflow_triggers_permissions_and_actions_are_as_designed`, `red_proof_floating_stable_toolchain_is_rejected` at "subject is not in release.yml"). No other test failed.
+- **Each rule disabled in turn** (`cargo test --test ci_layout`), only its own proof went red: 1 → `red_proof_release_1_a_second_toolchain_use`; 2 → `red_proof_release_2_back_to_at_stable` and `_2b_toolchain_stable`; 3 → `_3_targets_dropped`; 4 → `_4_no_patch_version`; 5 → `_5_versions_differ`.
+- **Gates:** `cargo fmt --check`, `cargo +stable clippy` (1.101.0) `-D warnings`, `just validate`, `./scripts/gate-audit.sh`: all pass. `ci_layout` 35 passed, `release_layout` 44 passed. The full suite was not run.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report.
+- **Estimated USD:** null
+- **Duration (minutes):** 10 (estimate)
+- **Source of the number:** harness report (to be filled by the orchestrator)
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none. A rule 4 message reads `[release-toolchain] release.yml: [rust-stable] ...`: the called function's message is carried whole, with its own tag.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material. "Carry its message after the prefix" could mean with or without the `[rust-stable]` tag; I kept it.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing.
