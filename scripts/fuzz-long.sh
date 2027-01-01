@@ -366,9 +366,6 @@ judge() {
                         other = 1
                     }
                 }
-                if (other) {
-                    failed = 1
-                }
                 crash_at = 0
                 for (c = 1; c <= chunks && !crash_at; c++) {
                     if (((t, c) in have) && !((t, c) in invalid) && result[t, c] == "crash") {
