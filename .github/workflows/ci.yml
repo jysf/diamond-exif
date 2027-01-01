@@ -272,8 +272,9 @@ jobs:
 
   # SPEC-084: the 24 h fuzz run (fuzz-long.yml) is judged by `scripts/fuzz-long.sh
   # summary`, which can go mute, so every PR shows it red on canned records: a control
-  # of 13 clean targets passes, and seven broken runs each fail naming target and
-  # reason. No fuzzing here. Mirrors `just fuzz-long-red-proof`.
+  # of 13 clean targets and a good join of a one-target rerun pass, and each broken
+  # run or refused join gives its own answer. No fuzzing here. Mirrors
+  # `just fuzz-long-red-proof`.
   fuzz-long-red-proof:
     name: rust / fuzz-long summary red proof (canned records)
     runs-on: ubuntu-latest
