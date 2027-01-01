@@ -41,6 +41,8 @@
 //! Without it each test prints `SKIP` and passes, unless
 //! `DIAMOND_EXIF_REQUIRE_ORACLE=1`.
 
+#[path = "support/exiftool_write.rs"]
+mod exiftool_write;
 #[path = "support/i3_judge.rs"]
 mod i3_judge;
 #[path = "support/i3_records.rs"]

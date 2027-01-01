@@ -60,6 +60,8 @@
 //! and ExifTool must print no `Error` for it that it did not print for the
 //! input. The check is also shown red: [`the_check_goes_red_on_an_unstripped_file`].
 
+#[path = "support/exiftool_write.rs"]
+mod exiftool_write;
 #[path = "support/i3_judge.rs"]
 mod i3_judge;
 #[path = "support/i3_records.rs"]

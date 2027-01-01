@@ -56,6 +56,8 @@ mod exif_block_shapes;
 mod exif_layout;
 #[path = "../tests/support/exif_records.rs"]
 mod exif_records;
+#[path = "../tests/support/exiftool_write.rs"]
+mod exiftool_write;
 #[path = "../tests/support/heic_item_judge.rs"]
 mod heic_item_judge;
 #[path = "../tests/support/heic_item_shapes.rs"]

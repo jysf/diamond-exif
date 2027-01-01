@@ -1,6 +1,7 @@
 //! The records of the PNG and WebP write parity (I3, SPEC-039, DEC-023):
-//! format, digest, the ExifTool write runner with its exit-code rule, the
-//! recorded policies, and the pinned tables of what is known to differ.
+//! format, the recorded policies, and the pinned tables of what is known to
+//! differ. The digest and the ExifTool write runner with its exit-code rule
+//! are in `exiftool_write.rs`.
 //!
 //! Shared by `tests/strip_png_webp_oracle.rs` and `examples/oracle_record.rs`.
 //! ExifTool is run, never read or linked.
@@ -35,22 +36,22 @@
 
 #![allow(dead_code)]
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use exif_core::audit::Category;
 use exif_core::policy::{StripPolicy, StripSpec};
 
+// The write runner is shared with `tests/strip_write_oracle.rs` (SPEC-092).
+// Not every file that includes this one uses every name.
+#[allow(unused_imports)]
+pub use crate::exiftool_write::{
+    classify_write, exiftool_write, fnv1a64, output_line, WriteResult, WRITE_OPS,
+};
 use crate::i3_shapes::Fixture;
 use crate::tools;
 
 pub const ARGS: [&str; 6] = ["-a", "-u", "-G1", "-s", "-t", "-n"];
-
-/// ExifTool's own writes, as `(section name, arguments before the output
-/// option)`. `-m` is never passed (DEC-023 rule 4): a `[minor]` error must
-/// stay visible.
-pub const WRITE_OPS: [(&str, &str); 2] =
-    [("exiftool:all", "-all="), ("exiftool:gps:all", "-gps:all=")];
 
 pub fn command_line() -> String {
     format!("exiftool {} <file>", ARGS.join(" "))
@@ -62,21 +63,6 @@ pub fn writes_line() -> String {
         .map(|(_, op)| format!("exiftool {op} -o <out> <file>"))
         .collect::<Vec<_>>()
         .join("; ")
-}
-
-/// 64-bit FNV-1a, written out (no dependency, DEC-023 rule 1).
-pub fn fnv1a64(bytes: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h
-}
-
-/// The `# output:` line of a strip's bytes.
-pub fn output_line(bytes: &[u8]) -> String {
-    format!("# output: {} {:016x}", bytes.len(), fnv1a64(bytes))
 }
 
 fn spec_of(cats: &[Category]) -> StripSpec {
@@ -404,17 +390,6 @@ pub fn check_direct_read(label: &str, ext: &str, ev: &Evidence) -> Result<(), St
 
 // ── running ExifTool ────────────────────────────────────────────────────────
 
-/// A path that does not exist yet (an existing output path is exit 1, DEC-023
-/// rule 5).
-fn fresh_path(label: &str, ext: &str) -> PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    std::env::temp_dir().join(format!(
-        "diamond-exif-i3-{}-{n}-{label}.{ext}",
-        std::process::id()
-    ))
-}
-
 /// ExifTool's reading of the file at `path`: the tag lines and the warning
 /// lines of stderr (machine paths replaced).
 pub fn read_path(path: &Path) -> Result<(Vec<Line>, Vec<String>, Evidence), String> {
@@ -440,59 +415,6 @@ pub fn read_bytes(
     let out = read_path(&path);
     let _ = std::fs::remove_file(&path);
     out
-}
-
-/// What a write run came to (DEC-023 rule 5, measured on 13.55: exit 0 exactly
-/// when the output file exists).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WriteResult {
-    /// Exit 0 and the file exists.
-    Written(PathBuf),
-    /// Exit 1 and no file: the first `Error:` line (paths replaced).
-    Refused(String),
-    /// Anything else. A test fails on it; it is never a skip.
-    ToolError(String),
-}
-
-/// Classify one write run from its exit code, whether the output file exists
-/// and stderr. The only place the rule lives.
-pub fn classify_write(code: Option<i32>, exists: bool, stderr: &str, out: &Path) -> WriteResult {
-    match (code, exists) {
-        (Some(0), true) => WriteResult::Written(out.to_path_buf()),
-        (Some(1), false) => {
-            let first = stderr
-                .lines()
-                .find(|l| l.starts_with("Error:"))
-                .unwrap_or("Error: (no Error line)");
-            WriteResult::Refused(first.trim_end().to_string())
-        }
-        (code, exists) => WriteResult::ToolError(format!(
-            "exit {code:?} with output file exists={exists}; stderr: {}",
-            stderr.lines().next().unwrap_or("")
-        )),
-    }
-}
-
-/// Run `exiftool <op> -o <fresh path> <input>` on `bytes`. Never `-m`.
-pub fn exiftool_write(label: &str, ext: &str, op: &str, bytes: &[u8]) -> WriteResult {
-    let input = match tools::temp_file_with_ext(label, ext, bytes) {
-        Ok(p) => p,
-        Err(e) => return WriteResult::ToolError(e.to_string()),
-    };
-    let out = fresh_path(label, ext);
-    let args = vec![op.to_string(), "-o".to_string(), out.display().to_string()];
-    let run = tools::run_tool("exiftool", &args, &input);
-    let _ = std::fs::remove_file(&input);
-    let run = match run {
-        Ok(r) => r,
-        Err(e) => return WriteResult::ToolError(e.to_string()),
-    };
-    // Machine paths out of the error line: the temporary input and output.
-    let stderr = tools::decode_lossless(&run.stderr)
-        .replace(&out.display().to_string(), "<out>")
-        .replace(&input.display().to_string(), "<file>");
-    let stderr = tools::strip_perl_lib_dir(&stderr);
-    classify_write(run.status.code(), out.exists(), &stderr, &out)
 }
 
 // ── the carriers a fixture holds (DEC-023 rule 3 (a)) ───────────────────────

@@ -19,6 +19,8 @@
 //! The comparators are shown red against the committed records with one line
 //! edited in memory (`comparator_is_red_when_*`, no ExifTool needed).
 
+#[path = "support/exiftool_write.rs"]
+mod exiftool_write;
 #[path = "support/i3_judge.rs"]
 mod i3_judge;
 #[path = "support/i3_records.rs"]
