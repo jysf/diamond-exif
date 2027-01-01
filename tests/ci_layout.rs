@@ -16,12 +16,15 @@
 //! - the 24 h fuzz workflows (SPEC-084): the targets in both matrices are the
 //!   `[[bin]]`s of `fuzz/Cargo.toml`, the five chunk calls chain, the nightly
 //!   and `cargo-fuzz` are pinned, 5 x `chunk_seconds` is 86,400 and a run is
-//!   never cancelled by a newer one.
+//!   never cancelled by a newer one;
+//! - `release.yml` (SPEC-090) installs Rust once, in `build`, as `@master` with
+//!   `RUST_STABLE` and the matrix target, and its `RUST_STABLE` is `ci.yml`'s.
 
 use std::fs;
 use std::path::PathBuf;
 
 const CI: &str = ".github/workflows/ci.yml";
+const RELEASE: &str = ".github/workflows/release.yml";
 const REQUIRE_ORACLE: &str = "DIAMOND_EXIF_REQUIRE_ORACLE";
 const REQUIRE_CLI_FS: &str = "DIAMOND_EXIF_REQUIRE_CLI_FS";
 const STABLE_TOOLCHAIN: &str = "${{ env.RUST_STABLE }}";
@@ -209,6 +212,74 @@ fn rust_stable_problems(ci: &str) -> Vec<String> {
     let top = top_level_block(ci, "env").join("\n");
     if !top.contains("RUST_STABLE:") {
         p.push("[rust-stable] RUST_STABLE is not in the top-level env".into());
+    }
+    p
+}
+
+// ── the release toolchain (SPEC-090) ────────────────────────────────────────
+
+/// The `RUST_STABLE` value as written (quotes included), if there is a line.
+fn rust_stable_value(workflow: &str) -> Option<String> {
+    without_comments(workflow)
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("RUST_STABLE:"))
+        .map(|v| v.trim().to_string())
+}
+
+/// `release.yml` builds the released binaries with the compiler CI tests with.
+fn release_toolchain_problems(ci: &str, release: &str) -> Vec<String> {
+    let mut p = Vec::new();
+
+    // (job id, reference after `@`, step text) of every toolchain install.
+    let mut uses = Vec::new();
+    for (id, block) in jobs(release) {
+        for step in steps(&without_comments(&block)) {
+            let reference = step_value(&step, "uses").and_then(|u| {
+                u.strip_prefix("dtolnay/rust-toolchain@")
+                    .map(str::to_string)
+            });
+            if let Some(reference) = reference {
+                uses.push((id.clone(), reference, step));
+            }
+        }
+    }
+    // Rules 2 and 3 judge the one use rule 1 accepts; otherwise only rule 1 speaks.
+    match uses.as_slice() {
+        [(id, reference, step)] if id == "build" => {
+            let toolchain = step_value(step, "toolchain");
+            if !(reference == "master" && toolchain.as_deref() == Some(STABLE_TOOLCHAIN)) {
+                p.push(format!(
+                    "[release-toolchain] release.yml uses `dtolnay/rust-toolchain@{reference}` \
+                     with toolchain {toolchain:?}, want @master with {STABLE_TOOLCHAIN}"
+                ));
+            }
+            if step_value(step, "targets").as_deref() != Some("${{ matrix.target }}") {
+                p.push(
+                    "[release-toolchain] release.yml's toolchain step lacks \
+                     `targets: ${{ matrix.target }}`"
+                        .into(),
+                );
+            }
+        }
+        _ => {
+            let found: Vec<&str> = uses.iter().map(|(id, _, _)| id.as_str()).collect();
+            p.push(format!(
+                "[release-toolchain] release.yml must use dtolnay/rust-toolchain exactly once, \
+                 in job build; found uses in jobs {found:?}"
+            ));
+        }
+    }
+
+    for problem in rust_stable_problems(release) {
+        p.push(format!("[release-toolchain] release.yml: {problem}"));
+    }
+
+    let (ci_value, release_value) = (rust_stable_value(ci), rust_stable_value(release));
+    if ci_value != release_value {
+        p.push(format!(
+            "[release-toolchain] RUST_STABLE differs: ci.yml has {ci_value:?}, \
+             release.yml has {release_value:?}"
+        ));
     }
     p
 }
@@ -738,6 +809,12 @@ fn fuzz_long_is_never_cancelled_by_a_newer_run() {
     assert!(p.is_empty(), "{p:#?}");
 }
 
+#[test]
+fn release_workflow_uses_the_ci_toolchain() {
+    let p = release_toolchain_problems(&read(CI), &read(RELEASE));
+    assert!(p.is_empty(), "{p:#?}");
+}
+
 // ── red proofs ──────────────────────────────────────────────────────────────
 // Each is a mutated copy of the real text. The control (the unmutated text
 // passes) comes first, so a red cannot come from a broken harness; then the
@@ -1005,4 +1082,106 @@ fn red_proof_17_cancel_in_progress_true() {
         "cancel-in-progress: true",
     );
     fuzz_red(&f, "fuzz-concurrency", &["cancel-in-progress"]);
+}
+
+// ── red proofs of the release toolchain check (SPEC-090) ────────────────────
+// Each mutant must give exactly one problem, and it must be the named one, so a
+// proof cannot stay green on another rule's message.
+
+/// The real `ci.yml` and `release.yml`, after the control.
+fn release_control() -> (String, String) {
+    let (ci, release) = (read(CI), read(RELEASE));
+    let p = release_toolchain_problems(&ci, &release);
+    assert!(p.is_empty(), "control: {p:#?}");
+    (ci, release)
+}
+
+fn require_only(problems: &[String], needle: &str) {
+    assert_eq!(
+        problems.len(),
+        1,
+        "want exactly one problem naming {needle:?}, got {problems:#?}"
+    );
+    require_named(problems, "[release-toolchain]", needle);
+}
+
+#[test]
+fn red_proof_release_1_a_second_toolchain_use() {
+    let (ci, release) = release_control();
+    let mutant = mutate_job(&release, "publish", |b| {
+        replace_once(
+            b,
+            "    steps:\n",
+            "    steps:\n      - uses: dtolnay/rust-toolchain@master\n        with:\n          \
+             toolchain: ${{ env.RUST_STABLE }}\n          targets: ${{ matrix.target }}\n",
+        )
+    });
+    require_only(
+        &release_toolchain_problems(&ci, &mutant),
+        "exactly once, in job build",
+    );
+}
+
+#[test]
+fn red_proof_release_2_back_to_at_stable() {
+    let (ci, release) = release_control();
+    let mutant = replace_once(
+        &release,
+        "dtolnay/rust-toolchain@master\n        with:\n          toolchain: ${{ env.RUST_STABLE }}\n",
+        "dtolnay/rust-toolchain@stable\n        with:\n",
+    );
+    require_only(&release_toolchain_problems(&ci, &mutant), "@stable");
+}
+
+#[test]
+fn red_proof_release_2b_toolchain_stable() {
+    let (ci, release) = release_control();
+    let mutant = replace_once(
+        &release,
+        "toolchain: ${{ env.RUST_STABLE }}",
+        "toolchain: stable",
+    );
+    require_only(&release_toolchain_problems(&ci, &mutant), "\"stable\"");
+}
+
+#[test]
+fn red_proof_release_3_targets_dropped() {
+    let (ci, release) = release_control();
+    let mutant = replace_once(&release, "          targets: ${{ matrix.target }}\n", "");
+    require_only(
+        &release_toolchain_problems(&ci, &mutant),
+        "lacks `targets: ${{ matrix.target }}`",
+    );
+}
+
+#[test]
+fn red_proof_release_4_no_patch_version() {
+    let (ci, release) = release_control();
+    // Both files, so that the two values stay equal and only rule 4 can fire.
+    let shorten = |text: &str| {
+        let value = rust_stable_value(text).unwrap_or_else(|| panic!("no RUST_STABLE"));
+        replace_once(
+            text,
+            &format!("RUST_STABLE: {value}"),
+            "RUST_STABLE: \"1.101\"",
+        )
+    };
+    require_only(
+        &release_toolchain_problems(&shorten(&ci), &shorten(&release)),
+        "\"1.101\" is not a quoted full x.y.z version",
+    );
+}
+
+#[test]
+fn red_proof_release_5_versions_differ() {
+    let (ci, release) = release_control();
+    let value = rust_stable_value(&release).unwrap_or_else(|| panic!("no RUST_STABLE"));
+    let mutant = replace_once(
+        &release,
+        &format!("RUST_STABLE: {value}"),
+        "RUST_STABLE: \"1.100.1\"",
+    );
+    let problems = release_toolchain_problems(&ci, &mutant);
+    require_only(&problems, "1.100.1");
+    require_only(&problems, value.trim_matches('"'));
 }

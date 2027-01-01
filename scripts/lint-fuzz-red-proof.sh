@@ -66,12 +66,12 @@
 # This script runs BARE `cargo clippy`, exactly as `scripts/lint-red-proof.sh`
 # does, and names which clippy proved the result (assertion 0). The fault is a
 # long-stable default lint that fires identically on Homebrew's local clippy and
-# on CI's floating `@stable`, so the proof is version-agnostic by construction —
+# on CI's pinned stable (DEC-028), so the proof is version-agnostic by construction —
 # the pinning that matters for the *honest-tree* gate (`just lint-fuzz` carries
 # the `~/.cargo/bin/cargo +stable` PATH pin like `just lint-ci`) does not matter
 # for proving the gate's mechanism bites. CI runs this job under
-# `dtolnay/rust-toolchain@stable` + `components: clippy`, so there the bare
-# `cargo clippy` is stable's.
+# `dtolnay/rust-toolchain@master` with `RUST_STABLE` + `components: clippy`, so
+# there the bare `cargo clippy` is that version's.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/_lib.sh

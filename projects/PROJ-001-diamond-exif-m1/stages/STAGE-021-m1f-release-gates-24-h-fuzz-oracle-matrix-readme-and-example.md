@@ -228,8 +228,8 @@ Drafted at the close (2026-12-30, Prompt 1d).
 
 - **Specs for the next stage** (jysf, 2026-12-30). None is written yet.
   - **A single-target rerun for `fuzz-long`.** One lost `cli_args` job cost the fifth run a full day, though its other 12 targets were clean.
-  - **A truncation check in the example smoke.** It passes on a stripped JPEG cut to its first 64 bytes, because ExifTool still prints `jpg` with no `Error` (SPEC-082 verify).
+  - **A truncation check in the example smoke.** It passes on a stripped JPEG cut to its first 64 bytes, because ExifTool still prints `jpg` with no `Error` (SPEC-082 verify). **Corrected 2026-12-31: already done.** SPEC-083 added the check (`check_length`, with a red proof on a 64-byte cut, both run in CI), so this was offered in error and is no spec.
   - **Pin `release.yml`.** It uses `dtolnay/rust-toolchain@stable`, while CI is pinned (DEC-028). It needs a DEC-016 amendment, and belongs before the release out of alpha.
 - **Windows walk, not documented for users.** The frame asked how to treat the missing file identity on Windows (SPEC-047's protection against a swap mid-walk). SPEC-082 chose to test the CLI there but records no answer to that. No Windows binary ships today. Settle it before one does.
 - **Small items** are in the `stage-021-cleanups` signal.
-- **Next stage:** the oracle matrix with the JPEG/TIFF write differential, and the release out of alpha (DEC-024), which close M1. It is not framed.
+- **Next stage:** the oracle matrix with the JPEG/TIFF write differential, and the release out of alpha (DEC-024), which close M1. Framed 2026-12-31 as STAGE-022.

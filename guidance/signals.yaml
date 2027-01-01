@@ -621,4 +621,15 @@ signals:
     first_flagged: 2026-12-30
     last_touched: 2026-12-30
     raised_by: claude
-    notes: "New at STAGE-021 close. Three larger follow-ups are to be specs in the next stage instead (jysf, 2026-12-30): a single-target rerun for fuzz-long, a truncation check in the example smoke, and pinning release.yml (a DEC-016 amendment)."
+    notes: "New at STAGE-021 close. Three larger follow-ups are to be specs in the next stage instead (jysf, 2026-12-30): a single-target rerun for fuzz-long, a truncation check in the example smoke, and pinning release.yml (a DEC-016 amendment). Corrected 2026-12-31: the truncation check already exists (SPEC-083, check_length), so two remain, both in STAGE-022."
+  - id: stage-022-cleanups
+    type: process-debt
+    summary: "Small follow-ups from STAGE-022's specs, none a wrong output: do each when next editing the file it names."
+    evidence: "SPEC-090 verify (2026-12-31): the toolchain checks in tests/ci_layout.rs miss a later `rustup default stable`, a `RUSTUP_TOOLCHAIN` in a workflow env, a toolchain step placed after the build step, `if: false` on that step, and a job-level RUST_STABLE written with a quoted key or in flow style. All but the step order apply to ci.yml too."
+    bar: null
+    status: open
+    disposition_at: project-close
+    first_flagged: 2026-12-31
+    last_touched: 2026-12-31
+    raised_by: claude
+    notes: "New at SPEC-090 ship."
