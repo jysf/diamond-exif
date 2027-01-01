@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-31
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-091
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-6           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/fuzz-long-single-target
+  pr: 141
+  completed_at: 2026-12-31         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left for the orchestrator, as this handoff asks."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -132,38 +132,104 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/fuzz-long-single-target`, https://github.com/jysf/diamond-exif/pull/141 (draft)
+- **Completed at:** 2026-12-31
+- **All acceptance criteria met?** AC1, AC3, AC4, AC5 yes. AC2 holds for the script but not in the workflow (finding 1). AC6 is open on purpose.
+- **Verdict:** ⚠ PUNCH LIST, at `1667a3d7`. Finding 1 blocks. Findings 2 to 5 do not; 2 needs a decision.
+
+**1. (blocking; a false refusal) The workflow cannot read the records of a real earlier run.**
+`.github/workflows/fuzz-long.yml:101` and `:209`. With `github-token` and `run-id`,
+`actions/download-artifact@v4` (4.3.0, `@actions/artifact` 2.3.2) lists artifacts through the REST API
+and drops the last page: `dist/index.js`, `listArtifactsPublic`, reads page 1, sets the page number to 2
+and loops while `currentPageNumber < numberOfPages`. A run of 101 to 200 artifacts gives only its first 100.
+A run that lost one target's job has at least 120 (12 targets x 5 chunks x stats and corpus).
+The fifth run has 122, and its first page holds 51 of its 61 stats records.
+Reproduced: I kept only the records named on that page, added `code`, and ran `check-join` for `cli_args`:
+exit 1, chunk 1 `MISSING` for nine other targets. I read the action's code and did not run it on GitHub.
+Every rerun this spec is for would be refused while the corpus artifacts are still listed.
+AC6 would meet it too: the 60 s trial runs have 130 artifacts.
+Passes when both steps get every record, for example `gh run download "$JOIN_RUN" -p 'stats-*' -D earlier-stats`
+(the script searches subdirectories) or `download-artifact@v6` or later, where the loop is `<=` (v5's is still `<`).
+The download of the run's own records (`:198`) passes no token and uses another listing; it is not affected.
+
+**2. (a false pass; older than this spec) GitHub's "Re-run failed jobs" can replace a crash.**
+`fuzz-long.yml:196-202`, `:205-215`, `:116-123`. After a crash, that button runs the crashed leg again in the
+same run. `download-artifact` asks for `latest: true`, which keeps only the newest artifact of each name, so a
+clean second `stats-<t>-<n>` hides the crash record and `summary` can be green.
+`check-crash-artifacts` looks only at the earlier run and only at `<target>`. It sees neither a crash of another
+target there, nor a crash in the rerun itself. From the action's code; not reproduced on GitHub.
+The real workflow can produce it, but only if a person presses the button. Full runs had this before SPEC-091;
+DEC-029 rule 2 now says a crash is never replaced. Would pass: `summary` refuses on any `crash-*` artifact in
+this run or the joined one, or `docs/fuzzing.md` forbids the button and a follow-up is recorded.
+
+**3. (low; fails open) A damaged crash record of the target counts as a lost job.**
+`scripts/fuzz-long.sh:192`, with `:261` skipping the target. `check-join`, `join` and `summary` all pass when the
+earlier record of the target has `result=crash` followed by a space or CR, ` result=crash`, `result=CRASH`, a NUL
+before `result`, or no `result` line beside a `crash_file`. They also pass when the crash record is a symlink, is
+in a directory that cannot be read, or is not named `*.stats`. `chunk` writes none of these; a record cut short by a full
+disk could lack `result`, and then the crash artifact is the only guard. Would pass: refuse unless every earlier
+record of the target says exactly `result=clean`.
+
+**4. (low) Several rules have no red proof.** My mutants that nothing caught:
+- script: `git status` in `code_id` without `fuzz`, or without `Cargo.toml` (`fuzz-long.sh:62`; the proof dirties only
+  `src/`); `record_value` taking the first line (`:184`); `chunk` not writing `code` (`:161`; that one fails closed);
+- `fuzz-long.yml`: `check-join ... || true`; the check-join step under `if: false`; `continue-on-error` on `check`;
+  no both-or-neither test; no `run-id` in `check`; `EARLIER_OUTCOME` ignored; `summary` judging `fuzz-stats` instead
+  of `joined-stats`; required seconds 1; `exit 0` at the end; the "A needed job failed" step off;
+- `fuzz-chunk.yml`: the stats upload only on success; the crash artifact renamed, which makes
+  `check-crash-artifacts` see nothing.
+
+AC4 asks only for the listed rules, and those are shown. The two worth adding are the crash artifact's name and
+`exit "$status"`.
+
+**5. (note) `code` leaves out how the code was fuzzed.** `fuzz-long.sh:73`. The `cargo-fuzz` version, the libFuzzer
+flags and the workflow's environment are not in it, so a commit that changes them still joins. DEC-029 rule 1
+defines it this way. `join_run` is also not checked to be a `fuzz-long` run.
+
+**What passed**
+
+- **Scope:** nothing under `src/` or `fuzz/`, nor `Cargo.toml` or `Cargo.lock`, changed.
+- **Attacks that were refused:** a plain crash, all lines CRLF, no final newline, two `result=` lines, two `target=` lines
+  in either order, nested directories, file names with spaces or a newline, an empty file on either side, two codes in
+  the rerun, the rerun at 60 s, chunks `1` and `01` together, an earlier run that is itself a rerun, the earlier
+  records given as the rerun, and a target with a regular-expression character. Passed and harmless: `chunk=01` alone; `code=` twice
+  with the right one last (the shell and the awk both take the last).
+- **`code_id`:** `fuzz/Cargo.lock` is in it. The root `Cargo.lock` is not, and the fuzz build does not use it. Every `include!` and
+  `#[path]` of a target is under `src/` or `fuzz/`. Files in `previous-stats`, `fuzz-stats`, `earlier-stats`,
+  `fuzz/corpus`, `fuzz/artifacts` and `fuzz/target` leave it unchanged.
+- **AC5:** 13 clean lines at 86,405 s or more; the fifth run alone is red on `cli_args` chunks 2 to 5.
+- **Workflow traces, by reading:** push green; full dispatch green; refused rerun red and fuzzes nothing; a good rerun
+  would be green but for finding 1. I found no path where `summary` is green though `check`, the earlier download or
+  `join` failed.
+- **Red at `c65de4fc`:** 40 red-proof failures, and 19 of 44 `ci_layout` tests failed.
+- **Docs:** no live text still says that one lost job means every target runs again.
+- **Gates:** fmt, stable clippy, `ci_layout` 44, `release_layout` 44, `fuzz_layout` 124, the red proof, `just validate`,
+  `shellcheck`, `actionlint`. On CI at `1667a3d7`, `fuzz-long-red-proof` passed (Ubuntu 26.04); when last read,
+  MSRV and the three test jobs (Linux, macOS, Windows) were still running and every other job was green.
+
+**Not checked:** anything run on GitHub (AC6), including findings 1 and 2; `mawk` locally (not installed, and Docker was not
+running), nor which awk the runner uses; a real `chunk` run; the full test suite; whether expired corpus artifacts leave the listing.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report
+- **Estimated USD:** null
+- **Duration (minutes):** null; the same
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** the spec names `actions/download-artifact@v4` for the earlier run; finding 1 is a fault of that choice, not of the build
+- **Follow-up work identified:** finding 2, if it is not fixed here
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — What GitHub's "Re-run failed jobs" means for the rule that a crash is never replaced.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Read the action's source first: the blocking fault was there, not in the script.
