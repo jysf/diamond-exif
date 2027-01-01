@@ -397,7 +397,7 @@ pub fn check_reads(fx: &Fixture, rec: &Record, read_fails: &[ReadFail]) -> Vec<S
                 .lines
                 .iter()
                 .any(|l| l.group == "ExifTool" && l.tag == "Error" && l.value == READ_FAIL_ERROR);
-            if read.is_ok() || !says_error {
+            if !says_error {
                 out.push(format!(
                     "{label}: pinned in READ_FAILS but it no longer fails with {READ_FAIL_ERROR:?}"
                 ));
@@ -1278,6 +1278,17 @@ pub fn pins() -> Pins {
         );
     }
     m
+}
+
+/// The pins that name no pair of `fixtures`: stale, and nothing would ever
+/// look at them.
+pub fn pins_for_no_pair(pins: &Pins, fixtures: &[Fixture]) -> Vec<(String, String)> {
+    pins.keys()
+        .filter(|(fixture, pair)| {
+            !fixtures.iter().any(|f| &f.name == fixture) || !PAIRS.iter().any(|p| p.0 == pair)
+        })
+        .cloned()
+        .collect()
 }
 
 // ── judging a record ────────────────────────────────────────────────────────

@@ -53,8 +53,9 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use write_records::{
-    check_digest, check_reads, class_of, judge_fixture, pins, substitute_payloads, Class, Family,
-    Judged, Line, Outcome, Pin, Pins, Record, Side, PAIRS, READ_FAILS,
+    check_digest, check_reads, class_of, compare, judge_fixture, pins, pins_for_no_pair,
+    substitute_payloads, Class, Family, Judged, Line, Outcome, Pin, Pins, Record, Side, PAIRS,
+    READ_FAILS,
 };
 use write_shapes::Fixture;
 
@@ -310,14 +311,14 @@ const CLASS_COUNTS: [(Class, usize); 5] = [
 fn differential(source: &dyn Fn(&Fixture) -> Record) {
     let pins = pins();
     let mut faults = Vec::new();
-    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut compared = 0usize;
     let mut outcomes: BTreeMap<(&str, Family), usize> = BTreeMap::new();
     let mut classes: BTreeMap<Class, usize> = BTreeMap::new();
     for fx in fixtures() {
         let j = judge_fixture(fx, &source(fx), &pins, READ_FAILS);
         faults.extend(j.faults().into_iter().cloned());
-        for (pair, outcome, found) in &j.results {
-            seen.insert((fx.name.clone(), pair.to_string()));
+        for (_, outcome, found) in &j.results {
+            compared += 1;
             *outcomes
                 .entry((kind_of(outcome), write_records::family_of(fx.ext)))
                 .or_insert(0) += 1;
@@ -327,11 +328,9 @@ fn differential(source: &dyn Fn(&Fixture) -> Record) {
         }
     }
     // A pin for a fixture that does not exist is stale too.
-    for k in pins.keys() {
-        assert!(seen.contains(k), "{k:?}: pinned for no fixture");
-    }
+    assert_eq!(pins_for_no_pair(&pins, fixtures()), []);
     assert!(faults.is_empty(), "{faults:#?}");
-    assert_eq!(seen.len(), 278);
+    assert_eq!(compared, 278);
     for (kind, jpeg, tiff) in OUTCOME_TABLE {
         let n = |f| outcomes.get(&(kind, f)).copied().unwrap_or(0);
         assert_eq!(
@@ -674,6 +673,100 @@ fn red_when_a_pinned_read_failure_reads() {
     rec.section_mut("everything").lines = input;
     let faults = check_reads(fixture(name), &rec, READ_FAILS);
     assert_says(&faults, &[name, "everything", "no longer fails"]);
+    // It still does not read, but not with the pinned error.
+    rec.section_mut("everything").lines = Vec::new();
+    let faults = check_reads(fixture(name), &rec, READ_FAILS);
+    assert_says(&faults, &[name, "everything", "no longer fails"]);
+    // There is no reading at all.
+    rec.sections.retain(|s| s.name != "everything");
+    let faults = check_reads(fixture(name), &rec, READ_FAILS);
+    assert_says(&faults, &[name, "everything", "has no reading"]);
+}
+
+#[test]
+fn red_when_only_one_side_is_a_pinned_read_failure() {
+    let name = "joracle-jpeg-stray-bytes";
+    let rec = control(name);
+    let refusal = || "unused".to_string();
+    let both = compare(name, &rec, "all", &refusal, READ_FAILS);
+    assert_eq!(both, Outcome::BothUnread, "control");
+    for side in ["everything", "exiftool:all"] {
+        let one: Vec<_> = READ_FAILS
+            .iter()
+            .filter(|r| r.fixture == name && r.section == side)
+            .copied()
+            .collect();
+        assert_eq!(one.len(), 1);
+        let got = compare(name, &rec, "all", &refusal, &one);
+        assert_ne!(got, Outcome::BothUnread, "only {side} is pinned");
+        println!("red: only {side} pinned gives {}", kind_of(&got));
+    }
+}
+
+#[test]
+fn red_when_an_outcome_is_not_the_pinned_one() {
+    // We refuse, for another reason than the pin says.
+    let name = "jshape-gps-count-overflow";
+    let rec = control(name);
+    let mut planted = pins();
+    let key = (name.to_string(), "gps".to_string());
+    planted.insert(
+        key.clone(),
+        Pin::Refused {
+            who: "we-refuse".to_string(),
+            detail: "Overlap".to_string(),
+        },
+    );
+    let j = judged(name, &rec, &planted);
+    assert_says(&j.unpinned, &[name, "gps", "unpinned outcome, we-refuse"]);
+    assert_says(&j.stale, &[name, "gps", "stale pin", "Overlap"]);
+    // The refusal without any pin.
+    planted.remove(&key);
+    let j = judged(name, &rec, &planted);
+    assert_says(&j.unpinned, &[name, "gps", "unpinned outcome, we-refuse"]);
+
+    // ExifTool refuses with another line.
+    let name = "tpass-tiff";
+    let mut rec = control(name);
+    rec.section_mut("exiftool:all").refused = Some("Error: something else".to_string());
+    let j = judged(name, &rec, &pins());
+    assert_says(&j.unpinned, &[name, "all", "Error: something else"]);
+    assert_says(&j.stale, &[name, "all", "stale pin"]);
+
+    // A refusal pinned where the two outputs differ.
+    let name = "jexif-full-le";
+    let mut planted = pins();
+    planted.insert(
+        (name.to_string(), "all".to_string()),
+        Pin::Refused {
+            who: "we-refuse".to_string(),
+            detail: "Overlap".to_string(),
+        },
+    );
+    let j = judged(name, &control(name), &planted);
+    assert_says(&j.stale, &[name, "all", "stale pin", "Overlap"]);
+    assert_says(&j.unpinned, &[name, "all", "JFIF:"]);
+}
+
+#[test]
+fn red_when_a_pin_names_no_pair() {
+    assert_eq!(pins_for_no_pair(&pins(), fixtures()), [], "control");
+    for key in [("jshape-no-such", "gps"), ("jexif-full-le", "icc")] {
+        let mut planted = pins();
+        let key = (key.0.to_string(), key.1.to_string());
+        planted.insert(
+            key.clone(),
+            Pin::Differ {
+                ours: Vec::new(),
+                theirs: Vec::new(),
+            },
+        );
+        assert_eq!(
+            pins_for_no_pair(&planted, fixtures()),
+            std::slice::from_ref(&key)
+        );
+        println!("red: {key:?} is pinned for no pair");
+    }
 }
 
 #[test]
