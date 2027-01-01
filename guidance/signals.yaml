@@ -625,11 +625,11 @@ signals:
   - id: stage-022-cleanups
     type: process-debt
     summary: "Small follow-ups from STAGE-022's specs, none a wrong output: do each when next editing the file it names."
-    evidence: "SPEC-090 verify (2026-12-31): the toolchain checks in tests/ci_layout.rs miss a later `rustup default stable`, a `RUSTUP_TOOLCHAIN` in a workflow env, a toolchain step placed after the build step, `if: false` on that step, and a job-level RUST_STABLE written with a quoted key or in flow style. All but the step order apply to ci.yml too."
+    evidence: "SPEC-090 verify (2026-12-31): the toolchain checks in tests/ci_layout.rs miss a later `rustup default stable`, a `RUSTUP_TOOLCHAIN` in a workflow env, a toolchain step placed after the build step, `if: false` on that step, and a job-level RUST_STABLE written with a quoted key or in flow style. All but the step order apply to ci.yml too. SPEC-091 verify 2 (2026-12-31): fuzz_rerun_problems in the same file misses `if: false` on a step of fuzz-long.yml that judges a run."
     bar: null
     status: open
     disposition_at: project-close
     first_flagged: 2026-12-31
-    last_touched: 2026-12-31
+    last_touched: 2027-01-01
     raised_by: claude
-    notes: "New at SPEC-090 ship."
+    notes: "New at SPEC-090 ship; SPEC-091 added one at its ship."

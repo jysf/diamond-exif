@@ -1,6 +1,6 @@
 # One chunk of the 24 h fuzz run (SPEC-084): every fuzz target, in parallel, for `seconds`
-# each. fuzz-long.yml calls this five times, chained, so the steps live here once and no
-# chunk can drift from another.
+# each, or the one `target` of a rerun (SPEC-091). fuzz-long.yml calls this five times,
+# chained, so the steps live here once and no chunk can drift from another.
 #
 # Each leg runs `scripts/fuzz-long.sh chunk`, which fuzzes with the smoke's directories and
 # flags (new units go to fuzz/corpus/<t>, the committed seeds in fuzz/seeds/<t> are read-only),
@@ -20,6 +20,10 @@ on:
         description: Seconds each target is fuzzed in this chunk
         type: string
         required: true
+      target:
+        description: The one target to fuzz, or all
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -34,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [tiff_ifd, jpeg_segments, audit, audit_render, cli_args, rewrite_jpeg, png_chunks, webp_riff, heic_boxes, rewrite_tiff, rewrite_png, rewrite_webp, exif_block]
+        target: ${{ fromJSON(inputs.target != 'all' && format('["{0}"]', inputs.target) || '["tiff_ifd", "jpeg_segments", "audit", "audit_render", "cli_args", "rewrite_jpeg", "png_chunks", "webp_riff", "heic_boxes", "rewrite_tiff", "rewrite_png", "rewrite_webp", "exif_block"]') }}
     steps:
       - uses: actions/checkout@v4
         with:

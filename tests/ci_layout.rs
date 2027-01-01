@@ -17,6 +17,11 @@
 //!   `[[bin]]`s of `fuzz/Cargo.toml`, the five chunk calls chain, the nightly
 //!   and `cargo-fuzz` are pinned, 5 x `chunk_seconds` is 86,400 and a run is
 //!   never cancelled by a newer one;
+//! - `fuzz-long` can rerun one target (SPEC-091, DEC-029): the `target` choice
+//!   is `all` and the `[[bin]]`s, every chunk call passes it, `check` runs
+//!   `check-join` and `summary` runs `join`, only those two jobs may read
+//!   another run's artifacts, nothing gets a `write` permission and no input is
+//!   pasted into a `run:` block;
 //! - `release.yml` (SPEC-090) installs Rust once, in `build`, as `@master` with
 //!   `RUST_STABLE` and the matrix target, and its `RUST_STABLE` is `ci.yml`'s.
 
@@ -33,6 +38,12 @@ const FUZZ_LONG: &str = ".github/workflows/fuzz-long.yml";
 const FUZZ_CHUNK: &str = ".github/workflows/fuzz-chunk.yml";
 const FUZZ_CARGO: &str = "fuzz/Cargo.toml";
 const CHUNK_CALLS: usize = 5;
+/// The start and end of `fuzz-chunk.yml`'s matrix line: one target, or the JSON
+/// list between them when the `target` input is `all`.
+const MATRIX_HEAD: &str =
+    "target: ${{ fromJSON(inputs.target != 'all' && format('[\"{0}\"]', inputs.target) || '[";
+const MATRIX_TAIL: &str = "]') }}";
+const CHUNK_TARGET: &str = "target: ${{ inputs.target || 'all' }}";
 const REQUIRED_FUZZ_SECONDS: u64 = 86_400;
 
 fn root() -> PathBuf {
@@ -456,29 +467,40 @@ fn fuzz_bins(cargo: &str) -> Vec<String> {
     out
 }
 
-/// The entries of the single `target: [a, b, ...]` matrix line in `text`.
-fn matrix_targets(text: &str) -> Result<Vec<String>, String> {
+/// The single matrix line of `text` that starts with `head`, split into the
+/// entries between `head` and `tail`, quotes removed.
+fn list_between(text: &str, head: &str, tail: &str) -> Result<Vec<String>, String> {
     let code = without_comments(text);
     let lines: Vec<&str> = code
         .lines()
         .map(str::trim)
-        .filter(|l| l.starts_with("target: ["))
+        .filter(|l| l.starts_with(head))
         .collect();
     let [line] = lines.as_slice() else {
         return Err(format!(
-            "has {} `target: [...]` matrix lines, want exactly one",
+            "has {} `{head}...` matrix lines, want exactly one",
             lines.len()
         ));
     };
     let inner = line
-        .trim_start_matches("target: [")
-        .trim_end_matches(']')
-        .trim();
+        .strip_prefix(head)
+        .and_then(|l| l.strip_suffix(tail))
+        .ok_or_else(|| format!("matrix line does not end with `{tail}`"))?;
     Ok(inner
         .split(',')
-        .map(|s| s.trim().to_string())
+        .map(|s| s.trim().trim_matches('"').to_string())
         .filter(|s| !s.is_empty())
         .collect())
+}
+
+/// The targets of `ci.yml`'s `target: [a, b, ...]` line.
+fn matrix_targets(text: &str) -> Result<Vec<String>, String> {
+    list_between(text, "target: [", "]")
+}
+
+/// The targets of `fuzz-chunk.yml`'s JSON list.
+fn chunk_matrix_targets(text: &str) -> Result<Vec<String>, String> {
+    list_between(text, MATRIX_HEAD, MATRIX_TAIL)
 }
 
 /// Both matrices list exactly the `[[bin]]`s of `fuzz/Cargo.toml`.
@@ -490,14 +512,16 @@ fn fuzz_matrix_problems(f: &FuzzFiles) -> Vec<String> {
     }
     let smoke = job(&jobs(&f.ci), "fuzz-smoke").map(str::to_string);
     let sides = [
-        ("fuzz-chunk.yml", Ok(f.chunk.clone())),
+        ("fuzz-chunk.yml", chunk_matrix_targets(&f.chunk)),
         (
             "ci.yml's fuzz-smoke",
-            smoke.ok_or_else(|| "job is missing".to_string()),
+            smoke
+                .ok_or_else(|| "job is missing".to_string())
+                .and_then(|t| matrix_targets(&t)),
         ),
     ];
-    for (name, text) in sides {
-        let listed = match text.and_then(|t| matrix_targets(&t)) {
+    for (name, targets) in sides {
+        let listed = match targets {
             Ok(l) => l,
             Err(e) => {
                 p.push(format!("[fuzz-matrix] {name} {e}"));
@@ -547,8 +571,8 @@ fn has_line(block: &str, want: &str) -> bool {
 }
 
 /// `fuzz-long.yml`: exactly `chunk-1` to `chunk-5`, each a call of the
-/// reusable workflow (no pasted steps), chained, and a `summary` that needs
-/// all five and always runs.
+/// reusable workflow (no pasted steps), chained behind `check`, and a
+/// `summary` that needs `check` and all five and always runs.
 fn fuzz_chain_problems(f: &FuzzFiles) -> Vec<String> {
     let mut p = Vec::new();
     let all = jobs(&f.long);
@@ -583,9 +607,9 @@ fn fuzz_chain_problems(f: &FuzzFiles) -> Vec<String> {
         }
         let needs = needs_of(block);
         if n == 1 {
-            if !needs.is_empty() {
+            if needs != ["check"] {
                 p.push(format!(
-                    "[fuzz-chain] chunk-1 needs {needs:?}, want nothing"
+                    "[fuzz-chain] chunk-1 needs {needs:?}, want [\"check\"]"
                 ));
             }
         } else {
@@ -593,10 +617,13 @@ fn fuzz_chain_problems(f: &FuzzFiles) -> Vec<String> {
             if needs != want {
                 p.push(format!("[fuzz-chain] {id} needs {needs:?}, want {want:?}"));
             }
-            if !has_line(block, "if: ${{ !cancelled() }}") {
-                p.push(format!(
-                    "[fuzz-chain] {id} lacks `if: ${{{{ !cancelled() }}}}`"
-                ));
+            // A skipped previous chunk means `check` refused the run.
+            let condition = format!(
+                "if: ${{{{ !cancelled() && needs.chunk-{}.result != 'skipped' }}}}",
+                n - 1
+            );
+            if !has_line(block, &condition) {
+                p.push(format!("[fuzz-chain] {id} lacks `{condition}`"));
             }
         }
     }
@@ -605,12 +632,19 @@ fn fuzz_chain_problems(f: &FuzzFiles) -> Vec<String> {
         Some(block) => {
             let mut needs = needs_of(block);
             needs.sort();
-            if needs != want_ids {
+            let mut want = want_ids.clone();
+            want.insert(0, "check".to_string());
+            want.sort();
+            if needs != want {
                 p.push(format!(
-                    "[fuzz-chain] summary needs {needs:?}, want all of {want_ids:?}"
+                    "[fuzz-chain] summary needs {needs:?}, want all of {want:?}"
                 ));
             }
-            if !has_line(block, "if: ${{ always() }}") {
+            // The job's own `if:` (four spaces), not a step's.
+            if !without_comments(block)
+                .lines()
+                .any(|l| l == "    if: ${{ always() }}")
+            {
                 p.push("[fuzz-chain] summary lacks `if: ${{ always() }}`".into());
             }
         }
@@ -730,6 +764,230 @@ fn fuzz_concurrency_problems(f: &FuzzFiles) -> Vec<String> {
     p
 }
 
+/// The lines under the line `key` that are indented deeper than it.
+fn nested_block<'a>(text: &'a str, key: &str, indent: usize) -> Vec<&'a str> {
+    let head = format!("{}{key}:", " ".repeat(indent));
+    text.lines()
+        .skip_while(|l| l.trim_end() != head)
+        .skip(1)
+        .take_while(|l| l.len() - l.trim_start().len() > indent)
+        .collect()
+}
+
+/// The shell text of every `run:` step: the rest of the `run:` line and the
+/// lines indented deeper than its key. Comment lines are kept, because GitHub
+/// substitutes `${{ }}` in them too.
+fn run_blocks(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        let key = line.trim_start().trim_start_matches("- ");
+        let Some(rest) = key.strip_prefix("run:") else {
+            continue;
+        };
+        let column = line.len() - key.len();
+        let mut block = rest.to_string();
+        while let Some(next) =
+            lines.next_if(|n| n.trim().is_empty() || n.len() - n.trim_start().len() > column)
+        {
+            block.push('\n');
+            block.push_str(next);
+        }
+        out.push(block);
+    }
+    out
+}
+
+/// Whether a `run:` step of the job calls `scripts/fuzz-long.sh <command>`.
+fn runs_command(block: &str, command: &str) -> bool {
+    let call = format!("./scripts/fuzz-long.sh {command} ");
+    run_blocks(block)
+        .iter()
+        .flat_map(|b| b.lines())
+        .map(str::trim)
+        .any(|l| !l.starts_with('#') && l.contains(&call))
+}
+
+/// One target can be rerun alone and joined to an earlier run (DEC-029).
+fn fuzz_rerun_problems(f: &FuzzFiles) -> Vec<String> {
+    let mut p = Vec::new();
+    let long = without_comments(&f.long);
+    let chunk = without_comments(&f.chunk);
+
+    // 1. the choice is `all` and exactly the targets.
+    let input: Vec<&str> = nested_block(&long, "target", 6)
+        .into_iter()
+        .map(str::trim)
+        .collect();
+    for want in ["type: choice", "default: all"] {
+        if !input.contains(&want) {
+            p.push(format!("[fuzz-rerun] the target input lacks `{want}`"));
+        }
+    }
+    let options: Vec<&str> = input
+        .iter()
+        .skip_while(|l| **l != "options:")
+        .skip(1)
+        .map_while(|l| l.strip_prefix("- "))
+        .collect();
+    let bins = fuzz_bins(&f.cargo);
+    let mut want: Vec<&str> = vec!["all"];
+    want.extend(bins.iter().map(String::as_str));
+    for w in &want {
+        if !options.contains(w) {
+            p.push(format!(
+                "[fuzz-rerun] the target input lacks the option {w}"
+            ));
+        }
+    }
+    for (i, o) in options.iter().enumerate() {
+        if !want.contains(o) || options[..i].contains(o) {
+            p.push(format!(
+                "[fuzz-rerun] the target input has the extra option {o}"
+            ));
+        }
+    }
+
+    // 2. every chunk call passes the target on.
+    let all = jobs(&f.long);
+    for (id, block) in &all {
+        if id.starts_with("chunk-") && !has_line(block, CHUNK_TARGET) {
+            p.push(format!("[fuzz-rerun] {id} does not pass `{CHUNK_TARGET}`"));
+        }
+    }
+
+    // 3. the rerun is checked before it fuzzes and judged on the joined set.
+    for (id, command) in [("check", "check-join"), ("summary", "join")] {
+        if !job(&all, id).is_some_and(|b| runs_command(b, command)) {
+            p.push(format!("[fuzz-rerun] job {id} does not run `{command}`"));
+        }
+    }
+
+    // 4. `actions: read` on exactly `check` and `summary`, and no `write`.
+    for (id, block) in &all {
+        let has = has_line(block, "actions: read");
+        let may = id == "check" || id == "summary";
+        if has != may {
+            let verb = if may { "lacks" } else { "has" };
+            p.push(format!("[fuzz-rerun] job {id} {verb} `actions: read`"));
+        }
+    }
+    let top = top_level_block(&long, "permissions").join("\n");
+    if has_line(&top, "actions: read") || has_line(&chunk, "actions: read") {
+        p.push("[fuzz-rerun] `actions: read` outside the jobs `check` and `summary`".to_string());
+    }
+    for (name, text) in [("fuzz-long.yml", &long), ("fuzz-chunk.yml", &chunk)] {
+        for line in text.lines().map(str::trim) {
+            let grants = line.ends_with(": write")
+                || (line.starts_with("permissions:") && line.contains("write"));
+            if grants {
+                p.push(format!(
+                    "[fuzz-rerun] {name} has a write permission: `{line}`"
+                ));
+            }
+        }
+    }
+
+    // 5. an input reaches the shell only through `env:`.
+    for (name, text) in [("fuzz-long.yml", &f.long), ("fuzz-chunk.yml", &f.chunk)] {
+        for block in run_blocks(text) {
+            let squeezed = block.replace(' ', "");
+            for bad in ["inputs.", "github.event.inputs"] {
+                if squeezed.contains(&format!("${{{{{bad}")) {
+                    p.push(format!(
+                        "[fuzz-rerun] a run: block in {name} contains `${{{{ {bad}`"
+                    ));
+                }
+            }
+        }
+    }
+
+    // 6. the lines that turn a bad rerun red, whole, so that `|| true` counts.
+    for (name, id, line) in JUDGING_LINES {
+        let text = if *name == "fuzz-long.yml" {
+            &f.long
+        } else {
+            &f.chunk
+        };
+        if !job(&jobs(text), id).is_some_and(|b| has_line(b, line)) {
+            p.push(format!("[fuzz-rerun] {name}: job {id} lacks `{line}`"));
+        }
+    }
+
+    // 7. another run's artifacts never come through the action: v4 drops the last
+    // page of that listing, and a run has more than 100 artifacts.
+    for line in long.lines().chain(chunk.lines()).map(str::trim) {
+        if line.starts_with("run-id:") {
+            p.push(format!(
+                "[fuzz-rerun] an action downloads from another run: `{line}`"
+            ));
+        }
+    }
+
+    // 8. only the two downloads in `summary` may fail and go on: on a step that
+    // judges, `continue-on-error` would turn a red run green.
+    for (id, block) in &all {
+        let code = without_comments(block);
+        let allowed = code
+            .split("\n      - ")
+            .filter(|s| id == "summary" && s.starts_with("name: Download "))
+            .filter(|s| s.contains("continue-on-error: true"))
+            .count();
+        let found = code.matches("continue-on-error:").count();
+        if found != allowed {
+            p.push(format!(
+                "[fuzz-rerun] job {id} has continue-on-error outside summary's downloads"
+            ));
+        }
+    }
+    p
+}
+
+/// Lines a rerun's refusal and judgement hang on: workflow, job, whole line.
+const JUDGING_LINES: &[(&str, &str, &str)] = &[
+    (
+        "fuzz-long.yml",
+        "check",
+        "./scripts/fuzz-long.sh check-join earlier-stats \"$TARGET\" 5 \"$CHUNK_SECONDS\"",
+    ),
+    (
+        "fuzz-long.yml",
+        "check",
+        "./scripts/fuzz-long.sh check-crash-artifacts < earlier-artifacts.txt",
+    ),
+    (
+        "fuzz-long.yml",
+        "summary",
+        "./scripts/fuzz-long.sh join earlier-stats fuzz-stats \"$TARGET\" \"$judged\" > fuzz-summary.txt 2>&1 || status=$?",
+    ),
+    (
+        "fuzz-long.yml",
+        "summary",
+        "./scripts/fuzz-long.sh summary \"$judged\" 5 $((5 * CHUNK_SECONDS)) >> fuzz-summary.txt 2>&1 || status=$?",
+    ),
+    ("fuzz-long.yml", "summary", "exit \"$status\""),
+    (
+        "fuzz-long.yml",
+        "summary",
+        "./scripts/fuzz-long.sh check-crash-artifacts < run-artifacts.txt",
+    ),
+    (
+        "fuzz-long.yml",
+        "summary",
+        "for run in \"$GITHUB_RUN_ID\" $JOIN_RUN; do",
+    ),
+    (
+        "fuzz-long.yml",
+        "summary",
+        "if: ${{ always() && contains(needs.*.result, 'failure') }}",
+    ),
+    (
+        "fuzz-chunk.yml",
+        "fuzz",
+        "name: crash-${{ matrix.target }}-${{ inputs.chunk }}",
+    ),
+];
+
 /// Every fuzz check, by name.
 fn fuzz_checks(f: &FuzzFiles) -> Vec<(&'static str, Vec<String>)> {
     vec![
@@ -738,6 +996,7 @@ fn fuzz_checks(f: &FuzzFiles) -> Vec<(&'static str, Vec<String>)> {
         ("fuzz-toolchain", fuzz_toolchain_problems(f)),
         ("fuzz-timing", fuzz_timing_problems(f)),
         ("fuzz-concurrency", fuzz_concurrency_problems(f)),
+        ("fuzz-rerun", fuzz_rerun_problems(f)),
     ]
 }
 
@@ -806,6 +1065,12 @@ fn fuzz_long_runs_86400_seconds_in_330_minute_jobs() {
 #[test]
 fn fuzz_long_is_never_cancelled_by_a_newer_run() {
     let p = fuzz_concurrency_problems(&fuzz_files());
+    assert!(p.is_empty(), "{p:#?}");
+}
+
+#[test]
+fn fuzz_long_can_rerun_one_target() {
+    let p = fuzz_rerun_problems(&fuzz_files());
     assert!(p.is_empty(), "{p:#?}");
 }
 
@@ -1000,12 +1265,12 @@ fn fuzz_control() -> FuzzFiles {
 #[test]
 fn red_proof_10_a_target_removed_from_the_chunk_matrix() {
     let mut f = fuzz_control();
-    let listed = matrix_targets(&f.chunk).unwrap_or_else(|e| panic!("{e}"));
+    let listed = chunk_matrix_targets(&f.chunk).unwrap_or_else(|e| panic!("{e}"));
     let last = listed
         .last()
         .unwrap_or_else(|| panic!("empty matrix"))
         .clone();
-    f.chunk = replace_once(&f.chunk, &format!(", {last}]"), "]");
+    f.chunk = replace_once(&f.chunk, &format!(", \"{last}\"]"), "]");
     fuzz_red(&f, "fuzz-matrix", &["fuzz-chunk.yml", &last]);
 }
 
@@ -1014,6 +1279,13 @@ fn red_proof_11_a_target_added_to_cargo_toml_but_to_neither_matrix() {
     let mut f = fuzz_control();
     f.cargo.push_str(
         "\n[[bin]]\nname = \"zz_new_target\"\npath = \"fuzz_targets/zz_new_target.rs\"\n",
+    );
+    // The third list, the dispatch choice, gets the name, so that only the
+    // matrices are behind.
+    f.long = replace_once(
+        &f.long,
+        "          - all\n",
+        "          - all\n          - zz_new_target\n",
     );
     // Both matrices must be named, not one of them.
     fuzz_red(
@@ -1082,6 +1354,205 @@ fn red_proof_17_cancel_in_progress_true() {
         "cancel-in-progress: true",
     );
     fuzz_red(&f, "fuzz-concurrency", &["cancel-in-progress"]);
+}
+
+// ── red proofs of the rerun wiring (SPEC-091) ───────────────────────────────
+
+#[test]
+fn red_proof_rerun_chunk_1_without_check() {
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "chunk-1", |b| {
+        replace_once(b, "    needs: check\n", "")
+    });
+    fuzz_red(&f, "fuzz-chain", &["chunk-1 needs"]);
+}
+
+#[test]
+fn red_proof_rerun_chunk_3_with_the_old_if() {
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "chunk-3", |b| {
+        replace_once(b, " && needs.chunk-2.result != 'skipped'", "")
+    });
+    fuzz_red(&f, "fuzz-chain", &["chunk-3 lacks"]);
+}
+
+#[test]
+fn red_proof_rerun_summary_without_check() {
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "summary", |b| {
+        replace_once(b, "needs: [check, ", "needs: [")
+    });
+    fuzz_red(&f, "fuzz-chain", &["summary needs"]);
+}
+
+#[test]
+fn red_proof_rerun_1_the_choice_differs_from_the_bins() {
+    let mut f = fuzz_control();
+    f.long = replace_once(&f.long, "          - cli_args\n", "");
+    fuzz_red(&f, "fuzz-rerun", &["lacks the option cli_args"]);
+
+    let mut f = fuzz_control();
+    f.long = replace_once(
+        &f.long,
+        "          - all\n",
+        "          - all\n          - not_a_target\n",
+    );
+    fuzz_red(&f, "fuzz-rerun", &["extra option not_a_target"]);
+
+    let mut f = fuzz_control();
+    f.long = replace_once(&f.long, "default: all", "default: cli_args");
+    fuzz_red(&f, "fuzz-rerun", &["lacks `default: all`"]);
+
+    let mut f = fuzz_control();
+    f.long = replace_once(&f.long, "type: choice", "type: string");
+    fuzz_red(&f, "fuzz-rerun", &["lacks `type: choice`"]);
+}
+
+#[test]
+fn red_proof_rerun_2_a_chunk_call_without_the_target() {
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "chunk-3", |b| {
+        replace_once(b, &format!("      {CHUNK_TARGET}\n"), "")
+    });
+    fuzz_red(&f, "fuzz-rerun", &["chunk-3 does not pass"]);
+}
+
+#[test]
+fn red_proof_rerun_3_the_join_is_not_checked_or_not_made() {
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "check", |b| {
+        replace_once(b, "fuzz-long.sh check-join ", "fuzz-long.sh code ")
+    });
+    fuzz_red(&f, "fuzz-rerun", &["job check does not run `check-join`"]);
+
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "summary", |b| {
+        replace_once(b, "fuzz-long.sh join ", "fuzz-long.sh code ")
+    });
+    fuzz_red(&f, "fuzz-rerun", &["job summary does not run `join`"]);
+}
+
+#[test]
+fn red_proof_rerun_6_a_judging_line_made_mute() {
+    for (name, id, line) in JUDGING_LINES {
+        let mut f = fuzz_control();
+        let text = if *name == "fuzz-long.yml" {
+            &mut f.long
+        } else {
+            &mut f.chunk
+        };
+        *text = mutate_job(text, id, |b| {
+            replace_once(b, line, &format!("{line} || true"))
+        });
+        fuzz_red(
+            &f,
+            "fuzz-rerun",
+            &[&format!("{name}: job {id} lacks `{line}`")],
+        );
+    }
+}
+
+#[test]
+fn red_proof_rerun_7_the_action_downloads_another_run() {
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "summary", |b| {
+        replace_once(
+            b,
+            "          path: fuzz-stats\n",
+            "          path: fuzz-stats\n          run-id: ${{ inputs.join_run }}\n",
+        )
+    });
+    fuzz_red(&f, "fuzz-rerun", &["an action downloads from another run"]);
+}
+
+#[test]
+fn red_proof_rerun_8_a_judging_step_may_fail() {
+    for (id, step) in [
+        ("check", "- name: The rerun can be joined\n"),
+        ("summary", "- name: Judge the run\n"),
+        ("summary", "- name: A needed job failed\n"),
+    ] {
+        let mut f = fuzz_control();
+        f.long = mutate_job(&f.long, id, |b| {
+            replace_once(b, step, &format!("{step}        continue-on-error: true\n"))
+        });
+        fuzz_red(
+            &f,
+            "fuzz-rerun",
+            &[&format!("job {id} has continue-on-error")],
+        );
+    }
+}
+
+#[test]
+fn red_proof_rerun_4_permissions() {
+    // Lost from a job that needs it.
+    for id in ["check", "summary"] {
+        let mut f = fuzz_control();
+        f.long = mutate_job(&f.long, id, |b| {
+            replace_once(b, "      actions: read\n", "")
+        });
+        fuzz_red(
+            &f,
+            "fuzz-rerun",
+            &[&format!("job {id} lacks `actions: read`")],
+        );
+    }
+    // Given to a job that does not.
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "chunk-2", |b| {
+        format!("{b}    permissions:\n      actions: read\n")
+    });
+    fuzz_red(&f, "fuzz-rerun", &["job chunk-2 has `actions: read`"]);
+
+    // Given to a whole workflow.
+    let mut f = fuzz_control();
+    f.chunk = replace_once(
+        &f.chunk,
+        "  contents: read\n",
+        "  contents: read\n  actions: read\n",
+    );
+    fuzz_red(&f, "fuzz-rerun", &["outside the jobs"]);
+
+    // A write.
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "summary", |b| {
+        replace_once(b, "contents: read", "contents: write")
+    });
+    fuzz_red(&f, "fuzz-rerun", &["`contents: write`"]);
+
+    let mut f = fuzz_control();
+    f.chunk = replace_once(
+        &f.chunk,
+        "permissions:\n  contents: read\n",
+        "permissions: write-all\n",
+    );
+    fuzz_red(&f, "fuzz-rerun", &["write-all"]);
+}
+
+#[test]
+fn red_proof_rerun_5_an_input_pasted_into_a_run_block() {
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "check", |b| {
+        replace_once(
+            b,
+            "check-join earlier-stats \"$TARGET\"",
+            "check-join earlier-stats \"${{ inputs.target }}\"",
+        )
+    });
+    fuzz_red(&f, "fuzz-rerun", &["fuzz-long.yml contains `${{ inputs."]);
+
+    let mut f = fuzz_control();
+    f.chunk = replace_once(
+        &f.chunk,
+        "chunk \"$TARGET\"",
+        "chunk \"${{github.event.inputs.target}}\"",
+    );
+    fuzz_red(
+        &f,
+        "fuzz-rerun",
+        &["fuzz-chunk.yml contains `${{ github.event.inputs"],
+    );
 }
 
 // ── red proofs of the release toolchain check (SPEC-090) ────────────────────

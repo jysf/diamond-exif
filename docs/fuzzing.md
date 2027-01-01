@@ -21,9 +21,10 @@ The smoke is the CI job `fuzz-smoke`, one leg per target, and `just fuzz-smoke [
 cargo +nightly fuzz run <t> fuzz/corpus/<t> fuzz/seeds/<t> -- -max_total_time=60
 ```
 
-**A new target is a new entry in two matrices**, `fuzz-smoke`'s in `.github/workflows/ci.yml` and
-the one in `.github/workflows/fuzz-chunk.yml`. `tests/ci_layout.rs` compares both with the
-`[[bin]]` names and fails if either differs.
+**A new target is a new entry in three lists**: `fuzz-smoke`'s matrix in
+`.github/workflows/ci.yml`, the matrix in `.github/workflows/fuzz-chunk.yml`, and the options of
+the `target` input in `.github/workflows/fuzz-long.yml`. `tests/ci_layout.rs` compares all three
+with the `[[bin]]` names and fails if any differs.
 
 ## The 24 h run
 
@@ -46,7 +47,11 @@ between chunks.
   `result=clean`, and each chunk after it finds no record; each writes a warning, fuzzes nothing
   and writes no record. The other targets carry on.
 - **Stats.** Every leg that fuzzes writes one record, uploaded as `stats-<target>-<chunk>`. It is
-  `key=value` lines: `target`, `chunk`, `requested_seconds`, `fuzzed_seconds` (libFuzzer's
+  `key=value` lines: `target`, `chunk`, `requested_seconds`, `code` (the id of the code that was
+  fuzzed, what `scripts/fuzz-long.sh code` prints: a hash of the committed trees of `src/` and
+  `fuzz/`, of `Cargo.toml` and of the pinned nightly's name, or `uncommitted` if those paths have
+  changes no commit holds; a commit that touches only other paths leaves it the same),
+  `fuzzed_seconds` (libFuzzer's
   `Done N runs in S second(s)` line: what ran, which can exceed the request), `runs`
   (`stat::number_of_executed_units`), `new_units` (`stat::new_units_added`, which counts every
   unit added, so it can exceed the growth of the corpus), `peak_rss_mb`, `corpus_start` (the files
@@ -68,8 +73,9 @@ between chunks.
 ### Reading the summary
 
 The last job, `summary`, runs `scripts/fuzz-long.sh summary fuzz-stats 5 <5 x chunk_seconds>` on
-every record. It prints one line per target to the job log and to the run's summary page, and it
-is red if any target is not clean or any chunk job failed:
+every record. It prints one line per target to the job log and to the run's summary page (and a
+line for each record that does not fit the others), and it is red if any target is not clean or
+any job it needs failed:
 
 ```text
 tiff_ifd clean, 86405 s in 5 chunks, 412345678 runs, corpus 0 -> 23456 files, peak rss 812 MB
@@ -78,16 +84,64 @@ tiff_ifd MISSING chunk 4 of 5
 tiff_ifd CHAIN BROKEN: chunk 2 starts from 0 files, chunk 1 ended with 1155
 tiff_ifd TOO FEW SECONDS: 86000 s fuzzed, 86400 s required
 tiff_ifd BAD RECORD chunk 2: fuzzed_seconds missing
+tiff_ifd OTHER CODE chunk 2: <code>, want <code>
+tiff_ifd OTHER CHUNK LENGTH chunk 2: 60 s, want 17280 s
 ```
 
 A target is clean when it has all five records, none crashed, each chunk's `corpus_start` equals
 the previous chunk's `corpus_end`, and the `fuzzed_seconds` add up to at least the required
 seconds. A crash is reported alone, because the chunks after it did not run. A record for a name
-that is not a `[[bin]]` of `fuzz/Cargo.toml` is a `BAD RECORD` line for that name.
+that is not a `[[bin]]` of `fuzz/Cargo.toml` is a `BAD RECORD` line for that name. So is a record
+with no `code`, or one whose `code` is not 40 characters of `0-9a-f` (`uncommitted` is one). Every
+record must name the same `code` and the same `requested_seconds` as the first valid one (in target
+order, then chunk order), a crashed target's records included; otherwise its target gets an
+`OTHER CODE` or `OTHER CHUNK LENGTH` line and the run is red.
 
 To judge records you downloaded:
 `gh run download <id> -p 'stats-*' -D <dir>`, then `just fuzz-long-summary <dir>`.
 The legs' own logs hold libFuzzer's output.
+
+### Rerunning one target
+
+When a run fails only because one target lost a job, that target alone can be fuzzed again for the
+full 86,400 s and its records joined to that run's records for the other 12 (DEC-029):
+
+```text
+gh workflow run fuzz-long.yml --ref main -f target=<target> -f join_run=<run id>
+```
+
+`<run id>` is the earlier `fuzz-long` run. It is allowed only when:
+
+- the earlier run has **no crash record and no `crash-*` artifact**, and each record it has of the
+  target says `result=clean`. A crash is never replaced;
+- `src/`, `fuzz/`, `Cargo.toml` and the pinned nightly are what that run fuzzed (same `code`);
+- `chunk_seconds` is what that run used;
+- every other target of that run is clean.
+
+The `check` job tests all of this (`scripts/fuzz-long.sh check-join` and
+`check-crash-artifacts`) and stops the run before
+anything is fuzzed, naming every reason. `summary` then builds the joined set
+(`scripts/fuzz-long.sh join`: the other targets from the earlier run, the target only from this
+one, even where the earlier run has clean chunks of it) and judges it as it judges any run. Its
+step summary says which run each part came from, and the record in this file names both runs.
+
+It costs about 24 runner-hours instead of about 315, and still takes about 25 hours. The earlier
+run's stats records are kept **30 days**, and the rerun's `summary` downloads them at its end, so
+the rerun must finish within that time. Runs made before SPEC-091 have no `code` and cannot be
+joined.
+
+**Do not use GitHub's "Re-run failed jobs" on this workflow.** It repeats a job inside the same run,
+and a clean repeat would replace the crash record. `summary` also looks for `crash-*` artifacts, in
+this run and the earlier one, and is red if it finds any.
+
+**A rerun that crashes must be fixed, not joined over.** The tool sees only the earlier run it is
+given, so nothing stops a third run from being joined to it. That would be dishonest: the crash
+gets its fix spec and every target runs again.
+
+To try it on downloaded records, in a checkout of the code that was fuzzed:
+`just fuzz-long-check-join <earlier-dir> <target>`, then
+`just fuzz-long-join <earlier-dir> <rerun-dir> <target> <out-dir>` and
+`just fuzz-long-summary <out-dir>`.
 
 ### Where things are
 
@@ -103,14 +157,18 @@ lines copied below are the lasting record.
 
 ### Showing it red
 
-- `just fuzz-long-red-proof` (CI job `fuzz-long-red-proof`, on every pull request) runs the summary
-  on canned records: a control of 13 clean targets must pass, and each of seven broken runs must
-  fail naming its target and reason: a crash in chunk 3, chunk 4 missing, a chain broken at
-  chunk 2, 86,399 s against 86,400, a record without `fuzzed_seconds`, a target with no records,
-  and a record for a target that is not in `fuzz/Cargo.toml`.
-- `tests/ci_layout.rs` checks the workflow files as text (both matrices against `fuzz/Cargo.toml`,
-  the five chained calls, the pins, 5 x 17,280 = 86,400, `cancel-in-progress: false`) and shows
-  each check red on a mutated copy.
+- `just fuzz-long-red-proof` (CI job `fuzz-long-red-proof`, on every pull request) runs the script
+  on canned records: a control of 13 clean targets must pass, and each broken run must fail naming
+  its target and reason: a crash in chunk 3, chunk 4 missing, a chain broken at chunk 2, 86,399 s
+  against 86,400, a record without `fuzzed_seconds`, a target with no records, a record for a
+  target that is not in `fuzz/Cargo.toml`, a missing or malformed `code`, another `code`, and
+  another chunk length. A lost job joined to a rerun must pass, and each join that must be refused
+  or must fail is shown doing so (a crash in the earlier run, another target not clean, other code,
+  other chunk length, a rerun with the wrong records). `code` is shown on a scratch repository.
+- `tests/ci_layout.rs` checks the workflow files as text (both matrices and the `target` options
+  against `fuzz/Cargo.toml`, the five chained calls behind `check`, the pins,
+  5 x 17,280 = 86,400, `cancel-in-progress: false`, the rerun's wiring, its permissions and that no
+  input is pasted into a `run:` block) and shows each check red on a mutated copy.
 - The workflow's own wiring was shown on GitHub by two pushes to throwaway `fuzz-long/**`
   branches, one green and one with a panic planted in `tiff_ifd` (SPEC-084).
 
@@ -121,8 +179,10 @@ own name, as `fuzz/regressions/<target>/crash-<sha1>` (SPEC-085). **Then every t
 again**, not only the one that crashed, because the targets share the library.
 
 A leg that ends with no stats record and no crash artifact (a timeout or a lost runner) is not a
-crash and gets no fix spec, but the run does not pass (`MISSING` in the summary), and every target
-runs again. If the same target loses a job again, investigate it as a hang.
+crash and gets no fix spec, but the run does not pass (`MISSING` in the summary). If one target
+lost a job and nothing else is wrong, rerun that target alone ("Rerunning one target"). If two or
+more targets lost a job, or anything crashed, every target runs again. If the same target loses a
+job again, investigate it as a hang.
 
 `fuzz/regressions/` holds only inputs that once crashed a target, each in a directory named for
 that target. It is not `fuzz/seeds/`: `examples/fuzz_seeds.rs` generates the seeds and

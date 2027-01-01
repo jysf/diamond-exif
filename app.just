@@ -120,10 +120,21 @@ fuzz-smoke TARGET="":
 fuzz-long-summary DIR CHUNKS="5" SECONDS="86400":
     ./scripts/fuzz-long.sh summary {{DIR}} {{CHUNKS}} {{SECONDS}}
 
-# Show the summary red on canned records: a control of 13 clean targets passes and
-# seven broken runs each fail, naming target and reason. Needs no fuzzing.
+# Show the summary, the join and `code` red on canned records: a control of 13 clean
+# targets and a good join pass, and each broken run or refused join gives its own
+# answer. Needs no fuzzing.
 fuzz-long-red-proof:
     ./scripts/fuzz-long.sh --red-proof
+
+# Can TARGET be fuzzed again alone and joined to the records in DIR (the `stats-*`
+# artifacts of an earlier run)? Prints every reason if not (DEC-029).
+fuzz-long-check-join DIR TARGET CHUNKS="5" CHUNK_SECONDS="17280":
+    ./scripts/fuzz-long.sh check-join {{DIR}} {{TARGET}} {{CHUNKS}} {{CHUNK_SECONDS}}
+
+# Put TARGET's records from RERUN and every other target's from EARLIER into OUT,
+# which must not exist; judge it with `just fuzz-long-summary OUT`.
+fuzz-long-join EARLIER RERUN TARGET OUT:
+    ./scripts/fuzz-long.sh join {{EARLIER}} {{RERUN}} {{TARGET}} {{OUT}}
 
 # ── Public API guard (SPEC-081, DEC-027) ─────────────────────────────────────
 
