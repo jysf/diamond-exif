@@ -6,7 +6,7 @@
 task:
   id: SPEC-092
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -32,13 +32,13 @@ repo:
 
 handoff:
   from_agent: claude-opus-5-6  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
+  to_agent: claude-sonnet-5-6               # filled when HANDOFF is created (any agent — see docs/porting.md)
   created_at: null
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
-  constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  decisions: [DEC-023, DEC-013]                    # [DEC-NNN, DEC-MMM]
+  constraints: [oracle-must-be-shown-red]                  # [constraint-id-1, constraint-id-2]
+  related_specs: [SPEC-039, SPEC-022, SPEC-021, SPEC-093]                # [SPEC-NNN]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-022's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "shows JPEG, TIFF and DNG strip agree with ExifTool's own writer, the evidence the M1 matrix cites for those cells"
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -67,7 +67,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 500000
   sessions: []
   totals:
     tokens_total: 0
@@ -77,65 +77,119 @@ cost:
 
 # SPEC-092: JPEG, TIFF and DNG write differential against `exiftool -all=` and `-gps:all=`
 
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-092]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
-
 ## Context
 
-PNG and WebP strip are compared with ExifTool's own writer (SPEC-039, DEC-023). JPEG, TIFF and DNG are compared only with declared tables. The frame measured 218 pairs over 109 fixtures; the counts and the four difference classes are in STAGE-022's Design Notes.
+PNG and WebP strip are compared with ExifTool's own writer (SPEC-039, DEC-023). JPEG, TIFF and DNG are compared only with tables typed from our own decisions, which cannot find a mistake the decisions share. SPEC-093's matrix will cite this spec as the evidence for its JPEG and TIFF strip cells.
+
+**Measured at design (2027-01-01, ExifTool 13.55, 139 fixtures, 278 pairs).** The frame's measurement (218 pairs) had two blind spots, both fixed here. It dropped ExifTool's `File` group, where a JPEG comment is printed, so a comment left behind could not show. And it compared offsets as numbers, so a moved strip looked like a difference and a damaged one like a moved one. With the bytes behind each offset compared instead, the frame's class 4 is gone: every strip, tile, preview and thumbnail both tools keep is byte-identical.
+
+| Outcome | JPEG (90 fixtures) | TIFF and DNG (49) | Total |
+|---|---|---|---|
+| Same reading | 101 | 35 | 136 |
+| Neither output can be read | 1 | 0 | 1 |
+| Different reading | 39 | 37 | 76 |
+| Only ExifTool refuses | 16 | 7 | 23 |
+| Only we refuse | 14 | 17 | 31 |
+| Both refuse | 9 | 2 | 11 |
+
+Every differing line of the 76 pairs falls in one of five classes, W1 to W5 (DEC-023, amendment of 2027-01-01). None is a fault in the library. ExifTool exited 0 exactly when it wrote a file in all 278 runs.
 
 ## Goal
 
-For JPEG, TIFF and DNG, compare ExifTool's reading of our `Everything` and `Gps` outputs with its reading of `exiftool -all=` and `-gps:all=` outputs, over committed records, with every difference pinned by class.
+For JPEG, TIFF and DNG, compare ExifTool's reading of our `Everything` and `Gps` outputs with its reading of what `exiftool -all=` and `-gps:all=` write, over committed records that replay without ExifTool. Every difference is pinned per fixture and belongs to a stated class; an unpinned difference and a stale pin both fail.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- **Files to read:** `decisions/DEC-023-*.md`, rules 1, 4, 5 and the amendment of 2027-01-01 (the rules this builds); `tests/strip_png_webp_oracle.rs` (the differential, its pins and its red proofs) and `tests/support/i3_records.rs` (records, digest, write runner); `tests/support/listing_read.rs`; `examples/oracle_record.rs`.
+- **Fixture builders:** `tests/support/{strip_shapes,oracle_jpeg,exif_records,exif_layout,tiff_shapes,oracle_tiff,passthrough_shapes}.rs`.
 
 ## Outputs
 
-What the implementer will produce.
+### `tests/support/exiftool_write.rs` (new): the shared write runner
 
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+Move out of `i3_records.rs`, unchanged: `WRITE_OPS`, `fnv1a64`, `output_line`, `fresh_path`, `WriteResult`, `classify_write`, `exiftool_write`. `i3_records.rs` re-exports them, so its users keep their paths. There stays one copy of the exit-code rule. No PNG or WebP record changes by a byte.
+
+### `tests/support/write_shapes.rs` (new): the fixtures
+
+`fixtures() -> Vec<Fixture { name, ext, bytes }>`, 139 in this order, names prefixed by source:
+
+| Prefix | Source | Count | `ext` |
+|---|---|---|---|
+| `jshape-` | `strip_shapes::all()` | 29 | `jpg` |
+| `joracle-` | `oracle_jpeg::fixtures()` | 48 | `jpg` |
+| `jexif-` | `exif_records::exif_fixtures()` through `jpeg_of(&l, false)` | 12 | `jpg` |
+| `jpass-jpeg` | `passthrough_shapes` | 1 | `jpg` |
+| `tshape-` | `tiff_shapes::all()` | 16 | `dng` for `dng-`, `dngidentity-`, `stripped-`, else `tif` |
+| `toracle-` | `oracle_tiff::fixtures()` | 16 | `tif` |
+| `texif-` | the first blob of each `exif_fixtures()` entry, as a bare TIFF | 12 | `tif` |
+| `tpass-tiff` | `passthrough_shapes` | 1 | `tif` |
+| `textra-` | `tiff_shapes::page_and_jpeg` and `jumbf`, both byte orders | 4 | `tif` |
+
+### `tests/support/write_records.rs` (new): records, comparator, pins
+
+- **Record**, one per fixture, in `tests/oracle-fixtures/exiftool-write/<fixture>.txt`. Header: `# command`, `# writes`, `# exiftool-version`, `# fixture`. Sections in order: `## input`; `## everything` and `## gps` (absent when we refuse), each with its `# output: <len> <fnv1a64>`; `## exiftool:all` and `## exiftool:gps:all` (or one `# refused: <first Error: line>`). Machine paths never reach a record.
+- **Lines kept:** every line of `-a -u -G1 -s -t -n` except the `System` group and `ExifTool:ExifToolVersion`. The `File` group, warnings and errors stay.
+- **Payload lines.** The value of an offset tag is replaced, when the record is written, by what it points at. For each of `StripOffsets`/`StripByteCounts`, `TileOffsets`/`TileByteCounts`, `ThumbnailOffset`/`ThumbnailLength`, `PreviewImageStart`/`PreviewImageLength`, `JpgFromRawStart`/`JpgFromRawLength`, `OtherImageStart`/`OtherImageLength` and `MPImageStart`/`MPImageLength`, in one group, the k-th offset line goes with the k-th length line, and the value becomes `payload <len>:<fnv1a64>` per range, joined by spaces. A range outside the file is `outside <offset>+<len>`. Offsets with no matching length line, or a different number of values, give `unpaired <original value>`.
+- **Read check.** Every section ExifTool wrote lines for passes `listing_read::check_listing` with the fixture's type, except four pinned in `READ_FAILS`, where the strip leaves no readable JPEG (`File format error`): `joracle-jpeg-exif-then-com-at-eof`, `joracle-jpeg-exif-last-segment-at-eof` and `joracle-jpeg-stray-bytes` under `everything`, and `joracle-jpeg-stray-bytes` under `exiftool:all`. A pinned failure that stops occurring fails.
+- **Comparator.** For a pair, the multisets of whole lines `(group, tag, value)`. Results: `Same`, `BothUnread` (both sections are pinned read failures; never counted as `Same`), `BothRefuse`, or a finding.
+- **Pins.** `DIFFERENCES`: pair, fixtures, the exact lines only we have and only ExifTool has. `OUTCOMES`: fixture, pair, who refuses, and the `Error:` line or our `StripError` variant with its reason.
+- **Classes.** `class_of(line, side, pair, family) -> Option<Class>` implements the W1 to W5 conditions of the DEC and nothing wider.
+
+### `tests/strip_write_oracle.rs` (new)
+
+See Failing Tests.
+
+### The rest
+
+- **`examples/oracle_record.rs`** writes the 139 records, in parallel with a bounded number of threads as `record_all` does. `just oracle-record` changes no other record.
+- **`README.md`**: a row in the parity table (139 fixtures, both ops, every difference pinned). **`CHANGELOG.md`**: one entry under `[Unreleased]`, `### Added`.
+- No change to `src/`, `fuzz/` or `Cargo.toml`: the 24 h fuzz evidence is for that code.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] AC1: 139 records are committed; replay needs no ExifTool and recomputes `strip`; a changed output byte fails on the digest.
+- [ ] AC2: with ExifTool 13.55, a live re-record gives the committed text byte for byte; with `DIAMOND_EXIF_REQUIRE_ORACLE=1` a missing ExifTool fails.
+- [ ] AC3: the outcome counts per family and in total are exactly the table in Context, asserted.
+- [ ] AC4: every differing line has a class, every fixture's differences equal its pin, and the numbers of pairs per class are W1 36, W2 37, W3 9, W4 2, W5 2, asserted. An unpinned difference, a stale pin and a line of no class fail.
+- [ ] AC5: outside W4, each line only one side has is also in the input's reading. Neither tool is credited with a line it made up.
+- [ ] AC6: each rule is shown red (below).
+- [ ] AC7: the PNG and WebP records and tests are unchanged in result, and no second copy of the exit-code rule exists.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Write these first and commit them red. In `tests/strip_write_oracle.rs`:
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+- `the_fixture_set_is_the_designed_one`: 139 unique names, the counts per prefix, 90 and 49 per family.
+- `every_fixture_has_a_record_with_the_expected_sections`; no record without a fixture.
+- `records_replay_and_bind_to_todays_output_bytes`.
+- `records_reproduce_live` (live).
+- `every_section_was_read_except_the_pinned_failures`.
+- `ours_and_exiftools_writer_agree_except_the_pinned_differences` (replay, then live): AC3, AC4, AC5.
+- `payload_lines_follow_the_bytes_not_the_offset`: a pure test of the substitution: the same bytes at another offset give the same value; one changed byte gives another; a range past the end, a missing length line and unequal counts give their own forms; two pairs in one group are matched in order.
+- Red proofs, each on an in-memory edit of a committed record, after a control that passes:
+  1. `red_when_a_comment_is_left_in`: `File:Comment` put back into `everything` of `jshape-comment-only`. This is the frame's blind spot.
+  2. `red_when_a_strip_payload_changes`: one digest digit in `gps` of a `tshape-` fixture.
+  3. `red_when_a_gps_tag_is_left_in`, for a JPEG and for a TIFF.
+  4. `red_on_a_stale_pin`: the JFIF lines removed from a W1 fixture's `everything`.
+  5. `red_when_a_kept_exif_tag_is_not_on_the_w3_list`: `ExifIFD:SerialNumber` added to a W3 fixture's `everything` and to its pin, so only the class rule can catch it.
+  6. `red_when_a_line_is_in_neither_the_pin_nor_the_input`: the same with a made-up `JFIF` line, so only AC5 can catch it.
+  7. `red_when_an_unread_output_is_not_pinned`, and `red_when_a_pinned_read_failure_reads`.
+  8. `red_when_an_output_digest_differs`.
 
 ## Non-Goals
 
-- Changing what the strip removes. A difference that looks like a library fault goes to jysf first.
-- The PNG and WebP differential, which exists.
+- A per-category judge for these formats (DEC-023's Layer A): `strip_oracle.rs` and `strip_tiff_oracle.rs` are that layer.
+- Changing what the strip removes, or anything in `src/`.
+- ICC, C2PA and thumbnail cells under the other three presets: SPEC-093.
+- BigTIFF, and files from real cameras.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- **If a count differs from the table, stop and report it.** Do not change a count, a class or a pin to fit. Generate the pins from the records, then check them against the classes.
+- `-m` is never passed. The four `[minor] Maker notes could not be parsed` refusals are real outcomes.
+- ExifTool's `-n` output is not always UTF-8: use `tools::decode_lossless`.
+- The offset values in a JPEG's Exif are printed by ExifTool as file offsets, so the same substitution works for both families.
+- Two `Composite` and `ExifIFD` lines can depend on each other (`ExposureTime` gives `ShutterSpeed`). Both are on the W3 list.
 
 ---
 
