@@ -2257,3 +2257,21 @@ questions:
       the_idat_collision_depends_on_the_layout_and_its_v1_17_byte_control_agrees pins that the
       record prints exactly the twelve. Pinned in
       KNOWN_DIVERGENCES.
+
+  - id: jpeg-cut-inside-a-segment-strips-unchanged
+    question: "A JPEG cut off inside a metadata segment strips to Ok with every byte unchanged, private data included. Refuse it, and before 0.2.0?"
+    priority: high
+    status: open
+    raised_by: claude-opus-5-6
+    raised_at: 2027-01-01
+    assigned_to: null
+    notes: |
+      Found by the HANDOFF-257 verifier, reproduced by the orchestrator. `refuse_untrusted_walk` in
+      src/write/jpeg.rs passes over `Error::Truncated`. The walk leaves out a segment that runs past the end
+      (DEC-006), so the audit finds nothing and the writer has nothing to remove. Of `jexif-full-le` (984
+      bytes), every cut from 2 to 966 bytes came back unchanged under Everything, All, AllPii and Gps; the
+      960-byte cut still holds the artist and the serial numbers as text. ExifTool refuses to write such a
+      file, and so do our PNG and WebP writers (`ChunkPastEnd`). `exif-audit` says its preview is not reliable.
+      DEC-013 rule 2 says fail closed, so the recommendation is to refuse. A change under `src/` needs a new
+      24 h fuzz run of all 13 targets. The fix must change the pin of `joracle-jpeg-truncated-mid-app1` in
+      tests/support/write_records.rs.

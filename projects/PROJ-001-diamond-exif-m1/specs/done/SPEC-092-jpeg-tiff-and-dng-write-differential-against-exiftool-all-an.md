@@ -6,19 +6,19 @@
 task:
   id: SPEC-092
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -119,10 +119,31 @@ cost:
       duration_minutes: 27
       recorded_at: 2027-01-01
       notes: "From the final task-notification usage: 205,975 subagent tokens, 1,609,096 ms (26.8 min, rounded up to 27)."
+    - cycle: verify
+      handoff: HANDOFF-261
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 199074
+      estimated_usd: null
+      duration_minutes: 9
+      recorded_at: 2027-01-01
+      notes: "From the final task-notification usage: 199,074 subagent tokens, 481,644 ms (8.0 min, rounded up to 9)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2027-01-01
+      notes: "Main-loop ship; counted in STAGE-022's orchestration cost."
   totals:
-    tokens_total: 1169731
+    tokens_total: 1368805
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 7
+shipped_at: 2027-01-01
 ---
 
 # SPEC-092: JPEG, TIFF and DNG write differential against `exiftool -all=` and `-gps:all=`
@@ -197,13 +218,13 @@ See Failing Tests.
 
 ## Acceptance Criteria
 
-- [ ] AC1: 139 records are committed; replay needs no ExifTool and recomputes `strip`; a changed output byte fails on the digest.
-- [ ] AC2: with ExifTool 13.55, a live re-record gives the committed text byte for byte; with `DIAMOND_EXIF_REQUIRE_ORACLE=1` a missing ExifTool fails.
-- [ ] AC3: the outcome counts per family and in total are exactly the table in Context, asserted.
-- [ ] AC4: every differing line has a class, every fixture's differences equal its pin, and the numbers of pairs per class are W1 36, W2 37, W3 9, W4 2, W5 2, asserted. An unpinned difference, a stale pin and a line of no class fail.
-- [ ] AC5: outside W4, each line only one side has is also in the input's reading. Neither tool is credited with a line it made up.
-- [ ] AC6: each rule is shown red (below).
-- [ ] AC7: the PNG and WebP records and tests are unchanged in result, and no second copy of the exit-code rule exists.
+- [x] AC1: 139 records are committed; replay needs no ExifTool and recomputes `strip`; a changed output byte fails on the digest.
+- [x] AC2: with ExifTool 13.55, a live re-record gives the committed text byte for byte; with `DIAMOND_EXIF_REQUIRE_ORACLE=1` a missing ExifTool fails.
+- [x] AC3: the outcome counts per family and in total are exactly the table in Context, asserted.
+- [x] AC4: every differing line has a class, every fixture's differences equal its pin, and the numbers of pairs per class are W1 36, W2 37, W3 9, W4 2, W5 2, asserted. An unpinned difference, a stale pin and a line of no class fail.
+- [x] AC5: outside W4, each line only one side has is also in the input's reading. Neither tool is credited with a line it made up.
+- [x] AC6: each rule is shown red (below).
+- [x] AC7: the PNG and WebP records and tests are unchanged in result, and no second copy of the exit-code rule exists.
 
 ## Failing Tests
 
@@ -262,7 +283,8 @@ Write these first and commit them red. In `tests/strip_write_oracle.rs`:
   1. *(Medium)* `File:ExifByteOrder` was allowed in a JPEG, where it can be all ExifTool prints of a whole Exif segment. It is now allowed only in a TIFF.
   2. The red test for `check_bytes` only added bytes. It now also removes one and changes one.
   3. The amendment says that a damaged segment before the scan can be silent, and that the byte tests use their own fixtures.
-- **Found in the library, not fixed here:** a JPEG cut inside a metadata segment strips to `Ok` with every byte kept (`src/write/jpeg.rs`, `refuse_untrusted_walk` passes over `Error::Truncated`). It predates this spec and needs its own.
+- **Verify 5 (HANDOFF-261, Opus): approved at `f5ec6c66`,** no findings.
+- **Found in the library, not fixed here:** a JPEG cut inside a metadata segment strips to `Ok` with every byte kept (`src/write/jpeg.rs`, `refuse_untrusted_walk` passes over `Error::Truncated`). It predates this spec and needs its own: open question `jpeg-cut-inside-a-segment-strips-unchanged`.
 
 ---
 
@@ -271,22 +293,19 @@ Write these first and commit them red. In `tests/strip_write_oracle.rs`:
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — At design, ask what each pair is judged by when ExifTool gives no reading to compare with, or a partial one. 24 pairs had no judge at all, and four of the five verifies were spent closing that one hole piece by piece.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-023 is amended, accepted when this merges. Two open questions carry the library findings: `jpeg-cut-inside-a-segment-strips-unchanged` (new) and `preview-outside-ifd1-not-thumbnail` (extended).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Yes: refuse a JPEG cut inside a segment. Whether it comes before 0.2.0 is for jysf, because a change under `src/` needs a new 24 h fuzz run.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -298,4 +317,4 @@ Write these first and commit them red. In `tests/strip_write_oracle.rs`:
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — none: tests and records only. A maintainer can now cite 278 comparisons with ExifTool's own writer for JPEG, TIFF and DNG strip, where before there were none.
