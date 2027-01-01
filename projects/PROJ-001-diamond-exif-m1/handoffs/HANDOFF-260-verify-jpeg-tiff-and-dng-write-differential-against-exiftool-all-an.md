@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2027-01-01
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-092
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-6           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/jpeg-tiff-write-differential
+  pr: 142
+  completed_at: 2027-01-01         # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left null for the orchestrator, as the handoff asks."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -128,38 +128,67 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/jpeg-tiff-write-differential`, https://github.com/jysf/diamond-exif/pull/142 (draft, untouched)
+- **Completed at:** 2027-01-01
+- **Verdict:** ⚠ **PUNCH LIST**, at `0cdcb62c` (the code is that of `f16fab01`). One Medium, two Low. No output of today's 139 fixtures is shown to leak anything new.
+- **All acceptance criteria met?** AC1 to AC7 pass as written. Item 1 is about `check_alone`.
+
+### Punch list
+
+1. **Medium. `Everything` may leave `File:ExifByteOrder` in a JPEG, and that line can be all ExifTool prints of a whole Exif segment.** `tests/support/write_records.rs:622` (`LEFT_FILE`) and `:677` (`may_be_left`).
+   - **Fault, in a scratch copy of the library:** under `Everything`, a JPEG cut inside its scan keeps its Exif segment with IFD0's table zeroed and its values not. `joracle-jpeg-truncated-mid-scan` goes from 13 to 357 bytes and holds the make, model, artist and dates as text. ExifTool prints `ExifByteOrder` and no warning.
+   - **Nothing is red after a re-record:** `strip_write_oracle` (live tests included), `strip`, `strip_oracle`, `strip_digests` and the library's own tests all pass. The fault was added after the writer's self-check.
+   - **Why only here.** Where ExifTool writes the file, the line is an unpinned difference. Here it refuses (no EOI), and ExifTool does not stop early in our output, so `check_bytes` does not run. DEC-023 lists "a deleted value that was not zeroed" as covered by `tests/strip.rs`, which does not use this fixture.
+   - **Passes when** `ExifByteOrder` is allowed only in a TIFF, with a row in `what_everything_may_leave_is_a_closed_list`. No `everything` record of a JPEG has the line today. I tried it: every test passes, and the fault is then red.
+2. **Low. `check_bytes` can be reduced to a length check with every test green.** `tests/support/write_records.rs:814`; the red test, `tests/strip_write_oracle.rs:832`, only adds bytes. Accepting a shorter output also survives.
+   - **Passes when** the red test also changes one byte at the same length, and removes one.
+3. **Low. The DEC's table does not say that a damaged segment before the scan can be silent.** `decisions/DEC-023-*.md:220`. An extended XMP segment left in `everything` of `joracle-jpeg-extended-xmp-pair`, with two bytes of its signature zeroed, changes no line. Damaged JUMBF and MPF segments can do the same. The kitchen-sink shapes of `tests/strip.rs` do cover these kinds.
+   - **Passes when** the first row of the table names it.
+
+### Answers to the handoff's questions
+
+- **Both items of HANDOFF-259 are fixed.** I put its faults into a scratch library and re-recorded. Zeroed length bytes: red for `joracle-jpeg-exif-eoi-no-sos` and `joracle-jpeg-truncated-between-app1-and-sos` (and two others). A comment after stray bytes: red for `joracle-jpeg-stray-bytes`. Each says "its bytes are not the expected".
+- **The expected bytes are right.** I compared each of the eight with its fixture's builder: seven are the input less its metadata, and the eighth is the known fault and says so. The seven `Gps` inputs hold no GPS: no GPS pointer tag in either byte order, and the one XMP packet has only a creator tool.
+- **No other message stops ExifTool early in an `Everything` output.** The only other warning there is the pinned `Skipped unknown 6 bytes`. In `Gps` outputs, every other warning is also in the input.
+- **The amendment's new text is true.**
+
+### What I tried
+
+- **Leftovers, read by ExifTool (about 16,000 altered outputs).** Each removed segment put back whole, without its header, in half, or with two bytes zeroed at each of its first 48 positions; each patch and zeroed range undone. Caught: every segment before the scan that was left whole, except an unindexed MPF segment that the input's reading hides too; every output with all GPS edits undone. Not caught, and listed in the DEC: data after EOI, and values not zeroed. Not caught and not listed: items 1 and 3.
+- **Mutations (20; every test but `records_reproduce_live`).**
+
+| Mutated | Red | Survived |
+|---|---|---|
+| `stopped_early` | no warnings; no error; only `Missing JPEG SOS` | only `JPEG format error` (equivalent today: the two come together); any error; no group check (both only stricter) |
+| `check_bytes` | not called; `Gps` skipped; no expected bytes accepted | length only, shorter accepted (item 2); digest only (equivalent); no output line accepted (`check_digest` catches it) |
+| `structural_output` | all five edits, the pinned fault among them | none |
+| HANDOFF-259 item 2 | warnings by substring; any new warning | none |
+
+### Gates
+
+- All pass: `cargo fmt --check`; clippy with `-D warnings`; the three named test files with the oracle required (46, 56 and 12 tests); `just validate`. Nothing changed under `src/`, `fuzz/`, `Cargo.toml` or `Cargo.lock`. The records are those of `ce602b46`.
+- **CI at `0cdcb62c`:** `Process` succeeded. In `CI`, "test (with pinned ExifTool, oracle REQUIRED)" on Linux and on macOS were still in progress; every other job had succeeded, "oracle records are reproducible" among them.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report.
+- **Estimated USD:** null
+- **Duration (minutes):** null, the same.
+- **Source of the number:** harness report (orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none.
+- **Follow-up work identified:** none beyond the punch list.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. `just oracle-record` takes about three minutes because it records every corpus; recording only this one takes eight seconds.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start with the altered outputs in bulk: they found item 1 without a guess about where to look.
