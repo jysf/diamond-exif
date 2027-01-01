@@ -47,6 +47,7 @@ See `CLAUDE.md` and `AGENTS.md`. First decision: DEC-001 (tolerant-walk policy).
 | A hostile file with overlapping SubIFDs, where ExifTool keeps 10 directories and the library bounds the entries it keeps | `tests/budget_oracle.rs` | `cargo test --test budget_oracle` |
 | JPEG strip output: ExifTool's reading of the output, per fixture and policy | `tests/strip_oracle.rs` | `cargo test --test strip_oracle` |
 | TIFF and DNG strip output, the same | `tests/strip_tiff_oracle.rs` | `cargo test --test strip_tiff_oracle` |
+| JPEG, TIFF and DNG strip against ExifTool's own writer (write parity): 139 fixtures, `Everything` against `exiftool -all=` and `Gps` against `-gps:all=`, with every difference pinned | `tests/strip_write_oracle.rs` | `cargo test --test strip_write_oracle` |
 | What each preset does to an ICC profile and an IPTC block in JPEG, TIFF, PNG and WebP | `tests/passthrough_oracle.rs` | `cargo test --test passthrough_oracle` |
 | PNG and WebP strip against ExifTool's own writer (write parity): the 174 oracle fixtures, by category both ways, and a differential against `exiftool -all=` and `-gps:all=` with every difference pinned | `tests/strip_png_webp_oracle.rs` | `cargo test --test strip_png_webp_oracle` |
 | PNG and WebP strip outputs re-read by ExifTool live (it must print no tag the preset removes) | `tests/strip_png_live.rs`, `tests/strip_webp_live.rs` | `cargo test --test strip_png_live --test strip_webp_live` |
