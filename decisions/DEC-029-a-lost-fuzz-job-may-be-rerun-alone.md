@@ -22,7 +22,7 @@ superseded_by: null
 
 # Proposed at SPEC-091's design; set to `accepted` in the spec's last commit, so
 # it is accepted when jysf merges the pull request.
-status: proposed
+status: accepted
 deciders: [jysf]
 
 affected_scope:

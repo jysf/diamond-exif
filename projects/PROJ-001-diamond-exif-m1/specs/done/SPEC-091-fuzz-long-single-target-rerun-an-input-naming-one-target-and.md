@@ -6,19 +6,19 @@
 task:
   id: SPEC-091
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,21 @@ cost:
       duration_minutes: 9
       recorded_at: 2026-12-31
       notes: "From the final task-notification usage: 174,313 subagent tokens, 491,730 ms (8.2 min, rounded up to 9)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2027-01-01
+      notes: "Main-loop ship; counted in STAGE-022's orchestration cost."
   totals:
     tokens_total: 596163
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
+shipped_at: 2027-01-01
 ---
 
 # SPEC-091: `fuzz-long` single-target rerun, joined to an earlier run's records for the same library code
@@ -173,12 +184,12 @@ The 24 h run fuzzes 13 targets in five chained chunks each. In the fifth run (52
 
 ## Acceptance Criteria
 
-- [ ] AC1: every record names its code; `summary` fails on a missing, uncommitted or differing `code` and on differing chunk lengths, and its other lines are unchanged.
-- [ ] AC2: `check-join` passes on a run that only lost one target's job, and refuses for each of its five reasons, naming it.
-- [ ] AC3: `join` then `summary` gives 13 clean targets on the canned lost-job case, and refuses each case listed below. No crash record of the target can be replaced.
-- [ ] AC4: `tests/ci_layout.rs` checks the new wiring, each rule shown red by a mutated copy; the existing fuzz red proofs still pass.
-- [ ] AC5: the real case. With the same `code` line added to scratch copies of the fifth and sixth runs' records, `check-join` for `cli_args` passes on the fifth, and `join` then `summary` prints 13 clean lines at 86,400 s. `summary` on the fifth alone still fails on `cli_args`.
-- [ ] AC6: on GitHub, with 60 s chunks: a full run on the branch is green; a rerun of one target joined to it is green and fuzzes only that target; a rerun that must be refused stops at `check`. The orchestrator runs this with jysf; it is not the builder's job.
+- [x] AC1: every record names its code; `summary` fails on a missing, uncommitted or differing `code` and on differing chunk lengths, and its other lines are unchanged.
+- [x] AC2: `check-join` passes on a run that only lost one target's job, and refuses for each of its five reasons, naming it.
+- [x] AC3: `join` then `summary` gives 13 clean targets on the canned lost-job case, and refuses each case listed below. No crash record of the target can be replaced.
+- [x] AC4: `tests/ci_layout.rs` checks the new wiring, each rule shown red by a mutated copy; the existing fuzz red proofs still pass.
+- [x] AC5: the real case. With the same `code` line added to scratch copies of the fifth and sixth runs' records, `check-join` for `cli_args` passes on the fifth, and `join` then `summary` prints 13 clean lines at 86,400 s. `summary` on the fifth alone still fails on `cli_args`.
+- [x] AC6: on GitHub, with 60 s chunks: a full run on the branch is green; a rerun of one target joined to it is green and fuzzes only that target; a rerun that must be refused stops at `check`. The orchestrator runs this with jysf; it is not the builder's job.
 
 ## Failing Tests
 
@@ -222,7 +233,7 @@ Write these first and commit them red.
 - In the red proof, use `git -c user.name=... -c user.email=...` with made-up values; a runner has no git identity.
 - The scratch repository's `git` must not pick up this repository: unset `GIT_DIR` and friends, or use `git -C`.
 
-## Changed at build
+## Changed at build / verify
 
 - **Build (HANDOFF-253, Sonnet):** red `c65de4fc`, script `c41e3ece`, workflows `048d50e5`, docs `5cf8f3bd`, then `76e3b994` and `951c1d8c`. Each new rule disabled in turn: its own case went red. AC5 passed on the real records.
 - **Crash artifacts (orchestrator).** The builder reported that `check-join` and `join` see a crash only through a stats record, so a crash whose stats upload failed would look like a lost job. A crashed leg uploads its input in a separate step, so the `check` job now also refuses on that artifact. Shown on real listings: run 51912806225 is refused for `rewrite_jpeg` (`crash-rewrite_jpeg-1`); run 52445438359 is allowed for `cli_args`.
@@ -232,6 +243,14 @@ Write these first and commit them red.
   3. A damaged crash record of the target counted as a lost job. Now only `result=clean`, exactly, does.
   4. Rules without a red proof: `ci_layout` now pins the nine lines a refusal hangs on, whole (`JUDGING_LINES`), and the script has cases for edits in `fuzz/` and `Cargo.toml` and for a repeated key.
   5. `code` leaves out the `cargo-fuzz` version, the libFuzzer flags and the workflow environment. Accepted, and said in DEC-029.
+- **Verify 2 (HANDOFF-255, Opus): approved at `ff5d8c31`.** `860a82f6` then fixed three of its non-blocking notes: `ci_layout` rejects `continue-on-error` on a judging step, and two wordings. Left as they are: `ci_layout` misses `if: false` on a judging step (in the signal `stage-022-cleanups`), and a network failure inside `cargo fuzz run` is recorded as a crash, which fails closed.
+- **Trial on GitHub (AC6), at `f01d9169`, 60 s chunks, dispatched by jysf:**
+
+  | Run | Inputs | Result |
+  |---|---|---|
+  | 53097594993 | `cli_args` joined to 52445438359 | Refused at `check`: the older records have no `code` and another chunk length. All five chunks skipped, `summary` red. |
+  | 53097642283 | full run | Green: 13 targets clean at 305 s each, about 14 minutes. |
+  | 53180235728 | `cli_args` joined to 53097642283 | Green: only `cli_args` fuzzed, one leg per chunk. 5 of its records joined to 60 earlier ones, 13 targets clean at 305 s each, no crash artifact in either run, about 12 minutes. |
 
 ---
 
@@ -240,22 +259,19 @@ Write these first and commit them red.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Try each GitHub action against a real run's size at design. The design named `actions/download-artifact` for another run's records, and it silently drops artifacts past the first 100; every real run has more.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-029 is new, accepted when this merges. The `if: false` gap is added to the signal `stage-022-cleanups`.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No.
 
 4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
    the defect-escape distribution is greppable across specs:
    `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
    `none` (clean first try).
-   — <one word>
+   — verify
    *(Runtime/operational defects — the escape-prone class — only exist once the
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
@@ -267,4 +283,4 @@ Write these first and commit them red.
    `impact` field is transcribed from, and both halves are already written above
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
-   — <answer | none>
+   — A maintainer whose 24 h fuzz run lost one target's CI job can rerun that target alone, about 24 runner-hours, where before the whole 13-target run had to be repeated, about 315.
