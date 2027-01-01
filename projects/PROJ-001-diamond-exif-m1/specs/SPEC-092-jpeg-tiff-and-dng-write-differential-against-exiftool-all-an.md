@@ -6,7 +6,7 @@
 task:
   id: SPEC-092
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -18,7 +18,7 @@ task:
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -109,10 +109,20 @@ cost:
       duration_minutes: 35
       recorded_at: 2027-01-01
       notes: "From the final task-notification usage: 197,654 subagent tokens, 2,044,679 ms (34.1 min, rounded up to 35)."
+    - cycle: verify
+      handoff: HANDOFF-260
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 205975
+      estimated_usd: null
+      duration_minutes: 27
+      recorded_at: 2027-01-01
+      notes: "From the final task-notification usage: 205,975 subagent tokens, 1,609,096 ms (26.8 min, rounded up to 27)."
   totals:
-    tokens_total: 963756
+    tokens_total: 1169731
     estimated_usd: 0.00
-    session_count: 4
+    session_count: 5
 ---
 
 # SPEC-092: JPEG, TIFF and DNG write differential against `exiftool -all=` and `-gps:all=`
@@ -248,6 +258,10 @@ Write these first and commit them red. In `tests/strip_write_oracle.rs`:
 - **Verify 3 (HANDOFF-259, Opus): punch list at `1f88bdf8`.** The orchestrator fixed both:
   1. *(Medium)* ExifTool stops reading 8 `Everything` and 7 `Gps` outputs early, so metadata after that point changed no line. These outputs are now judged by their bytes (`check_bytes`). `joracle-jpeg-truncated-mid-app1` pins the library fault below; its fix must change that pin.
   2. Two conditions of the warning rules had no red test.
+- **Verify 4 (HANDOFF-260, Opus): punch list at `0cdcb62c`.** The orchestrator fixed all three:
+  1. *(Medium)* `File:ExifByteOrder` was allowed in a JPEG, where it can be all ExifTool prints of a whole Exif segment. It is now allowed only in a TIFF.
+  2. The red test for `check_bytes` only added bytes. It now also removes one and changes one.
+  3. The amendment says that a damaged segment before the scan can be silent, and that the byte tests use their own fixtures.
 - **Found in the library, not fixed here:** a JPEG cut inside a metadata segment strips to `Ok` with every byte kept (`src/write/jpeg.rs`, `refuse_untrusted_walk` passes over `Error::Truncated`). It predates this spec and needs its own.
 
 ---

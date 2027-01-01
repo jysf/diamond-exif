@@ -209,7 +209,7 @@ Rules 1, 4 and 5 now also apply to JPEG, TIFF and DNG, over 139 fixtures (90 JPE
 **Our output is also judged on its own, in every pair.** Where ExifTool refuses to write, or neither output can be read, there is nothing to compare with, and a leftover tag would pass. So ExifTool's reading of our output is compared with its reading of the input:
 
 - **`Gps`:** the output reads as the input less its `GPS` and `Composite:GPS*` lines. Nothing else is lost and nothing is added. A warning that names GPS counts as a GPS line. This holds for all 114 `Gps` outputs.
-- **`Everything`:** every line left is on a closed list (what the file is, the JFIF header, the Adobe colour transform, how the image is stored, and the W3 list), and the input prints it too.
+- **`Everything`:** every line left is on a closed list (what the file is, the JFIF header, the Adobe colour transform, how the image is stored, and the W3 list), and the input prints it too. `File:ExifByteOrder` is allowed only in a TIFF: in a JPEG it can be all ExifTool prints of an Exif segment.
 - **Warnings are judged like tags,** because a segment ExifTool cannot read shows only as a warning. `Everything` may leave `JPEG format error`, `Missing JPEG SOS` and skipped fill bytes (W4), and no more skipped bytes in total than the input has.
 - **Where ExifTool stops reading early, the output is judged by its bytes.** Behind `JPEG format error`, `Missing JPEG SOS` or `File format error` anything could follow unseen. The 8 `Everything` outputs with one of these must equal bytes written out by hand, and the 7 `Gps` outputs must equal their input, which has no GPS data. One of the 8, `joracle-jpeg-truncated-mid-app1`, pins a known fault and not the right answer: the library returns a JPEG cut inside a segment unchanged.
 
@@ -217,7 +217,7 @@ Rules 1, 4 and 5 now also apply to JPEG, TIFF and DNG, over 139 fixtures (90 JPE
 
 | Not seen | Covered by |
 |---|---|
-| Bytes ExifTool does not print: the JPEG scan, its tables, bytes after EOI, a deleted value that was not zeroed | `tests/strip.rs` for JPEG and `tests/strip_tiff.rs` for TIFF and DNG, which check output bytes |
+| Bytes ExifTool does not print: the JPEG scan, its tables, bytes after EOI, a deleted value that was not zeroed, and a segment before the scan so damaged that ExifTool prints neither a tag nor a warning for it (an extended XMP, JUMBF or MPF segment can be) | `tests/strip.rs` for JPEG and `tests/strip_tiff.rs` for TIFF and DNG, which check output bytes, on their own fixtures and not on all of these |
 | A value ExifTool prints only as a size (`DNGPrivateData`, `HDRGainCurve`), changed at the same length | the writer's self-check (g), which compares kept entry values (DEC-013 B.5) |
 | Metadata inside an embedded MPF image that the preset keeps | nothing: DEC-013 C, and the preview says `KeptUnread` |
 | Metadata inside a preview JPEG of a TIFF or DNG (`PreviewImage` in a SubIFD or a later IFD). Both tools keep the preview as image data, even under `Everything` and `-all=` | nothing: open question `preview-outside-ifd1-not-thumbnail` |

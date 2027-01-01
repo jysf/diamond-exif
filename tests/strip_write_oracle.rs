@@ -533,6 +533,7 @@ fn what_everything_may_leave_is_a_closed_list() {
     // (line, in a JPEG, in a TIFF)
     let cases = [
         (l("File", "FileType"), true, true),
+        (l("File", "ExifByteOrder"), false, true),
         (l("File", "Comment"), false, false),
         (l("File", "CurrentIPTCDigest"), false, false),
         (l("JFIF", "XResolution"), true, false),
@@ -827,7 +828,7 @@ fn red_when_only_a_warning_shows_what_was_left_in() {
 }
 
 /// ExifTool stops reading these outputs early, so more bytes in them change no
-/// line of the record except the length and the digest.
+/// line of the record except the length and the digest. Nor do fewer, or others.
 #[test]
 fn red_when_bytes_are_left_in_where_exiftool_stops_early() {
     let mut judged_by_bytes = [0usize; 2];
@@ -846,16 +847,20 @@ fn red_when_bytes_are_left_in_where_exiftool_stops_early() {
                 continue;
             }
             judged_by_bytes[i] += 1;
-            let mut bytes = exif_core::strip(&fx.bytes, policy)
-                .expect("strips")
-                .bytes()
-                .to_vec();
-            bytes.extend_from_slice(b"Exif left in");
-            let mut left = rec.clone();
-            left.section_mut(ours).output = Some((bytes.len(), exiftool_write::fnv1a64(&bytes)));
-            let j = judged(&fx.name, &left, &pins());
-            assert_eq!(j.faults().len(), 1, "{:#?}", j.faults());
-            assert_says(&j.alone, &[&fx.name, pair, "not the expected"]);
+            let out = exif_core::strip(&fx.bytes, policy).expect("strips");
+            let good = out.bytes();
+            let longer = [good, b"Exif left in"].concat();
+            let shorter = good[..good.len() - 1].to_vec();
+            let mut changed = good.to_vec();
+            changed[good.len() - 1] ^= 1;
+            for bytes in [longer, shorter, changed] {
+                let mut left = rec.clone();
+                left.section_mut(ours).output =
+                    Some((bytes.len(), exiftool_write::fnv1a64(&bytes)));
+                let j = judged(&fx.name, &left, &pins());
+                assert_eq!(j.faults().len(), 1, "{:#?}", j.faults());
+                assert_says(&j.alone, &[&fx.name, pair, "not the expected"]);
+            }
         }
     }
     assert_eq!(judged_by_bytes, [8, 7], "`Everything` and `Gps` outputs");

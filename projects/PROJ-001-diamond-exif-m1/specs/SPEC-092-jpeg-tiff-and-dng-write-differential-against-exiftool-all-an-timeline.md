@@ -12,5 +12,6 @@ Cycle prompts live in `prompts/SPEC-092-<cycle>.md`.
 - [x] verify 1: HANDOFF-257 (claude-opus-5-6), punch list at `ce602b46`; fixed by the orchestrator
 - [x] verify 2: HANDOFF-258 (claude-opus-5-6), punch list at `a5606a85`; fixed by the orchestrator
 - [x] verify 3: HANDOFF-259 (claude-opus-5-6), punch list at `1f88bdf8`; fixed by the orchestrator
-- [~] verify 4: HANDOFF-260
+- [x] verify 4: HANDOFF-260 (claude-opus-5-6), punch list at `0cdcb62c`; fixed by the orchestrator
+- [~] verify 5: HANDOFF-261
 - [ ] ship

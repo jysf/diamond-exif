@@ -615,11 +615,10 @@ fn on_w3_list(group: &str, tag: &str) -> bool {
 
 /// What may be left after `Everything`, by group, besides the W1 and W3 lists:
 /// what the file is, and how its image is stored. Closed, like those.
-const LEFT_FILE: [&str; 9] = [
+const LEFT_FILE: [&str; 8] = [
     "FileType",
     "FileTypeExtension",
     "MIMEType",
-    "ExifByteOrder",
     "ImageWidth",
     "ImageHeight",
     "EncodingProcess",
@@ -674,6 +673,9 @@ pub fn may_be_left(line: &Line, family: Family) -> bool {
     let (group, tag) = (line.group.as_str(), line.tag.as_str());
     let jpeg = family == Family::Jpeg;
     match group {
+        // In a JPEG the byte order is that of an Exif segment, and can be all
+        // ExifTool prints of one.
+        "File" if tag == "ExifByteOrder" => !jpeg,
         "File" => LEFT_FILE.contains(&tag),
         "ExifTool" => {
             jpeg && tag == "Warning"
