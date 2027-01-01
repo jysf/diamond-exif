@@ -57,6 +57,7 @@ env:
   # on purpose: bump this in its own commit, with whatever the new compiler and clippy
   # report. `tests/ci_layout.rs` allows no other form (`@stable` and `toolchain: stable`
   # fail it). msrv, doc, api and fuzz-smoke name their own toolchains by design.
+  # release.yml holds the same value (SPEC-090): bump both in the same commit.
   RUST_STABLE: "1.101.0"
   # The ExifTool version the committed oracle records were recorded with, and the
   # tarball checksum Homebrew's formula pins for it (measured: `brew cat exiftool`,
