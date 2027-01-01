@@ -112,12 +112,14 @@ gh workflow run fuzz-long.yml --ref main -f target=<target> -f join_run=<run id>
 
 `<run id>` is the earlier `fuzz-long` run. It is allowed only when:
 
-- the earlier run has **no crash record** for the target. A crash is never replaced;
+- the earlier run has **no crash record and no `crash-<target>-<chunk>` artifact** for the target.
+  A crash is never replaced;
 - `src/`, `fuzz/`, `Cargo.toml` and the pinned nightly are what that run fuzzed (same `code`);
 - `chunk_seconds` is what that run used;
 - every other target of that run is clean.
 
-The `check` job tests all of this (`scripts/fuzz-long.sh check-join`) and stops the run before
+The `check` job tests all of this (`scripts/fuzz-long.sh check-join` and
+`check-crash-artifacts`) and stops the run before
 anything is fuzzed, naming every reason. `summary` then builds the joined set
 (`scripts/fuzz-long.sh join`: the other targets from the earlier run, the target only from this
 one, even where the earlier run has clean chunks of it) and judges it as it judges any run. Its

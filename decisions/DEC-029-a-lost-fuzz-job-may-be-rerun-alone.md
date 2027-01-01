@@ -54,7 +54,7 @@ jysf asked for this on 2026-12-30.
 ## The rules
 
 1. **Same code.** Every stats record carries `code`, a hash of the committed trees of `src/` and `fuzz/`, of `Cargo.toml`, and of the pinned nightly's name. The summary fails unless every record has the same one. A record made with uncommitted changes in those paths never passes.
-2. **A crash is never replaced.** If the earlier run has a crash record for the target, the join is refused. A crash still means a fix spec and a run of every target.
+2. **A crash is never replaced.** If the earlier run has a crash record or a crash artifact for the target, the rerun is refused. A crash still means a fix spec and a run of every target.
 3. **One target, whole.** The rerun supplies all five chunks. None of the earlier run's chunks for that target are used, even clean ones.
 4. **Same time.** 86,400 s per target, in chunks of the same length as the earlier run's.
 5. **Checked before, judged after.** The workflow refuses a rerun that could not pass, before it fuzzes anything. The summary judges the joined set by the same rules as a single run.

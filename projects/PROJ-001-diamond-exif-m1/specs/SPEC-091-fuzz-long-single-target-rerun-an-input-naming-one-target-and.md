@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 400000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-253
+      agent: claude-sonnet-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 215354
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2026-12-31
+      notes: "From the final task-notification usage: 215,354 subagent tokens, 739,716 ms (12.3 min, rounded up to 13)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 215354
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-091: `fuzz-long` single-target rerun, joined to an earlier run's records for the same library code
@@ -112,6 +122,7 @@ The 24 h run fuzzes 13 targets in five chained chunks each. In the fifth run (52
   5. the earlier run's other targets do not all pass the summary's rules with `<chunks>` and `<chunks> x <chunk-seconds>` (print the summary's own lines).
 
   Reason 5 reuses the summary's awk, with an internal "do not judge this target" parameter. Do not copy the awk.
+- **`check-crash-artifacts <target>`** (added after the build; see "Changed at build"): reads the earlier run's artifact names on stdin. It refuses a `crash-<target>-<chunk>` name, and an empty list. The `check` job runs it on the earlier run's artifact listing.
 - **`join <earlier-dir> <rerun-dir> <target> <out-dir>`**: builds the joined set, for `summary` to judge. `<out-dir>` must not exist. It reads the target from each record's `target=` line, never from the file name. It copies the earlier run's records of every other target, and the rerun's records of `<target>`. It gives each copy a unique name, so that two records for one chunk both arrive and `summary` reports the duplicate. It refuses (exit 1, no `<out-dir>` left behind) when the earlier run has a crash record of `<target>`, when the rerun holds a record of any other target, or when the rerun holds no record of `<target>`.
 - **`--red-proof`**: the canned records gain a `code`. The control and the seven cases stay. New cases are listed under Failing Tests.
 
@@ -190,6 +201,11 @@ Write these first and commit them red.
 - `check-join` takes the checkout's code from `code_id`; the red proof has to pass a canned one. Use an internal function with the code as a parameter, and let only the command line call `code_id`.
 - In the red proof, use `git -c user.name=... -c user.email=...` with made-up values; a runner has no git identity.
 - The scratch repository's `git` must not pick up this repository: unset `GIT_DIR` and friends, or use `git -C`.
+
+## Changed at build
+
+- **Build (HANDOFF-253, Sonnet):** red `c65de4fc`, script `c41e3ece`, workflows `048d50e5`, docs `5cf8f3bd`, then `76e3b994` and `951c1d8c`. Each new rule disabled in turn: its own case went red. AC5 passed on the real records.
+- **Crash artifacts (orchestrator).** The builder reported that `check-join` and `join` see a crash only through a stats record, so a crash whose stats upload failed would look like a lost job. A crashed leg uploads its input in a separate step, so the `check` job now also refuses on that artifact. Shown on real listings: run 51912806225 is refused for `rewrite_jpeg` (`crash-rewrite_jpeg-1`) and allowed for `audit`; run 52445438359 is allowed for `cli_args`.
 
 ---
 

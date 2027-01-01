@@ -853,7 +853,11 @@ fn fuzz_rerun_problems(f: &FuzzFiles) -> Vec<String> {
     }
 
     // 3. the rerun is checked before it fuzzes and judged on the joined set.
-    for (id, command) in [("check", "check-join"), ("summary", "join")] {
+    for (id, command) in [
+        ("check", "check-join"),
+        ("check", "check-crash-artifacts"),
+        ("summary", "join"),
+    ] {
         if !job(&all, id).is_some_and(|b| runs_command(b, command)) {
             p.push(format!("[fuzz-rerun] job {id} does not run `{command}`"));
         }
@@ -1336,6 +1340,20 @@ fn red_proof_rerun_3_the_join_is_not_checked_or_not_made() {
         replace_once(b, "fuzz-long.sh check-join ", "fuzz-long.sh code ")
     });
     fuzz_red(&f, "fuzz-rerun", &["job check does not run `check-join`"]);
+
+    let mut f = fuzz_control();
+    f.long = mutate_job(&f.long, "check", |b| {
+        replace_once(
+            b,
+            "fuzz-long.sh check-crash-artifacts ",
+            "fuzz-long.sh code ",
+        )
+    });
+    fuzz_red(
+        &f,
+        "fuzz-rerun",
+        &["job check does not run `check-crash-artifacts`"],
+    );
 
     let mut f = fuzz_control();
     f.long = mutate_job(&f.long, "summary", |b| {

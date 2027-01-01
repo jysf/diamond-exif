@@ -11,6 +11,7 @@
 #   scripts/fuzz-long.sh summary <dir> <chunks> <required-seconds>
 #   scripts/fuzz-long.sh code            the id of the code a record is made on
 #   scripts/fuzz-long.sh check-join <earlier-dir> <target> <chunks> <chunk-seconds>
+#   scripts/fuzz-long.sh check-crash-artifacts <target>   reads artifact names on stdin
 #   scripts/fuzz-long.sh join <earlier-dir> <rerun-dir> <target> <out-dir>
 #   scripts/fuzz-long.sh --red-proof     the above on canned records: a control of
 #                                        13 clean targets and a good join pass, and
@@ -480,6 +481,28 @@ check_join() {
     check_join_with "${here}" "$@"
 }
 
+# `check-crash-artifacts <target>`: the names of the earlier run's artifacts on
+# stdin, one per line. A leg that crashed uploads `crash-<target>-<chunk>` in its own
+# step, so this sees a crash whose stats record never arrived, which check-join
+# would take for a lost job. No names at all is a failed listing, not a clean run.
+check_crash_artifacts() {
+    local target=${1:-} names
+    if [ "$#" -ne 1 ] || [ -z "${target}" ]; then
+        echo "usage: $0 check-crash-artifacts <target> (artifact names on stdin)" >&2
+        return 2
+    fi
+    names="$(cat)"
+    if [ -z "${names}" ]; then
+        echo "fuzz-long: check-crash-artifacts: no artifact names read"
+        return 1
+    fi
+    if printf '%s\n' "${names}" | grep -E "^crash-${target}-[0-9]+\$"; then
+        echo "fuzz-long: check-crash-artifacts: ${target} crashed in the earlier run; a crash is never replaced (DEC-029)"
+        return 1
+    fi
+    echo "fuzz-long: check-crash-artifacts: the earlier run uploaded no crash of ${target}"
+}
+
 # `join <earlier-dir> <rerun-dir> <target> <out-dir>`: the earlier run's records of
 # every other target and the rerun's records of <target>, for `summary` to judge. A
 # record's target is its target= line, never its file name.
@@ -767,6 +790,12 @@ red_proof() {
     # 9. an unknown target.
     fresh 9
     expect "join 9: check-join, an unknown target" 1 "not_a_target is not a [[bin]]" "${check[@]}" "${e}" not_a_target 5 17280
+    # 9b. a crash that left an artifact and no stats record. `audit_render` is not
+    # `audit`: another target's crash is the summary's to report, not this check's.
+    artifacts() { printf '%s\n' "${@:2}" | check_crash_artifacts "$1"; }
+    expect "join 9b: a crash artifact of the target" 1 "audit crashed in the earlier run" artifacts audit stats-audit-1 crash-audit-2
+    expect "join 9b: a crash artifact of audit_render" 0 "no crash of audit" artifacts audit stats-audit-1 crash-audit_render-2
+    expect "join 9b: no artifact names" 1 "no artifact names read" artifacts audit
     # 10. the output directory is already there.
     fresh 10
     mkdir "${o}"
@@ -862,7 +891,7 @@ red_proof() {
 
 usage() {
     echo "usage: $0 chunk <target> <n> <seconds> <stats> | summary <dir> <chunks> <required-seconds> | code |" \
-        "check-join <earlier-dir> <target> <chunks> <chunk-seconds> | join <earlier-dir> <rerun-dir> <target> <out-dir> | --red-proof" >&2
+        "check-join <earlier-dir> <target> <chunks> <chunk-seconds> | check-crash-artifacts <target> | join <earlier-dir> <rerun-dir> <target> <out-dir> | --red-proof" >&2
     exit 2
 }
 
@@ -872,6 +901,7 @@ case "${1:-}" in
     summary) shift; summary "$@" ;;
     code) [ "$#" -eq 1 ] || usage; code_id "${REPO_ROOT}" ;;
     check-join) shift; check_join "$@" ;;
+    check-crash-artifacts) shift; check_crash_artifacts "$@" ;;
     join) shift; join_runs "$@" ;;
     *) usage ;;
 esac

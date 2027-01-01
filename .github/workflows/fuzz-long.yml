@@ -112,6 +112,16 @@ jobs:
           mkdir -p earlier-stats
           ./scripts/fuzz-long.sh check-join earlier-stats "$TARGET" 5 "$CHUNK_SECONDS"
 
+      # The records miss a crash whose stats upload failed; its artifact does not.
+      - name: The target left no crash artifact in the earlier run
+        if: ${{ inputs.join_run != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$JOIN_RUN/artifacts?per_page=100" \
+            --jq '.artifacts[].name' > earlier-artifacts.txt
+          ./scripts/fuzz-long.sh check-crash-artifacts "$TARGET" < earlier-artifacts.txt
+
   chunk-1:
     name: chunk 1
     needs: check
