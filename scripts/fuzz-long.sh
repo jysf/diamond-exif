@@ -304,12 +304,31 @@ summary() {
         }' ${files[@]+"${files[@]}"} /dev/null
 }
 
+# The code the canned records name, and a second one.
+CANNED_CODE=0123456789abcdef0123456789abcdef01234567
+OTHER_CODE=89abcdef0123456789abcdef0123456789abcdef
+
+# Not yet implemented (SPEC-091).
+code_id() {
+    echo "fuzz-long: code: not implemented"
+    return 1
+}
+check_join_with() {
+    echo "fuzz-long: check-join: not implemented"
+    return 1
+}
+join_runs() {
+    echo "fuzz-long: join: not implemented"
+    return 1
+}
+
 # One canned record, in `chunk`'s format. Arguments: dir target chunk fuzzed_seconds
 # corpus_start corpus_end result [crash_file]
 canned_record() {
     local dir=$1 t=$2 c=$3 secs=$4 start=$5 end=$6 result=$7 crash=${8:-}
     {
         printf 'target=%s\nchunk=%s\nrequested_seconds=17280\n' "${t}" "${c}"
+        printf 'code=%s\n' "${CANNED_CODE}"
         printf 'fuzzed_seconds=%s\nruns=1000\nnew_units=50\npeak_rss_mb=100\n' "${secs}"
         printf 'corpus_start=%s\ncorpus_end=%s\nresult=%s\n' "${start}" "${end}" "${result}"
         if [ -n "${crash}" ]; then
@@ -327,6 +346,11 @@ canned_control() {
             canned_record "${dir}" "${t}" "${c}" 17280 "$(((c - 1) * 50))" "$((c * 50))" clean
         done
     done
+}
+
+# Set one key of a canned record. Arguments: file key value
+set_field() {
+    sed -i.bak "s/^$2=.*/$2=$3/" "$1" && rm "$1.bak"
 }
 
 red_proof() {
@@ -391,12 +415,227 @@ red_proof() {
     # 7. a record for a target that is not in fuzz/Cargo.toml.
     m7() { canned_record "$1" not_a_target 1 17280 0 50 clean; }
     case_red "a record for an unknown target" "not_a_target BAD RECORD chunk 1: not a target in fuzz/Cargo.toml" m7
+    # 8. a record that does not name its code.
+    m8() { sed -i.bak '/^code=/d' "$1/png_chunks-3.stats" && rm "$1/png_chunks-3.stats.bak"; }
+    case_red "a record without code" "png_chunks BAD RECORD chunk 3: code missing" m8
+    # 9. a record made with uncommitted changes, and two more values that are no code.
+    m9() { set_field "$1/webp_riff-1.stats" code uncommitted; }
+    case_red "a record with code=uncommitted" "webp_riff BAD RECORD chunk 1: code is not a commit's code (uncommitted)" m9
+    m9b() { set_field "$1/webp_riff-2.stats" code "${CANNED_CODE%?}"; }
+    case_red "a code of 39 characters" "webp_riff BAD RECORD chunk 2: code is not a commit's code (${CANNED_CODE%?})" m9b
+    m9c() { set_field "$1/webp_riff-2.stats" code "${CANNED_CODE%?}g"; }
+    case_red "a code with a letter outside 0-9a-f" "webp_riff BAD RECORD chunk 2: code is not a commit's code (${CANNED_CODE%?}g)" m9c
+    # 10. one record of another code, also on a target that crashed.
+    m10() { set_field "$1/heic_boxes-4.stats" code "${OTHER_CODE}"; }
+    case_red "one record of another code" "heic_boxes OTHER CODE chunk 4: ${OTHER_CODE}, want ${CANNED_CODE}" m10
+    m10b() {
+        canned_record "$1" tiff_ifd 3 12 100 100 crash crash-0123abcd
+        set_field "$1/tiff_ifd-3.stats" code "${OTHER_CODE}"
+        rm "$1/tiff_ifd-4.stats" "$1/tiff_ifd-5.stats"
+    }
+    case_red "another code on a crashed target" "tiff_ifd OTHER CODE chunk 3: ${OTHER_CODE}, want ${CANNED_CODE}" m10b
+    # 11. one record of another chunk length.
+    m11() { set_field "$1/rewrite_png-5.stats" requested_seconds 60; }
+    case_red "one record of another chunk length" "rewrite_png OTHER CHUNK LENGTH chunk 5: 60 s, want 17280 s" m11
+
+    # One step of a later case: run a command, require its exit status and a line.
+    #   expect <case name> <status> <want> <command...>
+    expect() {
+        local name=$1 status=$2 want=$3
+        shift 3
+        rc=0
+        out="$("$@" 2>&1)" || rc=$?
+        if [ "${rc}" -ne "${status}" ]; then
+            printf 'fuzz-long --red-proof: FAIL: %s: exit %s, want %s:\n%s\n' "${name}" "${rc}" "${status}" "${out}" >&2
+            failed=1
+        elif ! printf '%s\n' "${out}" | grep -qF -- "${want}"; then
+            printf 'fuzz-long --red-proof: FAIL: %s: no line says %s; got:\n%s\n' "${name}" "${want}" "${out}" >&2
+            failed=1
+        else
+            printf 'fuzz-long --red-proof: %s: as expected (exit %s, %s)\n' "${name}" "${status}" "${want}"
+        fi
+    }
+    absent() {
+        if [ -e "$2" ]; then
+            printf 'fuzz-long --red-proof: FAIL: %s: %s was left behind\n' "$1" "$2" >&2
+            failed=1
+        fi
+    }
+
+    # 12. nobody can pass `summary` the internal "do not judge this target" parameter.
+    expect "summary with a fourth argument" 2 "usage:" summary "${tmp}/control" 5 86400 cli_args
+
+    # The join cases. "lost" is a run that lost cli_args' chunk 2 leg, so it has
+    # only chunk 1 of cli_args; "rerun" is cli_args alone, all five chunks.
+    mkdir "${tmp}/lost" "${tmp}/rerun"
+    cp "${tmp}/control"/*.stats "${tmp}/lost"
+    rm "${tmp:?}/lost"/cli_args-[2-5].stats
+    cp "${tmp}/control"/cli_args-*.stats "${tmp}/rerun"
+    local e r o j
+    # A fresh copy of both for case <n>, in $e and $r; $o is where its join goes.
+    fresh() {
+        e="${tmp}/join-$1/earlier"
+        r="${tmp}/join-$1/rerun"
+        o="${tmp}/join-$1/joined"
+        mkdir "${tmp}/join-$1"
+        cp -R "${tmp}/lost" "${e}"
+        cp -R "${tmp}/rerun" "${r}"
+    }
+    local check="check_join_with ${CANNED_CODE}"
+
+    fresh control
+    expect "join control: check-join" 0 "can be joined" ${check} "${e}" cli_args 5 17280
+    expect "join control: join" 0 "join:" join_runs "${e}" "${r}" cli_args "${o}"
+    expect "join control: summary" 0 "cli_args clean, 86400 s in 5 chunks" summary "${o}" 5 86400
+    if [ "$(printf '%s\n' "${out}" | grep -c ' clean, ' || true)" -ne "${count}" ]; then
+        printf 'fuzz-long --red-proof: FAIL: join control: not %s clean lines:\n%s\n' "${count}" "${out}" >&2
+        failed=1
+    fi
+
+    # 1. cli_args crashed in the earlier run. The record is found by its target=
+    # line, not its file name.
+    j="cli_args crashed in the earlier run; a crash is never replaced (DEC-029)"
+    fresh 1
+    rm "${e}/cli_args-1.stats"
+    canned_record "${e}" cli_args 1 12 0 50 crash crash-0123abcd
+    mv "${e}/cli_args-1.stats" "${e}/zz.stats"
+    expect "join 1: check-join, a crash in the earlier run" 1 "${j}" ${check} "${e}" cli_args 5 17280
+    expect "join 1: join, a crash in the earlier run" 1 "${j}" join_runs "${e}" "${r}" cli_args "${o}"
+    absent "join 1" "${o}"
+    # 1b. a crash record the summary would call bad is still a crash record.
+    fresh 1b
+    canned_record "${e}" cli_args 1 12 0 50 crash crash-0123abcd
+    sed -i.bak '/^code=/d' "${e}/cli_args-1.stats" && rm "${e}/cli_args-1.stats.bak"
+    expect "join 1b: join, a crash record without code" 1 "${j}" join_runs "${e}" "${r}" cli_args "${o}"
+    absent "join 1b" "${o}"
+    # 2. another target of the earlier run lacks a chunk.
+    fresh 2
+    rm "${e}/audit-4.stats"
+    expect "join 2: check-join, audit lacks a chunk" 1 "audit MISSING chunk 4 of 5" ${check} "${e}" cli_args 5 17280
+    expect "join 2: join" 0 "join:" join_runs "${e}" "${r}" cli_args "${o}"
+    expect "join 2: summary of the joined set" 1 "audit MISSING chunk 4 of 5" summary "${o}" 5 86400
+    # 2b. another target of the earlier run is one second short.
+    fresh 2b
+    set_field "${e}/audit-5.stats" fuzzed_seconds 17279
+    expect "join 2b: check-join, audit one second short" 1 "audit TOO FEW SECONDS: 86399 s fuzzed, 86400 s required" \
+        ${check} "${e}" cli_args 5 17280
+    # 3. the rerun fuzzed other code.
+    fresh 3
+    for j in "${r}"/*.stats; do set_field "${j}" code "${OTHER_CODE}"; done
+    expect "join 3: join" 0 "join:" join_runs "${e}" "${r}" cli_args "${o}"
+    expect "join 3: summary, the rerun has another code" 1 "cli_args OTHER CODE chunk 1: ${OTHER_CODE}, want ${CANNED_CODE}" \
+        summary "${o}" 5 86400
+    # 4. this checkout is not the code of the earlier run.
+    fresh 4
+    expect "join 4: check-join, the checkout has another code" 1 "have code ${CANNED_CODE}, this checkout's code is ${OTHER_CODE}" \
+        check_join_with "${OTHER_CODE}" "${e}" cli_args 5 17280
+    # 5. the earlier run used 60 s chunks.
+    fresh 5
+    for j in "${e}"/*.stats; do set_field "${j}" requested_seconds 60; done
+    expect "join 5: check-join, 60 s chunks" 1 "have requested_seconds=60, want 17280" ${check} "${e}" cli_args 5 17280
+    # 6. the rerun also holds a record of audit, under a cli_args file name.
+    fresh 6
+    cp "${tmp}/control/audit-1.stats" "${r}/cli_args-9.stats"
+    expect "join 6: join, the rerun holds audit" 1 "the rerun holds a record of audit" join_runs "${e}" "${r}" cli_args "${o}"
+    absent "join 6" "${o}"
+    # 7. the rerun holds no record of cli_args.
+    fresh 7
+    rm "${r:?}"/*.stats
+    expect "join 7: join, an empty rerun" 1 "the rerun holds no record of cli_args" join_runs "${e}" "${r}" cli_args "${o}"
+    absent "join 7" "${o}"
+    # 8. the rerun lost chunk 4. The earlier run's clean chunk 4 is not used.
+    fresh 8
+    cp "${tmp}/control"/cli_args-*.stats "${e}"
+    rm "${r}/cli_args-4.stats"
+    expect "join 8: join" 0 "join:" join_runs "${e}" "${r}" cli_args "${o}"
+    expect "join 8: summary, the rerun lost chunk 4" 1 "cli_args MISSING chunk 4 of 5" summary "${o}" 5 86400
+    # 9. an unknown target.
+    fresh 9
+    expect "join 9: check-join, an unknown target" 1 "not_a_target is not a [[bin]]" ${check} "${e}" not_a_target 5 17280
+    # 10. the output directory is already there.
+    fresh 10
+    mkdir "${o}"
+    expect "join 10: join, the output directory exists" 1 "already exists" join_runs "${e}" "${r}" cli_args "${o}"
+    # 11. two records of one chunk, with one file name: both arrive.
+    fresh 11
+    mkdir "${r}/again"
+    cp "${r}/cli_args-1.stats" "${r}/again/cli_args-1.stats"
+    expect "join 11: join" 0 "join:" join_runs "${e}" "${r}" cli_args "${o}"
+    expect "join 11: summary, a chunk twice" 1 "cli_args BAD RECORD chunk 1: duplicate record" summary "${o}" 5 86400
+
+    # code_id, on a scratch repository with made-up identity. A commit is judged by
+    # what it changes under src/, fuzz/ and Cargo.toml.
+    local repo="${tmp}/repo" first previous
+    scratch_git() {
+        (
+            # A caller's GIT_DIR and friends must not point this at another repository.
+            # shellcheck disable=SC2046
+            unset $(git rev-parse --local-env-vars)
+            git -C "${repo}" -c user.name=red -c user.email=red@example.invalid \
+                -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
+        )
+    }
+    commit_in() {
+        printf 'x\n' >>"${repo}/$1"
+        scratch_git add -A && scratch_git commit -q -m "$1"
+    }
+    id_of() {
+        code_id "${repo}" 2>&1 || true
+    }
+    # code_is <case name> <same|differs> <previous id>
+    code_is() {
+        local name=$1 how=$2 was=$3 now ok=0
+        now="$(id_of)"
+        case "${now}" in
+            *[!0-9a-f]*) ;;
+            *) if [ "${#now}" -eq 40 ]; then ok=1; fi ;;
+        esac
+        if [ "${how}" = same ] && [ "${now}" != "${was}" ]; then ok=0; fi
+        if [ "${how}" = differs ] && [ "${now}" = "${was}" ]; then ok=0; fi
+        if [ "${ok}" -ne 1 ]; then
+            printf 'fuzz-long --red-proof: FAIL: code: %s: was %s, is %s\n' "${name}" "${was}" "${now}" >&2
+            failed=1
+        else
+            printf 'fuzz-long --red-proof: code: %s: %s, as expected\n' "${name}" "${how}"
+        fi
+    }
+    mkdir -p "${repo}/src" "${repo}/fuzz" "${repo}/docs"
+    printf 'x\n' >"${repo}/src/lib.rs"
+    printf 'x\n' >"${repo}/fuzz/Cargo.toml"
+    printf 'x\n' >"${repo}/Cargo.toml"
+    printf 'x\n' >"${repo}/docs/a.md"
+    scratch_git init -q
+    scratch_git add -A
+    scratch_git commit -q -m first
+    first="$(id_of)"
+    code_is "the same twice" same "${first}"
+    commit_in docs/a.md
+    code_is "after a commit in docs/" same "${first}"
+    commit_in src/lib.rs
+    code_is "after a commit in src/" differs "${first}"
+    previous="$(id_of)"
+    commit_in fuzz/Cargo.toml
+    code_is "after a commit in fuzz/" differs "${previous}"
+    previous="$(id_of)"
+    commit_in Cargo.toml
+    code_is "after a commit in Cargo.toml" differs "${previous}"
+    previous="$(id_of)"
+    FUZZ_TOOLCHAIN=nightly-2000-01-01 code_is "with another toolchain" differs "${previous}"
+    printf 'y\n' >>"${repo}/src/lib.rs"
+    expect "code: an unstaged edit" 0 "uncommitted" code_id "${repo}"
+    scratch_git checkout -q -- src/lib.rs
+    printf 'y\n' >"${repo}/src/new.rs"
+    expect "code: a new untracked file in src/" 0 "uncommitted" code_id "${repo}"
+    rm "${repo}/src/new.rs"
+    scratch_git rm -q -r fuzz
+    scratch_git commit -q -m no-fuzz
+    expect "code: a tree without fuzz/" 1 "want 3" code_id "${repo}"
 
     rm -rf "${tmp}"
     if [ "${failed}" -ne 0 ]; then
         return 1
     fi
-    echo "fuzz-long --red-proof: ok (the control of ${count} clean targets passes; the 7 broken runs fail, each naming its target and reason)"
+    echo "fuzz-long --red-proof: ok (the control of ${count} clean targets passes; each broken run, join and code case gives its own answer)"
 }
 
 case "${1:-}" in
