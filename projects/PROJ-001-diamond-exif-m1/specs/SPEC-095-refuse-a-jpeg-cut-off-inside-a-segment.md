@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 600000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-265
+      agent: claude-sonnet-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 323939
+      estimated_usd: null
+      duration_minutes: 129
+      recorded_at: 2027-01-02
+      notes: "From the task-notification usage of three runs of one agent. The token figure is cumulative, so the last one is recorded: 323939 subagent tokens (243504 after run 1, 269584 after run 2). The time is per run, so it is summed: 1881570 + 132697 + 5669855 = 7684122 ms (128.1 min, rounded up to 129; about 45 min of it is fuzzing). Stopped twice on expectations the spec did not name; the spec was amended both times."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 323939
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-095: Refuse a JPEG cut off inside a segment
