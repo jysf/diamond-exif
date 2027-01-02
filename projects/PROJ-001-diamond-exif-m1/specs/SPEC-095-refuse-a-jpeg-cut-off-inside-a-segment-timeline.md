@@ -8,6 +8,6 @@ Cycle prompts live in `prompts/SPEC-095-<cycle>.md`.
 ## Instructions
 
 - [x] design: 2027-01-01 (claude-opus-5-6)
-- [~] build: HANDOFF-265
-- [ ] verify
+- [x] build: HANDOFF-265, 2027-01-02 (claude-sonnet-5-6; 323,939 tokens, 129 min over three runs)
+- [~] verify: HANDOFF-267
 - [ ] ship
