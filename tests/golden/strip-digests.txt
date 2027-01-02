@@ -1,8 +1,8 @@
-rewrite_jpeg Gps 01934995440de79f ok=342 err=759
-rewrite_jpeg GpsAndDevice 6345f94a1343a95f ok=342 err=759
-rewrite_jpeg AllPii 7e4e90f2b83e91a5 ok=202 err=899
-rewrite_jpeg All 636228b988a0cce9 ok=525 err=576
-rewrite_jpeg Everything 55268bdd60b09d40 ok=541 err=560
+rewrite_jpeg Gps c3367cc3dec3d7c0 ok=343 err=763
+rewrite_jpeg GpsAndDevice 52ff8ddfba3a576a ok=343 err=763
+rewrite_jpeg AllPii f4d83f928d28a649 ok=202 err=904
+rewrite_jpeg All 65086edbc788c223 ok=525 err=581
+rewrite_jpeg Everything 4608b0d7ec15965e ok=541 err=565
 rewrite_tiff Gps 6786cb43af603ee7 ok=134 err=69
 rewrite_tiff GpsAndDevice 973768f4aac5baf1 ok=134 err=69
 rewrite_tiff AllPii da07d5d5a44ad8ed ok=124 err=79
