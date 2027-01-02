@@ -6,7 +6,7 @@
 task:
   id: SPEC-093
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -32,13 +32,13 @@ repo:
 
 handoff:
   from_agent: claude-opus-5-6  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
+  to_agent: claude-sonnet-5-6                   # filled when HANDOFF is created (any agent — see docs/porting.md)
   created_at: null
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
-  constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  decisions: [DEC-009, DEC-013, DEC-023]                    # [DEC-NNN, DEC-MMM]
+  constraints: [oracle-must-be-shown-red]                  # [constraint-id-1, constraint-id-2]
+  related_specs: [SPEC-039, SPEC-058, SPEC-059, SPEC-092]                # [SPEC-NNN]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -52,7 +52,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-022's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "the matrix itself: every read and strip cell of design §8 measured by ExifTool, and a missing cell fails"
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -67,7 +67,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 600000
   sessions: []
   totals:
     tokens_total: 0
@@ -75,100 +75,112 @@ cost:
     session_count: 0
 ---
 
-# SPEC-093: The oracle matrix test: every read and strip cell tied to evidence or to a stated reason
-
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-093]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
+# SPEC-093: The oracle matrix: every read and strip cell measured against ExifTool
 
 ## Context
 
-Design §8 asks for a matrix in which a cell without a test fails. The evidence exists across many test files, but nothing lists the cells. jysf limited the matrix to read and strip on 2026-12-31 (STAGE-022).
+Design §8 asks for a matrix in which a cell without a test fails. jysf limited it to read and strip (2026-12-31, STAGE-022). The evidence we have is spread over ten record families with different fixtures and presets. Counted at design, these strip cells had none: JPEG `gps_and_device` with ICC beside C2PA, TIFF `all` with a thumbnail, and every PNG and WebP cell with a thumbnail. A list of test names would not have shown that, and could not show that a named test covers its cell.
+
+**So the matrix measures each cell itself.** One fixture per container and condition carries the same Exif block. ExifTool reads the fixture and our output under each preset, and each reading is judged whole, line by line.
+
+**Measured at design (2027-01-01, ExifTool 13.55, a scratch crate):** 18 fixtures, 108 cells.
+
+| Cells | Count | Outcome |
+|---|---|---|
+| Read: 6 containers × 3 conditions | 18 | ExifTool reads all 12 probes that the fixture holds |
+| Strip: JPEG, PNG, WebP × 3 × 5 presets | 45 | the input's lines less the preset's list, image bytes identical |
+| Strip: TIFF, DNG × ICC, thumbnail × 5 | 20 | the same |
+| Strip: TIFF, DNG with C2PA × 5 | 10 | refused, `HiddenPointer` (DEC-013: tag 0xCD41 is a carrier the walk does not read) |
+| Strip: HEIC × 3 × 5 | 15 | refused, `Unsupported` (HEIC is read-only in M1) |
+
+No output had a line its input lacks, except WebP's `RIFF:WebP_Flags`. None of this is a fault in the library.
 
 ## Goal
 
-One test enumerates container × operation × condition and requires each cell to name evidence that exists, or a reason the cell cannot exist. Cells found empty get a fixture and a test.
-
-## Inputs
-
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+One test lists every cell as a product of containers, operations and conditions, measures each against ExifTool over committed records that replay without it, and fails for a cell with no measurement.
 
 ## Outputs
 
-What the implementer will produce.
+- **Created:** `tests/support/matrix_shapes.rs` (the fixtures), `tests/support/matrix_records.rs` (records and judges), `tests/oracle_matrix.rs`, and 18 records in `tests/oracle-fixtures/exiftool-matrix/`, named `<container>-<condition>.txt`.
+- **Modified:** `examples/oracle_record.rs` (writes them), the evidence table in `README.md`, `CHANGELOG.md`, and design §8 in `docs/exif-core-design.md` (one paragraph: the matrix is `tests/oracle_matrix.rs`; orientation and XMP writes are not in M1). A builder the fixtures need may become `pub` in its support module.
+- **Nothing** under `src/` or `fuzz/`, nor `Cargo.toml` or `Cargo.lock`.
 
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+### The fixtures
+
+Containers `jpeg`, `tiff`, `dng`, `png`, `webp`, `heic`; conditions `icc`, `c2pa`, `thumb`. All share one little-endian Exif block:
+
+| IFD | Entries |
+|---|---|
+| IFD0 | Make `MxMake`, Model `MxModel`, Orientation 6, Software `MxSoft`, DateTime `2024:05:06 07:08:09`, Artist `MxArtist`, Copyright `MxRights`, pointers to ExifIFD and GPS |
+| ExifIFD | ISO 200, DateTimeOriginal `2024:05:06 07:08:08`, serial number 0xA431 `MxSerial` |
+| GPS | latitude ref `N`, latitude 10/1 0/1 0/1 |
+| IFD1, `thumb` only | Compression 6, 0x0201 and 0x0202 to `exif_layout::thumb_jpeg()`, whose bytes follow the block |
+
+- **ICC** is `oracle_png::icc_profile()`, **C2PA** is `c2pa_shapes::store()`, each in the container's own carrier: APP2 and APP11; tags 0x8773 and 0xCD41; `iCCP` and `caBX`; `ICCP` and `C2PA`; `colr` `prof` and the top-level C2PA `uuid` box.
+- **TIFF and DNG** add a 2×2, 8-bit, one-strip image to IFD0 (strip bytes 1 2 3 4). DNG adds DNGVersion 1.4.0.0 (type BYTE).
+- **PNG with C2PA:** ExifTool 13.55 skips the second of `eXIf` and `caBX` when their directories start at the same internal address (`JUMBFBox pointer references previous IFD0 directory`). In the `c2pa` fixtures whose block is embedded (not TIFF or DNG), IFD0 therefore starts at offset 14, after an empty, unreferenced IFD at 8.
+
+### The judges
+
+Offsets (`StripOffsets`, `ThumbnailOffset`) are compared by the bytes they point at, as in SPEC-092 (`substitute_payloads`).
+
+- **M1, the input holds its cell.** ExifTool prints all of `GPS:GPSLatitude`, `ExifIFD:SerialNumber`, `ExifIFD:DateTimeOriginal`, `ExifIFD:ISO`, and IFD0's seven, with the values above; the fixture's condition (`ICC_Profile:ProfileDescription`, `JUMBF:JUMDLabel=c2pa`, or `IFD1:ThumbnailImage`) and not the other two; and no `Warning` or `Error`.
+- **M2, read parity, for the input and for every output.** Our audit lists the same 11 tags with the same values (decoded in the test from the item's bytes), and the same conditions with the same bytes as the builder put in. One pinned limit: in TIFF and DNG the audit lists tag 0xCD41 as a tag and does not call it C2PA (DEC-006).
+- **M3, strip, the whole reading.** ExifTool's lines for our output are exactly the input's lines less the preset's list, as a multiset. The list is typed by hand:
+
+  | Preset | Lines lost (cumulative) |
+  |---|---|
+  | `gps` | `GPS:*`, `Composite:GPSLatitude` |
+  | `gps_and_device` | and `ExifIFD:SerialNumber` |
+  | `all_pii` | and `ExifIFD:DateTimeOriginal`, `IFD0:` `Artist`, `Make`, `Model`, `ModifyDate`, and `IFD1:*` |
+  | `all` | and `IFD0:` `Software`, `Copyright`; outside TIFF and DNG also `IFD0:Orientation`, `ExifIFD:ISO`, `File:ExifByteOrder` (the whole block goes) |
+  | `everything` | and `ICC-header:*`, `ICC_Profile:*`, `JUMBF:*`, `PNG:ProfileName` |
+
+  Only WebP adds a line: under `all` and `everything`, `RIFF:WebP_Flags` changes from the input's value to 32 when the profile stays and to 0 otherwise. A line on the list that the input has and the output keeps is a failure, and so is any other lost or added line.
+- **M4, image bytes.** The image region of the output equals the input's: JPEG from `SOS` to the end, PNG's `IDAT` chunk, WebP's `VP8L` chunk, the TIFF strip at the output's own `StripOffsets`. Located in the test, not by the library.
+- **M5, write parity,** for `gps` and `everything`, outside HEIC: ExifTool's reading of its own `-gps:all=` and `-all=` output against its reading of ours. 30 pairs: 18 the same, 4 only we refuse (TIFF and DNG with C2PA), 8 different, each pinned line by line:
+  - TIFF and DNG `everything` (4): SPEC-092's classes W2 and W3. We keep `ExifIFD:ISO`; ExifTool keeps IFD0's `Make`, `Model`, `Software`, `ModifyDate`, `Artist`, `Copyright` and, in `thumb`, IFD1.
+  - WebP `everything` (3): we keep a `VP8X` header with no flags (DEC-023's existing class).
+  - PNG `gps` with C2PA (1): ExifTool moves IFD0 back to offset 8 and then cannot read its own C2PA chunk (the address collision above), so the six `JUMBF` lines are only in ours and two warnings only in its.
+- **M6, refusals.** The 10 and the 15 refused cells are pinned by the error's variant and reason, and a cell that stops refusing fails.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] AC1: the cell list is computed from the containers, `StripPolicy::PRESETS` and the conditions: 108 cells, each measured or pinned as refused, with the counts of the table in Context asserted. A cell with neither fails, naming the cell.
+- [ ] AC2: M1 holds for all 18 inputs, and M2 for the 18 inputs and the 65 outputs.
+- [ ] AC3: M3 and M4 hold for the 65 outputs.
+- [ ] AC4: M5 gives 18 the same, 8 different and 4 only we refuse; an unpinned difference and a stale pin both fail.
+- [ ] AC5: M6 holds for the 25 refused cells.
+- [ ] AC6: 18 records are committed; replay needs no ExifTool and binds each output section to today's bytes by length and digest; a live re-record gives the same text. With `DIAMOND_EXIF_REQUIRE_ORACLE=1` a missing ExifTool fails.
+- [ ] AC7: each rule is shown red (below).
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Write these first, in `tests/oracle_matrix.rs`, and commit them red:
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+- `the_fixtures_are_the_designed_ones`, `every_cell_is_measured_or_refused`, `every_input_holds_its_cell` (M1), `we_read_what_exiftool_reads` (M2), `each_preset_removes_its_list_and_nothing_else` (M3), `image_bytes_do_not_change` (M4), `write_parity_with_exiftool` (M5), `refused_cells_are_the_pinned_ones` (M6), `records_replay_and_bind_to_todays_output_bytes`, `records_reproduce_live`.
+- Red proofs, each on an in-memory edit after a control that passes:
+  1. a record with one preset's section removed: the cell is named;
+  2. a container or condition added to the list with no record;
+  3. for M1: the condition's lines removed from an input, a warning added, a second condition added;
+  4. for M2: one value changed in ExifTool's reading; one of our values changed;
+  5. for M3, in a JPEG and in a TIFF: a line on the list put back; a line not on the list removed; a new line added; a second copy of a kept line; a warning added; for WebP, a wrong flags value;
+  6. for M4: one image byte changed, in each of the four layouts;
+  7. for M5: an unpinned difference and a stale pin;
+  8. for M6: a refusal with another reason, and a pinned cell that strips;
+  9. one changed digit in an output digest.
 
 ## Non-Goals
 
-- `write-orientation` and `write-xmp` cells (no set operations in M1).
-- HEIC strip.
+- `write-orientation` and `write-xmp` (no set operations in M1), and HEIC strip.
+- **Damaged files.** The matrix holds well-formed files only. SPEC-092 and the strip tests cover damage; the fault `jpeg-cut-inside-a-segment-strips-unchanged` is open.
+- **A preview outside IFD1.** The thumbnail condition is IFD1's. A DNG's SubIFD preview, and the metadata inside one, are kept by every preset (`preview-outside-ifd1-not-thumbnail`). The test's module comment must say so, so that the DNG column is not read as a claim about previews.
+- Two conditions in one file, big-endian blocks, XMP and IPTC: other families cover them.
+- Changing what any existing test checks.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
-
----
-
-## Reflection
-
-*Appended during **ship**. Three questions, short answers.*
-
-1. **What would I do differently next time?**
-   — <answer>
-
-2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
-
-3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
-
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
-
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+- **If a count or a list differs from this spec, stop and report it.** Do not change a list or a pin to fit.
+- Reuse `write_records.rs` (`Line`, `parse_record`, `substitute_payloads`, `check_digest`) and `exiftool_write.rs`. Do not copy them. Its `File` handling already drops the lines that hold a path, a date or a size.
+- Do not derive M3's list from the library's categories: the library would then judge itself.
+- HEIC prints no offset line that needs substitution beyond `ThumbnailOffset`, and has no output to compare.

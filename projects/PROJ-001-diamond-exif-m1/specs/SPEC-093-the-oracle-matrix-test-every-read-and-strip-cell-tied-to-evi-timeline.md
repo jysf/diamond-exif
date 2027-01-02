@@ -7,4 +7,7 @@ Cycle prompts live in `prompts/SPEC-093-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] design: 2027-01-01 (claude-opus-5-6)
+- [~] build: HANDOFF-262
+- [ ] verify
+- [ ] ship
