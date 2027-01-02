@@ -15,6 +15,11 @@
 //! Well-formed files only: damage is covered by the write differential and the
 //! strip tests.
 //!
+//! **What a reading cannot see.** A strip is judged here by what ExifTool reads:
+//! bytes left in the output that nothing points at, such as an unlinked
+//! thumbnail or GPS value that was not zeroed, pass every judge. Only the
+//! digest notices that they changed.
+//!
 //! The records (`tests/oracle-fixtures/exiftool-matrix/`, one per fixture)
 //! replay without ExifTool: our `strip` is recomputed and must match the length
 //! and digest each section was read from. `records_reproduce_live` re-runs
