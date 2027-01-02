@@ -23,8 +23,8 @@
 //! * on `Err`: the class and its detail (the offset, the categories) equal the
 //!   prediction (`NeedsEntryEdit` only when the naive Exif rule says so,
 //!   `Overlap` only when an independent overlap exists, `MpfNotIndexed` only
-//!   when the naive rule says so, `Unstrippable` only with a halting or
-//!   bad-length walk);
+//!   when the naive rule says so, `Unstrippable` only with a halting walk, a
+//!   bad length or a segment past the end of the input);
 //! * `VerifyFailed` is a harness failure, unless the naive prediction itself
 //!   breaks an invariant of the self-check or an MPF field would underflow.
 //!

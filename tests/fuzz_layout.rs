@@ -7341,8 +7341,9 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
 /// joined-stray seeds, SPEC-033's one Artist-and-Copyright seed, the nothing-to-edit crash and the 180 seeds of the
 /// round-4 leak inputs (HANDOFF-045) and the 144 seeds of the round-5 ones
 /// (HANDOFF-046) plus PATCH-001's six MPF-index seeds (17 and 16 entries under
-/// three policies).
-const REWRITE_SEEDS: usize = 1101;
+/// three policies) and SPEC-095's two (a cut Exif segment and the joined
+/// past-end case).
+const REWRITE_SEEDS: usize = 1103;
 
 #[test]
 fn seed_count_is_pinned() {
@@ -7364,8 +7365,8 @@ fn seed_count_is_pinned() {
     assert_eq!(want.len(), entry, "every generated entry seed is committed");
     assert_eq!(
         entry,
-        REWRITE_SEEDS - 188 - 6 - 56,
-        "SPEC-020's 186, SPEC-023's one CI crash seed, SPEC-033's one Rights seed, PATCH-001's six MPF seeds, SPEC-040's 56 JFIF seeds (4 JFIF strip shapes x 4 policy heads, plus 8 JFIF jpeg shapes x 5), plus the entry seeds"
+        REWRITE_SEEDS - 188 - 6 - 56 - 2,
+        "SPEC-020's 186, SPEC-023's one CI crash seed, SPEC-033's one Rights seed, SPEC-095's two, PATCH-001's six MPF seeds, SPEC-040's 56 JFIF seeds (4 JFIF strip shapes x 4 policy heads, plus 8 JFIF jpeg shapes x 5), plus the entry seeds"
     );
 }
 

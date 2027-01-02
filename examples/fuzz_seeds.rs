@@ -2123,6 +2123,23 @@ fn rewrite_seeds() -> Vec<(String, Vec<u8>)> {
             out.push((format!("spec040-{label}-{name}"), v));
         }
     }
+    // SPEC-095, under `Everything`: a JPEG cut inside its Exif segment (refused
+    // `ChunkPastEnd`), and fill bytes that a removed comment joins to stray
+    // bytes, which then read as a segment past the end (refused by check (e)).
+    {
+        let le = Writer { big: false };
+        let exif = japp(0xE1, b"Exif\0\0", &tiff_pii(&le));
+        let mut v = vec![4u8];
+        v.extend_from_slice(&JSOI);
+        v.extend_from_slice(&exif[..exif.len() / 2]);
+        out.push(("everything-spec095-cut-inside-exif".to_string(), v));
+
+        let mut v = vec![4u8];
+        v.extend_from_slice(&[0xFF, 0xD8, 0xFF, 0xFF]);
+        v.extend_from_slice(&real_shapes::seg(0xFE, b"SECRET"));
+        v.extend_from_slice(&[0x41, 0x10, 0x00, 0xFF]);
+        out.push(("everything-spec095-joined-past-end".to_string(), v));
+    }
     // Degenerate: a policy byte alone, and a mask cut short.
     // SPEC-023 CI finding: a JPEG whose IFD1 holds only 0x0202/0x0203 (no 0x0201,
     // no strips) is no thumbnail by the audit, so `Custom [Thumbnail]` is a

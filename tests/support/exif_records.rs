@@ -706,8 +706,8 @@ pub const CRASH_NOTHING_TO_EDIT: &[u8] =
     include_bytes!("../../fuzz/seeds/rewrite_jpeg/crash-kept-offset-array-nothing-to-edit");
 
 /// The same shape built by hand: fill bytes, an XMP segment, stray bytes that
-/// start with a non-marker byte, an MPF index and a segment that runs past the
-/// end. The stray bytes are skipped while the XMP segment stands; once it is
+/// start with a non-marker byte, an MPF index and a lone `FF` at the end. The
+/// stray bytes are skipped while the XMP segment stands; once it is
 /// removed the fill bytes in front of it meet them and `FF FF 41 7F FF` reads
 /// as a marker of length 32767, which swallows the index.
 pub fn joined_stray_bytes_input() -> Vec<u8> {
@@ -725,9 +725,10 @@ pub fn joined_stray_bytes_input() -> Vec<u8> {
         32,
         true,
     ));
-    // The input already has a `Truncated` issue (a segment that runs past the
-    // end), so the output's one is not a new kind of issue.
-    v.extend_from_slice(&[0xFF, 0xE3, 0xFF, 0xF0, 0x01]);
+    // The input already has a `Truncated` issue (a marker with no code), so
+    // the output's one is not a new kind of issue. A segment past the end
+    // would be refused before this case is reached (SPEC-095).
+    v.push(0xFF);
     v
 }
 

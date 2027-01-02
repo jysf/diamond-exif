@@ -164,6 +164,7 @@ mod rewrite_invariants {
                     UnstrippableReason::TooManySegments => "too-many-segments",
                     UnstrippableReason::TooManyIssues => "too-many-issues",
                     UnstrippableReason::TooManyMpfImages => "too-many-mpf-images",
+                    UnstrippableReason::ChunkPastEnd => "past-end",
                     _ => "other",
                 },
                 *offset,
@@ -364,6 +365,9 @@ mod rewrite_invariants {
                 "bad-length" => {
                     self.refusal.get_or_insert(("bad-length", at));
                 }
+                "past-end" => {
+                    self.refusal.get_or_insert(("past-end", at));
+                }
                 "too-many-segments" => {
                     self.refusal.get_or_insert(("too-many-segments", at));
                     self.halted = true;
@@ -431,7 +435,7 @@ mod rewrite_invariants {
                     }
                     let end = p + declared + 2;
                     if end > len {
-                        w.record("truncated", p);
+                        w.record("past-end", p);
                         break;
                     }
                     if w.segs.len() >= MAX_JPEG_SEGMENTS {
