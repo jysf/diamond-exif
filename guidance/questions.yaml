@@ -2261,7 +2261,7 @@ questions:
   - id: jpeg-cut-inside-a-segment-strips-unchanged
     question: "A JPEG cut off inside a metadata segment strips to Ok with every byte unchanged, private data included. Refuse it, and before 0.2.0?"
     priority: high
-    status: open
+    status: answered
     raised_by: claude-opus-5-6
     raised_at: 2027-01-01
     assigned_to: null
@@ -2275,5 +2275,5 @@ questions:
       DEC-013 rule 2 says fail closed, so the recommendation is to refuse. A change under `src/` needs a new
       24 h fuzz run of all 13 targets. The fix must change the pin of `joracle-jpeg-truncated-mid-app1` in
       tests/support/write_records.rs.
-
-
+      Answered 2027-01-01 by jysf ("Fix it before 0.2.0"): refuse. SPEC-095 and the DEC-013 amendment of
+      the same date make it `Unstrippable { ChunkPastEnd }`.
