@@ -12,7 +12,9 @@
 //!
 //! The file is written, and the test then fails so a blessed run is never
 //! mistaken for a pass, only with `DIAMOND_EXIF_BLESS_STRIP_DIGESTS=1`. Do not
-//! re-bless it: a changed digest is a finding, not a file to refresh.
+//! re-bless it: a changed digest is a finding, not a file to refresh. SPEC-095
+//! re-blessed 5 lines, because it changes what the writer refuses and adds
+//! seeds; it accounts for each.
 
 use exif_core::{strip, StripPolicy};
 use std::fmt::Write as _;

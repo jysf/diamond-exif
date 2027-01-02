@@ -1045,20 +1045,16 @@ fn red_when_an_output_digest_differs() {
 /// metadata.
 const CUT_MARKERS: [&[u8]; 4] = [b"Exif\0\0", b"CANARY", b"SERIAL", b"Diamond"];
 
-/// `(cuts, Ok results, Ok results holding a marker: fixture and cut)`.
-fn cut_sweep(fx: &Fixture) -> (usize, usize, Vec<(String, usize)>) {
-    let (mut ok, mut leaks) = (0, Vec::new());
-    for cut in 2..fx.bytes.len() {
-        let Ok(out) = exif_core::strip(&fx.bytes[..cut], exif_core::StripPolicy::Everything) else {
-            continue;
-        };
-        ok += 1;
-        let holds = |k: &[u8]| out.bytes().windows(k.len()).any(|w| w == k);
-        if CUT_MARKERS.iter().any(|k| holds(k)) {
-            leaks.push((fx.name.clone(), cut));
-        }
-    }
-    (fx.bytes.len().saturating_sub(2), ok, leaks)
+/// `None` for a refusal, else whether the output of `bytes` cut at `cut` holds
+/// a marker.
+fn cut_output_holds_a_marker(bytes: &[u8], cut: usize) -> Option<bool> {
+    let out = exif_core::strip(&bytes[..cut], exif_core::StripPolicy::Everything).ok()?;
+    let out = out.bytes();
+    // One pass over the output: a window per marker is slow in a debug build.
+    Some((0..out.len()).any(|i| {
+        matches!(out[i], b'E' | b'C' | b'S' | b'D')
+            && CUT_MARKERS.iter().any(|k| out[i..].starts_with(k))
+    }))
 }
 
 #[test]
@@ -1074,23 +1070,37 @@ fn no_cut_jpeg_keeps_its_metadata() {
             "no fixture holds {k:?}"
         );
     }
+    assert!(CUT_MARKERS.iter().all(|k| b"ECSD".contains(&k[0])));
+    // Shared out by cut, not by fixture: one large fixture is most of the work.
+    let work: Vec<(&Fixture, usize)> = jpegs
+        .iter()
+        .flat_map(|f| (2..f.bytes.len()).map(move |cut| (*f, cut)))
+        .collect();
+    let cuts = work.len();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
-    let total = std::sync::Mutex::new((0usize, 0usize, Vec::new()));
+    let total = std::sync::Mutex::new((0usize, Vec::new()));
     std::thread::scope(|s| {
         for _ in 0..threads {
-            s.spawn(|| loop {
-                let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                let Some(fx) = jpegs.get(i) else { break };
-                let (cuts, ok, leaks) = cut_sweep(fx);
+            s.spawn(|| {
+                let (mut ok, mut leaks) = (0usize, Vec::new());
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some(&(fx, cut)) = work.get(i) else { break };
+                    if let Some(leak) = cut_output_holds_a_marker(&fx.bytes, cut) {
+                        ok += 1;
+                        if leak {
+                            leaks.push((fx.name.clone(), cut));
+                        }
+                    }
+                }
                 let mut t = total.lock().unwrap();
-                t.0 += cuts;
-                t.1 += ok;
-                t.2.extend(leaks);
+                t.0 += ok;
+                t.1.extend(leaks);
             });
         }
     });
-    let (cuts, ok, leaks) = total.into_inner().unwrap();
+    let (ok, leaks) = total.into_inner().unwrap();
     println!("no_cut_jpeg_keeps_its_metadata: {cuts} cuts, {ok} Ok");
     let names: BTreeSet<&str> = leaks.iter().map(|(n, _)| n.as_str()).collect();
     assert!(

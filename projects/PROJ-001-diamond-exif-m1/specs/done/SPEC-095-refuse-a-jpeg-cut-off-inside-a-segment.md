@@ -6,19 +6,19 @@
 task:
   id: SPEC-095
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -89,10 +89,31 @@ cost:
       duration_minutes: 28
       recorded_at: 2027-01-02
       notes: "From the final task-notification usage: 258896 subagent tokens, 1659133 ms (27.7 min, rounded up to 28)."
+    - cycle: verify
+      handoff: HANDOFF-268
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 206965
+      estimated_usd: null
+      duration_minutes: 47
+      recorded_at: 2027-01-02
+      notes: "From the final task-notification usage: 206965 subagent tokens, 2765316 ms (46.1 min, rounded up to 47)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2027-01-02
+      notes: "Main-loop ship; counted in STAGE-022's orchestration cost."
   totals:
-    tokens_total: 582835
+    tokens_total: 789800
     estimated_usd: 0.00
-    session_count: 2
+    session_count: 4
+shipped_at: 2027-01-02
 ---
 
 # SPEC-095: Refuse a JPEG cut off inside a segment
@@ -150,15 +171,15 @@ Without this change the 24 h run fails: on the prototype, with the library fixed
 
 ## Acceptance Criteria
 
-- [ ] AC1: every cut of a JPEG inside a segment (from its 4-byte header present to one byte short of its end) is `Unstrippable { ChunkPastEnd, offset }` under all five presets and under a `Custom` policy that removes nothing, with the cut segment's offset.
-- [ ] AC2: cuts that leave 1, 2 or 3 bytes of the next marker, cuts between segments, and cuts in the scan data strip as before.
-- [ ] AC3: over the JPEG fixtures of `write_shapes`, cut at every byte, no `Ok` output under `Everything` holds a byte run of the fixture's Exif signature or a marker string. The test says how many cuts it made and how many were `Ok`, and is shown red by the rule being off.
-- [ ] AC4: the refusal order is unchanged: an earlier bad length is still reported first.
-- [ ] AC5: the joined case is refused as `VerifyFailed { Idempotent }`, and the harness accepts it.
-- [ ] AC6: the harness agrees with the library on every `rewrite_jpeg` seed, each cut at 60 lengths or more; with the harness's rule off, the same test fails.
-- [ ] AC7: `rewrite_jpeg` runs clean for 30 minutes locally from the committed seeds, and the other 12 targets for the usual 60 s.
-- [ ] AC8: the golden and the records change only as listed above.
-- [ ] AC9: `exif-audit` is unchanged. Its preview already says `reliable: false` for these files.
+- [x] AC1: every cut of a JPEG inside a segment (from its 4-byte header present to one byte short of its end) is `Unstrippable { ChunkPastEnd, offset }` under all five presets and under a `Custom` policy that removes nothing, with the cut segment's offset.
+- [x] AC2: cuts that leave 1, 2 or 3 bytes of the next marker, cuts between segments, and cuts in the scan data strip as before.
+- [x] AC3: over the JPEG fixtures of `write_shapes`, cut at every byte, no `Ok` output under `Everything` holds a byte run of the fixture's Exif signature or a marker string. The test says how many cuts it made and how many were `Ok`, and is shown red by the rule being off.
+- [x] AC4: the refusal order is unchanged: an earlier bad length is still reported first.
+- [x] AC5: the joined case is refused as `VerifyFailed { Idempotent }`, and the harness accepts it.
+- [x] AC6: the harness agrees with the library on every `rewrite_jpeg` seed, each cut at 60 lengths or more; with the harness's rule off, the same test fails.
+- [x] AC7: `rewrite_jpeg` runs clean for 30 minutes locally from the committed seeds, and the other 12 targets for the usual 60 s.
+- [x] AC8: the golden and the records change only as listed above.
+- [x] AC9: `exif-audit` is unchanged. Its preview already says `reliable: false` for these files.
 
 ## Failing Tests
 
@@ -188,3 +209,35 @@ Inputs for AC5, all after `FF D8 FF FF` and a comment segment `FF FE 00 08 "SECR
 - **The excuse is narrower than designed** (architect, 2027-01-01, on HANDOFF-265's second report). The design said the existing excuse covered the joined case. It did, and would also have hidden a wrong `preview`, `kept`, `scan` or `scrubbed` failure on any input of that shape. The strictness test caught it, and the builder measured the narrow form.
 - **Two more crash inputs** (HANDOFF-267's punch list; architect, 2027-01-02). `fuzz/regressions/rewrite_jpeg/` also holds two inputs with a segment past the end, and the spec did not name them: `crash-0b49845902ca...` (SPEC-085), at 3810, from `VerifyFailed { MpfFields }` to `ChunkPastEnd`, and `crash-35029b51bb62...` (SPEC-086), at 14966, from `Ok` to `ChunkPastEnd`. So `verify_allowed_excuses_a_scrub_inside_a_kept_image` passed without reaching its case, and the harness fault that stopped a 24 h run was no longer caught. Both files stay as found with their new refusal pinned. Their old cases are tested on lone-`FF` variants built in `tests/fuzz_layout.rs`, and `past_end_regressions_keep_their_case_in_a_variant` fails if any other JPEG crash input is refused this way. With the kept-image excuse taken out of the harness two tests fail again; with `0xC614` taken out of its tag table, the variant's replay fails as well as the table test.
 - **Optional items of HANDOFF-267.** Done: a 5-byte segment in `cuttable()`, so `len > 5` fails `tests/strip.rs` too; the JPEG-LS question. For the record: results also changed under policies other than a seed's own, which no test pins, for example `mask0040-joined-stray-bytes` under `Everything`, from `Ok` to `VerifyFailed { Idempotent }`. They are right.
+- **Verify 2 (HANDOFF-268, Opus): approved at `f3e632c4`.** After it, at ship, two of its optional items were done. `no_cut_jpeg_keeps_its_metadata` shares its work out by cut and searches each output once: 25 s where the verifier measured 236 s, with the same counts as the builder's with the rule on (122,673 cuts, 24,631 `Ok`) and off (121,452 `Ok`, 81,720 holding a marker, 79 fixtures). `tests/strip_digests.rs` says that SPEC-095 re-blessed it. The third, harness excuses that no test needs, is as it was before this spec and is in the signal `stage-022-cleanups`.
+
+## Reflection
+
+*Appended during **ship**. Three questions, short answers.*
+
+1. **What would I do differently next time?**
+   — List what the change reaches before the handoff: log every test, seed and saved crash input that takes the new refusal, over the whole suite. My prototype run stopped at each test's first failure, so three crash seeds surfaced at build and two crash inputs at verify.
+
+2. **Does any template, constraint, or decision need updating?**
+   — `docs/fuzzing.md` now says what happens to a crash input that a new refusal catches first. The lesson is in the signal `a-new-refusal-can-empty-a-kept-test`, at N=1.
+
+3. **Is there a follow-up spec I should write now before I forget?**
+   — No new spec. A full 24 h fuzz run of all 13 targets is due after the merge and before SPEC-094 ships. JPEG-LS is a question (`jpeg-ls-scan-data-reads-as-markers`).
+
+4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
+   the defect-escape distribution is greppable across specs:
+   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
+   `none` (clean first try).
+   — verify
+   *(Runtime/operational defects — the escape-prone class — only exist once the
+   artifact meets its real host. `escaped` here is a signal to strengthen the
+   §12 behavioral pre-flight for that surface.)*
+
+5. **What can a user do now that they couldn't before?** — one sentence,
+   before → after; quote the confirming number if one exists, name the outcome
+   if not. Write `none` if this spec has no user-visible outcome — that is a
+   real, greppable result, not a blank. This is the line a downstream work-log's
+   `impact` field is transcribed from, and both halves are already written above
+   (## Context is the before, ## Goal is the after): confirm the prediction,
+   don't reconstruct it from memory.
+   — Before, `strip` returned `Ok` for a JPEG cut off inside a metadata segment, with that metadata still in it (81,720 of 121,452 `Ok` outputs in our sweep of 122,673 cuts held a marker string). Now it refuses the file and says where the cut segment starts (0 of 24,631).

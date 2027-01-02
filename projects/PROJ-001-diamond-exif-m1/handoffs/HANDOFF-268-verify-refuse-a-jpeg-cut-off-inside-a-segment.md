@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 206965               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 47
   branch: spec/refuse-cut-jpeg
   pr: 144
   completed_at: 2027-01-02               # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes are left null for the orchestrator to fill from the harness report."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 206965 subagent tokens, 2765316 ms (46.1 min, rounded up to 47)."
+  synced_at: 2027-01-02
 ---
 
 # HANDOFF-268: Refuse a JPEG cut off inside a segment (SPEC-095) (verify, round 2)
