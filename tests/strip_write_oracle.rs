@@ -1038,3 +1038,66 @@ fn red_when_an_output_digest_differs() {
     assert!(e.contains("jexif-full-le under everything"), "{e}");
     println!("red: {e}");
 }
+
+// ── SPEC-095: no cut JPEG comes back with its metadata ──────────────────────
+
+/// The Exif signature and the marker strings the JPEG fixtures hide in their
+/// metadata.
+const CUT_MARKERS: [&[u8]; 4] = [b"Exif\0\0", b"CANARY", b"SERIAL", b"Diamond"];
+
+/// `(cuts, Ok results, Ok results holding a marker: fixture and cut)`.
+fn cut_sweep(fx: &Fixture) -> (usize, usize, Vec<(String, usize)>) {
+    let (mut ok, mut leaks) = (0, Vec::new());
+    for cut in 2..fx.bytes.len() {
+        let Ok(out) = exif_core::strip(&fx.bytes[..cut], exif_core::StripPolicy::Everything) else {
+            continue;
+        };
+        ok += 1;
+        let holds = |k: &[u8]| out.bytes().windows(k.len()).any(|w| w == k);
+        if CUT_MARKERS.iter().any(|k| holds(k)) {
+            leaks.push((fx.name.clone(), cut));
+        }
+    }
+    (fx.bytes.len().saturating_sub(2), ok, leaks)
+}
+
+#[test]
+fn no_cut_jpeg_keeps_its_metadata() {
+    let jpegs: Vec<&Fixture> = fixtures().iter().filter(|f| f.ext == "jpg").collect();
+    assert_eq!(jpegs.len(), 90);
+    // The markers are in the fixtures, so a clean sweep is not an empty one.
+    for k in CUT_MARKERS {
+        assert!(
+            jpegs
+                .iter()
+                .any(|f| f.bytes.windows(k.len()).any(|w| w == k)),
+            "no fixture holds {k:?}"
+        );
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let total = std::sync::Mutex::new((0usize, 0usize, Vec::new()));
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let Some(fx) = jpegs.get(i) else { break };
+                let (cuts, ok, leaks) = cut_sweep(fx);
+                let mut t = total.lock().unwrap();
+                t.0 += cuts;
+                t.1 += ok;
+                t.2.extend(leaks);
+            });
+        }
+    });
+    let (cuts, ok, leaks) = total.into_inner().unwrap();
+    println!("no_cut_jpeg_keeps_its_metadata: {cuts} cuts, {ok} Ok");
+    let names: BTreeSet<&str> = leaks.iter().map(|(n, _)| n.as_str()).collect();
+    assert!(
+        leaks.is_empty(),
+        "{} Ok outputs of {} fixtures hold a marker ({cuts} cuts, {ok} Ok): {names:?}",
+        leaks.len(),
+        names.len()
+    );
+    assert!(cuts > 0 && ok > 0);
+}

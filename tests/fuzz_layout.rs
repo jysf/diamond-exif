@@ -10887,3 +10887,78 @@ fn jpeg_harness_ignores_an_empty_kept_thumbnail() {
     );
     rewrite_invariants::check_input(&one, policy);
 }
+
+// ── SPEC-095: the `rewrite_jpeg` harness and a cut-off JPEG ─────────────────
+
+#[test]
+fn rewrite_jpeg_harness_holds_on_cut_seeds() {
+    let seeds = rewrite_seed_files();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let checked = std::sync::atomic::AtomicUsize::new(0);
+    let bad = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let Some((name, data)) = seeds.get(i) else {
+                    break;
+                };
+                let (_, jpeg) = rewrite_invariants::decode(data);
+                let head = data.len() - jpeg.len();
+                // Every length of a short seed, else 60 or more spread over it.
+                let step = (jpeg.len() / 60).max(1);
+                for cut in (0..=jpeg.len()).step_by(step) {
+                    checked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let v = &data[..head + cut];
+                    if std::panic::catch_unwind(|| rewrite_invariants::check(v)).is_err() {
+                        bad.lock().unwrap().push((name.clone(), cut));
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    let bad = bad.into_inner().unwrap();
+    let checked = checked.into_inner();
+    println!("rewrite_jpeg_harness_holds_on_cut_seeds: {checked} cut seeds");
+    assert!(
+        bad.is_empty(),
+        "the harness fails on a cut of {} seeds, e.g. {:?}",
+        bad.len(),
+        &bad[..bad.len().min(5)]
+    );
+}
+
+#[test]
+fn rewrite_jpeg_harness_accepts_the_refusal_of_joined_fill_and_stray_bytes() {
+    // `FF D8 FF FF`, a comment, stray bytes: removing the comment makes the
+    // joined bytes a segment past the end, and the library refuses (e).
+    let tails: [&[u8]; 4] = [
+        &[0x41, 0x10, 0x00, 0xFF],
+        &[0x41, 0x10, 0x00, 0xFF, 0xE1, 0x00],
+        &[0xE1, 0x10, 0x00, 0xFF],
+        &[0x41, 0x00, 0x03, 0xFF],
+    ];
+    for tail in tails {
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x08];
+        jpeg.extend_from_slice(b"SECRET");
+        jpeg.extend_from_slice(tail);
+        for head in [vec![3u8], vec![4], vec![7], vec![6, 0x88, 0x00]] {
+            let mut v = head;
+            v.extend_from_slice(&jpeg);
+            rewrite_invariants::check(&v);
+        }
+        let joined = tail[1..3] != [0x00, 0x03];
+        assert_eq!(
+            matches!(
+                exif_core::strip(&jpeg, exif_core::StripPolicy::Everything),
+                Err(exif_core::StripError::VerifyFailed {
+                    check: exif_core::write::Check::Idempotent
+                })
+            ),
+            joined,
+            "{tail:02x?}"
+        );
+    }
+}
