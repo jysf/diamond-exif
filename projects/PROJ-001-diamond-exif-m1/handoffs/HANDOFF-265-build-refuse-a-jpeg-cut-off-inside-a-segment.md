@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2027-01-01
-  status: pending                  # pending | accepted | completed | rejected
+  status: rejected                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-095
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: blocked                  # completed | blocked | rejected
+  agent: claude-sonnet-5-6         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: spec/refuse-cut-jpeg
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2027-01-01               # YYYY-MM-DD
+  notes: "Blocked: seeds and a pin the spec does not name changed. tokens_total and duration_minutes are left null: the orchestrator fills them from the harness report."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -138,38 +138,75 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/refuse-cut-jpeg` (the draft PR already open)
+- **Completed at:** 2027-01-01 (stopped, not complete)
+- **All acceptance criteria met?** No. Stopped on the "a changed expectation the spec does not name" rule.
+
+**Done:** work-order steps 1 to 3 (`07855ea3` red, `43f65ea9` library, `f4294bcb` harness and seeds).
+**Not done:** golden bless, SPEC-092 re-record and counts, documents, the library-side rule-off runs
+(all lengths, offset), both fuzz runs, clippy, api-check, validate, gate-audit.
+
+**The block.** Three verbatim crash seeds of `rewrite_jpeg` end in a segment past the end, so their
+results changed under their own policy. `a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly`
+(`tests/fuzz_layout.rs`) pins all three and is red. Neither the test nor the seeds were edited.
+
+| Seed | Before | After |
+|---|---|---|
+| `crash-mpf-fields-joined-stray` | `Unstrippable { TooManyMpfImages, 507 }` | `Unstrippable { ChunkPastEnd, 848 }` |
+| `crash-entries-joined-stray` | `VerifyFailed { Entries }` | `Unstrippable { ChunkPastEnd, 977 }` |
+| `crash-kept-offset-array-nothing-to-edit` | `Ok`, unchanged | `Unstrippable { ChunkPastEnd, 216 }` |
+
+So all three no longer reach the code they were kept for. In a scratch copy, replacing each cut segment
+with a lone `FF` gave the old results again (what was done to `joined_stray_bytes_input`). That is one
+option; it was not applied.
+
+The golden strips each seed without its first byte under the five presets, and there
+`crash-kept-offset-array-nothing-to-edit` also changes: under `AllPii` from `Uneditable { ThumbnailNotLocated, 94 }`,
+not from `Ok` as the spec says every change must be (the other four presets: `Ok` to `ChunkPastEnd`, 216).
+No other existing `rewrite_*` seed changes under the golden's reading. The two new seeds do, as meant.
+Outside the golden, `jpeg_segments/app1-past-eof` and `audit/jpeg-app1-past-eof` go from `Ok` to
+`ChunkPastEnd` at 2 under all five presets; no test pins either.
+
+**Full suite** at `f4294bcb`, oracle and CLI FS required, 4 targets failed:
+- `fuzz_layout`, 1 test: the block above.
+- `strip_digests`, 1: not blessed yet.
+- `strip_write_oracle`, 5: `every_fixture_has_a_record_with_the_expected_sections`, `records_replay_and_bind_to_todays_output_bytes`,
+  `records_reproduce_live` and the differential name `joracle-jpeg-truncated-mid-app1` (expected);
+  `red_when_bytes_are_left_in_where_exiftool_stops_early` also fails and was not analysed.
+- `lossless_decode`, `every_lossy_decode_is_marked`: `tests/support/matrix_records.rs:382` has a lossy decode
+  without `lossy-ok:`. Not from this spec: the file was last changed by `3dee556e` (SPEC-093), on the base branch.
+
+**Evidence so far.**
+- AC1, AC2, AC4, AC5: the four tests in `tests/strip.rs` pass with the rule; AC1, AC2's control and AC5 were red without it
+  (`a_jpeg_cut_elsewhere_still_strips` first failed on a wrong expectation of mine, JFIF kept; AC2 and AC4 pass either way).
+- AC3: `no_cut_jpeg_keeps_its_metadata`, rule off: 122,673 cuts, 121,452 `Ok`, 81,720 holding a marker in 79 fixtures.
+  Rule on: passes in the full suite (counts not captured).
+- AC6: passes (75,155 cut seeds at the red commit). Harness rule off with the library rule on: both new
+  `fuzz_layout` tests fail (the harness failed on a cut of all 1101 seeds then present in that run's list).
+- `REWRITE_SEEDS` 1101 to 1103 and the `- 2` in `seed_count_is_pinned`: follows from the two named seeds.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** harness report
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
+  - The AC3 markers are `Exif\0\0`, `CANARY`, `SERIAL`, `Diamond`; no fixture holds `Canon`.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The `lossy-ok:` mark in `tests/support/matrix_records.rs` (SPEC-093).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The spec's list of pins came from a prototype run that did not show the three crash seeds, which one test checks in sequence.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — What to do with a verbatim crash seed whose bytes a new refusal now catches first.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Compare every seed's result under its own policy, old and new, before writing any code.
