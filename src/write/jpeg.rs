@@ -6,7 +6,9 @@
 //! index. It returns a typed refusal whenever it cannot do exactly that.
 //!
 //! Order of refusals, pinned (the fuzz harness predicts the same order): a
-//! walk that cannot be trusted (`Unstrippable`), an Exif entry edit the writer
+//! walk that cannot be trusted (`Unstrippable`: a bad segment length, a cap,
+//! or a segment past the end of the input, whichever the walk met first), an
+//! Exif entry edit the writer
 //! cannot make (`Uneditable`), an unindexed Multi-Picture segment that would
 //! be left wrong (`MpfNotIndexed`), a removal that cuts kept bytes
 //! (`Overlap`), then a Multi-Picture field that cannot be computed.
@@ -115,13 +117,18 @@ pub(super) fn plan(data: &[u8], spec: StripSpec) -> Result<Planned, StripError> 
     })
 }
 
-/// Rule 2: a walk halted by a cap, or any bad segment length, is not cut.
+/// Rule 2: a walk halted by a cap, any bad segment length, or a segment that
+/// runs past the end of the input (SPEC-095) is not cut. A `Truncated` of 4
+/// bytes or fewer is a marker with no length after it: at most 3 unread bytes,
+/// which cannot hold metadata. A segment past the end names its whole size,
+/// at least 5.
 fn refuse_untrusted_walk(meta: &JpegMetadata<'_>) -> Result<(), StripError> {
     for issue in meta.jpeg_issues() {
         let reason = match issue.error() {
             Error::BadSegmentLength { .. } => UnstrippableReason::BadSegmentLength,
             Error::TooManySegments { .. } => UnstrippableReason::TooManySegments,
             Error::TooManyIssues { .. } => UnstrippableReason::TooManyIssues,
+            Error::Truncated { len, .. } if *len > 4 => UnstrippableReason::ChunkPastEnd,
             _ => continue,
         };
         return Err(StripError::Unstrippable {

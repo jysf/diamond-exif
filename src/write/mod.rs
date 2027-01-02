@@ -6,6 +6,9 @@
 //! of a category the policy removes, and it never returns a file in which
 //! anything but the policy's targets changed:
 //!
+//! * a file whose walk did not see all of it is refused
+//!   ([`StripError::Unstrippable`]), a JPEG cut off inside a segment included
+//!   (SPEC-095);
 //! * the only edits are whole-range removals and same-length patches
 //!   ([`EditPlan`]); the output is never longer than the input;
 //! * the unit of removal is the JPEG segment; inside an Exif segment a policy
@@ -298,9 +301,9 @@ pub enum UnstrippableReason {
     TooManyMpfImages,
     /// A segment range overflowed `usize` (not reachable from a real slice).
     RangeOverflow,
-    /// A PNG or WebP chunk runs past the end of the input (PNG: or fewer bytes
-    /// than one chunk's frame): the bytes after it were never audited
-    /// (SPEC-037, SPEC-038).
+    /// A JPEG segment, or a PNG or WebP chunk, runs past the end of the input
+    /// (PNG: or fewer bytes than one chunk's frame): its bytes, and any after
+    /// it, were never audited (SPEC-037, SPEC-038, SPEC-095).
     ChunkPastEnd,
 }
 
@@ -353,7 +356,9 @@ pub enum Check {
     Scan,
     /// (d) The output is not a JPEG that walks, or has a new kind of issue.
     Walk,
-    /// (e) Stripping the output again would change it.
+    /// (e) Stripping the output again would change it, or would be refused: a
+    /// removal can join bytes into a JPEG segment that runs past the end of the
+    /// output (SPEC-095).
     Idempotent,
     /// A Multi-Picture field is stale or cannot be computed; for a WebP, the
     /// RIFF size is not the declared size less the bytes removed from inside
