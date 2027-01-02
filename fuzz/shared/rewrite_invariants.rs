@@ -2032,7 +2032,7 @@ mod rewrite_invariants {
                     Pred::Ok {
                         bytes, removals, ..
                     } => {
-                        predicted_output_breaks(input, spec, bytes)
+                        predicted_output_breaks(input, spec, bytes, check)
                             // The joined-stray-bytes excuse is for the three
                             // checks that see a changed walk, no other.
                             || (matches!(*check, "mpf-fields" | "walk" | "entries")
@@ -2072,7 +2072,7 @@ mod rewrite_invariants {
     /// Whether the naive prediction `out` itself breaks an invariant of
     /// DEC-013 part 7, judged by the harness's own checks (the library's
     /// self-check was then right to refuse).
-    fn predicted_output_breaks(input: &[u8], spec: StripSpec, out: &[u8]) -> bool {
+    fn predicted_output_breaks(input: &[u8], spec: StripSpec, out: &[u8], check: &str) -> bool {
         // A kept embedded image whose bytes changed (a scrub, or a patch, that
         // lands inside it): DEC-013's check says "the kept images are the same
         // bytes in the same order", so the library is right to refuse. Only
@@ -2135,6 +2135,11 @@ mod rewrite_invariants {
             Pred::Ok {
                 removals, patches, ..
             } => !removals.is_empty() || !patches.is_empty(),
+            // A removal that joins bytes into a segment past the end (SPEC-095)
+            // is what check (e) sees, and it excuses that check only: a failed
+            // preview, kept, scan or scrubbed check on the same input is still
+            // a finding.
+            Pred::Unstrippable("past-end", _) => check == "idempotent",
             _ => true,
         }
     }

@@ -7347,7 +7347,7 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
         ("scan", false),
         ("entries", true),
         ("scrubbed", false),
-        ("idempotent", false),
+        ("idempotent", true),
     ] {
         let mut f = rewrite_invariants::facts(&input, xmp);
         f.result = Err(rewrite_invariants::ErrFact::VerifyFailed(check));
