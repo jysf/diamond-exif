@@ -242,7 +242,7 @@ fn kept_lines(stdout: &str) -> Result<Vec<Line>, String> {
 
 /// ExifTool's reading of the file at `path`, whose bytes are `file`, with the
 /// offset values replaced.
-fn read_path(path: &Path, file: &[u8]) -> Result<Vec<Line>, String> {
+pub fn read_path(path: &Path, file: &[u8]) -> Result<Vec<Line>, String> {
     let args: Vec<String> = ARGS.iter().map(|s| s.to_string()).collect();
     let out = tools::run_tool("exiftool", &args, path).map_err(|e| e.to_string())?;
     // Machine paths never reach a record.
@@ -259,7 +259,7 @@ fn read_bytes(label: &str, ext: &str, bytes: &[u8]) -> Result<Vec<Line>, String>
     out
 }
 
-fn push_section(out: &mut String, name: &str, header: Option<&str>, lines: &[Line]) {
+pub fn push_section(out: &mut String, name: &str, header: Option<&str>, lines: &[Line]) {
     out.push_str(&format!("## {name}\n"));
     if let Some(h) = header {
         out.push_str(h);

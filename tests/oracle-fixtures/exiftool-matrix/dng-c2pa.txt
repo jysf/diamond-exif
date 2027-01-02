@@ -1,0 +1,92 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: dng-c2pa
+## input
+File	FileType	DNG
+File	FileTypeExtension	DNG
+File	MIMEType	image/x-adobe-dng
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+IFD0	DNGVersion	1 4 0 0
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	10.51
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06
+Composite	GPSLatitude	10.51
+## exiftool:all
+File	FileType	DNG
+File	FileTypeExtension	DNG
+File	MIMEType	image/x-adobe-dng
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+IFD0	DNGVersion	1 4 0 0
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06
+## exiftool:gps:all
+ExifTool	Warning	Truncated JPEG 2000 box
+File	FileType	DNG
+File	FileTypeExtension	DNG
+File	MIMEType	image/x-adobe-dng
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+IFD0	DNGVersion	1 4 0 0
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06

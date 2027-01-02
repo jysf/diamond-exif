@@ -1,0 +1,39 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: none (HEIC is read-only)
+# exiftool-version: 13.55
+# fixture: heic-thumb
+## input
+File	FileType	HEIC
+File	FileTypeExtension	HEIC
+File	MIMEType	image/heic
+File	ExifByteOrder	II
+File	ImageWidth	64
+File	ImageHeight	48
+QuickTime	MajorBrand	heic
+QuickTime	MinorVersion	0.0.0
+QuickTime	CompatibleBrands	mif1, heic
+QuickTime	HandlerType	pict
+QuickTime	ImageSpatialExtent	64 48
+QuickTime	MediaDataSize	403
+QuickTime	MediaDataOffset	273
+QuickTime	MediaData	(Binary data 403 bytes, use -b option to extract)
+Meta	PrimaryItemReference	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	10.51
+IFD1	Compression	6
+IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	64 48
+Composite	Megapixels	0.003072
+Composite	GPSLatitude	10.51
