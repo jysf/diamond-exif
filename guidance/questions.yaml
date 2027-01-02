@@ -2276,13 +2276,3 @@ questions:
       24 h fuzz run of all 13 targets. The fix must change the pin of `joracle-jpeg-truncated-mid-app1` in
       tests/support/write_records.rs.
 
-  - id: spec-095-crash-seeds-now-refused-before-their-case
-    question: "SPEC-095: three verbatim rewrite_jpeg crash seeds are now refused ChunkPastEnd before the case they guard. Change the pins, or add variants that end in a lone FF?"
-    priority: high
-    status: open
-    raised_by: claude-sonnet-5-6
-    raised_at: 2027-01-01
-    assigned_to: null
-    notes: |
-      See the HANDOFF-265 handback for the table. It also covers the AllPii golden result of
-      crash-kept-offset-array-nothing-to-edit, which did not start as Ok.

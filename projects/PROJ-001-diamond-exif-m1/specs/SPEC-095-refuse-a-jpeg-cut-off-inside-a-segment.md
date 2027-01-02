@@ -7,7 +7,7 @@ task:
   id: SPEC-095
   type: story                      # epic | story | task | bug | chore
   cycle: build  # frame | design | build | verify | ship
-  blocked: true
+  blocked: false
   priority: high                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
@@ -118,7 +118,8 @@ Without this change the 24 h run fails: on the prototype, with the library fixed
 ### Tests and records that pin the old behaviour
 
 - `tests/support/exif_records.rs`, `joined_stray_bytes_input`: it ends in a cut-off segment only to have a `Truncated` issue, so it would now be refused before the case it tests. End it with a lone `FF` instead. Its committed seed changes with it.
-- `tests/golden/` strip digests: bless. Report every seed whose result changed, by name and preset. Each must be a JPEG with a segment past its end that went from `Ok` to `Unstrippable { ChunkPastEnd }`.
+- **Three verbatim crash seeds** of `rewrite_jpeg` end in a cut-off segment, so each is now refused before the case it was kept for: `crash-mpf-fields-joined-stray`, `crash-entries-joined-stray` and `crash-kept-offset-array-nothing-to-edit`. Keep the files as found, and pin their new refusal (`ChunkPastEnd`, at 848, 977 and 216 under their own policies). Add a variant of each, with the cut segment replaced by a lone `FF`, and pin its result as the original had it: `TooManyMpfImages` at 507, `VerifyFailed { Entries }`, and `Ok` unchanged. So no old case loses its seed. `seed_count_is_pinned` and `REWRITE_SEEDS` follow the five new seeds.
+- `tests/golden/` strip digests: bless. Report every seed whose result changed, by name and preset. Each must be a JPEG with a segment past its end whose new result is `Unstrippable { ChunkPastEnd }`, whatever it was before.
 - SPEC-092: `joracle-jpeg-truncated-mid-app1` is now refused by us and by ExifTool. Re-record (only that record may change), remove its pins and its special bytes, and adjust the counts that name it. Report each count before and after.
 
 ### Documents
@@ -160,3 +161,7 @@ Inputs for AC5, all after `FF D8 FF FF` and a comment segment `FF FE 00 08 "SECR
 
 - The prototype patch for the library is one line; the harness change is three places. The work is in the tests and in accounting for every changed expectation.
 - **If a seed, record or count changes that this spec does not name, stop and report it.**
+
+## Changed at build / verify
+
+- **The crash seeds and the golden rule** (architect, 2027-01-01, on HANDOFF-265's first report). The prototype's suite run stopped at the first failing assertion of a test that pins three crash seeds, so the design named one input of that kind and missed these. The builder stopped and reported them, as asked, and proposed the variants.
