@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2027-01-01
-  status: rejected                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-095
@@ -46,7 +46,7 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: blocked                  # completed | blocked | rejected
+  status: completed                # completed | blocked | rejected
   agent: claude-sonnet-5-6         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
@@ -56,8 +56,8 @@ handback:
   duration_minutes: null
   branch: spec/refuse-cut-jpeg
   pr: null
-  completed_at: 2027-01-01               # YYYY-MM-DD
-  notes: "Blocked a second time: a harness guard expectation the spec does not name changed. tokens_total and duration_minutes are left null: the orchestrator fills them from the harness report."
+  completed_at: 2027-01-02               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left null: the orchestrator fills them from the harness report. Stopped twice on expectations the spec did not name; the spec was amended both times."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -138,79 +138,79 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `spec/refuse-cut-jpeg` (the draft PR already open)
-- **Completed at:** 2027-01-01 (stopped, not complete)
-- **All acceptance criteria met?** No. Stopped on the "a changed expectation the spec does not name" rule.
+- **Branch / PR:** `spec/refuse-cut-jpeg` (the draft PR already open; not marked ready)
+- **Completed at:** 2027-01-02
+- **All acceptance criteria met?** Yes. One test in the full suite is red for a reason outside this spec (below).
 
-**Done:** work-order steps 1 to 3 (`07855ea3` red, `43f65ea9` library, `f4294bcb` harness and seeds).
-**Not done:** golden bless, SPEC-092 re-record and counts, documents, the library-side rule-off runs
-(all lengths, offset), both fuzz runs, clippy, api-check, validate, gate-audit.
+**Stopped twice.** (1) Three verbatim crash seeds and their pins changed; spec amended in `7009afeb`.
+(2) The harness excused every `VerifyFailed` check on the joined case; spec amended in `d111c5b1`.
 
-**The block.** Three verbatim crash seeds of `rewrite_jpeg` end in a segment past the end, so their
-results changed under their own policy. `a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly`
-(`tests/fuzz_layout.rs`) pins all three and is red. Neither the test nor the seeds were edited.
+| AC | Evidence |
+|---|---|
+| AC1 | `a_jpeg_cut_inside_a_segment_is_refused`, six policies |
+| AC2 | `a_jpeg_cut_elsewhere_still_strips` |
+| AC3 | `no_cut_jpeg_keeps_its_metadata`. Rule on: 122,673 cuts, 24,631 `Ok`, none holds a marker. Rule off: 121,452 `Ok`, 81,720 holding a marker in 79 fixtures |
+| AC4 | `an_earlier_bad_length_is_reported_first` |
+| AC5 | `a_removal_that_makes_a_segment_past_the_end_is_refused`, `rewrite_jpeg_harness_accepts_the_refusal_of_joined_fill_and_stray_bytes` |
+| AC6 | `rewrite_jpeg_harness_holds_on_cut_seeds`; red with the harness rule off |
+| AC7 | Below |
+| AC8 | Below |
+| AC9 | `src/` differs only in `write/jpeg.rs` and `write/mod.rs` |
 
-| Seed | Before | After |
+**Step 6, one rule off at a time** (`strip`, `strip_digests`, `fuzz_layout`, `strip_write_oracle`; all restored):
+- Library rule off: AC1, AC5, `no_cut_jpeg_keeps_its_metadata`, the golden, four record tests and six `fuzz_layout` tests.
+- `len > 4` widened to all lengths: `a_jpeg_cut_elsewhere_still_strips`, AC5, the golden, four `fuzz_layout` tests.
+- Harness rule off: six `fuzz_layout` tests, `rewrite_jpeg_harness_holds_on_cut_seeds` among them.
+- Offset moved by one: AC1, the golden, five `fuzz_layout` tests.
+- Narrow excuse widened to every check: `a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly` only.
+
+**Fuzz** (`nightly-2026-07-11`, scratch corpus first, committed seeds second; no crash): `rewrite_jpeg`
+1,619,503 runs in 1801 s. 61 s each: `tiff_ifd` 1,382,041; `jpeg_segments` 159,742; `rewrite_tiff` 284,088;
+`rewrite_png` 628,032; `rewrite_webp` 755,794; `exif_block` 227,438; `audit` 119,970; `audit_render` 27,275;
+`cli_args` 1,804,802; `png_chunks` 1,487,971; `webp_riff` 2,131,524; `heic_boxes` 71,948.
+
+**Gates:** `cargo fmt --check` and `rustfmt` on `fuzz/shared`, clippy (stable, all targets and features),
+`just api-check` (no new snapshot), `just lint-fuzz`, `just validate`, `./scripts/gate-audit.sh`: pass.
+Full suite with the oracle and CLI FS required: 2648 passed, 1 failed, 37 ignored. The failure is
+`lossless_decode::every_lossy_decode_is_marked` (`tests/support/matrix_records.rs:382`), a SPEC-093 fault
+to be fixed on `spec/oracle-matrix`.
+
+**Changed results (AC8), library before and after.**
+
+Golden, which strips each seed without its first byte (5 lines blessed). No other `rewrite_*` seed's result changed.
+
+| Seed | Presets | Before | After |
+|---|---|---|---|
+| `crash-kept-offset-array-nothing-to-edit` | Gps, GpsAndDevice, All, Everything | `Ok` | `ChunkPastEnd`, 216 |
+| `crash-kept-offset-array-nothing-to-edit` | AllPii | `Uneditable { ThumbnailNotLocated, 94 }` | `ChunkPastEnd`, 216 |
+| `everything-spec095-cut-inside-exif` (new) | all five | `Ok` | `ChunkPastEnd`, 2 |
+| `everything-spec095-joined-past-end` (new) | AllPii, All, Everything | `Ok` | `VerifyFailed { Idempotent }` |
+
+The last one has no segment past its end in the input, so it is not a case of the golden rule; it is AC5's.
+
+Under each seed's own policy: `crash-mpf-fields-joined-stray` `TooManyMpfImages` 507 to `ChunkPastEnd` 848;
+`crash-entries-joined-stray` `VerifyFailed { Entries }` to `ChunkPastEnd` 977;
+`crash-kept-offset-array-nothing-to-edit` `Ok` to `ChunkPastEnd` 216. The three `-lone-ff` variants give the old results.
+`mask0040-joined-stray-bytes` changed bytes (ends in a lone `FF`).
+
+Not pinned by a test: `jpeg_segments/app1-past-eof` and `audit/jpeg-app1-past-eof`, `Ok` to `ChunkPastEnd` 2
+under all five presets.
+
+Record: only `exiftool-write/joracle-jpeg-truncated-mid-app1.txt` changed; it lost its `everything` and `gps`
+sections. Its two pins, its `structural_output` arm and `MID_APP1_TIFF` are removed.
+
+| Count | Before | After |
 |---|---|---|
-| `crash-mpf-fields-joined-stray` | `Unstrippable { TooManyMpfImages, 507 }` | `Unstrippable { ChunkPastEnd, 848 }` |
-| `crash-entries-joined-stray` | `VerifyFailed { Entries }` | `Unstrippable { ChunkPastEnd, 977 }` |
-| `crash-kept-offset-array-nothing-to-edit` | `Ok`, unchanged | `Unstrippable { ChunkPastEnd, 216 }` |
+| `REWRITE_SEEDS` | 1101 | 1106 |
+| `seed_count_is_pinned`, entry-seed subtrahend | 188 + 6 + 56 | 188 + 6 + 56 + 2 |
+| JPEG pairs "only exiftool refuses" | 16 | 14 |
+| JPEG pairs "both refuse" | 9 | 11 |
+| "both refuse" in the comment on `checked` | 11 | 13 |
+| sections checked against today's output | 236 | 234 |
+| outputs judged by bytes (`Everything`, `Gps`) | [8, 7] | [7, 6] |
+| `VerifyAllowed` excuses `idempotent` (strictness test) | false | true |
 
-So all three no longer reach the code they were kept for. In a scratch copy, replacing each cut segment
-with a lone `FF` gave the old results again (what was done to `joined_stray_bytes_input`). That is one
-option; it was not applied.
-
-The golden strips each seed without its first byte under the five presets, and there
-`crash-kept-offset-array-nothing-to-edit` also changes: under `AllPii` from `Uneditable { ThumbnailNotLocated, 94 }`,
-not from `Ok` as the spec says every change must be (the other four presets: `Ok` to `ChunkPastEnd`, 216).
-No other existing `rewrite_*` seed changes under the golden's reading. The two new seeds do, as meant.
-Outside the golden, `jpeg_segments/app1-past-eof` and `audit/jpeg-app1-past-eof` go from `Ok` to
-`ChunkPastEnd` at 2 under all five presets; no test pins either.
-
-**Full suite** at `f4294bcb`, oracle and CLI FS required, 4 targets failed:
-- `fuzz_layout`, 1 test: the block above.
-- `strip_digests`, 1: not blessed yet.
-- `strip_write_oracle`, 5: `every_fixture_has_a_record_with_the_expected_sections`, `records_replay_and_bind_to_todays_output_bytes`,
-  `records_reproduce_live` and the differential name `joracle-jpeg-truncated-mid-app1` (expected);
-  `red_when_bytes_are_left_in_where_exiftool_stops_early` also fails and was not analysed.
-- `lossless_decode`, `every_lossy_decode_is_marked`: `tests/support/matrix_records.rs:382` has a lossy decode
-  without `lossy-ok:`. Not from this spec: the file was last changed by `3dee556e` (SPEC-093), on the base branch.
-
-**Evidence so far.**
-- AC1, AC2, AC4, AC5: the four tests in `tests/strip.rs` pass with the rule; AC1, AC2's control and AC5 were red without it
-  (`a_jpeg_cut_elsewhere_still_strips` first failed on a wrong expectation of mine, JFIF kept; AC2 and AC4 pass either way).
-- AC3: `no_cut_jpeg_keeps_its_metadata`, rule off: 122,673 cuts, 121,452 `Ok`, 81,720 holding a marker in 79 fixtures.
-  Rule on: passes in the full suite (counts not captured).
-- AC6: passes (75,155 cut seeds at the red commit). Harness rule off with the library rule on: both new
-  `fuzz_layout` tests fail (the harness failed on a cut of all 1101 seeds then present in that run's list).
-- `REWRITE_SEEDS` 1101 to 1103 and the `- 2` in `seed_count_is_pinned`: follows from the two named seeds.
-
-### Second run, after `7009afeb`
-
-The three crash seeds are pinned and have their variants: `ChunkPastEnd` at 848, 977 and 216 for the
-originals; `TooManyMpfImages` at 507, `VerifyFailed { Entries }` and `Ok` unchanged for the variants.
-`REWRITE_SEEDS` is 1106. `fuzz_layout`: 125 pass, 1 fails.
-
-**The new block.** The same test ends with a loop that asks, for the XMP removal on
-`joined_stray_bytes_input`, which `VerifyFailed` checks the `VerifyAllowed` guard excuses. The earlier
-failure hid it. Expected: `mpf-fields`, `walk`, `entries` excused; `preview`, `kept`, `scan`, `scrubbed`,
-`idempotent` not. Now all are excused (`preview` is the first to fail).
-
-Cause: the removal makes a segment past the end, so the harness's second prediction is a refusal, and
-`predicted_output_breaks` answers true for any refusal, which excuses every check. So the guard is now
-blind on every input of this shape, not only in this test.
-
-Two options, neither applied:
-1. Keep the harness; change the five `false` to `true`. The guard stays wide for this shape.
-2. In `predicted_output_breaks`, let a past-end re-prediction excuse only `idempotent`
-   (`Pred::Unstrippable("past-end", _) => check == "idempotent"`, with `check` passed in), and change the
-   one expectation for `idempotent` to `true`. Tried temporarily and restored: `fuzz_layout` then fails only
-   on that one expectation, cut seeds included. Recommended.
-
-A third probe (a past-end re-prediction excuses nothing) failed on `idempotent` refusals only, so the
-excuse for `idempotent` is needed.
-
-Golden bless, the SPEC-092 re-record, documents, step 6, both fuzz runs and the gates are still not done.
+No expectation was changed under the "one more" allowance.
 
 ### Cost self-report
 
@@ -221,7 +221,7 @@ Golden bless, the SPEC-092 re-record, documents, step 6, both fuzz runs and the 
 
 ### Drift and new artifacts
 
-- **New decisions emitted:** none
+- **New decisions emitted:** none (the DEC-013 amendment was written at design)
 - **Deviations from spec:**
   - The AC3 markers are `Exif\0\0`, `CANARY`, `SERIAL`, `Diamond`; no fixture holds `Canon`.
 - **Follow-up work identified:**
@@ -230,7 +230,7 @@ Golden bless, the SPEC-092 re-record, documents, step 6, both fuzz runs and the 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — The spec's list of pins came from a prototype run that did not show the three crash seeds, which one test checks in sequence.
+   — The list of pins came from a prototype run that stopped at each test's first failing assertion, so the crash seeds and the strictness loop were not on it.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
    — What to do with a verbatim crash seed whose bytes a new refusal now catches first.
