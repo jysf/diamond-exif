@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2027-01-02
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-095
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-6           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/refuse-cut-jpeg
+  pr: 144
+  completed_at: 2027-01-02               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left null for the orchestrator to fill from the harness report."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -126,38 +126,75 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/refuse-cut-jpeg`, draft PR 144
+- **Completed at:** 2027-01-02
+- **All acceptance criteria met?** Yes. I did not repeat AC7's 30-minute run or the 60 s of the other 12 targets.
+- **Verdict:** ✅ APPROVED (at `f3e632c4`)
+
+HANDOFF-267's item is closed. I looked for a third lost case and found none.
+
+**Must change:** nothing.
+
+**May change**
+
+1. `tests/strip_digests.rs:10` and `:16`: the comment says the golden file "was blessed once from the writer as it was before SPEC-044" and "Do not re-bless it". It was blessed a second time here (`5efd401d`), as the spec allows, so the comment is no longer true. One sentence that names SPEC-095 fixes it.
+2. `tests/strip_write_oracle.rs:1065`, `no_cut_jpeg_keeps_its_metadata`, is slow: 236 s alone on this 14-core machine, in a debug build, for 122,673 cuts. It used one core throughout, so one large fixture sets the time and more cores do not help. The other 46 tests of that file take 8 s. `ci.yml` runs the whole suite in four jobs (`test`, `test-macos`, `test-windows`, `msrv`). I have no CI time for it, because CI has not run on this branch.
+3. `fuzz/shared/rewrite_invariants.rs`, `predicted_output_breaks`: taking out the excuse for the scan region, kept findings, leftover findings, a second prediction that has edits, or any other second refusal turns no `fuzz_layout` test red. The same holds for the `MpfUnderflow` arm of `VerifyAllowed`. This was so at the base too, so it is not this change's fault.
+
+**What I checked**
+
+| Check | My evidence |
+|---|---|
+| 1. Kept-image excuse out | Two `fuzz_layout` tests fail: `past_end_regressions_keep_their_case_in_a_variant` and `verify_allowed_excuses_a_scrub_inside_a_kept_image` |
+| 1. `0xC614` out of `ncat` | Two fail: `past_end_regressions_...` and `typed_tag_tables_match_the_library_on_every_id` |
+| 1. Variants | For all five inputs, the variant in the new library gives what the original gave in the old one under its own policy: same error, or same records and bytes up to the cut. Under 39 policies, four of the five match everywhere. `crash-entries-joined-stray` differs in 8 (`All`, `Everything` and six masks): `Ok` before, `VerifyFailed { Idempotent }` now. That is the joined case, and right |
+| 2. Tests that reach the refusal | I logged each time the new arm is taken, over the full suite (all green). Table below |
+| 2. Seeds | Every file in `fuzz/seeds/`, `fuzz/regressions/` and `tests/fixtures/` that holds a JPEG, old library against new, under its own policy, the presets, each single category and none. Eight existing files changed: the five crash inputs, `mask0040-joined-stray-bytes` (the input itself changed), and `app1-past-eof` with its copy `audit/jpeg-app1-past-eof`. Those last two belong to targets that do not call `strip` |
+| 2. Harness faults, base against here | 18 faults in the harness, each run on both sides. Each one that turned a `fuzz_layout` test red at `bdca5e2a` still does |
+| 3. The guard | Right. `crash-105c67ba7ef1...` starts `BRIFF`: one policy byte (read as `All`), then a WebP. Its case is that the harness must skip a WebP, and the result is the same in both libraries. With WebP added to `models`, its replay still fails |
+| 4. Library rule | Read by eye, then 7,147,070 random JPEGs built from fill, stray bytes, standalone markers, bad lengths, seed segments and counts at both caps, in old and new library, with my own walk as the judge. 2,857,230 were refused, each at the offset my walk gives. 1,247 became `Idempotent`, each with an old output that ends in a segment past the end. All others gave the same result as before. No `Ok` output walks past its end |
+| 4. Harness | `check_input` on all of those: no failure |
+| 4. CHANGELOG's advice | Cutting at the reported offset never gives `ChunkPastEnd` again. About one in nine of these hostile files is then refused for another reason |
+| 4. Fuzz | All 13 targets build. `rewrite_jpeg` from the seeds and the crash inputs: 316,062 runs in 241 s, no crash |
+| 5. Documents | The spec's new section, `docs/fuzzing.md` and the JPEG-LS question match what I measured or what HANDOFF-267 reports, and claim no more |
+| 6. Gates | `cargo fmt --check`, clippy, `just lint-fuzz`, `just validate`, `gate-audit.sh`: pass. The five test files: 290 passed, 1 ignored, oracle required. The seed generator leaves the tree clean |
+
+**Tests that reach the new refusal, or the `Idempotent` one it causes**
+
+| Test | Still tests its case? |
+|---|---|
+| `strip`: `a_jpeg_cut_inside_a_segment_is_refused`, `a_removal_that_makes_a_segment_past_the_end_is_refused` | Yes, written for it |
+| `strip`: `no_fixture_or_seed_gives_verify_failed` | Yes. The two `app1-past-eof` seeds reach it; they were `Ok` and unchanged before |
+| `strip_digests`: `strip_output_and_records_match_the_golden_digests` | Yes, and it pins the refusals |
+| `strip_write_oracle`: `no_cut_jpeg_keeps_its_metadata` | Yes, written for it |
+| `strip_write_oracle`: `records_replay_and_bind_to_todays_output_bytes`, `every_fixture_has_a_record_with_the_expected_sections` | Yes. Only `joracle-jpeg-truncated-mid-app1`, as the spec says |
+| `fuzz_layout`: `rewrite_jpeg_harness_holds_on_cut_seeds`, `rewrite_jpeg_harness_accepts_the_refusal_of_joined_fill_and_stray_bytes` | Yes, written for it |
+| `fuzz_layout`: `a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly` | Yes. It pins the refusals and tests the old cases on the variants |
+| `fuzz_layout`: `past_end_regressions_keep_their_case_in_a_variant` | Yes, written for it |
+| `fuzz_layout`: `fuzz_regressions_replay_through_their_harness` | Yes for its name. Two of its files no longer reach their old case; the test above does that |
+| `fuzz_layout`: `rewrite_jpeg_harness_holds_on_every_seed_including_the_entry_seeds` | Yes. The three crash seeds are refused early, and their variants are seeds too |
+| `fuzz_layout`: `entry_seeds_are_committed_and_cover_every_fixture_leak_input_and_policy_family` | Yes. The three crash seeds only pass through its count of `Ok` and `Uneditable` |
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** harness report
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none. All experiments ran in copies under `/private/tmp/claude-501/spec095-verify2/`. The gates ran in a clean clone at `f3e632c4`, not in the worktree.
+- **Follow-up work identified:** tests for the harness excuses in "May change" 3, if wanted.
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the same harness faults on the base and the branch first. It answers "did any test lose its case" directly.
