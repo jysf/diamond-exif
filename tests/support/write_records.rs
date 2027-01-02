@@ -242,7 +242,7 @@ fn kept_lines(stdout: &str) -> Result<Vec<Line>, String> {
 
 /// ExifTool's reading of the file at `path`, whose bytes are `file`, with the
 /// offset values replaced.
-fn read_path(path: &Path, file: &[u8]) -> Result<Vec<Line>, String> {
+pub fn read_path(path: &Path, file: &[u8]) -> Result<Vec<Line>, String> {
     let args: Vec<String> = ARGS.iter().map(|s| s.to_string()).collect();
     let out = tools::run_tool("exiftool", &args, path).map_err(|e| e.to_string())?;
     // Machine paths never reach a record.
@@ -252,7 +252,7 @@ fn read_path(path: &Path, file: &[u8]) -> Result<Vec<Line>, String> {
     Ok(lines)
 }
 
-pub fn read_bytes(label: &str, ext: &str, bytes: &[u8]) -> Result<Vec<Line>, String> {
+fn read_bytes(label: &str, ext: &str, bytes: &[u8]) -> Result<Vec<Line>, String> {
     let path = tools::temp_file_with_ext(label, ext, bytes).map_err(|e| e.to_string())?;
     let out = read_path(&path, bytes);
     let _ = std::fs::remove_file(&path);

@@ -21,10 +21,10 @@ use exif_core::tiff::IfdKind;
 use exif_core::{StripError, StripPolicy};
 
 use crate::exif_layout::thumb_jpeg;
-use crate::exiftool_write::{exiftool_write, output_line, WriteResult, WRITE_OPS};
+use crate::exiftool_write::{exiftool_write, fnv1a64, output_line, WriteResult, WRITE_OPS};
 use crate::matrix_shapes::{is_tiff_file, MatrixFixture};
 use crate::oracle_png as p;
-use crate::write_records::{check_digest, push_section, read_bytes, Line, Record, ARGS};
+use crate::write_records::{check_digest, push_section, read_path, Line, Record, ARGS};
 use crate::{c2pa_shapes, tools};
 
 pub const RECORD_DIR: &str = "tests/oracle-fixtures/exiftool-matrix";
@@ -34,9 +34,82 @@ pub type Records = BTreeMap<String, Record>;
 
 // ── making a record ─────────────────────────────────────────────────────────
 
+/// The bytes ExifTool's offsets count from. In a PNG, ExifTool 13.55 prints an
+/// offset inside `eXIf` from the start of that chunk's TIFF block; in the other
+/// containers, from the start of the file.
+fn offset_base<'a>(container: &str, file: &'a [u8]) -> &'a [u8] {
+    if container != "png" {
+        return file;
+    }
+    let mut at = 8usize;
+    while let Some(head) = file.get(at..at + 8) {
+        let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        if &head[4..] == b"eXIf" {
+            return file.get(at + 8..at + 8 + len).unwrap_or_default();
+        }
+        at += len + 12;
+    }
+    // No block, so no offset line either.
+    &[]
+}
+
+/// ExifTool's reading of `bytes`, offsets replaced by what they point at.
+fn read(label: &str, fx: &MatrixFixture, bytes: &[u8]) -> Result<Vec<Line>, String> {
+    let path = tools::temp_file_with_ext(label, fx.ext, bytes).map_err(|e| e.to_string())?;
+    let out = read_path(&path, offset_base(fx.container, bytes));
+    let _ = std::fs::remove_file(&path);
+    out
+}
+
 /// The record text of one fixture.
 pub fn record_text(fx: &MatrixFixture, version: &str) -> Result<String, String> {
-    unimplemented!("SPEC-093 red: record_text")
+    let writes: Vec<String> = WRITE_OPS
+        .iter()
+        .map(|(_, op)| format!("exiftool {op} -o <out> <file>"))
+        .collect();
+    let writes = if fx.container == "heic" {
+        "none (HEIC is read-only)".to_string()
+    } else {
+        writes.join("; ")
+    };
+    let mut out = format!(
+        "# command: exiftool {} <file>\n# writes: {writes}\n# exiftool-version: {version}\n\
+         # fixture: {}\n",
+        ARGS.join(" "),
+        fx.name
+    );
+    let lines = read(&format!("{}-input", fx.name), fx, &fx.bytes)?;
+    push_section(&mut out, "input", None, &lines);
+    for policy in StripPolicy::PRESETS {
+        let Ok(stripped) = exif_core::strip(&fx.bytes, policy) else {
+            continue;
+        };
+        let bytes = stripped.bytes();
+        let label = format!("{}-{}", fx.name, policy.name());
+        let lines = read(&label, fx, bytes)?;
+        push_section(&mut out, policy.name(), Some(&output_line(bytes)), &lines);
+    }
+    if fx.container == "heic" {
+        return Ok(out);
+    }
+    for (name, op) in WRITE_OPS {
+        match exiftool_write(&format!("{}-w", fx.name), fx.ext, op, &fx.bytes) {
+            WriteResult::Written(path) => {
+                let read = std::fs::read(&path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|file| read(&format!("{}-et", fx.name), fx, &file));
+                let _ = std::fs::remove_file(&path);
+                push_section(&mut out, name, None, &read?);
+            }
+            WriteResult::Refused(line) => {
+                push_section(&mut out, name, Some(&format!("# refused: {line}")), &[]);
+            }
+            WriteResult::ToolError(e) => {
+                return Err(format!("{}: exiftool {op}: {e}", fx.name));
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// `(name, text)` of every fixture, in order, one thread each.
@@ -153,7 +226,40 @@ pub struct Coverage {
 }
 
 pub fn coverage(cells: &[Cell], records: &Records) -> Coverage {
-    unimplemented!("SPEC-093 red: coverage")
+    let mut c = Coverage::default();
+    for cell in cells {
+        let name = cell.name();
+        let record = records.get(&cell.fixture());
+        let read = |section: &str| {
+            record
+                .and_then(|r| r.section(section))
+                .is_some_and(|s| !s.lines.is_empty())
+        };
+        match cell.op {
+            Op::Read => {
+                if read("input") {
+                    c.read += 1;
+                } else {
+                    c.faults.push(format!("{name}: no measurement"));
+                }
+            }
+            Op::Strip(policy) => {
+                let pin = pinned_refusal(&cell.container, &cell.condition);
+                let tiff = is_tiff_file(&cell.container);
+                match (read(policy.name()), pin, record) {
+                    (true, None, _) if tiff => c.tiff_strip += 1,
+                    (true, None, _) => c.embedded_strip += 1,
+                    (false, Some(_), Some(_)) if tiff => c.tiff_refused += 1,
+                    (false, Some(_), Some(_)) => c.heic_refused += 1,
+                    (true, Some(_), _) => c
+                        .faults
+                        .push(format!("{name}: pinned as refused, but measured")),
+                    _ => c.faults.push(format!("{name}: no measurement")),
+                }
+            }
+        }
+    }
+    c
 }
 
 // ── M1: the input holds its cell ────────────────────────────────────────────
@@ -188,7 +294,44 @@ pub fn exiftool_conditions(lines: &[Line]) -> BTreeSet<&'static str> {
 }
 
 pub fn judge_m1(at: &str, condition: &str, input: &[Line]) -> Vec<String> {
-    unimplemented!("SPEC-093 red: judge_m1")
+    let mut out = Vec::new();
+    for (group, tag, value) in PROBES {
+        let found: Vec<&str> = input
+            .iter()
+            .filter(|l| l.group == group && l.tag == tag)
+            .map(|l| l.value.as_str())
+            .collect();
+        if found != [value] {
+            out.push(format!(
+                "{at}: M1: {group}:{tag} is {found:?}, wanted [{value:?}]"
+            ));
+        }
+    }
+    let has = |group: &str, tag: &str, value: Option<&str>| {
+        input
+            .iter()
+            .any(|l| l.group == group && l.tag == tag && value.is_none_or(|v| l.value == v))
+    };
+    let shown = match condition {
+        "icc" => has("ICC_Profile", "ProfileDescription", None),
+        "c2pa" => has("JUMBF", "JUMDLabel", Some("c2pa")),
+        "thumb" => has("IFD1", "ThumbnailImage", None),
+        _ => false,
+    };
+    if !shown {
+        out.push(format!("{at}: M1: the condition {condition} is not shown"));
+    }
+    for other in exiftool_conditions(input) {
+        if other != condition {
+            out.push(format!("{at}: M1: a second condition, {other}"));
+        }
+    }
+    for l in input {
+        if l.tag == "Warning" || l.tag == "Error" {
+            out.push(format!("{at}: M1: {}", l.text()));
+        }
+    }
+    out
 }
 
 // ── M2: read parity ─────────────────────────────────────────────────────────
@@ -290,8 +433,10 @@ fn locate<'a>(container: &str, bytes: &'a [u8], scratch: &'a mut Vec<u8>) -> Loc
                         }
                         // `caBX` is a chunk located by its type.
                         exif_core::png::PngRegion::Chunk {
-                            chunk_type, data, ..
-                        } if chunk_type == b"caBX" => l.jumbf.extend_from_slice(data),
+                            chunk_type: [b'c', b'a', b'B', b'X'],
+                            data,
+                            ..
+                        } => l.jumbf.extend_from_slice(data),
                         _ => {}
                     }
                 }
@@ -306,8 +451,10 @@ fn locate<'a>(container: &str, bytes: &'a [u8], scratch: &'a mut Vec<u8>) -> Loc
                             l.icc.extend_from_slice(data)
                         }
                         exif_core::webp::WebpRegion::Chunk {
-                            chunk_type, data, ..
-                        } if chunk_type == b"C2PA" => l.jumbf.extend_from_slice(data),
+                            chunk_type: [b'C', b'2', b'P', b'A'],
+                            data,
+                            ..
+                        } => l.jumbf.extend_from_slice(data),
                         _ => {}
                     }
                 }
@@ -336,7 +483,70 @@ fn locate<'a>(container: &str, bytes: &'a [u8], scratch: &'a mut Vec<u8>) -> Loc
 }
 
 pub fn our_reading(container: &str, bytes: &[u8]) -> Ours {
-    unimplemented!("SPEC-093 red: our_reading")
+    let mut scratch = Vec::new();
+    let located = locate(container, bytes, &mut scratch);
+    let file = audit(bytes);
+    let mut ours = Ours::default();
+    for item in file.items() {
+        let ItemKind::Tag {
+            ifd,
+            tag,
+            field_type,
+            ..
+        } = item.kind()
+        else {
+            continue;
+        };
+        let value = item.value().unwrap_or_default();
+        if let Some((group, name)) = probe_of(ifd, tag) {
+            ours.tags
+                .entry((group.to_string(), name.to_string()))
+                .or_default()
+                .push(decode(field_type, value));
+        }
+        if tag == 0xCD41 {
+            ours.tag_cd41.push(value.to_vec());
+        }
+    }
+    for f in file.findings() {
+        match f.category {
+            Category::Icc => {
+                // In a TIFF the profile is an entry's value; elsewhere a region.
+                let bytes = match f.at.kind() {
+                    ItemKind::Tag { .. } => f.at.value().unwrap_or_default().to_vec(),
+                    _ => located.icc.clone(),
+                };
+                ours.conditions.insert("icc", bytes);
+            }
+            Category::Jumbf => {
+                let name = match f.at.kind() {
+                    ItemKind::Region {
+                        kind: RegionKind::C2pa,
+                        ..
+                    } => "c2pa",
+                    _ => "jumbf",
+                };
+                ours.conditions.insert(name, located.jumbf.clone());
+            }
+            Category::Thumbnail => {
+                let blob = located.blobs.get(f.at.origin().block.unwrap_or(0));
+                let bytes = f
+                    .thumbnail
+                    .and_then(|t| t.range)
+                    .zip(blob)
+                    .and_then(|((at, len), blob)| {
+                        let at = usize::try_from(at).ok()?;
+                        blob.get(at..at + usize::try_from(len).ok()?)
+                    })
+                    .unwrap_or_default();
+                ours.conditions
+                    .entry("thumb")
+                    .or_insert_with(|| bytes.to_vec());
+            }
+            _ => {}
+        }
+    }
+    ours
 }
 
 /// The probe tags ExifTool printed.
@@ -373,7 +583,54 @@ pub fn built_bytes(container: &str, condition: &str) -> Vec<u8> {
 /// The one pinned limit (DEC-006): in a TIFF or DNG, what ExifTool reads as
 /// JUMBF we list as tag 0xCD41 and do not call C2PA.
 pub fn judge_m2(at: &str, container: &str, ours: &Ours, lines: &[Line]) -> Vec<String> {
-    unimplemented!("SPEC-093 red: judge_m2")
+    let mut out = Vec::new();
+    let theirs = exiftool_tags(lines);
+    if ours.tags != theirs {
+        out.push(format!(
+            "{at}: M2: tags differ: we {:?}, ExifTool {theirs:?}",
+            ours.tags
+        ));
+    }
+    let mut want = exiftool_conditions(lines);
+    let mut cd41: Vec<Vec<u8>> = Vec::new();
+    if is_tiff_file(container) && want.remove("c2pa") {
+        cd41.push(c2pa_shapes::store());
+    }
+    if ours.tag_cd41 != cd41 {
+        out.push(format!(
+            "{at}: M2: we list {} entries 0xCD41 with {:?} bytes, wanted {}",
+            ours.tag_cd41.len(),
+            ours.tag_cd41.iter().map(Vec::len).collect::<Vec<_>>(),
+            cd41.len()
+        ));
+    }
+    let have: BTreeSet<&str> = ours.conditions.keys().copied().collect();
+    if have != want {
+        out.push(format!(
+            "{at}: M2: conditions differ: we {have:?}, ExifTool {want:?}"
+        ));
+    }
+    // Where ExifTool prints a thumbnail offset, it points at the thumbnail: an
+    // offset resolved against the wrong base would compare unrelated bytes.
+    let thumbnail = thumb_jpeg();
+    let pointed = format!("payload {}:{:016x}", thumbnail.len(), fnv1a64(&thumbnail));
+    for l in lines.iter().filter(|l| l.tag == "ThumbnailOffset") {
+        if l.value != pointed {
+            out.push(format!(
+                "{at}: M2: {} is not the thumbnail ({pointed})",
+                l.text()
+            ));
+        }
+    }
+    for (condition, bytes) in &ours.conditions {
+        if want.contains(condition) && *bytes != built_bytes(container, condition) {
+            out.push(format!(
+                "{at}: M2: our {condition} bytes ({}) are not what the builder put in",
+                bytes.len()
+            ));
+        }
+    }
+    out
 }
 
 // ── M3: the whole reading ───────────────────────────────────────────────────
@@ -470,7 +727,30 @@ pub fn judge_m3(
     input: &[Line],
     output: &[Line],
 ) -> Vec<String> {
-    unimplemented!("SPEC-093 red: judge_m3")
+    let list = lost_list(container, preset);
+    let listed = |l: &Line| list.iter().any(|p| matches(p, l));
+    let flags = webp_flags(container, condition, preset);
+    let want: Vec<Line> = input
+        .iter()
+        .filter(|l| !listed(l))
+        .map(|l| match flags {
+            Some(value) if l.group == "RIFF" && l.tag == "WebP_Flags" => {
+                Line::new(&l.group, &l.tag, value)
+            }
+            _ => l.clone(),
+        })
+        .collect();
+    let mut out = Vec::new();
+    for l in output.iter().filter(|l| listed(l)) {
+        out.push(format!("{at}: M3: left in: {}", l.text()));
+    }
+    for l in minus(&want, output) {
+        out.push(format!("{at}: M3: lost: {}", l.text()));
+    }
+    for l in minus(output, &want).iter().filter(|l| !listed(l)) {
+        out.push(format!("{at}: M3: added: {}", l.text()));
+    }
+    out
 }
 
 // ── M4: the image bytes ─────────────────────────────────────────────────────
@@ -542,7 +822,18 @@ pub fn image_region(container: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 pub fn judge_m4(at: &str, container: &str, input: &[u8], output: &[u8]) -> Vec<String> {
-    unimplemented!("SPEC-093 red: judge_m4")
+    match (
+        image_region(container, input),
+        image_region(container, output),
+    ) {
+        (Ok(a), Ok(b)) if a == b && !a.is_empty() => Vec::new(),
+        (Ok(a), Ok(b)) => vec![format!(
+            "{at}: M4: the image bytes differ ({} in, {} out)",
+            a.len(),
+            b.len()
+        )],
+        (a, b) => vec![format!("{at}: M4: no image region: {a:?} {b:?}")],
+    }
 }
 
 // ── M5: write parity ────────────────────────────────────────────────────────
@@ -587,6 +878,9 @@ pub const DIFFERENCES: &[Difference] = &[
             "IFD0:ModifyDate=2024:05:06 07:08:09",
             "IFD0:Software=MxSoft",
             "IFD1:Compression=6",
+            "IFD1:ThumbnailImage=(Binary data 25 bytes, use -b option to extract)",
+            "IFD1:ThumbnailLength=25",
+            "IFD1:ThumbnailOffset=payload 25:0c9851f9d4452ea1",
         ],
     },
     Difference {
@@ -605,8 +899,18 @@ pub const DIFFERENCES: &[Difference] = &[
     Difference {
         preset: "gps",
         fixtures: &["png-c2pa"],
-        ours_only: &[],
-        theirs_only: &[],
+        ours_only: &[
+            "JUMBF:JUMDLabel=c2pa",
+            "JUMBF:JUMDLabel=c2pa.manifest",
+            "JUMBF:JUMDToggles=3",
+            "JUMBF:JUMDToggles=3",
+            "JUMBF:JUMDType=63326d6100110010800000aa00389b71",
+            "JUMBF:JUMDType=6332706100110010800000aa00389b71",
+        ],
+        theirs_only: &[
+            "ExifTool:Warning=JPEG 2000 format error",
+            "ExifTool:Warning=JUMBFBox pointer references previous IFD0 directory",
+        ],
     },
 ];
 
@@ -642,7 +946,58 @@ fn missing(a: &[String], b: &[&str]) -> Vec<String> {
 
 /// One pair of one record. `None` with a fault when ExifTool's side is missing.
 pub fn judge_m5(fixture: &str, preset: &str, record: &Record) -> (Option<Parity>, Vec<String>) {
-    unimplemented!("SPEC-093 red: judge_m5")
+    let at = format!("{fixture} {preset}");
+    let (_, section) = PARITY
+        .into_iter()
+        .find(|(p, _)| *p == preset)
+        .unwrap_or_else(|| panic!("no pair for {preset}"));
+    let Some(theirs) = record.section(section).filter(|s| s.refused.is_none()) else {
+        return (
+            None,
+            vec![format!("{at}: M5: ExifTool's {section} wrote no reading")],
+        );
+    };
+    let pin = DIFFERENCES
+        .iter()
+        .find(|d| d.preset == preset && d.fixtures.contains(&fixture));
+    let we_refuse = WE_REFUSE.contains(&(fixture, preset));
+    let mut out = Vec::new();
+    let Some(ours) = record.section(preset) else {
+        if !we_refuse {
+            out.push(format!("{at}: M5: unpinned refusal: only we refuse"));
+        }
+        if pin.is_some() {
+            out.push(format!("{at}: M5: stale pin: we refuse now"));
+        }
+        return (Some(Parity::WeRefuse), out);
+    };
+    if we_refuse {
+        out.push(format!("{at}: M5: stale pin: we no longer refuse"));
+    }
+    let only =
+        |a: &[Line], b: &[Line]| -> Vec<String> { minus(a, b).iter().map(Line::text).collect() };
+    let have_ours = only(&ours.lines, &theirs.lines);
+    let have_theirs = only(&theirs.lines, &ours.lines);
+    let (pin_ours, pin_theirs) = pin.map_or((&[][..], &[][..]), |d| (d.ours_only, d.theirs_only));
+    for (who, have, pinned) in [
+        ("only we have", &have_ours, pin_ours),
+        ("only ExifTool has", &have_theirs, pin_theirs),
+    ] {
+        for l in missing(have, pinned) {
+            out.push(format!("{at}: M5: unpinned difference, {who}: {l}"));
+        }
+        let pinned: Vec<String> = pinned.iter().map(|s| s.to_string()).collect();
+        let have: Vec<&str> = have.iter().map(String::as_str).collect();
+        for l in missing(&pinned, &have) {
+            out.push(format!("{at}: M5: stale pin, no longer {who}: {l}"));
+        }
+    }
+    let parity = if have_ours.is_empty() && have_theirs.is_empty() {
+        Parity::Same
+    } else {
+        Parity::Differ
+    };
+    (Some(parity), out)
 }
 
 // ── M6: the refusals ────────────────────────────────────────────────────────
@@ -655,7 +1010,13 @@ pub fn judge_m6(
     condition: &str,
     result: &Result<(), String>,
 ) -> Vec<String> {
-    unimplemented!("SPEC-093 red: judge_m6")
+    match (pinned_refusal(container, condition), result) {
+        (None, Ok(())) => Vec::new(),
+        (Some(want), Err(got)) if want == got => Vec::new(),
+        (Some(want), Err(got)) => vec![format!("{at}: M6: refused with {got}, pinned {want}")],
+        (Some(want), Ok(())) => vec![format!("{at}: M6: pinned {want}, but it strips")],
+        (None, Err(got)) => vec![format!("{at}: M6: refused with {got}, not pinned")],
+    }
 }
 
 // ── the digest ──────────────────────────────────────────────────────────────
@@ -663,5 +1024,31 @@ pub fn judge_m6(
 /// A record has the sections of its fixture, and each of ours was read from
 /// today's output bytes.
 pub fn judge_replay(fx: &MatrixFixture, record: &Record) -> Vec<String> {
-    unimplemented!("SPEC-093 red: judge_replay")
+    let mut out = Vec::new();
+    let mut want = vec!["input"];
+    for policy in StripPolicy::PRESETS {
+        let Ok(stripped) = exif_core::strip(&fx.bytes, policy) else {
+            continue;
+        };
+        want.push(policy.name());
+        if let Some(section) = record.section(policy.name()) {
+            if let Err(e) = check_digest(&fx.name, section, stripped.bytes()) {
+                out.push(e);
+            }
+        }
+    }
+    if fx.container != "heic" {
+        want.extend(WRITE_OPS.iter().map(|(name, _)| *name));
+    }
+    if record.names() != want {
+        out.push(format!(
+            "{}: the record has sections {:?}, wanted {want:?}",
+            fx.name,
+            record.names()
+        ));
+    }
+    if record.fixture != fx.name {
+        out.push(format!("{}: the record names {}", fx.name, record.fixture));
+    }
+    out
 }

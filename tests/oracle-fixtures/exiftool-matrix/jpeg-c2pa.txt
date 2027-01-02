@@ -1,0 +1,128 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: jpeg-c2pa
+## input
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	10
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+Composite	GPSLatitude	10
+## gps
+# output: 451 8d7d712bddf3c312
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+## gps_and_device
+# output: 451 3c53ddd3d765c5ee
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+## all_pii
+# output: 451 b0b3cd7a09cfdf38
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+## all
+# output: 123 3fbcffca50167bc0
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+## everything
+# output: 16 84850df48b7af05c
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:gps:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest

@@ -1,0 +1,196 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: png-c2pa
+## input
+File	FileType	PNG
+File	FileTypeExtension	PNG
+File	MIMEType	image/png
+File	ExifByteOrder	II
+PNG	ImageWidth	1
+PNG	ImageHeight	1
+PNG	BitDepth	8
+PNG	ColorType	0
+PNG	Compression	0
+PNG	Filter	0
+PNG	Interlace	0
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	10
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	1 1
+Composite	Megapixels	1e-06
+Composite	GPSLatitude	10
+## gps
+# output: 507 448a800161fac751
+File	FileType	PNG
+File	FileTypeExtension	PNG
+File	MIMEType	image/png
+File	ExifByteOrder	II
+PNG	ImageWidth	1
+PNG	ImageHeight	1
+PNG	BitDepth	8
+PNG	ColorType	0
+PNG	Compression	0
+PNG	Filter	0
+PNG	Interlace	0
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	1 1
+Composite	Megapixels	1e-06
+## gps_and_device
+# output: 507 2ef3f36fa1d6f879
+File	FileType	PNG
+File	FileTypeExtension	PNG
+File	MIMEType	image/png
+File	ExifByteOrder	II
+PNG	ImageWidth	1
+PNG	ImageHeight	1
+PNG	BitDepth	8
+PNG	ColorType	0
+PNG	Compression	0
+PNG	Filter	0
+PNG	Interlace	0
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	1 1
+Composite	Megapixels	1e-06
+## all_pii
+# output: 507 d59d39cbb840dc67
+File	FileType	PNG
+File	FileTypeExtension	PNG
+File	MIMEType	image/png
+File	ExifByteOrder	II
+PNG	ImageWidth	1
+PNG	ImageHeight	1
+PNG	BitDepth	8
+PNG	ColorType	0
+PNG	Compression	0
+PNG	Filter	0
+PNG	Interlace	0
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	1 1
+Composite	Megapixels	1e-06
+## all
+# output: 177 0b1857071d2cae69
+File	FileType	PNG
+File	FileTypeExtension	PNG
+File	MIMEType	image/png
+PNG	ImageWidth	1
+PNG	ImageHeight	1
+PNG	BitDepth	8
+PNG	ColorType	0
+PNG	Compression	0
+PNG	Filter	0
+PNG	Interlace	0
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	1 1
+Composite	Megapixels	1e-06
+## everything
+# output: 70 2d3cc60e9a50b1be
+File	FileType	PNG
+File	FileTypeExtension	PNG
+File	MIMEType	image/png
+PNG	ImageWidth	1
+PNG	ImageHeight	1
+PNG	BitDepth	8
+PNG	ColorType	0
+PNG	Compression	0
+PNG	Filter	0
+PNG	Interlace	0
+Composite	ImageSize	1 1
+Composite	Megapixels	1e-06
+## exiftool:all
+File	FileType	PNG
+File	FileTypeExtension	PNG
+File	MIMEType	image/png
+PNG	ImageWidth	1
+PNG	ImageHeight	1
+PNG	BitDepth	8
+PNG	ColorType	0
+PNG	Compression	0
+PNG	Filter	0
+PNG	Interlace	0
+Composite	ImageSize	1 1
+Composite	Megapixels	1e-06
+## exiftool:gps:all
+ExifTool	Warning	JUMBFBox pointer references previous IFD0 directory
+ExifTool	Warning	JPEG 2000 format error
+File	FileType	PNG
+File	FileTypeExtension	PNG
+File	MIMEType	image/png
+File	ExifByteOrder	II
+PNG	ImageWidth	1
+PNG	ImageHeight	1
+PNG	BitDepth	8
+PNG	ColorType	0
+PNG	Compression	0
+PNG	Filter	0
+PNG	Interlace	0
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+Composite	ImageSize	1 1
+Composite	Megapixels	1e-06

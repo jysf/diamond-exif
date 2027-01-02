@@ -720,6 +720,17 @@ fn red_m2_our_reading_must_be_exiftools() {
         );
     }
 
+    // A thumbnail offset that points somewhere else.
+    let (ours, theirs) = reading("png-thumb");
+    red(
+        &judge(
+            "png-thumb",
+            &ours,
+            &with_value(&theirs, "IFD1", "ThumbnailOffset", "payload 25:0"),
+        ),
+        &["is not the thumbnail"],
+    );
+
     // The TIFF limit: 0xCD41 is listed, with its bytes, and not called C2PA.
     let (ours, theirs) = reading("tiff-c2pa");
     let mut changed = ours.clone();

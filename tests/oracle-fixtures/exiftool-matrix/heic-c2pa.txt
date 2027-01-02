@@ -1,0 +1,41 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: none (HEIC is read-only)
+# exiftool-version: 13.55
+# fixture: heic-c2pa
+## input
+File	FileType	HEIC
+File	FileTypeExtension	HEIC
+File	MIMEType	image/heic
+File	ExifByteOrder	II
+File	ImageWidth	64
+File	ImageHeight	48
+QuickTime	MajorBrand	heic
+QuickTime	MinorVersion	0.0.0
+QuickTime	CompatibleBrands	mif1, heic
+QuickTime	HandlerType	pict
+QuickTime	ImageSpatialExtent	64 48
+QuickTime	MediaDataSize	342
+QuickTime	MediaDataOffset	273
+QuickTime	MediaData	(Binary data 342 bytes, use -b option to extract)
+Meta	PrimaryItemReference	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	Orientation	6
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	10
+JUMBF	JUMDType	6332706100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa
+JUMBF	JUMDType	63326d6100110010800000aa00389b71
+JUMBF	JUMDToggles	3
+JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	64 48
+Composite	Megapixels	0.003072
+Composite	GPSLatitude	10

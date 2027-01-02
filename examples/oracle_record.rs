@@ -81,6 +81,10 @@ mod inventory;
 mod inventory_corpus;
 #[path = "../tests/support/listing_read.rs"]
 mod listing_read;
+#[path = "../tests/support/matrix_records.rs"]
+mod matrix_records;
+#[path = "../tests/support/matrix_shapes.rs"]
+mod matrix_shapes;
 #[path = "../tests/support/oracle.rs"]
 mod oracle;
 #[path = "../tests/support/oracle_heic.rs"]
@@ -296,6 +300,22 @@ fn main() {
     record_heic_udta(&root, &version);
     record_heic_items(&root, &version);
     record_write(&root, &version);
+    record_matrix(&root, &version);
+}
+
+/// SPEC-093: the oracle matrix. For each of the 18 fixtures of `matrix_shapes`,
+/// ExifTool (`-a -u -G1 -s -t -n`) on the input, on the library's output under
+/// each preset that does not refuse, and, outside HEIC, on its own `-all=` and
+/// `-gps:all=` outputs, into
+/// `tests/oracle-fixtures/exiftool-matrix/<container>-<condition>.txt`.
+fn record_matrix(root: &std::path::Path, version: &str) {
+    let dir = root.join(matrix_records::RECORD_DIR);
+    fs::create_dir_all(&dir).expect("create matrix record dir");
+    let records = matrix_records::record_all(&matrix_shapes::fixtures(), version);
+    for (name, text) in &records {
+        fs::write(dir.join(format!("{name}.txt")), text).expect("write matrix record");
+    }
+    println!("oracle-record: wrote {} matrix records", records.len());
 }
 
 /// SPEC-092 (DEC-023): the JPEG, TIFF and DNG write differential. For every
