@@ -18,7 +18,7 @@
 //! **What a reading cannot see.** ExifTool does not report bytes that nothing
 //! points at, such as an unlinked thumbnail that was not zeroed. So each removed
 //! value, and the thumbnail, profile or manifest, is also searched for in the
-//! output's bytes. The inline values of no person (ISO, orientation) are not.
+//! output's bytes, piece by piece. The inline values of no person (ISO, orientation) are not.
 //!
 //! The records (`tests/oracle-fixtures/exiftool-matrix/`, one per fixture)
 //! replay without ExifTool: our `strip` is recomputed and must match the length
@@ -78,8 +78,8 @@ use exif_core::StripPolicy;
 
 use matrix_records::{
     cells, condition_bytes, coverage, judge_m1, judge_m2, judge_m3, judge_m4, judge_m5, judge_m6,
-    judge_m7, judge_replay, our_reading, pinned_refusal, refusal_text, stale_pins, unused_entries,
-    Cell, Coverage, Op, Parity, Records, PARITY, REFUSED, REMOVED_BYTES,
+    judge_m7, judge_replay, matches, our_reading, pinned_refusal, refusal_text, stale_pins,
+    unused_entries, Cell, Coverage, Op, Parity, Records, LOST, PARITY, REFUSED, REMOVED_BYTES,
 };
 use matrix_shapes::{is_tiff_file, MatrixFixture, CONDITIONS, CONTAINERS};
 use write_records::{parse_record, Line, Record};
@@ -411,6 +411,36 @@ fn no_removed_bytes_are_left_behind() {
         ));
     }
     no_faults(faults);
+}
+
+/// M7's list against M3's, which was typed separately: each text value ExifTool
+/// loses by name is searched for from the same preset on.
+#[test]
+fn every_lost_text_value_is_searched_for() {
+    let input = lines("jpeg-icc", "input");
+    let mut want: Vec<(&str, String)> = Vec::new();
+    for (preset, patterns) in LOST {
+        for pattern in patterns
+            .iter()
+            .filter(|p| (p.starts_with("IFD0:") || p.starts_with("ExifIFD:")) && !p.ends_with('*'))
+        {
+            let line = input.iter().find(|l| matches(pattern, l));
+            want.push((preset, line.expect("the line").value.clone()));
+        }
+    }
+    let mut got: Vec<(&str, String)> = REMOVED_BYTES
+        .iter()
+        .filter(|(what, _, _)| !what.starts_with("latitude"))
+        .map(|(_, preset, v)| (*preset, String::from_utf8(v.to_vec()).expect("text")))
+        .collect();
+    want.sort();
+    got.sort();
+    assert_eq!(got, want);
+    assert_eq!(
+        REMOVED_BYTES.len(),
+        got.len() + 2,
+        "and the two latitude values"
+    );
 }
 
 // ── M5 ──────────────────────────────────────────────────────────────────────
@@ -875,9 +905,70 @@ fn red_m4_one_changed_image_byte() {
         };
         let mut bytes = o.bytes.clone();
         bytes[at] ^= 1;
-        red(&judge(&bytes), &["M4: the image bytes differ"]);
+        // A PNG chunk with a changed byte has a wrong CRC first.
+        let fault = if name == "png-icc" {
+            "M4: no image region"
+        } else {
+            "M4: the image bytes differ"
+        };
+        red(&judge(&bytes), &[fault]);
         red(&judge(&o.bytes[..10]), &["M4: no image region"]);
     }
+}
+
+/// What is not pixels but still breaks the file.
+#[test]
+fn red_m4_a_lost_table_or_an_unsound_frame() {
+    let cut = |name: &str, from: usize, len: usize| {
+        let o = output(name, "everything");
+        let mut bytes = o.bytes.clone();
+        bytes.drain(from..from + len);
+        judge_m4(name, o.fx.container, &o.fx.bytes, &bytes)
+    };
+    let find = |name: &str, needle: &[u8]| {
+        let bytes = &output(name, "everything").bytes;
+        bytes
+            .windows(needle.len())
+            .position(|w| w == needle)
+            .expect("the needle")
+    };
+    for table in [
+        strip_shapes::dqt(),
+        strip_shapes::sof0(),
+        strip_shapes::dht(),
+    ] {
+        let at = find("jpeg-icc", &table);
+        red(
+            &cut("jpeg-icc", at, table.len()),
+            &["M4: the image bytes differ"],
+        );
+    }
+    // IHDR's whole chunk: length, type, 13 bytes, CRC.
+    let at = find("png-icc", b"IHDR") - 4;
+    red(&cut("png-icc", at, 25), &["M4: the image bytes differ"]);
+
+    let flipped = |name: &str, at: usize| {
+        let o = output(name, "gps");
+        let mut bytes = o.bytes.clone();
+        bytes[at] ^= 1;
+        judge_m4(name, o.fx.container, &o.fx.bytes, &bytes)
+    };
+    let exif = output("png-icc", "gps")
+        .bytes
+        .windows(4)
+        .position(|w| w == b"eXIf")
+        .expect("eXIf");
+    red(
+        &flipped("png-icc", exif + 4),
+        &["M4: no image region", "CRC"],
+    );
+    red(&flipped("webp-icc", 4), &["M4: no image region", "RIFF"]);
+    let o = output("tiff-icc", "gps");
+    let longer = [&o.bytes[..], b"junk"].concat();
+    red(
+        &judge_m4("tiff-icc", "tiff", &o.fx.bytes, &longer),
+        &["M4: the image bytes differ"],
+    );
 }
 
 #[test]
@@ -902,8 +993,18 @@ fn red_m7_removed_bytes_left_in_or_kept_bytes_gone() {
                 let left = [&out[..], &value].concat();
                 red(
                     &judge(first, &left),
-                    &[&format!("M7: the bytes of the {what} are still there")],
+                    &[&format!("M7: bytes of the {what} are still there")],
                 );
+                // Only its start zeroed: 4 bytes, or what leaves 4 of a short
+                // value. Of a coordinate nothing telling is left then.
+                if !what.starts_with("latitude") {
+                    let cut = 4.min(value.len() - 4);
+                    let part = [&out[..], &vec![0; cut], &value[cut..]].concat();
+                    red(
+                        &judge(first, &part),
+                        &[&format!("M7: bytes of the {what} are still there")],
+                    );
+                }
             }
         }
     }

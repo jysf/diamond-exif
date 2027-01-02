@@ -6,19 +6,19 @@
 task:
   id: SPEC-093
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 25
       recorded_at: 2027-01-01
       notes: "From the final task-notification usage: 332,739 subagent tokens, 1,449,923 ms (24.2 min, rounded up to 25)."
+    - cycle: verify
+      handoff: HANDOFF-263
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 257484
+      estimated_usd: null
+      duration_minutes: 13
+      recorded_at: 2027-01-01
+      notes: "From the final task-notification usage: 257,484 subagent tokens, 721,056 ms (12.1 min, rounded up to 13)."
   totals:
-    tokens_total: 332739
+    tokens_total: 590223
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-093: The oracle matrix: every read and strip cell measured against ExifTool
@@ -147,12 +157,12 @@ Offsets (`StripOffsets`, `ThumbnailOffset`) are compared by the bytes they point
   | `everything` | and `ICC-header:*`, `ICC_Profile:*`, `JUMBF:*`, `PNG:ProfileName` |
 
   Only WebP adds a line: under `all` and `everything`, `RIFF:WebP_Flags` changes from the input's value to 32 when the profile stays and to 0 otherwise. A line on the list that the input has and the output keeps is a failure, and so is any other lost or added line.
-- **M4, image bytes.** The image region of the output equals the input's: JPEG from `SOS` to the end, PNG's `IDAT` chunk, WebP's `VP8L` chunk, the TIFF strip at the output's own `StripOffsets`. Located in the test, not by the library.
+- **M4, image bytes.** The image region of the output equals the input's: in a JPEG every segment that is not an APPn or a comment, and all from `SOS` to the end; in a PNG every chunk that is not `iCCP`, `eXIf` or `caBX`, with every CRC right; WebP's `VP8L` chunk, with the RIFF size right; the TIFF strip at the output's own `StripOffsets`, and the file's length. Located in the test, not by the library.
 - **M5, write parity,** for `gps` and `everything`, outside HEIC: ExifTool's reading of its own `-gps:all=` and `-all=` output against its reading of ours. 30 pairs: 18 the same, 4 only we refuse (TIFF and DNG with C2PA), 8 different, each pinned line by line:
   - TIFF and DNG `everything` (4): SPEC-092's classes W2 and W3. We keep `ExifIFD:ISO`; ExifTool keeps IFD0's `Make`, `Model`, `Software`, `ModifyDate`, `Artist`, `Copyright` and, in `thumb`, IFD1.
   - WebP `everything` (3): we keep a `VP8X` header with no flags (DEC-023's existing class).
   - PNG `gps` with C2PA (1): ExifTool moves IFD0 back to offset 8 and then cannot read its own C2PA chunk (the address collision above), so the six `JUMBF` lines are only in ours and two warnings only in its.
-- **M7, the removed bytes** (added after the build, see below). ExifTool does not report bytes nothing points at. So each removed value is searched for in the output: the GPS reference entry and latitude, serial number, both dates, make, model, artist, software, copyright, and the thumbnail, profile (compressed, in a PNG) or C2PA store. Each must be absent from the first preset that removes it on, and present before.
+- **M7, the removed bytes** (added after the build, see below). ExifTool does not report bytes nothing points at. So each removed value is searched for in the output: the GPS reference entry and latitude, serial number, both dates, make, model, artist, software, copyright, and the thumbnail, profile (compressed, in a PNG) or C2PA store. From the first preset that removes it on, no piece of it may be left (runs of 4 bytes of text, 8 of other data, and the whole); before that, the whole must be there.
 - **M6, refusals.** The 10 and the 15 refused cells are pinned by the error's variant and reason, and a cell that stops refusing fails.
 
 ## Acceptance Criteria
@@ -202,3 +212,4 @@ Write these first, in `tests/oracle_matrix.rs`, and commit them red:
 - **M7 and AC8 are new** (architect, 2027-01-01, after HANDOFF-262). The builder put faults into a scratch copy of the library and re-recorded. Two passed every judge but the digest: thumbnail bytes left unreferenced under `all_pii`, and removed values not zeroed. The design judged only what ExifTool reads. The unmodified library leaves no such bytes.
 - **PNG thumbnail offsets** (build): ExifTool prints an offset inside `eXIf` from the start of that chunk's TIFF block, not of the file, so the records resolve it there, and M2 requires a printed thumbnail offset to point at the thumbnail. Without this the M5 counts were 17, 9 and 4; with it they are the designed 18, 8 and 4.
 - `write_records::read_path`, `c2pa_shapes::app11` and `c2pa_shapes::c2pa_uuid` became `pub`.
+- **HANDOFF-263's punch list** (fixed by the architect). (1) M7 searched for whole values, so a strip that zeroed only the first 4 bytes of each passed. It now searches for pieces. (2) The JPEG fixtures had no DQT, SOF0 or DHT, and M4 began at `SOS`, so a strip that deleted them passed everything. The fixtures have them and M4 compares them; the three JPEG records were re-recorded. Also taken from the optional items: PNG CRCs, all PNG chunks that are not metadata, the RIFF size and the TIFF's length in M4; M7's list checked against M3's; "IFD1 thumbnail" in the README and design §8. Left: a kept entry's field type is seen only by the digest.

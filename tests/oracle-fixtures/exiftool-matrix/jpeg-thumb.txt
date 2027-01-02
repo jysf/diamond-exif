@@ -7,6 +7,11 @@ File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -23,13 +28,20 @@ IFD1	Compression	6
 IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
 IFD1	ThumbnailLength	25
 IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 Composite	GPSLatitude	10
 ## gps
-# output: 405 7361d477fadc2054
+# output: 509 95aad1dc97ef3ca4
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -44,12 +56,19 @@ IFD1	Compression	6
 IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
 IFD1	ThumbnailLength	25
 IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## gps_and_device
-# output: 405 b2a003a676283726
+# output: 509 8cd5c6bdff55ae8e
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -63,35 +82,70 @@ IFD1	Compression	6
 IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
 IFD1	ThumbnailLength	25
 IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## all_pii
-# output: 405 442e9f906ddfea01
+# output: 509 0591bb4fbeaaa525
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Orientation	6
 IFD0	Software	MxSoft
 IFD0	Copyright	MxRights
 ExifIFD	ISO	200
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## all
-# output: 16 84850df48b7af05c
+# output: 120 bc30cec330c787ec
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## everything
-# output: 16 84850df48b7af05c
+# output: 120 bc30cec330c787ec
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## exiftool:all
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## exiftool:gps:all
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -106,3 +160,5 @@ IFD1	Compression	6
 IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
 IFD1	ThumbnailLength	25
 IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05

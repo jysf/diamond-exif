@@ -774,7 +774,9 @@ pub fn unused_entries(measured: &[(&str, &str, &[Line])]) -> Vec<String> {
 
 // ── M4: the image bytes ─────────────────────────────────────────────────────
 
-/// The image region of a file, located here and not by the library.
+/// The part of a file no strip may change, located here and not by the library:
+/// the image bytes, and the tables and headers that decode them. A frame that is
+/// not sound (a PNG CRC, a RIFF size, bytes after the last chunk) is an error.
 pub fn image_region(container: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
     let get = |at: usize, len: usize| {
         at.checked_add(len)
@@ -785,43 +787,63 @@ pub fn image_region(container: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
     let le32 = |at| get(at, 4).map(|b| u32::from_le_bytes(b.try_into().expect("four")) as usize);
     let be32 = |at| get(at, 4).map(|b| u32::from_be_bytes(b.try_into().expect("four")) as usize);
     match container {
-        // From the SOS marker to the end of the file.
+        // Every segment that is not an APPn or a comment, then all from the SOS
+        // marker to the end of the file.
         "jpeg" => {
             let mut at = 2;
+            let mut region = Vec::new();
             loop {
                 let head = get(at, 4)?;
                 if head[0] != 0xFF {
                     return Err(format!("no marker at {at}"));
                 }
                 if head[1] == 0xDA {
-                    return Ok(bytes[at..].to_vec());
+                    region.extend(&bytes[at..]);
+                    return Ok(region);
                 }
-                at += 2 + usize::from(u16::from_be_bytes([head[2], head[3]]));
+                let marker = head[1];
+                let len = 2 + usize::from(u16::from_be_bytes([head[2], head[3]]));
+                if !matches!(marker, 0xE0..=0xEF | 0xFE) {
+                    region.extend(get(at, len)?);
+                }
+                at += len;
             }
         }
-        // The first IDAT chunk, whole.
+        // Every chunk that is not one of the metadata carriers, whole.
         "png" => {
             let mut at = 8;
-            loop {
+            let mut region = get(0, 8)?.to_vec();
+            while at < bytes.len() {
                 let len = be32(at)?;
-                if get(at + 4, 4)? == b"IDAT" {
-                    return Ok(get(at, len + 12)?.to_vec());
+                let chunk = get(at, len + 12)?;
+                if be32(at + 8 + len)? as u32 != p::crc32(&chunk[4..8 + len]) {
+                    return Err(format!("the CRC of the chunk at {at} is wrong"));
+                }
+                if !matches!(&chunk[4..8], b"iCCP" | b"eXIf" | b"caBX") {
+                    region.extend(chunk);
                 }
                 at += len + 12;
             }
+            Ok(region)
         }
         // The VP8L chunk, whole.
         "webp" => {
+            if le32(4)? + 8 != bytes.len() {
+                return Err("the RIFF size is not the file's".to_string());
+            }
             let mut at = 12;
-            loop {
+            let mut region = Vec::new();
+            while at < bytes.len() {
                 let len = le32(at + 4)?;
                 if get(at, 4)? == b"VP8L" {
-                    return Ok(get(at, 8 + len)?.to_vec());
+                    region.extend(get(at, 8 + len)?);
                 }
                 at += 8 + len + len % 2;
             }
+            Ok(region)
         }
-        // The one strip IFD0 points at.
+        // The one strip IFD0 points at, and the file's length, which a strip
+        // keeps because it edits in place.
         "tiff" | "dng" => {
             let ifd0 = le32(4)?;
             let entry = |tag: usize| {
@@ -834,7 +856,9 @@ pub fn image_region(container: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
                 }
                 Err(format!("no tag {tag} in IFD0"))
             };
-            Ok(get(entry(273)?, entry(279)?)?.to_vec())
+            let mut region = get(entry(273)?, entry(279)?)?.to_vec();
+            region.extend((bytes.len() as u64).to_le_bytes());
+            Ok(region)
         }
         other => Err(format!("no image region for {other}")),
     }
@@ -891,14 +915,34 @@ pub fn condition_bytes(container: &str, condition: &str) -> (&'static str, Vec<u
             ("everything", chunk[8..chunk.len() - 4].to_vec())
         }
         "icc" => ("everything", p::icc_profile()),
+        // With the APP11 header, which names the box.
+        "c2pa" if container == "jpeg" => (
+            "everything",
+            c2pa_shapes::app11(1, 1, &c2pa_shapes::store()),
+        ),
         "c2pa" => ("everything", c2pa_shapes::store()),
         "thumb" => ("all_pii", thumb_jpeg()),
         other => panic!("no condition {other}"),
     }
 }
 
-/// M7: a value the preset removes has no copy left in the output, and a value
-/// it keeps is still there. `"input"` keeps everything.
+/// The pieces of a removed value, none of which may be left: a strip that
+/// zeroes only part of it leaves the rest readable. Text is cut in runs of 4,
+/// other bytes in runs of 8. A run that could be found anywhere (fewer than 4
+/// different bytes) says nothing and is skipped; the whole value is always one.
+fn pieces(value: &[u8]) -> Vec<&[u8]> {
+    let text = value.iter().all(|b| (0x20..0x7F).contains(b));
+    let telling = |w: &&[u8]| text || w.iter().collect::<BTreeSet<_>>().len() >= 4;
+    let mut out: Vec<&[u8]> = value
+        .windows(if text { 4 } else { 8 })
+        .filter(telling)
+        .collect();
+    out.push(value);
+    out
+}
+
+/// M7: a value the preset removes has no piece left in the output, and a value
+/// it keeps is still there whole. `"input"` keeps everything.
 pub fn judge_m7(
     at: &str,
     container: &str,
@@ -915,11 +959,11 @@ pub fn judge_m7(
     let mut faults = Vec::new();
     for (what, first, value) in values {
         let removed = order(preset) >= order(first);
-        let held = bytes.windows(value.len()).any(|w| w == value);
-        if removed && held {
-            faults.push(format!("{at}: M7: the bytes of the {what} are still there"));
+        let held = |piece: &[u8]| bytes.windows(piece.len()).any(|w| w == piece);
+        if removed && pieces(&value).into_iter().any(held) {
+            faults.push(format!("{at}: M7: bytes of the {what} are still there"));
         }
-        if !removed && !held {
+        if !removed && !held(&value) {
             faults.push(format!("{at}: M7: the bytes of the {what} are gone"));
         }
     }

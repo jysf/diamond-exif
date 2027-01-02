@@ -7,6 +7,11 @@ File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -36,13 +41,20 @@ ICC-header	ConnectionSpaceIlluminant	0 0 0
 ICC-header	ProfileCreator	
 ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 ICC_Profile	ProfileDescription	abcd
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 Composite	GPSLatitude	10
 ## gps
-# output: 517 d195da48f0f7acdf
+# output: 621 b96e3bbd7e661b83
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -70,12 +82,19 @@ ICC-header	ConnectionSpaceIlluminant	0 0 0
 ICC-header	ProfileCreator	
 ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 ICC_Profile	ProfileDescription	abcd
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## gps_and_device
-# output: 517 1365ab86b77051f9
+# output: 621 67902e7d4cd6ab3d
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -102,12 +121,19 @@ ICC-header	ConnectionSpaceIlluminant	0 0 0
 ICC-header	ProfileCreator	
 ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 ICC_Profile	ProfileDescription	abcd
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## all_pii
-# output: 517 086101ae7ea082c1
+# output: 621 916fe8449e454465
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Orientation	6
 IFD0	Software	MxSoft
 IFD0	Copyright	MxRights
@@ -129,11 +155,18 @@ ICC-header	ConnectionSpaceIlluminant	0 0 0
 ICC-header	ProfileCreator	
 ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 ICC_Profile	ProfileDescription	abcd
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## all
-# output: 195 8a26a30fd7fbe2eb
+# output: 299 1c868f9c0bbe0e07
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 ICC-header	ProfileCMMType	
 ICC-header	ProfileVersion	528
 ICC-header	ProfileClass	mntr
@@ -151,20 +184,41 @@ ICC-header	ConnectionSpaceIlluminant	0 0 0
 ICC-header	ProfileCreator	
 ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 ICC_Profile	ProfileDescription	abcd
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## everything
-# output: 16 84850df48b7af05c
+# output: 120 bc30cec330c787ec
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## exiftool:all
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## exiftool:gps:all
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -192,3 +246,5 @@ ICC-header	ConnectionSpaceIlluminant	0 0 0
 ICC-header	ProfileCreator	
 ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 ICC_Profile	ProfileDescription	abcd
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05

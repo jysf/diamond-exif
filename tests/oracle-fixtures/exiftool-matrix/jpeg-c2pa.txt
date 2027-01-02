@@ -7,6 +7,11 @@ File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -25,13 +30,20 @@ JUMBF	JUMDLabel	c2pa
 JUMBF	JUMDType	63326d6100110010800000aa00389b71
 JUMBF	JUMDToggles	3
 JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 Composite	GPSLatitude	10
 ## gps
-# output: 451 8d7d712bddf3c312
+# output: 555 e60921b9b40f87f2
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -48,12 +60,19 @@ JUMBF	JUMDLabel	c2pa
 JUMBF	JUMDType	63326d6100110010800000aa00389b71
 JUMBF	JUMDToggles	3
 JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## gps_and_device
-# output: 451 3c53ddd3d765c5ee
+# output: 555 22615e08921e6056
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -69,12 +88,19 @@ JUMBF	JUMDLabel	c2pa
 JUMBF	JUMDType	63326d6100110010800000aa00389b71
 JUMBF	JUMDToggles	3
 JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## all_pii
-# output: 451 b0b3cd7a09cfdf38
+# output: 555 482c3d6317b3b320
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Orientation	6
 IFD0	Software	MxSoft
 IFD0	Copyright	MxRights
@@ -85,31 +111,59 @@ JUMBF	JUMDLabel	c2pa
 JUMBF	JUMDType	63326d6100110010800000aa00389b71
 JUMBF	JUMDToggles	3
 JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## all
-# output: 123 3fbcffca50167bc0
+# output: 227 e6b26800b9355c88
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 JUMBF	JUMDType	6332706100110010800000aa00389b71
 JUMBF	JUMDToggles	3
 JUMBF	JUMDLabel	c2pa
 JUMBF	JUMDType	63326d6100110010800000aa00389b71
 JUMBF	JUMDToggles	3
 JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## everything
-# output: 16 84850df48b7af05c
+# output: 120 bc30cec330c787ec
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## exiftool:all
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05
 ## exiftool:gps:all
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
 File	ExifByteOrder	II
+File	ImageWidth	8
+File	ImageHeight	8
+File	EncodingProcess	0
+File	BitsPerSample	8
+File	ColorComponents	1
 IFD0	Make	MxMake
 IFD0	Model	MxModel
 IFD0	Orientation	6
@@ -126,3 +180,5 @@ JUMBF	JUMDLabel	c2pa
 JUMBF	JUMDType	63326d6100110010800000aa00389b71
 JUMBF	JUMDToggles	3
 JUMBF	JUMDLabel	c2pa.manifest
+Composite	ImageSize	8 8
+Composite	Megapixels	6.4e-05

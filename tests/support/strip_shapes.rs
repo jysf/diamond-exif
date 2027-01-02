@@ -193,15 +193,15 @@ fn jfif_with(x: u8, y: u8, data: &[u8]) -> Vec<u8> {
     rs::seg(0xE0, &p)
 }
 
-fn dqt() -> Vec<u8> {
+pub fn dqt() -> Vec<u8> {
     rs::seg(0xDB, &[&[0u8][..], &[8u8; 64][..]].concat())
 }
 
-fn sof0() -> Vec<u8> {
+pub fn sof0() -> Vec<u8> {
     rs::seg(0xC0, &[8, 0, 8, 0, 8, 1, 1, 0x11, 0])
 }
 
-fn dht() -> Vec<u8> {
+pub fn dht() -> Vec<u8> {
     let mut p = vec![0x00u8];
     p.extend_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     p.push(0);

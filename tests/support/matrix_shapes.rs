@@ -3,7 +3,8 @@
 //!
 //! Shared by `tests/oracle_matrix.rs` and `examples/oracle_record.rs`. Needs the
 //! modules `oracle_tiff`, `oracle_jpeg`, `oracle_png`, `oracle_webp`,
-//! `heic_item_shapes` (and `heic_shapes`), `c2pa_shapes` and `exif_layout`.
+//! `heic_item_shapes` (and `heic_shapes`), `c2pa_shapes`, `exif_layout` and
+//! `strip_shapes`.
 
 #![allow(dead_code)]
 
@@ -11,7 +12,7 @@ use crate::oracle_jpeg as j;
 use crate::oracle_png as p;
 use crate::oracle_tiff as t;
 use crate::oracle_webp as w;
-use crate::{c2pa_shapes, exif_layout, heic_item_shapes as h};
+use crate::{c2pa_shapes, exif_layout, heic_item_shapes as h, strip_shapes};
 
 pub const CONTAINERS: [&str; 6] = ["jpeg", "tiff", "dng", "png", "webp", "heic"];
 pub const CONDITIONS: [&str; 3] = ["icc", "c2pa", "thumb"];
@@ -164,6 +165,12 @@ pub fn build(container: &str, condition: &str) -> Vec<u8> {
             if condition == "c2pa" {
                 segments.push(c2pa_shapes::app11(1, 1, &c2pa_shapes::store()));
             }
+            // The tables and the frame header a strip must keep.
+            segments.extend([
+                strip_shapes::dqt(),
+                strip_shapes::sof0(),
+                strip_shapes::dht(),
+            ]);
             j::clean_for_tests(&segments)
         }
         "png" => {
