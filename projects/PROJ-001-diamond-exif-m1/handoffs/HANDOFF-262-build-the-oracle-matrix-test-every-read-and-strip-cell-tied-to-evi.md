@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2027-01-01
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-093
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                     # completed | blocked | rejected
+  agent: claude-sonnet-5-6                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/oracle-matrix
+  pr: 143
+  completed_at: 2027-01-01               # YYYY-MM-DD
+  notes: "tokens_total, estimated_usd and duration_minutes are left null: the orchestrator fills them from the harness report"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -135,38 +135,81 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/oracle-matrix`, draft PR https://github.com/jysf/diamond-exif/pull/143 (left as a draft)
+- **Completed at:** 2027-01-01
+- **All acceptance criteria met?** yes. Every count in the spec matched once PNG thumbnail offsets were resolved correctly (first deviation below).
+- **For `verify`:** not applicable
+
+Commits: `38e3e475` (red), `a34bc915` (matrix), `d7d02f24` (docs), `73535d15` (three missing red proofs), `554c645f` (the stated limit), then this handback.
+
+Red commit: 19 of the 21 matrix tests failed, on `cannot read .../exiftool-matrix/jpeg-icc.txt` or the `unimplemented!` stubs. The two that passed are about the fixtures and the operation list.
+
+| AC | Evidence |
+|---|---|
+| 1 | `every_cell_is_measured_or_refused`: 108 cells, 18 read, 45 + 20 measured strips, 10 + 15 refused; a missing cell is named (`red_a_record_without_...`, `red_a_container_or_condition_...`) |
+| 2 | `every_input_holds_its_cell` (18 inputs), `we_read_what_exiftool_reads` (18 inputs, 65 outputs) |
+| 3 | `each_preset_removes_its_list_and_nothing_else`, `image_bytes_do_not_change` (65 outputs) |
+| 4 | `write_parity_with_exiftool`: 30 pairs, 18 same, 8 different, 4 only we refuse; `red_m5_...` |
+| 5 | `refused_cells_are_the_pinned_ones`: 90 strip cells judged, 25 refused; `red_m6_...` |
+| 6 | 18 records; `records_replay_and_bind_...`; `records_reproduce_live` passes with `DIAMOND_EXIF_REQUIRE_ORACLE=1`, prints `SKIP` without ExifTool, and fails without it when required |
+| 7 | below |
+
+**Step 5, each rule disabled and each list widened, one at a time.**
+
+| Disabled | Went red |
+|---|---|
+| M1: probe values, condition shown, second condition, warning or error | `red_m1_...` |
+| M2: tags, 0xCD41, condition set, bytes, thumbnail offset | `red_m2_...` |
+| M3: left in | `red_m3_the_whole_reading_is_judged` |
+| M3: lost, added | `red_m3_the_whole_reading_...`, `red_m3_a_wrong_webp_flags_value` |
+| M3: WebP flags | `each_preset_...`, `red_m3_a_wrong_webp_flags_value` |
+| M3: unused list entry | `red_m3_a_list_entry_that_takes_no_line` |
+| M4: bytes compared, no region | `red_m4_...` |
+| M5: unpinned difference, stale line, unpinned refusal, both stale refusals, ExifTool side missing, both pins on no pair | `red_m5_...` |
+| M6: other reason, pinned but strips, unpinned refusal | `red_m6_...` |
+| Digest: compared, section list, record name | `red_a_changed_digit_in_an_output_digest` |
+| Cell check: read missing, strip missing, pinned but measured | `red_a_container_or_condition_...` and/or `red_a_record_without_...` |
+
+Widening `PROBES`, each `LOST` list, `LOST_WITH_THE_BLOCK`, `webp_flags`, `REFUSED`, `PARITY`, `DIFFERENCES` and `WE_REFUSE` by one entry each turned at least one test red. Four rules turned nothing red at first (one stale refusal pin, both pins on no pair, the unused list entry); `73535d15` added their red proofs.
+
+**Step 6, library faults in a scratch copy, records re-made.**
+
+| Fault | Judges that failed |
+|---|---|
+| `gps` removes nothing | M2 (output count), M3, M4, M5, M6, the cell check |
+| `all_pii` keeps the thumbnail | M3 only |
+| `everything` keeps JUMBF | M3 and M5 |
+| Thumbnail bytes left unreferenced under `all_pii` (scrub omitted) | **none** |
+| Removed values and tables not zeroed (all presets) | **none** |
+
+The last two are a real limit of the design: every judge but the digest works from ExifTool's reading or the image bytes. A probe confirmed that the thumbnail bytes (and, in the second fault, GPS value bytes) were in the outputs. With its self-check left on, the library still returned both faulty outputs. No fault in the unmodified library was found: the same probe reports nothing left. I added no byte-absence judge, because the spec lists none; the test's module comment and the CHANGELOG state the limit.
+
+**Gates:** `cargo fmt --check`; `cargo +stable clippy --all-targets --all-features -- -D warnings`; `DIAMOND_EXIF_REQUIRE_ORACLE=1 cargo test` for `oracle_matrix`, `strip_write_oracle`, `passthrough_oracle`, `c2pa_oracle`, `readme_claims`, `crate_policy`; `just validate`; `./scripts/gate-audit.sh`. All pass. The full suite was not run. `oracle_matrix` runs in about 1.3 s after compiling; replay alone and the live test alone take about 1.0 s each.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** harness report (held by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
+  - ExifTool 13.55 prints a PNG `eXIf` thumbnail offset from the start of the TIFF block, not the file. `substitute_payloads` against the file digests unrelated bytes, which gave a ninth difference (`png-thumb gps`, 17 / 9 / 4). The PNG records resolve the offset inside the `eXIf` data, and M2 now also requires every printed thumbnail offset to point at the thumbnail. No expectation was changed.
+  - `write_records::read_path` is now `pub` (that file is not in the spec's Modified list), as are `c2pa_shapes::app11` and `c2pa_uuid`. `exif_file` and `colr_file` were not needed.
+  - IFD0 entries are in ascending tag order (the prototype put 0x8773 before 0x8769).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - A matrix rule that the removed values' and thumbnail's bytes are absent from each output, if the other strip tests are not thought to cover it (not checked here).
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — "As in SPEC-092" for offsets does not hold in PNG, where ExifTool's offset is relative to the TIFF block.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — Whether the matrix must notice bytes left unreferenced. Step 6 asks for that fault, but no rule M1 to M6 can see it.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Check each substituted offset against a known digest from the start.
