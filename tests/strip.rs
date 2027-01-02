@@ -3212,6 +3212,8 @@ fn cuttable() -> (Vec<u8>, Vec<(u8, Range<usize>)>) {
         jseg(0xE1, b"Exif\0\0II*\0\x08\0\0\0\0\0\0\0\0\0"),
         jseg(0xE1, b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>"),
         jseg(0xFE, b"CANARY-COMMENT"),
+        // 5 bytes in all, the shortest segment that can be cut.
+        jseg(0xFE, b"C"),
         jseg(0xDB, &[0; 65]),
         jseg(0xDA, &[1, 1, 0, 0, 0x3F, 0]),
     ];

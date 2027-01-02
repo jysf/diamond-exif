@@ -2277,3 +2277,16 @@ questions:
       tests/support/write_records.rs.
       Answered 2027-01-01 by jysf ("Fix it before 0.2.0"): refuse. SPEC-095 and the DEC-013 amendment of
       the same date make it `Unstrippable { ChunkPastEnd }`.
+
+  - id: jpeg-ls-scan-data-reads-as-markers
+    question: "JPEG-LS scan data can hold FF followed by a byte under 0x80, which our walk reads as a marker. Should strip support JPEG-LS, or is the refusal enough?"
+    priority: low
+    status: open
+    raised_by: claude-opus-5-6
+    raised_at: 2027-01-02
+    assigned_to: null
+    notes: |
+      Found by the HANDOFF-267 verifier (SPEC-095). Of 20 files it made with that scan rule and random scan
+      data (not from a real encoder), all 20 stripped to Ok before SPEC-095 and are refused as ChunkPastEnd
+      now. The refusal is the safe answer: a marker read out of scan data is not a real segment. No document
+      of this repository mentions JPEG-LS.

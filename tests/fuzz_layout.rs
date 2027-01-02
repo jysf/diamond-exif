@@ -6979,13 +6979,70 @@ fn typed_tag_tables_match_the_library_on_every_id() {
     }
 }
 
+/// The `rewrite_jpeg` crash inputs that hold a segment past the end, and where
+/// it starts in the JPEG. Since SPEC-095 each is refused there, before the case
+/// it was kept for, so that case is tested on its `lone_ff_variant`.
+const PAST_END_REGRESSIONS: [(&str, usize); 2] = [
+    ("crash-0b49845902ca3acdbcbecf12384dcb1e4f39e39e", 3810),
+    ("crash-35029b51bb6294a12b1efdd20bec0f7efd15a6c2", 14966),
+];
+
+/// A crash input of [`PAST_END_REGRESSIONS`] as found, and its variant.
+fn past_end_regression(i: usize) -> (Vec<u8>, Vec<u8>) {
+    let (name, cut) = PAST_END_REGRESSIONS[i];
+    let data = fs::read(root().join("fuzz/regressions/rewrite_jpeg").join(name)).unwrap();
+    let variant = exif_records::lone_ff_variant(&data, 1, cut);
+    (data, variant)
+}
+
+/// SPEC-095: a crash input refused for its cut-off segment no longer reaches
+/// its own case. Every such input is in the table, refused where the table
+/// says, and its variant gives the result the input gave before.
+#[test]
+fn past_end_regressions_keep_their_case_in_a_variant() {
+    // No other JPEG among the crash inputs is refused this way. (One input is a
+    // WebP with a chunk past the end, refused before SPEC-095 too.)
+    let mut refused: Vec<String> = Vec::new();
+    for e in fs::read_dir(root().join("fuzz/regressions/rewrite_jpeg")).unwrap() {
+        let e = e.unwrap();
+        let data = fs::read(e.path()).unwrap();
+        let (policy, jpeg) = rewrite_invariants::decode(&data);
+        if jpeg.starts_with(&[0xFF, 0xD8])
+            && matches!(
+                rewrite_invariants::facts(jpeg, policy).result,
+                Err(rewrite_invariants::ErrFact::Unstrippable("past-end", _))
+            )
+        {
+            refused.push(e.file_name().to_string_lossy().into_owned());
+        }
+    }
+    refused.sort();
+    assert_eq!(refused, PAST_END_REGRESSIONS.map(|(name, _)| name));
+
+    for (i, (_, cut)) in PAST_END_REGRESSIONS.into_iter().enumerate() {
+        let (data, variant) = past_end_regression(i);
+        assert_past_end(&data, cut);
+        rewrite_invariants::check(&variant);
+    }
+
+    // SPEC-085: a scrub inside a kept embedded image.
+    let (_, v) = past_end_regression(0);
+    let (policy, jpeg) = rewrite_invariants::decode(&v);
+    assert_eq!(
+        exif_core::strip(jpeg, policy),
+        Err(exif_core::StripError::VerifyFailed {
+            check: exif_core::write::Check::MpfFields
+        })
+    );
+    // SPEC-086: an entry the harness's tag table did not know.
+    let (_, v) = past_end_regression(1);
+    let (policy, jpeg) = rewrite_invariants::decode(&v);
+    exif_core::strip(jpeg, policy).expect("the variant strips, as the input did");
+}
+
+/// The SPEC-085 crash input, in the form that still reaches its case.
 fn rewrite_crash_input() -> Vec<u8> {
-    // By name: `read_dir` order is unspecified, and the directory holds more
-    // than one input.
-    fs::read(
-        root().join("fuzz/regressions/rewrite_jpeg/crash-0b49845902ca3acdbcbecf12384dcb1e4f39e39e"),
-    )
-    .unwrap()
+    past_end_regression(0).1
 }
 
 /// A scrub that lands inside a kept embedded image makes the library refuse
@@ -6999,9 +7056,13 @@ fn verify_allowed_excuses_a_scrub_inside_a_kept_image() {
         "the crash input's policy byte is gps_and_device"
     );
     rewrite_invariants::check(&data);
+    let (policy, jpeg) = rewrite_invariants::decode(&data);
+    assert!(matches!(
+        rewrite_invariants::facts(jpeg, policy).result,
+        Err(rewrite_invariants::ErrFact::VerifyFailed("mpf-fields"))
+    ));
 
     // The same JPEG with the embedded images removed as well.
-    let (policy, jpeg) = rewrite_invariants::decode(&data);
     let spec = policy
         .spec()
         .include(exif_core::audit::Category::EmbeddedImage);

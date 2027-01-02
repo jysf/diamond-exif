@@ -193,6 +193,10 @@ line in that test's map when it gets its first regression input. A crash in a ha
 of the library is fixed in the harness, not in `src/`, when the library's answer is the documented
 one.
 
+A new refusal in the library can catch a crash input before the case it was kept for. The file then
+stays as it is, and the case is tested on a variant built in the test (SPEC-095:
+`past_end_regressions_keep_their_case_in_a_variant`).
+
 ## The run that gates M1
 
 The first run, 51912806225 (dispatched 2026-12-26 at `351d98b7`), did not pass: `rewrite_jpeg`

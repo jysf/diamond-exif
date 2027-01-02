@@ -6,19 +6,19 @@
 task:
   id: SPEC-095
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: high                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,20 @@ cost:
       duration_minutes: 129
       recorded_at: 2027-01-02
       notes: "From the task-notification usage of three runs of one agent. The token figure is cumulative, so the last one is recorded: 323939 subagent tokens (243504 after run 1, 269584 after run 2). The time is per run, so it is summed: 1881570 + 132697 + 5669855 = 7684122 ms (128.1 min, rounded up to 129; about 45 min of it is fuzzing). Stopped twice on expectations the spec did not name; the spec was amended both times."
+    - cycle: verify
+      handoff: HANDOFF-267
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 258896
+      estimated_usd: null
+      duration_minutes: 28
+      recorded_at: 2027-01-02
+      notes: "From the final task-notification usage: 258896 subagent tokens, 1659133 ms (27.7 min, rounded up to 28)."
   totals:
-    tokens_total: 323939
+    tokens_total: 582835
     estimated_usd: 0.00
-    session_count: 1
+    session_count: 2
 ---
 
 # SPEC-095: Refuse a JPEG cut off inside a segment
@@ -176,3 +186,5 @@ Inputs for AC5, all after `FF D8 FF FF` and a comment segment `FF FE 00 08 "SECR
 
 - **The crash seeds and the golden rule** (architect, 2027-01-01, on HANDOFF-265's first report). The prototype's suite run stopped at the first failing assertion of a test that pins three crash seeds, so the design named one input of that kind and missed these. The builder stopped and reported them, as asked, and proposed the variants.
 - **The excuse is narrower than designed** (architect, 2027-01-01, on HANDOFF-265's second report). The design said the existing excuse covered the joined case. It did, and would also have hidden a wrong `preview`, `kept`, `scan` or `scrubbed` failure on any input of that shape. The strictness test caught it, and the builder measured the narrow form.
+- **Two more crash inputs** (HANDOFF-267's punch list; architect, 2027-01-02). `fuzz/regressions/rewrite_jpeg/` also holds two inputs with a segment past the end, and the spec did not name them: `crash-0b49845902ca...` (SPEC-085), at 3810, from `VerifyFailed { MpfFields }` to `ChunkPastEnd`, and `crash-35029b51bb62...` (SPEC-086), at 14966, from `Ok` to `ChunkPastEnd`. So `verify_allowed_excuses_a_scrub_inside_a_kept_image` passed without reaching its case, and the harness fault that stopped a 24 h run was no longer caught. Both files stay as found with their new refusal pinned. Their old cases are tested on lone-`FF` variants built in `tests/fuzz_layout.rs`, and `past_end_regressions_keep_their_case_in_a_variant` fails if any other JPEG crash input is refused this way. With the kept-image excuse taken out of the harness two tests fail again; with `0xC614` taken out of its tag table, the variant's replay fails as well as the table test.
+- **Optional items of HANDOFF-267.** Done: a 5-byte segment in `cuttable()`, so `len > 5` fails `tests/strip.rs` too; the JPEG-LS question. For the record: results also changed under policies other than a seed's own, which no test pins, for example `mask0040-joined-stray-bytes` under `Everything`, from `Ok` to `VerifyFailed { Idempotent }`. They are right.
