@@ -1,0 +1,27 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: textra-jumbf-be
+## input
+ExifTool	Warning	Truncated JPEG 2000 box [x2]
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	StripOffsets	payload 300:2fdd65fddac25fe5 payload 200:dd8dee2d2ca685fb
+IFD0	StripByteCounts	300 200
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	StripOffsets	payload 300:2fdd65fddac25fe5 payload 200:dd8dee2d2ca685fb
+IFD0	StripByteCounts	300 200
+## exiftool:gps:all
+ExifTool	Warning	Truncated JPEG 2000 box
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	StripOffsets	payload 300:2fdd65fddac25fe5 payload 200:dd8dee2d2ca685fb
+IFD0	StripByteCounts	300 200

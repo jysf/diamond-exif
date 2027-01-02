@@ -39,6 +39,9 @@
 //! fixture, shape and committed seed, `png-webp.txt`), recorded like
 //! `real-shapes`: its own record, each input run once, alone, as a `.png` or
 //! `.webp` file, so the five older records do not move.
+//!
+//! SPEC-092 adds the JPEG, TIFF and DNG write records
+//! (`tests/oracle-fixtures/exiftool-write/`), see `record_write`.
 
 #[path = "../tests/support/audit_tags.rs"]
 mod audit_tags;
@@ -56,6 +59,8 @@ mod exif_block_shapes;
 mod exif_layout;
 #[path = "../tests/support/exif_records.rs"]
 mod exif_records;
+#[path = "../tests/support/exiftool_write.rs"]
+mod exiftool_write;
 #[path = "../tests/support/heic_item_judge.rs"]
 mod heic_item_judge;
 #[path = "../tests/support/heic_item_shapes.rs"]
@@ -108,6 +113,10 @@ mod tools;
 mod webp_carriers;
 #[path = "../tests/support/webp_shapes.rs"]
 mod webp_shapes;
+#[path = "../tests/support/write_records.rs"]
+mod write_records;
+#[path = "../tests/support/write_shapes.rs"]
+mod write_shapes;
 
 use std::fs;
 use std::path::PathBuf;
@@ -286,6 +295,26 @@ fn main() {
     record_c2pa(&root, &version);
     record_heic_udta(&root, &version);
     record_heic_items(&root, &version);
+    record_write(&root, &version);
+}
+
+/// SPEC-092 (DEC-023): the JPEG, TIFF and DNG write differential. For every
+/// fixture of `write_shapes`, ExifTool (`-a -u -G1 -s -t -n`) on the input, on
+/// the library's `Everything` and `Gps` outputs, and on its own `-all=` and
+/// `-gps:all=` outputs, into
+/// `tests/oracle-fixtures/exiftool-write/<fixture>.txt`.
+fn record_write(root: &std::path::Path, version: &str) {
+    let dir = root.join(write_records::RECORD_DIR);
+    fs::create_dir_all(&dir).expect("create write record dir");
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    let records = write_records::record_all(&write_shapes::fixtures(), version, threads);
+    for (name, text) in &records {
+        fs::write(dir.join(format!("{name}.txt")), text).expect("write write record");
+    }
+    println!(
+        "oracle-record: wrote {} JPEG, TIFF and DNG write records",
+        records.len()
+    );
 }
 
 /// SPEC-070: what ExifTool prints for each top-level `udta` fixture

@@ -1,0 +1,45 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: texif-last-entry-target
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2
+IFD0	Artist	CANARY-ARTIST-0004
+## everything
+# output: 70 f5e349da8cb5586d
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2
+## gps
+# output: 70 15de4f66aed1e064
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2
+IFD0	Artist	CANARY-ARTIST-0004
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2
+IFD0	Artist	CANARY-ARTIST-0004
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Orientation	6
+IFD0	ResolutionUnit	2
+IFD0	Artist	CANARY-ARTIST-0004

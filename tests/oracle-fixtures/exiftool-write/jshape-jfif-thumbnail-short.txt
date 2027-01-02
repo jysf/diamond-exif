@@ -1,0 +1,47 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: jshape-jfif-thumbnail-short
+## input
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	1
+JFIF	XResolution	72
+JFIF	YResolution	72
+JFIF	ThumbnailWidth	4
+JFIF	ThumbnailHeight	4
+JFIF	ThumbnailTIFF	(Binary data 12 bytes, use -b option to extract)
+## everything
+# output: 23 dfbe1ce2eeb34bba
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## gps
+# output: 53 4b8d5958520c28d5
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	1
+JFIF	XResolution	72
+JFIF	YResolution	72
+JFIF	ThumbnailWidth	4
+JFIF	ThumbnailHeight	4
+JFIF	ThumbnailTIFF	(Binary data 12 bytes, use -b option to extract)
+## exiftool:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:gps:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	1
+JFIF	XResolution	72
+JFIF	YResolution	72
+JFIF	ThumbnailWidth	4
+JFIF	ThumbnailHeight	4
+JFIF	ThumbnailTIFF	(Binary data 12 bytes, use -b option to extract)

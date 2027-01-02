@@ -1,0 +1,91 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: jpass-jpeg
+## input
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	CurrentIPTCDigest	8bded9b456caa64ad0917efb52751551
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	10
+ICC-header	ProfileCMMType	
+ICC-header	ProfileVersion	528
+ICC-header	ProfileClass	mntr
+ICC-header	ColorSpaceData	RGB
+ICC-header	ProfileConnectionSpace	XYZ
+ICC-header	ProfileDateTime	0000:00:00 00:00:00
+ICC-header	ProfileFileSignature	acsp
+ICC-header	PrimaryPlatform	
+ICC-header	CMMFlags	0
+ICC-header	DeviceManufacturer	
+ICC-header	DeviceModel	
+ICC-header	DeviceAttributes	0 0
+ICC-header	RenderingIntent	0
+ICC-header	ConnectionSpaceIlluminant	0 0 0
+ICC-header	ProfileCreator	
+ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ICC_Profile	ProfileDescription	abcd
+IPTC	Keywords	kwd
+IPTC	By-line	byme
+Composite	GPSLatitude	10
+## everything
+# output: 16 84850df48b7af05c
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## gps
+# output: 333 1d3588ad5ee4c3ac
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	CurrentIPTCDigest	8bded9b456caa64ad0917efb52751551
+ICC-header	ProfileCMMType	
+ICC-header	ProfileVersion	528
+ICC-header	ProfileClass	mntr
+ICC-header	ColorSpaceData	RGB
+ICC-header	ProfileConnectionSpace	XYZ
+ICC-header	ProfileDateTime	0000:00:00 00:00:00
+ICC-header	ProfileFileSignature	acsp
+ICC-header	PrimaryPlatform	
+ICC-header	CMMFlags	0
+ICC-header	DeviceManufacturer	
+ICC-header	DeviceModel	
+ICC-header	DeviceAttributes	0 0
+ICC-header	RenderingIntent	0
+ICC-header	ConnectionSpaceIlluminant	0 0 0
+ICC-header	ProfileCreator	
+ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ICC_Profile	ProfileDescription	abcd
+IPTC	Keywords	kwd
+IPTC	By-line	byme
+## exiftool:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:gps:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	CurrentIPTCDigest	8bded9b456caa64ad0917efb52751551
+ICC-header	ProfileCMMType	
+ICC-header	ProfileVersion	528
+ICC-header	ProfileClass	mntr
+ICC-header	ColorSpaceData	RGB
+ICC-header	ProfileConnectionSpace	XYZ
+ICC-header	ProfileDateTime	0000:00:00 00:00:00
+ICC-header	ProfileFileSignature	acsp
+ICC-header	PrimaryPlatform	
+ICC-header	CMMFlags	0
+ICC-header	DeviceManufacturer	
+ICC-header	DeviceModel	
+ICC-header	DeviceAttributes	0 0
+ICC-header	RenderingIntent	0
+ICC-header	ConnectionSpaceIlluminant	0 0 0
+ICC-header	ProfileCreator	
+ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ICC_Profile	ProfileDescription	abcd
+IPTC	Keywords	kwd
+IPTC	By-line	byme

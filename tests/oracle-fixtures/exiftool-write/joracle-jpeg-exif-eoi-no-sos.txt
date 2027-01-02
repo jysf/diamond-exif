@@ -1,0 +1,64 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: joracle-jpeg-exif-eoi-no-sos
+## input
+ExifTool	Warning	Missing JPEG SOS
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	ImageWidth	4000
+IFD0	ImageHeight	3000
+IFD0	Make	DiamondCam
+IFD0	Model	Model One
+IFD0	Orientation	6
+IFD0	XResolution	72
+IFD0	Software	oracle-fixtures 1.0
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	A. Photographer
+IFD0	Copyright	(c) nobody
+ExifIFD	FNumber	2.8
+ExifIFD	ISO	400
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	ExposureCompensation	-0.3333333333
+Composite	Aperture	2.8
+Composite	ImageSize	4000 3000
+Composite	Megapixels	12
+## everything
+# output: 4 daae8965f470989a
+ExifTool	Warning	Missing JPEG SOS
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## gps
+# output: 348 9a6469e315ff9802
+ExifTool	Warning	Missing JPEG SOS
+ExifTool	Warning	JPEG format error
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	ImageWidth	4000
+IFD0	ImageHeight	3000
+IFD0	Make	DiamondCam
+IFD0	Model	Model One
+IFD0	Orientation	6
+IFD0	XResolution	72
+IFD0	Software	oracle-fixtures 1.0
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	A. Photographer
+IFD0	Copyright	(c) nobody
+ExifIFD	FNumber	2.8
+ExifIFD	ISO	400
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	ExposureCompensation	-0.3333333333
+Composite	Aperture	2.8
+Composite	ImageSize	4000 3000
+Composite	Megapixels	12
+## exiftool:all
+# refused: Error: Corrupted JPEG image - <file>
+## exiftool:gps:all
+# refused: Error: Corrupted JPEG image - <file>

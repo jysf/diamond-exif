@@ -1,0 +1,42 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: toracle-exif-gps-ne-le
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	GpsCam
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	37.4252083333333
+GPS	GPSLongitudeRef	E
+GPS	GPSLongitude	122.096916666667
+Composite	GPSLatitude	37.4252083333333
+Composite	GPSLongitude	122.096916666667
+Composite	GPSPosition	37.4252083333333 122.096916666667
+## everything
+# output: 148 a20123759d4fcc4d
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+## gps
+# output: 148 111569eaee2f03e4
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	GpsCam
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	GpsCam
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	GpsCam

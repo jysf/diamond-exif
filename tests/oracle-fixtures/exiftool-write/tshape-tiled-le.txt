@@ -1,0 +1,60 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: tshape-tiled-le
+## input
+ExifTool	Warning	Invalid EXIF text encoding for GPSAreaInformation
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	TileWidth	16
+IFD0	TileLength	16
+IFD0	TileOffsets	payload 256:7a06444d8c1ef40d payload 256:392128d3a25812a7 payload 256:a5ffa69851075c35 payload 128:2ae1c6e58fa31aa5
+IFD0	TileByteCounts	256 256 256 128
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	52.5041666666667
+GPS	GPSAreaInformation	CANARY-TIFF-GPS-AREA...
+Composite	GPSLatitude	52.5041666666667
+## everything
+# output: 1121 f3c8b48d46ac04c8
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	TileWidth	16
+IFD0	TileLength	16
+IFD0	TileOffsets	payload 256:7a06444d8c1ef40d payload 256:392128d3a25812a7 payload 256:a5ffa69851075c35 payload 128:2ae1c6e58fa31aa5
+IFD0	TileByteCounts	256 256 256 128
+## gps
+# output: 1121 87d160d3cb247a57
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	TileWidth	16
+IFD0	TileLength	16
+IFD0	TileOffsets	payload 256:7a06444d8c1ef40d payload 256:392128d3a25812a7 payload 256:a5ffa69851075c35 payload 128:2ae1c6e58fa31aa5
+IFD0	TileByteCounts	256 256 256 128
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	TileWidth	16
+IFD0	TileLength	16
+IFD0	TileOffsets	payload 256:7a06444d8c1ef40d payload 256:392128d3a25812a7 payload 256:a5ffa69851075c35 payload 128:2ae1c6e58fa31aa5
+IFD0	TileByteCounts	256 256 256 128
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	TileWidth	16
+IFD0	TileLength	16
+IFD0	TileOffsets	payload 256:7a06444d8c1ef40d payload 256:392128d3a25812a7 payload 256:a5ffa69851075c35 payload 128:2ae1c6e58fa31aa5
+IFD0	TileByteCounts	256 256 256 128

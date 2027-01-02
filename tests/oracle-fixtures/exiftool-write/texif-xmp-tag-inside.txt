@@ -1,0 +1,43 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: texif-xmp-tag-inside
+## input
+ExifTool	Warning	[minor] Empty XMP
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+## everything
+# output: 92 e48537d01f08d0fd
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Orientation	6
+## gps
+# output: 92 eebc8222c8218fa9
+ExifTool	Warning	[minor] Empty XMP
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6
+## exiftool:gps:all
+ExifTool	Warning	[minor] Empty XMP
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-MAKE-0001
+IFD0	Orientation	6

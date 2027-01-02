@@ -20,6 +20,8 @@
 //! (`DIAMOND_EXIF_REQUIRE_ORACLE=1` makes that a failure). Library code under
 //! `src/` is never modified.
 
+#[path = "support/exiftool_write.rs"]
+mod exiftool_write;
 #[path = "support/i3_judge.rs"]
 mod i3_judge;
 #[path = "support/i3_records.rs"]

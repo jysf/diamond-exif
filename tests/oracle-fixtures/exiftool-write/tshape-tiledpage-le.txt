@@ -1,0 +1,74 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: tshape-tiledpage-le
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	TileWidth	16
+IFD1	TileLength	16
+IFD1	TileOffsets	payload 128:8536b97131c8c54b payload 128:444b83f0a9684cdf
+IFD1	TileByteCounts	128 128
+IFD1	Software	CANARY-PAGE1-SOFTWARE
+## everything
+# output: 640 36116603656af808
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	TileWidth	16
+IFD1	TileLength	16
+IFD1	TileOffsets	payload 128:8536b97131c8c54b payload 128:444b83f0a9684cdf
+IFD1	TileByteCounts	128 128
+## gps
+# output: 640 617faf07a6ae44c3
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	TileWidth	16
+IFD1	TileLength	16
+IFD1	TileOffsets	payload 128:8536b97131c8c54b payload 128:444b83f0a9684cdf
+IFD1	TileByteCounts	128 128
+IFD1	Software	CANARY-PAGE1-SOFTWARE
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	Software	CANARY-PAGE1-SOFTWARE
+IFD1	TileWidth	16
+IFD1	TileLength	16
+IFD1	TileOffsets	payload 128:8536b97131c8c54b payload 128:444b83f0a9684cdf
+IFD1	TileByteCounts	128 128
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	Software	CANARY-PAGE1-SOFTWARE
+IFD1	TileWidth	16
+IFD1	TileLength	16
+IFD1	TileOffsets	payload 128:8536b97131c8c54b payload 128:444b83f0a9684cdf
+IFD1	TileByteCounts	128 128

@@ -1,0 +1,41 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: joracle-jpeg-two-exif-same-tag
+## input
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	ExifByteOrder	II
+IFD0	Make	AlphaCam
+IFD0	Model	OnlyInA
+IFD0	Make	BravoCam
+## everything
+# output: 16 84850df48b7af05c
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## gps
+# output: 128 745ad123458b8856
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	ExifByteOrder	II
+IFD0	Make	AlphaCam
+IFD0	Model	OnlyInA
+IFD0	Make	BravoCam
+## exiftool:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:gps:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+File	ExifByteOrder	II
+IFD0	Make	AlphaCam
+IFD0	Model	OnlyInA
+IFD0	Make	BravoCam

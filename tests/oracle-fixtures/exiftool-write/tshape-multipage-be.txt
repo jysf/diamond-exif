@@ -1,0 +1,88 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: tshape-multipage-be
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	StripOffsets	payload 150:c1094b928b61ee90 payload 150:e30b55f8ef525a2e
+IFD1	Orientation	1
+IFD1	StripByteCounts	150 150
+IFD1	Software	CANARY-PAGE1-SOFTWARE
+IFD2	StripOffsets	payload 100:216aa089c7f22e6d
+IFD2	Orientation	1
+IFD2	StripByteCounts	100
+IFD2	Artist	CANARY-TIFF-ARTIST
+## everything
+# output: 845 3e3e0a5b5f6d7f09
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	StripOffsets	payload 150:c1094b928b61ee90 payload 150:e30b55f8ef525a2e
+IFD1	Orientation	1
+IFD1	StripByteCounts	150 150
+IFD2	StripOffsets	payload 100:216aa089c7f22e6d
+IFD2	Orientation	1
+IFD2	StripByteCounts	100
+## gps
+# output: 845 e48229ef7bc61229
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	StripOffsets	payload 150:c1094b928b61ee90 payload 150:e30b55f8ef525a2e
+IFD1	Orientation	1
+IFD1	StripByteCounts	150 150
+IFD1	Software	CANARY-PAGE1-SOFTWARE
+IFD2	StripOffsets	payload 100:216aa089c7f22e6d
+IFD2	Orientation	1
+IFD2	StripByteCounts	100
+IFD2	Artist	CANARY-TIFF-ARTIST
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	StripOffsets	payload 150:c1094b928b61ee90 payload 150:e30b55f8ef525a2e
+IFD1	Orientation	1
+IFD1	StripByteCounts	150 150
+IFD1	Software	CANARY-PAGE1-SOFTWARE
+IFD2	StripOffsets	payload 100:216aa089c7f22e6d
+IFD2	Orientation	1
+IFD2	StripByteCounts	100
+IFD2	Artist	CANARY-TIFF-ARTIST
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	MM
+IFD0	Make	CANARY-TIFF-MAKE
+IFD0	StripOffsets	payload 200:5693febc202b7be7
+IFD0	Orientation	1
+IFD0	StripByteCounts	200
+IFD1	StripOffsets	payload 150:c1094b928b61ee90 payload 150:e30b55f8ef525a2e
+IFD1	Orientation	1
+IFD1	StripByteCounts	150 150
+IFD1	Software	CANARY-PAGE1-SOFTWARE
+IFD2	StripOffsets	payload 100:216aa089c7f22e6d
+IFD2	Orientation	1
+IFD2	StripByteCounts	100
+IFD2	Artist	CANARY-TIFF-ARTIST

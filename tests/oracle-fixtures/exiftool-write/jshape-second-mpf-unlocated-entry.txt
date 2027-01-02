@@ -1,0 +1,171 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: jshape-second-mpf-unlocated-entry
+## input
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	Comment	CANARY-COMMENT-ONE
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	0
+JFIF	XResolution	1
+JFIF	YResolution	1
+MPF0	MPFVersion	0100
+MPF0	NumberOfImages	3
+MPF0	MPFVersion	0100
+MPF0	NumberOfImages	2
+MPImage1	MPImageFlags	4
+MPImage1	MPImageFormat	0
+MPImage1	MPImageType	196608
+MPImage1	MPImageLength	259
+MPImage1	MPImageStart	payload 259:2f5e3f7abf9e4c4e
+MPImage1	DependentImage1EntryNumber	0
+MPImage1	DependentImage2EntryNumber	0
+MPImage1	MPImageFlags	4
+MPImage1	MPImageFormat	0
+MPImage1	MPImageType	196608
+MPImage1	MPImageLength	100
+MPImage1	MPImageStart	payload 100:6a7e5085b937425a
+MPImage1	DependentImage1EntryNumber	0
+MPImage1	DependentImage2EntryNumber	0
+MPImage2	MPImageFlags	0
+MPImage2	MPImageFormat	0
+MPImage2	MPImageType	0
+MPImage2	MPImageLength	8
+MPImage2	MPImageStart	payload 8:93fd962202b9aa9a
+MPImage2	DependentImage1EntryNumber	0
+MPImage2	DependentImage2EntryNumber	0
+MPImage2	MPImageFlags	0
+MPImage2	MPImageFormat	0
+MPImage2	MPImageType	0
+MPImage2	MPImageLength	10
+MPImage2	MPImageStart	payload 10:fef1531cf7dd8c8a
+MPImage2	DependentImage1EntryNumber	0
+MPImage2	DependentImage2EntryNumber	0
+MPImage2	MPImage2	(Binary data 8 bytes, use -b option to extract)
+MPImage2	MPImage5	(Binary data 10 bytes, use -b option to extract)
+MPImage3	MPImageFlags	0
+MPImage3	MPImageFormat	0
+MPImage3	MPImageType	0
+MPImage3	MPImageLength	529
+MPImage3	MPImageStart	payload 529:b077a639f8de0dca
+MPImage3	DependentImage1EntryNumber	0
+MPImage3	DependentImage2EntryNumber	0
+MPImage3	MPImage3	(Binary data 529 bytes, use -b option to extract)
+## everything
+# output: 41 3aadb90c459ca9d4
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	0
+JFIF	XResolution	1
+JFIF	YResolution	1
+## gps
+# output: 796 ebb804ddd6698416
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	Comment	CANARY-COMMENT-ONE
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	0
+JFIF	XResolution	1
+JFIF	YResolution	1
+MPF0	MPFVersion	0100
+MPF0	NumberOfImages	3
+MPF0	MPFVersion	0100
+MPF0	NumberOfImages	2
+MPImage1	MPImageFlags	4
+MPImage1	MPImageFormat	0
+MPImage1	MPImageType	196608
+MPImage1	MPImageLength	259
+MPImage1	MPImageStart	payload 259:2f5e3f7abf9e4c4e
+MPImage1	DependentImage1EntryNumber	0
+MPImage1	DependentImage2EntryNumber	0
+MPImage1	MPImageFlags	4
+MPImage1	MPImageFormat	0
+MPImage1	MPImageType	196608
+MPImage1	MPImageLength	100
+MPImage1	MPImageStart	payload 100:6a7e5085b937425a
+MPImage1	DependentImage1EntryNumber	0
+MPImage1	DependentImage2EntryNumber	0
+MPImage2	MPImageFlags	0
+MPImage2	MPImageFormat	0
+MPImage2	MPImageType	0
+MPImage2	MPImageLength	8
+MPImage2	MPImageStart	payload 8:93fd962202b9aa9a
+MPImage2	DependentImage1EntryNumber	0
+MPImage2	DependentImage2EntryNumber	0
+MPImage2	MPImageFlags	0
+MPImage2	MPImageFormat	0
+MPImage2	MPImageType	0
+MPImage2	MPImageLength	10
+MPImage2	MPImageStart	payload 10:fef1531cf7dd8c8a
+MPImage2	DependentImage1EntryNumber	0
+MPImage2	DependentImage2EntryNumber	0
+MPImage2	MPImage2	(Binary data 8 bytes, use -b option to extract)
+MPImage2	MPImage5	(Binary data 10 bytes, use -b option to extract)
+MPImage3	MPImageFlags	0
+MPImage3	MPImageFormat	0
+MPImage3	MPImageType	0
+MPImage3	MPImageLength	529
+MPImage3	MPImageStart	payload 529:b077a639f8de0dca
+MPImage3	DependentImage1EntryNumber	0
+MPImage3	DependentImage2EntryNumber	0
+MPImage3	MPImage3	(Binary data 529 bytes, use -b option to extract)
+## exiftool:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:gps:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	Comment	CANARY-COMMENT-ONE
+JFIF	JFIFVersion	1 1
+JFIF	ResolutionUnit	0
+JFIF	XResolution	1
+JFIF	YResolution	1
+MPF0	MPFVersion	0100
+MPF0	NumberOfImages	3
+MPF0	MPFVersion	0100
+MPF0	NumberOfImages	2
+MPImage1	MPImageFlags	4
+MPImage1	MPImageFormat	0
+MPImage1	MPImageType	196608
+MPImage1	MPImageLength	259
+MPImage1	MPImageStart	payload 259:2f5e3f7abf9e4c4e
+MPImage1	DependentImage1EntryNumber	0
+MPImage1	DependentImage2EntryNumber	0
+MPImage1	MPImageFlags	4
+MPImage1	MPImageFormat	0
+MPImage1	MPImageType	196608
+MPImage1	MPImageLength	100
+MPImage1	MPImageStart	payload 100:6a7e5085b937425a
+MPImage1	DependentImage1EntryNumber	0
+MPImage1	DependentImage2EntryNumber	0
+MPImage2	MPImageFlags	0
+MPImage2	MPImageFormat	0
+MPImage2	MPImageType	0
+MPImage2	MPImageLength	8
+MPImage2	MPImageStart	payload 8:93fd962202b9aa9a
+MPImage2	DependentImage1EntryNumber	0
+MPImage2	DependentImage2EntryNumber	0
+MPImage2	MPImageFlags	0
+MPImage2	MPImageFormat	0
+MPImage2	MPImageType	0
+MPImage2	MPImageLength	10
+MPImage2	MPImageStart	payload 10:fef1531cf7dd8c8a
+MPImage2	DependentImage1EntryNumber	0
+MPImage2	DependentImage2EntryNumber	0
+MPImage2	MPImage2	(Binary data 8 bytes, use -b option to extract)
+MPImage2	MPImage5	(Binary data 10 bytes, use -b option to extract)
+MPImage3	MPImageFlags	0
+MPImage3	MPImageFormat	0
+MPImage3	MPImageType	0
+MPImage3	MPImageLength	529
+MPImage3	MPImageStart	payload 529:b077a639f8de0dca
+MPImage3	DependentImage1EntryNumber	0
+MPImage3	DependentImage2EntryNumber	0
+MPImage3	MPImage3	(Binary data 529 bytes, use -b option to extract)

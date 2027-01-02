@@ -1,0 +1,50 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: joracle-jpeg-signed-float-le
+## input
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	Make	SignedFloat
+ExifIFD	ExposureTime	0.125
+ExifIFD	ExposureProgram	-2
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+Composite	ShutterSpeed	0.125
+Composite	FocalLength35efl	4.5
+## everything
+# output: 16 84850df48b7af05c
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## gps
+# output: 138 94ca860d2bb7b6b0
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	Make	SignedFloat
+ExifIFD	ExposureTime	0.125
+ExifIFD	ExposureProgram	-2
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+Composite	ShutterSpeed	0.125
+Composite	FocalLength35efl	4.5
+## exiftool:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+## exiftool:gps:all
+File	FileType	JPEG
+File	FileTypeExtension	JPG
+File	MIMEType	image/jpeg
+File	ExifByteOrder	II
+IFD0	Make	SignedFloat
+ExifIFD	ExposureTime	0.125
+ExifIFD	ExposureProgram	-2
+ExifIFD	FocalLength	4.5
+ExifIFD	ExifImageWidth	-5
+Composite	ShutterSpeed	0.125
+Composite	FocalLength35efl	4.5
