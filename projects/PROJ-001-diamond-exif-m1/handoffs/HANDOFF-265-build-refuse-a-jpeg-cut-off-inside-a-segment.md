@@ -57,7 +57,7 @@ handback:
   branch: spec/refuse-cut-jpeg
   pr: null
   completed_at: 2027-01-01               # YYYY-MM-DD
-  notes: "Blocked: seeds and a pin the spec does not name changed. tokens_total and duration_minutes are left null: the orchestrator fills them from the harness report."
+  notes: "Blocked a second time: a harness guard expectation the spec does not name changed. tokens_total and duration_minutes are left null: the orchestrator fills them from the harness report."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -184,6 +184,33 @@ Outside the golden, `jpeg_segments/app1-past-eof` and `audit/jpeg-app1-past-eof`
 - AC6: passes (75,155 cut seeds at the red commit). Harness rule off with the library rule on: both new
   `fuzz_layout` tests fail (the harness failed on a cut of all 1101 seeds then present in that run's list).
 - `REWRITE_SEEDS` 1101 to 1103 and the `- 2` in `seed_count_is_pinned`: follows from the two named seeds.
+
+### Second run, after `7009afeb`
+
+The three crash seeds are pinned and have their variants: `ChunkPastEnd` at 848, 977 and 216 for the
+originals; `TooManyMpfImages` at 507, `VerifyFailed { Entries }` and `Ok` unchanged for the variants.
+`REWRITE_SEEDS` is 1106. `fuzz_layout`: 125 pass, 1 fails.
+
+**The new block.** The same test ends with a loop that asks, for the XMP removal on
+`joined_stray_bytes_input`, which `VerifyFailed` checks the `VerifyAllowed` guard excuses. The earlier
+failure hid it. Expected: `mpf-fields`, `walk`, `entries` excused; `preview`, `kept`, `scan`, `scrubbed`,
+`idempotent` not. Now all are excused (`preview` is the first to fail).
+
+Cause: the removal makes a segment past the end, so the harness's second prediction is a refusal, and
+`predicted_output_breaks` answers true for any refusal, which excuses every check. So the guard is now
+blind on every input of this shape, not only in this test.
+
+Two options, neither applied:
+1. Keep the harness; change the five `false` to `true`. The guard stays wide for this shape.
+2. In `predicted_output_breaks`, let a past-end re-prediction excuse only `idempotent`
+   (`Pred::Unstrippable("past-end", _) => check == "idempotent"`, with `check` passed in), and change the
+   one expectation for `idempotent` to `true`. Tried temporarily and restored: `fuzz_layout` then fails only
+   on that one expectation, cut seeds included. Recommended.
+
+A third probe (a past-end re-prediction excuses nothing) failed on `idempotent` refusals only, so the
+excuse for `idempotent` is needed.
+
+Golden bless, the SPEC-092 re-record, documents, step 6, both fuzz runs and the gates are still not done.
 
 ### Cost self-report
 

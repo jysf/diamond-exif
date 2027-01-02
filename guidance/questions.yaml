@@ -2276,3 +2276,13 @@ questions:
       24 h fuzz run of all 13 targets. The fix must change the pin of `joracle-jpeg-truncated-mid-app1` in
       tests/support/write_records.rs.
 
+
+  - id: spec-095-past-end-reprediction-excuses-every-check
+    question: "SPEC-095: a past-end second prediction makes the rewrite_jpeg harness excuse every VerifyFailed check. Accept that, or excuse only idempotent?"
+    priority: high
+    status: open
+    raised_by: claude-sonnet-5-6
+    raised_at: 2027-01-01
+    assigned_to: null
+    notes: |
+      See "Second run" in the HANDOFF-265 handback.
