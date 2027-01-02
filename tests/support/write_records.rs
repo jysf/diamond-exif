@@ -252,14 +252,14 @@ fn read_path(path: &Path, file: &[u8]) -> Result<Vec<Line>, String> {
     Ok(lines)
 }
 
-fn read_bytes(label: &str, ext: &str, bytes: &[u8]) -> Result<Vec<Line>, String> {
+pub fn read_bytes(label: &str, ext: &str, bytes: &[u8]) -> Result<Vec<Line>, String> {
     let path = tools::temp_file_with_ext(label, ext, bytes).map_err(|e| e.to_string())?;
     let out = read_path(&path, bytes);
     let _ = std::fs::remove_file(&path);
     out
 }
 
-fn push_section(out: &mut String, name: &str, header: Option<&str>, lines: &[Line]) {
+pub fn push_section(out: &mut String, name: &str, header: Option<&str>, lines: &[Line]) {
     out.push_str(&format!("## {name}\n"));
     if let Some(h) = header {
         out.push_str(h);
