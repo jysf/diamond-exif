@@ -245,8 +245,8 @@ fn records_replay_and_bind_to_todays_output_bytes() {
             }
         }
     }
-    // 278 pairs, less the 31 only we refuse and the 11 both refuse.
-    assert_eq!(checked, 236);
+    // 278 pairs, less the 31 only we refuse and the 13 both refuse.
+    assert_eq!(checked, 234);
 }
 
 #[test]
@@ -296,9 +296,9 @@ const OUTCOME_TABLE: [(&str, usize, usize); 6] = [
     ("same", 101, 35),
     ("neither output can be read", 1, 0),
     ("different", 39, 37),
-    ("only exiftool refuses", 16, 7),
+    ("only exiftool refuses", 14, 7),
     ("only we refuse", 14, 17),
-    ("both refuse", 9, 2),
+    ("both refuse", 11, 2),
 ];
 
 /// Pairs with at least one line of each class.
@@ -863,7 +863,7 @@ fn red_when_bytes_are_left_in_where_exiftool_stops_early() {
             }
         }
     }
-    assert_eq!(judged_by_bytes, [8, 7], "`Everything` and `Gps` outputs");
+    assert_eq!(judged_by_bytes, [7, 6], "`Everything` and `Gps` outputs");
 }
 
 #[test]
