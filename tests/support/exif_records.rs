@@ -656,6 +656,16 @@ pub fn entry_seeds() -> Vec<(String, Vec<u8>)> {
     out
 }
 
+/// A verbatim crash seed with the segment that runs past the end, at
+/// `cut` in its JPEG (after `head` policy bytes), replaced by a lone `FF`: the
+/// walk still records a `Truncated`, so the input still reaches the case the
+/// crash was kept for (SPEC-095).
+pub fn lone_ff_variant(crash: &[u8], head: usize, cut: usize) -> Vec<u8> {
+    let mut v = crash[..head + cut].to_vec();
+    v.push(0xFF);
+    v
+}
+
 /// The seeds of the joined-stray-bytes class (found by the 60 s smoke).
 pub fn stray_seeds() -> Vec<(String, Vec<u8>)> {
     let mut built = vec![6, 0x40, 0x00];
@@ -677,6 +687,18 @@ pub fn stray_seeds() -> Vec<(String, Vec<u8>)> {
         (
             "crash-kept-offset-array-nothing-to-edit".to_string(),
             CRASH_NOTHING_TO_EDIT.to_vec(),
+        ),
+        (
+            "crash-mpf-fields-joined-stray-lone-ff".to_string(),
+            lone_ff_variant(CRASH_MPF_FIELDS, 3, 848),
+        ),
+        (
+            "crash-entries-joined-stray-lone-ff".to_string(),
+            lone_ff_variant(CRASH_ENTRIES, 3, 977),
+        ),
+        (
+            "crash-kept-offset-array-nothing-to-edit-lone-ff".to_string(),
+            lone_ff_variant(CRASH_NOTHING_TO_EDIT, 1, 216),
         ),
     ]
 }

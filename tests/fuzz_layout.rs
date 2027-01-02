@@ -7202,6 +7202,26 @@ fn rewrite_seeds_are_committed_and_cover_every_fixture_and_policy_class() {
 
 use exif_records::joined_stray_bytes_input;
 
+fn committed_seed(name: &str) -> Vec<u8> {
+    rewrite_seed_files()
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap_or_else(|| panic!("the seed {name} is committed"))
+        .1
+}
+
+/// SPEC-095: `seed`, under its own policy, is refused at the cut segment.
+fn assert_past_end(seed: &[u8], at: usize) {
+    let (policy, jpeg) = rewrite_invariants::decode(seed);
+    assert_eq!(
+        exif_core::strip(jpeg, policy),
+        Err(exif_core::StripError::Unstrippable {
+            reason: exif_core::write::UnstrippableReason::ChunkPastEnd,
+            offset: at
+        })
+    );
+}
+
 #[test]
 fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly() {
     let input = joined_stray_bytes_input();
@@ -7238,18 +7258,21 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
         .expect("the crash seed is committed");
     assert_eq!(crash.1, exif_records::CRASH_MPF_FIELDS);
     rewrite_invariants::check(&crash.1);
-    // This input's index lists more than 16 images, so since PATCH-001 the
-    // library refuses it up front (it used to be caught by the self-check).
+    // It ends in a segment past the end, which SPEC-095 refuses first.
+    assert_past_end(&crash.1, 848);
+    // Without that segment, its index lists more than 16 images, so since
+    // PATCH-001 the library refuses it up front (it used to be caught by the
+    // self-check).
+    let variant = committed_seed("crash-mpf-fields-joined-stray-lone-ff");
+    let (p1, j1) = rewrite_invariants::decode(&variant);
     assert!(matches!(
-        exif_core::strip(
-            rewrite_invariants::decode(&crash.1).1,
-            rewrite_invariants::decode(&crash.1).0
-        ),
+        exif_core::strip(j1, p1),
         Err(exif_core::StripError::Unstrippable {
             reason: exif_core::write::UnstrippableReason::TooManyMpfImages,
-            ..
+            offset: 507
         })
     ));
+    rewrite_invariants::check(&variant);
     // Strictness: the excuse is not a blanket one. The same input with the
     // refusal planted on a policy that removes nothing joined is rejected.
     let policy = exif_core::StripPolicy::Custom(
@@ -7275,14 +7298,17 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
         .find(|(n, _)| n == "crash-entries-joined-stray")
         .expect("the second crash seed is committed");
     assert_eq!(crash2.1, exif_records::CRASH_ENTRIES);
-    let (p2, j2) = rewrite_invariants::decode(&crash2.1);
+    assert_past_end(&crash2.1, 977);
+    rewrite_invariants::check(&crash2.1);
+    let variant2 = committed_seed("crash-entries-joined-stray-lone-ff");
+    let (p2, j2) = rewrite_invariants::decode(&variant2);
     assert!(matches!(
         exif_core::strip(j2, p2),
         Err(exif_core::StripError::VerifyFailed {
             check: exif_core::write::Check::Entries
         })
     ));
-    rewrite_invariants::check(&crash2.1);
+    rewrite_invariants::check(&variant2);
     // HANDOFF-044 L12: an index whose entry array lies on its own IFD table. The
     // primary-size patch would rewrite the MPEntry tag's count; refused up front.
     let (p3, j3) = rewrite_invariants::decode(exif_records::CRASH_MPF_TABLE);
@@ -7302,10 +7328,13 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
 
     // A kept offset array that cannot be read does not matter when nothing is
     // edited: the library returns the input unchanged and the harness agrees.
-    let (p4, j4) = rewrite_invariants::decode(exif_records::CRASH_NOTHING_TO_EDIT);
+    assert_past_end(exif_records::CRASH_NOTHING_TO_EDIT, 216);
+    rewrite_invariants::check(exif_records::CRASH_NOTHING_TO_EDIT);
+    let variant4 = committed_seed("crash-kept-offset-array-nothing-to-edit-lone-ff");
+    let (p4, j4) = rewrite_invariants::decode(&variant4);
     let out = exif_core::strip(j4, p4).expect("nothing to edit is Ok");
     assert_eq!(out.bytes(), j4, "the block is untouched");
-    rewrite_invariants::check(exif_records::CRASH_NOTHING_TO_EDIT);
+    rewrite_invariants::check(&variant4);
     // L4: on the joined input itself only the checks that see a changed walk
     // are excused; a refusal by any other check is not.
     let xspec = xmp.spec();
@@ -7341,9 +7370,9 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
 /// joined-stray seeds, SPEC-033's one Artist-and-Copyright seed, the nothing-to-edit crash and the 180 seeds of the
 /// round-4 leak inputs (HANDOFF-045) and the 144 seeds of the round-5 ones
 /// (HANDOFF-046) plus PATCH-001's six MPF-index seeds (17 and 16 entries under
-/// three policies) and SPEC-095's two (a cut Exif segment and the joined
-/// past-end case).
-const REWRITE_SEEDS: usize = 1103;
+/// three policies) and SPEC-095's five (a cut Exif segment, the joined
+/// past-end case and the three crash seeds with a lone `FF`).
+const REWRITE_SEEDS: usize = 1106;
 
 #[test]
 fn seed_count_is_pinned() {
@@ -7366,7 +7395,7 @@ fn seed_count_is_pinned() {
     assert_eq!(
         entry,
         REWRITE_SEEDS - 188 - 6 - 56 - 2,
-        "SPEC-020's 186, SPEC-023's one CI crash seed, SPEC-033's one Rights seed, SPEC-095's two, PATCH-001's six MPF seeds, SPEC-040's 56 JFIF seeds (4 JFIF strip shapes x 4 policy heads, plus 8 JFIF jpeg shapes x 5), plus the entry seeds"
+        "SPEC-020's 186, SPEC-023's one CI crash seed, SPEC-033's one Rights seed, SPEC-095's two non-entry seeds, PATCH-001's six MPF seeds, SPEC-040's 56 JFIF seeds (4 JFIF strip shapes x 4 policy heads, plus 8 JFIF jpeg shapes x 5), plus the entry seeds"
     );
 }
 
