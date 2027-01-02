@@ -23,7 +23,7 @@ ExifIFD	ISO	200
 ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
 ExifIFD	SerialNumber	MxSerial
 GPS	GPSLatitudeRef	N
-GPS	GPSLatitude	10
+GPS	GPSLatitude	10.51
 JUMBF	JUMDType	6332706100110010800000aa00389b71
 JUMBF	JUMDToggles	3
 JUMBF	JUMDLabel	c2pa
@@ -32,7 +32,7 @@ JUMBF	JUMDToggles	3
 JUMBF	JUMDLabel	c2pa.manifest
 Composite	ImageSize	8 8
 Composite	Megapixels	6.4e-05
-Composite	GPSLatitude	10
+Composite	GPSLatitude	10.51
 ## gps
 # output: 555 e60921b9b40f87f2
 File	FileType	JPEG

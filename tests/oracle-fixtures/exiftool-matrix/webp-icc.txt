@@ -40,10 +40,10 @@ ExifIFD	ISO	200
 ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
 ExifIFD	SerialNumber	MxSerial
 GPS	GPSLatitudeRef	N
-GPS	GPSLatitude	10
+GPS	GPSLatitude	10.51
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
-Composite	GPSLatitude	10
+Composite	GPSLatitude	10.51
 ## gps
 # output: 534 43c635cea41e8b02
 File	FileType	Extended WEBP (lossless)

@@ -266,7 +266,7 @@ pub fn coverage(cells: &[Cell], records: &Records) -> Coverage {
 
 /// The eleven tags every fixture holds, as ExifTool prints them.
 pub const PROBES: [(&str, &str, &str); 11] = [
-    ("GPS", "GPSLatitude", "10"),
+    ("GPS", "GPSLatitude", "10.51"),
     ("ExifIFD", "SerialNumber", "MxSerial"),
     ("ExifIFD", "DateTimeOriginal", "2024:05:06 07:08:08"),
     ("ExifIFD", "ISO", "200"),
@@ -379,6 +379,7 @@ fn decode(field_type: u16, bytes: &[u8]) -> String {
     match field_type {
         2 => {
             let text = bytes.strip_suffix(&[0]).unwrap_or(bytes);
+            // lossy-ok: not ExifTool output (our reading of the fixture)
             String::from_utf8_lossy(text).into_owned()
         }
         3 if bytes.len() == 2 => u16::from_le_bytes([bytes[0], bytes[1]]).to_string(),
@@ -893,7 +894,7 @@ pub const REMOVED_BYTES: [(&str, &str, &[u8]); 10] = [
     (
         "latitude",
         "gps",
-        b"\x0a\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0",
+        b"\xb2\x05\x8d\x06\xc5\xb3\xa7\x00\x9a\x8c\x7b\x12\xe3\xb7\x9d\x00\x04\x0e\x62\x1c\xb9\xd5\xc9\x00",
     ),
     ("serial number", "gps_and_device", b"MxSerial"),
     ("capture time", "all_pii", b"2024:05:06 07:08:08"),
@@ -927,14 +928,15 @@ pub fn condition_bytes(container: &str, condition: &str) -> (&'static str, Vec<u
 }
 
 /// The pieces of a removed value, none of which may be left: a strip that
-/// zeroes only part of it leaves the rest readable. Text is cut in runs of 4,
-/// other bytes in runs of 8. A run that could be found anywhere (fewer than 4
+/// zeroes only part of it leaves the rest readable. A tag's value (up to 24
+/// bytes) is cut in runs of 4, a thumbnail, profile or manifest in runs of 8. A
+/// run of other bytes than text that could be found anywhere (fewer than 4
 /// different bytes) says nothing and is skipped; the whole value is always one.
 fn pieces(value: &[u8]) -> Vec<&[u8]> {
     let text = value.iter().all(|b| (0x20..0x7F).contains(b));
     let telling = |w: &&[u8]| text || w.iter().collect::<BTreeSet<_>>().len() >= 4;
     let mut out: Vec<&[u8]> = value
-        .windows(if text { 4 } else { 8 })
+        .windows(if value.len() <= 24 { 4 } else { 8 })
         .filter(telling)
         .collect();
     out.push(value);

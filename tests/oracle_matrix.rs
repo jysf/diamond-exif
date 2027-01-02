@@ -995,15 +995,24 @@ fn red_m7_removed_bytes_left_in_or_kept_bytes_gone() {
                     &judge(first, &left),
                     &[&format!("M7: bytes of the {what} are still there")],
                 );
-                // Only its start zeroed: 4 bytes, or what leaves 4 of a short
-                // value. Of a coordinate nothing telling is left then.
-                if !what.starts_with("latitude") {
-                    let cut = 4.min(value.len() - 4);
-                    let part = [&out[..], &vec![0; cut], &value[cut..]].concat();
-                    red(
-                        &judge(first, &part),
-                        &[&format!("M7: bytes of the {what} are still there")],
-                    );
+                // Zeroed in part, from either end. Of a tag's value 4 bytes are
+                // left, of a longer one all but 4. The reference is one letter.
+                if what != "latitude reference" {
+                    let left = if value.len() <= 24 {
+                        4
+                    } else {
+                        value.len() - 4
+                    };
+                    let zeros = vec![0; value.len() - left];
+                    for part in [
+                        [&value[..left], &zeros].concat(),
+                        [&zeros, &value[value.len() - left..]].concat(),
+                    ] {
+                        red(
+                            &judge(first, &[&out[..], &part].concat()),
+                            &[&format!("M7: bytes of the {what} are still there")],
+                        );
+                    }
                 }
             }
         }

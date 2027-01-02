@@ -10,5 +10,6 @@ Cycle prompts live in `prompts/SPEC-093-<cycle>.md`.
 - [x] design: 2027-01-01 (claude-opus-5-6)
 - [x] build: HANDOFF-262 (claude-sonnet-5-6), then M7 by the architect
 - [x] verify: HANDOFF-263 (claude-opus-5-6): punch list, 2 items; fixed by the architect
-- [~] verify: HANDOFF-264
+- [x] verify: HANDOFF-264 (claude-opus-5-6): punch list, 1 item; fixed by the architect
+- [~] verify: HANDOFF-266
 - [ ] ship
