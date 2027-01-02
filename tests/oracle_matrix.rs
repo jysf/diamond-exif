@@ -73,8 +73,8 @@ use exif_core::StripPolicy;
 
 use matrix_records::{
     cells, coverage, judge_m1, judge_m2, judge_m3, judge_m4, judge_m5, judge_m6, judge_replay,
-    lost_list, our_reading, refusal_text, Cell, Coverage, Op, Parity, Records, DIFFERENCES, LOST,
-    PARITY, REFUSED, WE_REFUSE,
+    our_reading, refusal_text, stale_pins, unused_entries, Cell, Coverage, Op, Parity, Records,
+    PARITY, REFUSED,
 };
 use matrix_shapes::{is_tiff_file, MatrixFixture, CONDITIONS, CONTAINERS};
 use write_records::{parse_record, Line, Record};
@@ -338,29 +338,36 @@ fn m3_of(name: &str, preset: &str, input: &[Line], out: &[Line]) -> Vec<String> 
 #[test]
 fn each_preset_removes_its_list_and_nothing_else() {
     let mut faults = Vec::new();
-    // Which `(preset that introduces it, entry)` took a line somewhere.
-    let mut used: BTreeSet<&str> = BTreeSet::new();
     for o in outputs() {
         let input = lines(&o.fx.name, "input");
         let out = lines(&o.fx.name, o.preset);
         faults.extend(m3_of(&o.fx.name, o.preset, &input, &out));
-        for pattern in lost_list(o.fx.container, o.preset) {
-            if input.iter().any(|l| matrix_records::matches(pattern, l)) {
-                used.insert(pattern);
-            }
-        }
     }
-    // An entry that names no line of any input judges nothing.
-    for pattern in LOST
-        .iter()
-        .flat_map(|(_, list)| list.iter())
-        .chain(&matrix_records::LOST_WITH_THE_BLOCK)
-    {
-        if !used.contains(pattern) {
-            faults.push(format!("M3: the list entry {pattern} takes no line"));
-        }
-    }
+    faults.extend(unused_of(outputs().iter()));
     no_faults(faults);
+}
+
+/// [`unused_entries`] over some of the outputs.
+fn unused_of<'a>(some: impl Iterator<Item = &'a Output>) -> Vec<String> {
+    let inputs: Vec<(&str, &str, Vec<Line>)> = some
+        .map(|o| (o.fx.container, o.preset, lines(&o.fx.name, "input")))
+        .collect();
+    let measured: Vec<(&str, &str, &[Line])> = inputs
+        .iter()
+        .map(|(c, p, l)| (*c, *p, l.as_slice()))
+        .collect();
+    unused_entries(&measured)
+}
+
+#[test]
+fn red_m3_a_list_entry_that_takes_no_line() {
+    no_faults(unused_of(outputs().iter()));
+    // Without the thumbnail fixtures, and without the PNG ones, an entry has no
+    // line left to take.
+    let faults = unused_of(outputs().iter().filter(|o| o.fx.condition != "thumb"));
+    red(&faults, &["IFD1:* takes no line"]);
+    let faults = unused_of(outputs().iter().filter(|o| o.fx.container != "png"));
+    red(&faults, &["PNG:ProfileName takes no line"]);
 }
 
 #[test]
@@ -391,19 +398,7 @@ fn write_parity_with_exiftool() {
             }
         }
     }
-    // A pin on a pair that is never compared is stale.
-    for d in DIFFERENCES {
-        for f in d.fixtures {
-            if !compared.contains(&(*f, d.preset)) {
-                faults.push(format!("M5: stale pin: no pair {f} {}", d.preset));
-            }
-        }
-    }
-    for pair in WE_REFUSE {
-        if !compared.contains(&pair) {
-            faults.push(format!("M5: stale pin: no pair {pair:?}"));
-        }
-    }
+    faults.extend(stale_pins(&compared));
     no_faults(faults);
     assert_eq!(compared.len(), 30);
     let n = |p| counts.get(&p).copied().unwrap_or(0);
@@ -904,6 +899,25 @@ fn red_m5_an_unpinned_difference_and_a_stale_pin() {
     rec.sections.push(section);
     let (_, faults) = judge("tiff-c2pa", "gps", &rec);
     red(&faults, &["stale pin: we no longer refuse"]);
+
+    // A pinned difference in a pair we now refuse.
+    let mut rec = control("tiff-icc", "everything");
+    rec.sections.retain(|s| s.name != "everything");
+    let (_, faults) = judge("tiff-icc", "everything", &rec);
+    red(&faults, &["stale pin: we refuse now"]);
+
+    // A pin on a pair that is not compared.
+    let mut compared: BTreeSet<(&str, &str)> = fixtures()
+        .iter()
+        .filter(|f| f.container != "heic")
+        .flat_map(|f| PARITY.map(|(preset, _)| (f.name.as_str(), preset)))
+        .collect();
+    no_faults(stale_pins(&compared));
+    compared.remove(&("webp-icc", "everything"));
+    compared.remove(&("dng-c2pa", "gps"));
+    let faults = stale_pins(&compared);
+    red(&faults, &["no pair webp-icc everything"]);
+    red(&faults, &["dng-c2pa"]);
 
     // ExifTool's side missing or refused is never agreement.
     let mut rec = control("jpeg-icc", "gps");

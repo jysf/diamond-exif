@@ -753,6 +753,25 @@ pub fn judge_m3(
     out
 }
 
+/// List entries that take no line from any of `measured`, `(container, preset,
+/// input)` of each output: an entry that names no line judges nothing.
+pub fn unused_entries(measured: &[(&str, &str, &[Line])]) -> Vec<String> {
+    let used: BTreeSet<&str> = measured
+        .iter()
+        .flat_map(|(container, preset, input)| {
+            lost_list(container, preset)
+                .into_iter()
+                .filter(|p| input.iter().any(|l| matches(p, l)))
+        })
+        .collect();
+    LOST.iter()
+        .flat_map(|(_, list)| list.iter())
+        .chain(&LOST_WITH_THE_BLOCK)
+        .filter(|p| !used.contains(*p))
+        .map(|p| format!("M3: the list entry {p} takes no line"))
+        .collect()
+}
+
 // ── M4: the image bytes ─────────────────────────────────────────────────────
 
 /// The image region of a file, located here and not by the library.
@@ -998,6 +1017,24 @@ pub fn judge_m5(fixture: &str, preset: &str, record: &Record) -> (Option<Parity>
         Parity::Differ
     };
     (Some(parity), out)
+}
+
+/// Pins on a pair that is never compared: nothing would ever look at them.
+pub fn stale_pins(compared: &BTreeSet<(&str, &str)>) -> Vec<String> {
+    let mut out = Vec::new();
+    for d in DIFFERENCES {
+        for f in d.fixtures {
+            if !compared.contains(&(*f, d.preset)) {
+                out.push(format!("M5: stale pin: no pair {f} {}", d.preset));
+            }
+        }
+    }
+    for pair in WE_REFUSE {
+        if !compared.contains(&pair) {
+            out.push(format!("M5: stale pin: no pair {pair:?}"));
+        }
+    }
+    out
 }
 
 // ── M6: the refusals ────────────────────────────────────────────────────────
