@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2027-01-01
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-093
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-6                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list                    # verify handoffs: approved | punch-list | rejected
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: spec/oracle-matrix
+  pr: https://github.com/jysf/diamond-exif/pull/143
+  completed_at: 2027-01-01               # YYYY-MM-DD
+  notes: "tokens_total and duration_minutes are left null on the handoff's instruction; the orchestrator fills them from the harness report."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -126,38 +126,85 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `spec/oracle-matrix`, draft PR https://github.com/jysf/diamond-exif/pull/143
+- **Completed at:** 2027-01-01
+- **All acceptance criteria met?** yes, as written. The punch list is about two faults the criteria let through.
+- **Verdict:** ⚠ PUNCH LIST (at `3747149c`)
+
+The unmodified library is clean in every cell. The findings are about what the matrix would let pass.
+
+**Must change**
+
+1. **M7 passes a strip that leaves most of each removed value.** `tests/support/matrix_records.rs`, `judge_m7` (`let held = bytes.windows(value.len())...`) looks only for a whole copy. I made `src/write/exif.rs` zero only the first 4 bytes of each removed value and thumbnail. The library still returned `Ok`, because its self-check uses the planner's own ranges. After a re-record all matrix tests passed. The `all_pii` outputs of JPEG, TIFF, DNG, PNG and WebP still held `:05:06 07:08:08`, `tist`, `rial` and `NARY-THUMBNAIL-0012`. Only the digest sees it, and a re-record clears that. Look for fragments of each removed value (the unmodified outputs have no 4-byte fragment of any text value or the thumbnail, so there is room), and add a red proof with a partly zeroed value. CHANGELOG and the module comment ("each removed value is also searched for") then hold.
+2. **No JPEG cell can show a lost image header.** `tests/support/matrix_shapes.rs`, `build`, `"jpeg"`: `clean_for_tests` makes a JPEG with no SOF, DQT or DHT, and M4 (`image_region`, `"jpeg"`) starts at SOS. I made `everything` remove SOF, DQT and DHT segments. Nothing went red, the digest included, before or after a re-record; on a real file the image would be destroyed. CHANGELOG says "with the image bytes unchanged". Put SOF, DQT and DHT in the JPEG fixtures, have M4 compare them, add a red proof, and re-record.
+
+**May change**
+
+3. M4 compares only `IDAT` in a PNG and only `VP8L` in a WebP. A wrong CRC on `IHDR` or `eXIf`, or a stale RIFF size, put in after the library's self-check, is caught only by the digest. Put in the planner alone, the self-check refuses and M6 fails, so this needs two faults at once.
+4. An entry dropped from `REMOVED_BYTES` turns nothing red (tried with `artist`): `red_m7_...` iterates the same list. An assertion that the list covers the tags in `LOST` would close it.
+5. A kept entry's field type is not judged: ISO changed from SHORT to LONG passes all but the digest. So does a changed APP11 box number in a JPEG with C2PA, and bytes appended to a TIFF in a form M7 does not list.
+6. `README.md`, the matrix row, and design §8 say "a thumbnail" and not "an IFD1 thumbnail". The limit is in CHANGELOG and the module comment only. For a DNG the row can be read as covering previews.
+
+| AC | My evidence |
+|---|---|
+| 1 | Test passes: 108 cells, 18 / 45 / 20 / 10 / 15. TIFF C2PA and HEIC made to return `Ok`: red |
+| 2 | Passes. My own ExifTool run over the 18 written-out fixtures: 11 values right in each, the condition and no other, no warning, thumbnail offsets point at the thumbnail (inside `eXIf` in the PNG) |
+| 3 | Passes. My own parser over the 65 outputs: image bytes the same, all PNG CRCs right, all RIFF sizes right |
+| 4 | Passes: 18 / 8 / 4; `red_m5_...` covers both pin faults |
+| 5 | Passes: 25 refused, by variant and reason |
+| 6 | Live re-record gives the same text. Without ExifTool: `SKIP` and pass; with `DIAMOND_EXIF_REQUIRE_ORACLE=1`: `records_reproduce_live` fails |
+| 7 | Red proofs read, and seven rules or lists broken one at a time: each went red for its own reason, except finding 4 |
+| 8 | Passes as written (whole values); see finding 1 |
+
+`git diff origin/main...HEAD -- src fuzz Cargo.toml Cargo.lock` is empty. The hand-typed lists agree with `src/policy.rs` and DEC-008 (with its `Rights` amendment); no expectation is derived from the library.
+
+**Faults injected** (scratch copy, records re-made each time)
+
+| Fault | Caught by |
+|---|---|
+| Value and thumbnail scrubs cut to 4 bytes; 4 bytes short at the end; missing the first byte; thumbnail 8 bytes short | digest only |
+| JPEG: SOF, DQT, DHT removed under `everything` | nothing |
+| JPEG: Exif copied after EOI / Exif segment twice | M4, M7 / M3, M5 |
+| JPEG: APP11 box number changed | digest only |
+| PNG: CRC not patched, in the planner | M6, M5, cell check |
+| PNG: wrong `eXIf` or `IHDR` CRC after the self-check | digest only |
+| PNG: no `IEND` / Exif after `IEND` / `eXIf` after `IDAT` | M3, M5 / M2, M3, M5, M7 / M3, M5 |
+| PNG: `caBX` kept under `everything` | M6, M5, cell check |
+| WebP: RIFF size or `VP8X` flags not patched, in the planner | M6, M5, cell check |
+| WebP: stale RIFF size after the self-check | digest only |
+| WebP: reserved byte / chunks twice / second `VP8L` | M3, M5 / M2, M3, M5, M7 / M3, M5 |
+| TIFF, DNG: strip byte changed in the DNG / DNGVersion changed | M3, M4, M5 / M3, M5 |
+| TIFF, DNG: bytes appended, or the serial as UTF-16 | digest only |
+| Removed IFD tables not zeroed | M7 |
+| Orientation 6 kept as 1 / thumbnail offset moved / one ICC byte changed | M3, M5 / M2, M3, M5 / M2, M3, M5, M7 |
+| ISO type changed to LONG | digest only |
+| TIFF and DNG with C2PA, and HEIC, return `Ok` | M6, M3, M7 and others |
+| PNG offsets resolved against the file | `records_reproduce_live` |
+
+The short scrubs (the last three kinds) and the SOF, DQT, DHT fault do turn other strip tests red (`strip`, `strip_digests` and the writer's unit tests among them), so these are gaps in the matrix, not in the whole suite.
+
+**Gates:** `cargo fmt --check`, clippy on stable, the six test files with `DIAMOND_EXIF_REQUIRE_ORACLE=1`, `just validate`, `./scripts/gate-audit.sh`: all pass. The full suite was not run.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator fills it from the harness report
+- **Estimated USD:** null
+- **Duration (minutes):** null
+- **Source of the number:** harness report (held by the orchestrator)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none by me
+- **Follow-up work identified:** none beyond the punch list
 
 ### Reflection (3 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Whether a fault the library's own self-check refuses counts as caught. I counted it: the cell stops being measured and fails.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That the JPEG fixture has no frame header, so M4's "image" is the scan only.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Keep one scratch copy per purpose. I first wrote the outputs out from a copy that held a fault at the time; a missing file showed it, and I repeated that check from a clean copy.
