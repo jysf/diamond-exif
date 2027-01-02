@@ -1,0 +1,162 @@
+---
+# Maps to ContextCore task.* semantic conventions.
+# This variant assumes a separate implementer agent — context for the
+# implementer lives in handoffs/HANDOFF-*.md, not in the spec itself.
+
+task:
+  id: SPEC-095
+  type: story                      # epic | story | task | bug | chore
+  cycle: build  # frame | design | build | verify | ship
+  blocked: false
+  priority: high                 # critical | high | medium | low
+  complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
+                                   #   (XL/XXL almost certainly means it's a stage, not a spec)
+  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+                                   #   Expected-vs-actual drift is what `just calibration` reads.
+  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+                                   #   cycle, stamped by `just advance-cycle` when the spec leaves
+                                   #   verify (same three verdicts Prompt 4 already returns).
+                                   #   Recorded in front-matter, not just prose, so "verify never
+                                   #   rejects anything" stops being a hunch and becomes a number.
+  verify_rounds: []                # every verify outcome, oldest first, appended by
+                                   #   `just advance-cycle` each time the spec leaves verify.
+                                   #   verify_verdict keeps only the LAST one, so a spec sent
+                                   #   back and then approved read as "approved": irradiance's
+                                   #   field showed 1 pushback where its handoffs showed 5.
+
+project:
+  id: PROJ-001
+  stage: STAGE-022
+repo:
+  id: diamond-exif
+
+handoff:
+  from_agent: claude-opus-5-6  # from .repo-context tier_map.design (DEC-005)
+  to_agent: claude-sonnet-5-6                   # filled when HANDOFF is created (any agent — see docs/porting.md)
+  created_at: null
+
+references:
+  decisions: [DEC-006, DEC-013]                    # [DEC-NNN, DEC-MMM]
+  constraints: []                  # [constraint-id-1, constraint-id-2]
+  related_specs: [SPEC-020, SPEC-037, SPEC-038, SPEC-092]                # [SPEC-NNN]
+
+# Blocking dependencies: specs that must SHIP before this one can start.
+# Distinct from references.related_specs (informational). Feeds the ready-set
+# (`just ready`) and safe fan-out. Optional; [] = no blockers.
+depends_on: []                     # e.g. [SPEC-002]
+
+# Fan-out lease — who/what holds this spec now (`just claim` / `just unclaim`).
+# Advisory; null = free. The hard lock for parallel agents is the worktree/branch.
+claimed_by: null
+
+# One sentence on what this spec contributes to its stage's
+# value_contribution. For plumbing: "infrastructure enabling
+# STAGE-022's <capability>". Optional; null is acceptable.
+value_link: "the release no longer returns a cut-off JPEG with its metadata inside and calls it stripped"
+
+# Self-reported AI cost per cycle. Each cycle (design, build, verify,
+# ship) appends one entry to sessions[]. Totals are computed at ship.
+# Record a REAL tokens_total for metered cycles (build/verify) — the agent
+# that runs the cycle writes it from its own interface (/cost, the API
+# usage object, or its tool's report). Only un-metered main-loop cycles
+# (design/ship) may be null-with-note. `just cost-audit` enforces this on
+# shipped specs. See AGENTS.md §4 and docs/cost-tracking.md. interface:
+# claude-code | claude-ai | api | ollama | other.
+cost:
+  # Optional PREDICTION of the total tokens this spec will take, set at
+  # design. Never a gate — its only job is to be compared with the actual
+  # below (`just calibration`), so you learn whether you systematically
+  # under- or over-estimate. null = didn't predict.
+  tokens_estimate: 600000
+  sessions: []
+  totals:
+    tokens_total: 0
+    estimated_usd: 0
+    session_count: 0
+---
+
+# SPEC-095: Refuse a JPEG cut off inside a segment
+
+## Context
+
+A JPEG that ends in the middle of a segment strips to `Ok` with that segment still in it. The walk leaves such a segment out (DEC-006), so the audit finds nothing in it and the writer removes nothing. The caller gets back a file with its Exif bytes inside and is told it was stripped. SPEC-092's verifier found it (`jpeg-cut-inside-a-segment-strips-unchanged`). ExifTool refuses to write such a file, and so do our PNG and WebP writers.
+
+jysf decided on 2027-01-01: "Fix it before 0.2.0". DEC-013's amendment of the same date has the rule.
+
+**Measured at design, on a prototype.** SPEC-092's 90 JPEG fixtures were cut at every byte from 2 to the end and stripped under `Everything`; the outputs were searched for the fixtures' marker strings.
+
+| | Library today | With the rule |
+|---|---|---|
+| Fixtures with a cut whose output, unchanged, still holds a marker | 68 | 0 |
+| Fixtures with a cut whose output, changed, still holds a marker | 28 | 0 |
+
+The full suite on the prototype failed in three test files only: `fuzz_layout`, `strip_digests` and `strip_write_oracle`.
+
+## Goal
+
+`strip` refuses a JPEG whose walk ended at a segment that runs past the end of the input, and the fuzz harness predicts that refusal.
+
+## Outputs
+
+### The library
+
+- `src/write/jpeg.rs`, `refuse_untrusted_walk`: `Error::Truncated { len, .. }` with `len > 4` becomes `Unstrippable { reason: ChunkPastEnd, offset }`, where the offset is the cut segment's marker. The same form as `webp.rs`.
+- **Why `len > 4` is exact.** The walk records `Truncated` in three places: a last `FF` with no marker code (length 2), a marker without its two length bytes (length 4), and a segment past the end (its whole length, at least 5, because a length of 4 always fits once the header was read). Only the third leaves unread bytes that could be metadata. The other two leave at most 3 bytes and still strip. No issue that `jpeg::read` adds after the walk is a `Truncated`.
+- A JPEG cut inside its scan data has no `Truncated` issue and still strips, as does one cut exactly between two segments.
+- `UnstrippableReason::ChunkPastEnd` is reused, as PNG reuses `BadSegmentLength`. Its doc comment, the one on the module and `Check::Idempotent`'s (below) say so. No public item is added or removed: `just api-check` passes with no new snapshot.
+- **A consequence to keep.** Removing a segment can join fill bytes in front of it to stray bytes behind it, and the result can read as a segment that runs past the end. If the input already had a harmless `Truncated`, check (d) sees no new kind of issue. Check (e), which plans the output again, now refuses it: `VerifyFailed { Idempotent }`. Today that output is returned. The refusal is right.
+
+### The fuzz harness
+
+- `fuzz/shared/rewrite_invariants.rs`: the naive walk records `"past-end"` instead of `"truncated"` where a segment's end is past the input, and that sets the refusal (the first refusal wins, as for `"bad-length"`). The reason table maps `ChunkPastEnd` to it. The two short forms stay `"truncated"`, with no refusal.
+- No new excuse is needed for the consequence above: `predicted_output_breaks` already excuses a refusal when predicting the output again is itself a refusal. A test shows it.
+- `fuzz/fuzz_targets/rewrite_jpeg.rs`: the module comment's list of refusals.
+- Two new seeds in `examples/fuzz_seeds.rs` for `rewrite_jpeg`: a JPEG cut inside its Exif segment, and the joined case above.
+
+Without this change the 24 h run fails: on the prototype, with the library fixed and the harness not, 61,314 of 72,414 cut seeds were reported as crashes. With both, none.
+
+### Tests and records that pin the old behaviour
+
+- `tests/support/exif_records.rs`, `joined_stray_bytes_input`: it ends in a cut-off segment only to have a `Truncated` issue, so it would now be refused before the case it tests. End it with a lone `FF` instead. Its committed seed changes with it.
+- `tests/golden/` strip digests: bless. Report every seed whose result changed, by name and preset. Each must be a JPEG with a segment past its end that went from `Ok` to `Unstrippable { ChunkPastEnd }`.
+- SPEC-092: `joracle-jpeg-truncated-mid-app1` is now refused by us and by ExifTool. Re-record (only that record may change), remove its pins and its special bytes, and adjust the counts that name it. Report each count before and after.
+
+### Documents
+
+- `CHANGELOG.md`: a Fixed entry that says what was returned before, in plain words, and that `strip` now refuses; correct the SPEC-092 entry that calls it not fixed.
+- `guidance/questions.yaml`: answer `jpeg-cut-inside-a-segment-strips-unchanged`.
+- Anything in `README.md`, `docs/` or `src/` that says a truncated JPEG strips.
+
+## Acceptance Criteria
+
+- [ ] AC1: every cut of a JPEG inside a segment (from its 4-byte header present to one byte short of its end) is `Unstrippable { ChunkPastEnd, offset }` under all five presets and under a `Custom` policy that removes nothing, with the cut segment's offset.
+- [ ] AC2: cuts that leave 1, 2 or 3 bytes of the next marker, cuts between segments, and cuts in the scan data strip as before.
+- [ ] AC3: over the JPEG fixtures of `write_shapes`, cut at every byte, no `Ok` output under `Everything` holds a byte run of the fixture's Exif signature or a marker string. The test says how many cuts it made and how many were `Ok`, and is shown red by the rule being off.
+- [ ] AC4: the refusal order is unchanged: an earlier bad length is still reported first.
+- [ ] AC5: the joined case is refused as `VerifyFailed { Idempotent }`, and the harness accepts it.
+- [ ] AC6: the harness agrees with the library on every `rewrite_jpeg` seed, each cut at 60 lengths or more; with the harness's rule off, the same test fails.
+- [ ] AC7: `rewrite_jpeg` runs clean for 30 minutes locally from the committed seeds, and the other 12 targets for the usual 60 s.
+- [ ] AC8: the golden and the records change only as listed above.
+- [ ] AC9: `exif-audit` is unchanged. Its preview already says `reliable: false` for these files.
+
+## Failing Tests
+
+Write these first and commit them red:
+
+- `tests/strip.rs`: `a_jpeg_cut_inside_a_segment_is_refused` (AC1), `a_jpeg_cut_elsewhere_still_strips` (AC2), `an_earlier_bad_length_is_reported_first` (AC4), `a_removal_that_makes_a_segment_past_the_end_is_refused` (AC5).
+- `tests/strip_write_oracle.rs`, or a file of its own if that is clearer: `no_cut_jpeg_keeps_its_metadata` (AC3).
+- `tests/fuzz_layout.rs`: `rewrite_jpeg_harness_holds_on_cut_seeds` (AC6), and the joined case through `check`.
+
+Inputs for AC5, all after `FF D8 FF FF` and a comment segment `FF FE 00 08 "SECRET"`: `41 10 00 FF`; `41 10 00 FF E1 00`; `E1 10 00 FF`. The control `41 00 03 FF` strips to `Ok`.
+
+## Non-Goals
+
+- The audit, its issue channel and the CLI's output.
+- Stray bytes between segments (`writer-stray-bytes`).
+- Salvaging a cut-off file. The caller can cut the file at the reported offset and strip that.
+- The 24 h run itself: jysf starts it after the merge.
+
+## Notes for the Implementer
+
+- The prototype patch for the library is one line; the harness change is three places. The work is in the tests and in accounting for every changed expectation.
+- **If a seed, record or count changes that this spec does not name, stop and report it.**
