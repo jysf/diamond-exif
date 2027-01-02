@@ -3191,3 +3191,186 @@ fn a_lone_jfif_thumbnail_strips_with_no_exif_segment() {
     let out = strip(&input, StripPolicy::AllPii).unwrap();
     assert_eq!(out.removals().len(), 1);
 }
+
+// ── SPEC-095: a JPEG cut off inside a segment ───────────────────────────────
+
+const SCAN_BYTES: &[u8] = &[0x12, 0x34, 0x56, 0x78];
+
+/// One segment: `FF marker`, the length, the payload.
+fn jseg(marker: u8, payload: &[u8]) -> Vec<u8> {
+    let mut v = vec![0xFF, marker];
+    v.extend_from_slice(&u16::try_from(payload.len() + 2).unwrap().to_be_bytes());
+    v.extend_from_slice(payload);
+    v
+}
+
+/// SOI, JFIF, Exif, XMP, comment, DQT, SOS and its scan bytes, EOI, with the
+/// byte range of each segment (the SOS range is its header only).
+fn cuttable() -> (Vec<u8>, Vec<(u8, Range<usize>)>) {
+    let parts = [
+        jseg(0xE0, b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0"),
+        jseg(0xE1, b"Exif\0\0II*\0\x08\0\0\0\0\0\0\0\0\0"),
+        jseg(0xE1, b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>"),
+        jseg(0xFE, b"CANARY-COMMENT"),
+        // 5 bytes in all, the shortest segment that can be cut.
+        jseg(0xFE, b"C"),
+        jseg(0xDB, &[0; 65]),
+        jseg(0xDA, &[1, 1, 0, 0, 0x3F, 0]),
+    ];
+    let mut v = vec![0xFF, 0xD8];
+    let mut ranges = Vec::new();
+    for p in &parts {
+        let start = v.len();
+        v.extend_from_slice(p);
+        ranges.push((p[1], start..v.len()));
+    }
+    v.extend_from_slice(SCAN_BYTES);
+    v.extend_from_slice(&[0xFF, 0xD9]);
+    (v, ranges)
+}
+
+/// The five presets and a `Custom` policy that removes nothing.
+fn presets_and_none() -> Vec<(&'static str, StripPolicy)> {
+    policies()
+        .into_iter()
+        .filter(|(n, _)| {
+            [
+                "gps",
+                "gps_and_device",
+                "all_pii",
+                "all",
+                "everything",
+                "none",
+            ]
+            .contains(n)
+        })
+        .collect()
+}
+
+#[test]
+fn a_jpeg_cut_inside_a_segment_is_refused() {
+    let (whole, ranges) = cuttable();
+    let policies = presets_and_none();
+    assert_eq!(policies.len(), 6);
+    for (_, p) in &policies {
+        strip(&whole, *p).expect("the uncut file strips");
+    }
+    let mut cuts = 0;
+    for (marker, r) in &ranges {
+        // From the 4-byte header present to one byte short of the end.
+        for cut in r.start + 4..r.end {
+            for (name, p) in &policies {
+                assert_eq!(
+                    strip(&whole[..cut], *p),
+                    Err(StripError::Unstrippable {
+                        reason: UnstrippableReason::ChunkPastEnd,
+                        offset: r.start
+                    }),
+                    "marker {marker:02x}, cut at {cut}, {name}"
+                );
+            }
+            cuts += 1;
+        }
+    }
+    assert_eq!(cuts, ranges.iter().map(|(_, r)| r.len() - 4).sum::<usize>());
+}
+
+#[test]
+fn a_jpeg_cut_elsewhere_still_strips() {
+    let (whole, ranges) = cuttable();
+    let sos = ranges.last().unwrap().1.clone();
+    // The cut points, and the output under `Everything`: SOI, the JFIF header
+    // (no thumbnail: no category) and the DQT if they are there whole, and
+    // everything from the SOS on; a piece of a marker stays.
+    let jfif = ranges.first().unwrap().1.clone();
+    let dqt = ranges.iter().find(|(m, _)| *m == 0xDB).unwrap().1.clone();
+    let mut cases: Vec<(usize, Vec<u8>)> = Vec::new();
+    // Between segments, and 1, 2 or 3 bytes into the next marker.
+    let ends: Vec<usize> = std::iter::once(2)
+        .chain(ranges.iter().take(ranges.len() - 1).map(|(_, r)| r.end))
+        .collect();
+    for end in ends {
+        for extra in 0..=3 {
+            let cut = end + extra;
+            let mut want = vec![0xFF, 0xD8];
+            if end >= jfif.end {
+                want.extend_from_slice(&whole[jfif.clone()]);
+            }
+            if end >= dqt.end {
+                want.extend_from_slice(&whole[dqt.clone()]);
+            }
+            want.extend_from_slice(&whole[end..cut]);
+            cases.push((cut, want));
+        }
+    }
+    // Inside the scan data, up to and including a missing or half EOI.
+    for cut in sos.end..=whole.len() {
+        let mut want = vec![0xFF, 0xD8];
+        want.extend_from_slice(&whole[jfif.clone()]);
+        want.extend_from_slice(&whole[dqt.clone()]);
+        want.extend_from_slice(&whole[sos.start..cut]);
+        cases.push((cut, want));
+    }
+    for (cut, want) in cases {
+        let input = &whole[..cut];
+        for (name, p) in presets_and_none() {
+            let out = strip(input, p).unwrap_or_else(|e| panic!("cut at {cut}, {name}: {e:?}"));
+            match name {
+                "everything" => assert_eq!(out.bytes(), &want[..], "cut at {cut}, {name}"),
+                "none" => assert_eq!(out.bytes(), input, "cut at {cut}, {name}"),
+                _ => {}
+            }
+        }
+    }
+}
+
+#[test]
+fn an_earlier_bad_length_is_reported_first() {
+    let mut v = vec![0xFF, 0xD8];
+    v.extend_from_slice(&[0xFF, 0xE1, 0x00, 0x01]);
+    v.extend_from_slice(&jseg(0xFE, b"after"));
+    v.extend_from_slice(&[0xFF, 0xE1, 0x01, 0x00, b'E', b'x']);
+    for (name, p) in presets_and_none() {
+        assert_eq!(
+            strip(&v, p),
+            Err(StripError::Unstrippable {
+                reason: UnstrippableReason::BadSegmentLength,
+                offset: 2
+            }),
+            "{name}"
+        );
+    }
+}
+
+/// `FF D8 FF FF`, a comment, then `tail`: removing the comment joins the fill
+/// byte in front of it to the stray bytes behind it.
+fn joined(tail: &[u8]) -> Vec<u8> {
+    let mut v = vec![0xFF, 0xD8, 0xFF, 0xFF];
+    v.extend_from_slice(&jseg(0xFE, b"SECRET"));
+    v.extend_from_slice(tail);
+    v
+}
+
+#[test]
+fn a_removal_that_makes_a_segment_past_the_end_is_refused() {
+    let tails: [&[u8]; 3] = [
+        &[0x41, 0x10, 0x00, 0xFF],
+        &[0x41, 0x10, 0x00, 0xFF, 0xE1, 0x00],
+        &[0xE1, 0x10, 0x00, 0xFF],
+    ];
+    for tail in tails {
+        for name in ["all_pii", "all", "everything"] {
+            assert_eq!(
+                strip(&joined(tail), policy(name)),
+                Err(StripError::VerifyFailed {
+                    check: Check::Idempotent
+                }),
+                "{tail:02x?} {name}"
+            );
+        }
+    }
+    // Control: the joined bytes are a segment that fits.
+    let control = joined(&[0x41, 0x00, 0x03, 0xFF]);
+    let out = strip(&control, StripPolicy::Everything).unwrap();
+    assert!(!contains(out.bytes(), b"SECRET"));
+}

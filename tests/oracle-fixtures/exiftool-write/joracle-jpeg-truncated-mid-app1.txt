@@ -7,18 +7,6 @@ ExifTool	Warning	JPEG format error
 File	FileType	JPEG
 File	FileTypeExtension	JPG
 File	MIMEType	image/jpeg
-## everything
-# output: 46 2602ca5819fd5805
-ExifTool	Warning	JPEG format error
-File	FileType	JPEG
-File	FileTypeExtension	JPG
-File	MIMEType	image/jpeg
-## gps
-# output: 46 2602ca5819fd5805
-ExifTool	Warning	JPEG format error
-File	FileType	JPEG
-File	FileTypeExtension	JPG
-File	MIMEType	image/jpeg
 ## exiftool:all
 # refused: Error: Corrupted JPEG image - <file>
 ## exiftool:gps:all

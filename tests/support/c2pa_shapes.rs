@@ -89,7 +89,7 @@ pub fn other() -> Vec<u8> {
 // ── the containers ──────────────────────────────────────────────────────────
 
 /// An APP11 `JP` segment: `En`, `Z`, then `data`.
-fn app11(en: u16, z: u32, data: &[u8]) -> Vec<u8> {
+pub fn app11(en: u16, z: u32, data: &[u8]) -> Vec<u8> {
     let mut p = b"JP".to_vec();
     p.extend_from_slice(&en.to_be_bytes());
     p.extend_from_slice(&z.to_be_bytes());
@@ -156,7 +156,7 @@ fn c2pa_uuid_with(
 
 /// The box of the measured shape: version/flags zero, purpose `manifest` and its
 /// NUL, offset 0, then `jumbf`.
-fn c2pa_uuid(jumbf: &[u8]) -> Vec<u8> {
+pub fn c2pa_uuid(jumbf: &[u8]) -> Vec<u8> {
     c2pa_uuid_with(&C2PA_BMFF_UUID, &[0; 4], b"manifest\0", &[0; 8], jumbf)
 }
 

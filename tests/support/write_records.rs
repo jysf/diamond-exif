@@ -242,7 +242,7 @@ fn kept_lines(stdout: &str) -> Result<Vec<Line>, String> {
 
 /// ExifTool's reading of the file at `path`, whose bytes are `file`, with the
 /// offset values replaced.
-fn read_path(path: &Path, file: &[u8]) -> Result<Vec<Line>, String> {
+pub fn read_path(path: &Path, file: &[u8]) -> Result<Vec<Line>, String> {
     let args: Vec<String> = ARGS.iter().map(|s| s.to_string()).collect();
     let out = tools::run_tool("exiftool", &args, path).map_err(|e| e.to_string())?;
     // Machine paths never reach a record.
@@ -259,7 +259,7 @@ fn read_bytes(label: &str, ext: &str, bytes: &[u8]) -> Result<Vec<Line>, String>
     out
 }
 
-fn push_section(out: &mut String, name: &str, header: Option<&str>, lines: &[Line]) {
+pub fn push_section(out: &mut String, name: &str, header: Option<&str>, lines: &[Line]) {
     out.push_str(&format!("## {name}\n"));
     if let Some(h) = header {
         out.push_str(h);
@@ -772,19 +772,9 @@ fn structural_output(fixture: &str) -> Option<Vec<u8>> {
             SOI.to_vec()
         }
         "joracle-jpeg-stray-bytes" => [SOI, b"\x01\x02\x03", SCAN, EOI].concat(),
-        // A known fault of the library, not the right answer: a JPEG cut inside a
-        // segment is returned unchanged, with the start of its Exif. SPEC-092,
-        // "Changed at build / verify". The fix must change this line.
-        "joracle-jpeg-truncated-mid-app1" => {
-            [SOI, b"\xff\xe1\x01\x56Exif\0\0", &MID_APP1_TIFF].concat()
-        }
         _ => return None,
     })
 }
-
-const MID_APP1_TIFF: [u8; 34] = *b"II*\0\x08\0\0\0\x0b\0\
-    \x00\x01\x04\0\x01\0\0\0\xa0\x0f\0\0\
-    \x01\x01\x04\0\x01\0\0\0\xb8\x0b\0\0";
 
 /// Did ExifTool stop before the end of the file?
 fn stopped_early(lines: &[Line]) -> bool {
@@ -1310,18 +1300,6 @@ pub const OUTCOMES: &[(&str, &str, &str, &str)] = &[
         "all",
         "exiftool-refuses",
         "Error: JPEG EOI marker not found - <file>",
-    ),
-    (
-        "joracle-jpeg-truncated-mid-app1",
-        "all",
-        "exiftool-refuses",
-        "Error: Corrupted JPEG image - <file>",
-    ),
-    (
-        "joracle-jpeg-truncated-mid-app1",
-        "gps",
-        "exiftool-refuses",
-        "Error: Corrupted JPEG image - <file>",
     ),
     (
         "tshape-stripped-le",

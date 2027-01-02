@@ -245,8 +245,8 @@ fn records_replay_and_bind_to_todays_output_bytes() {
             }
         }
     }
-    // 278 pairs, less the 31 only we refuse and the 11 both refuse.
-    assert_eq!(checked, 236);
+    // 278 pairs, less the 31 only we refuse and the 13 both refuse.
+    assert_eq!(checked, 234);
 }
 
 #[test]
@@ -296,9 +296,9 @@ const OUTCOME_TABLE: [(&str, usize, usize); 6] = [
     ("same", 101, 35),
     ("neither output can be read", 1, 0),
     ("different", 39, 37),
-    ("only exiftool refuses", 16, 7),
+    ("only exiftool refuses", 14, 7),
     ("only we refuse", 14, 17),
-    ("both refuse", 9, 2),
+    ("both refuse", 11, 2),
 ];
 
 /// Pairs with at least one line of each class.
@@ -863,7 +863,7 @@ fn red_when_bytes_are_left_in_where_exiftool_stops_early() {
             }
         }
     }
-    assert_eq!(judged_by_bytes, [8, 7], "`Everything` and `Gps` outputs");
+    assert_eq!(judged_by_bytes, [7, 6], "`Everything` and `Gps` outputs");
 }
 
 #[test]
@@ -1037,4 +1037,77 @@ fn red_when_an_output_digest_differs() {
     let e = check_digest(&fx.name, section, &bytes).expect_err("one changed byte");
     assert!(e.contains("jexif-full-le under everything"), "{e}");
     println!("red: {e}");
+}
+
+// ── SPEC-095: no cut JPEG comes back with its metadata ──────────────────────
+
+/// The Exif signature and the marker strings the JPEG fixtures hide in their
+/// metadata.
+const CUT_MARKERS: [&[u8]; 4] = [b"Exif\0\0", b"CANARY", b"SERIAL", b"Diamond"];
+
+/// `None` for a refusal, else whether the output of `bytes` cut at `cut` holds
+/// a marker.
+fn cut_output_holds_a_marker(bytes: &[u8], cut: usize) -> Option<bool> {
+    let out = exif_core::strip(&bytes[..cut], exif_core::StripPolicy::Everything).ok()?;
+    let out = out.bytes();
+    // One pass over the output: a window per marker is slow in a debug build.
+    Some((0..out.len()).any(|i| {
+        matches!(out[i], b'E' | b'C' | b'S' | b'D')
+            && CUT_MARKERS.iter().any(|k| out[i..].starts_with(k))
+    }))
+}
+
+#[test]
+fn no_cut_jpeg_keeps_its_metadata() {
+    let jpegs: Vec<&Fixture> = fixtures().iter().filter(|f| f.ext == "jpg").collect();
+    assert_eq!(jpegs.len(), 90);
+    // The markers are in the fixtures, so a clean sweep is not an empty one.
+    for k in CUT_MARKERS {
+        assert!(
+            jpegs
+                .iter()
+                .any(|f| f.bytes.windows(k.len()).any(|w| w == k)),
+            "no fixture holds {k:?}"
+        );
+    }
+    assert!(CUT_MARKERS.iter().all(|k| b"ECSD".contains(&k[0])));
+    // Shared out by cut, not by fixture: one large fixture is most of the work.
+    let work: Vec<(&Fixture, usize)> = jpegs
+        .iter()
+        .flat_map(|f| (2..f.bytes.len()).map(move |cut| (*f, cut)))
+        .collect();
+    let cuts = work.len();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let total = std::sync::Mutex::new((0usize, Vec::new()));
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                let (mut ok, mut leaks) = (0usize, Vec::new());
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some(&(fx, cut)) = work.get(i) else { break };
+                    if let Some(leak) = cut_output_holds_a_marker(&fx.bytes, cut) {
+                        ok += 1;
+                        if leak {
+                            leaks.push((fx.name.clone(), cut));
+                        }
+                    }
+                }
+                let mut t = total.lock().unwrap();
+                t.0 += ok;
+                t.1.extend(leaks);
+            });
+        }
+    });
+    let (ok, leaks) = total.into_inner().unwrap();
+    println!("no_cut_jpeg_keeps_its_metadata: {cuts} cuts, {ok} Ok");
+    let names: BTreeSet<&str> = leaks.iter().map(|(n, _)| n.as_str()).collect();
+    assert!(
+        leaks.is_empty(),
+        "{} Ok outputs of {} fixtures hold a marker ({cuts} cuts, {ok} Ok): {names:?}",
+        leaks.len(),
+        names.len()
+    );
+    assert!(cuts > 0 && ok > 0);
 }

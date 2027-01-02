@@ -622,14 +622,25 @@ signals:
     last_touched: 2026-12-30
     raised_by: claude
     notes: "New at STAGE-021 close. Three larger follow-ups are to be specs in the next stage instead (jysf, 2026-12-30): a single-target rerun for fuzz-long, a truncation check in the example smoke, and pinning release.yml (a DEC-016 amendment). Corrected 2026-12-31: the truncation check already exists (SPEC-083, check_length), so two remain, both in STAGE-022."
+  - id: a-new-refusal-can-empty-a-kept-test
+    type: lesson
+    summary: "A new early refusal can catch a saved input before the case it was kept for, and the test then passes without testing it. Log every test, seed and crash input that takes the new path, in the whole suite, at design."
+    evidence: "SPEC-095 (2027-01-02): refusing a segment past the end caught three crash seeds (found at build, HANDOFF-265) and two files of fuzz/regressions/rewrite_jpeg/ (found at verify, HANDOFF-267), one of them read by verify_allowed_excuses_a_scrub_inside_a_kept_image, which still passed. N=1 (one spec)."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2027-01-02
+    last_touched: 2027-01-02
+    raised_by: claude
+    notes: "New at SPEC-095 ship; watch at N=1. past_end_regressions_keep_their_case_in_a_variant guards this one refusal only."
   - id: stage-022-cleanups
     type: process-debt
     summary: "Small follow-ups from STAGE-022's specs, none a wrong output: do each when next editing the file it names."
-    evidence: "SPEC-090 verify (2026-12-31): the toolchain checks in tests/ci_layout.rs miss a later `rustup default stable`, a `RUSTUP_TOOLCHAIN` in a workflow env, a toolchain step placed after the build step, `if: false` on that step, and a job-level RUST_STABLE written with a quoted key or in flow style. All but the step order apply to ci.yml too. SPEC-091 verify 2 (2026-12-31): fuzz_rerun_problems in the same file misses `if: false` on a step of fuzz-long.yml that judges a run."
+    evidence: "SPEC-090 verify (2026-12-31): the toolchain checks in tests/ci_layout.rs miss a later `rustup default stable`, a `RUSTUP_TOOLCHAIN` in a workflow env, a toolchain step placed after the build step, `if: false` on that step, and a job-level RUST_STABLE written with a quoted key or in flow style. All but the step order apply to ci.yml too. SPEC-091 verify 2 (2026-12-31): fuzz_rerun_problems in the same file misses `if: false` on a step of fuzz-long.yml that judges a run. SPEC-095 verify 2 (2027-01-02): in fuzz/shared/rewrite_invariants.rs, several excuses of predicted_output_breaks and the MpfUnderflow arm can be removed with no fuzz_layout test going red; the same before SPEC-095."
     bar: null
     status: open
     disposition_at: project-close
     first_flagged: 2026-12-31
-    last_touched: 2027-01-01
+    last_touched: 2027-01-02
     raised_by: claude
-    notes: "New at SPEC-090 ship; SPEC-091 added one at its ship."
+    notes: "New at SPEC-090 ship; SPEC-091 and SPEC-095 each added one at ship."

@@ -1,0 +1,214 @@
+# command: exiftool -a -u -G1 -s -t -n <file>
+# writes: exiftool -all= -o <out> <file>; exiftool -gps:all= -o <out> <file>
+# exiftool-version: 13.55
+# fixture: tiff-thumb
+## input
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+GPS	GPSLatitudeRef	N
+GPS	GPSLatitude	10.51
+IFD1	Compression	6
+IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06
+Composite	GPSLatitude	10.51
+## gps
+# output: 491 642a33aed2ea797a
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+IFD1	Compression	6
+IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06
+## gps_and_device
+# output: 491 b2b357d58194ba6d
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+IFD1	Compression	6
+IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06
+## all_pii
+# output: 491 50410be9cf3bbbf6
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+IFD0	Software	MxSoft
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06
+## all
+# output: 491 f66f6aec435c80c8
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+ExifIFD	ISO	200
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06
+## everything
+# output: 491 f66f6aec435c80c8
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+ExifIFD	ISO	200
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06
+## exiftool:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+IFD1	Compression	6
+IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06
+## exiftool:gps:all
+File	FileType	TIFF
+File	FileTypeExtension	TIF
+File	MIMEType	image/tiff
+File	ExifByteOrder	II
+IFD0	ImageWidth	2
+IFD0	ImageHeight	2
+IFD0	BitsPerSample	8
+IFD0	Compression	1
+IFD0	PhotometricInterpretation	1
+IFD0	Make	MxMake
+IFD0	Model	MxModel
+IFD0	StripOffsets	payload 4:be7a5e775165785d
+IFD0	Orientation	6
+IFD0	SamplesPerPixel	1
+IFD0	RowsPerStrip	2
+IFD0	StripByteCounts	4
+IFD0	Software	MxSoft
+IFD0	ModifyDate	2024:05:06 07:08:09
+IFD0	Artist	MxArtist
+IFD0	Copyright	MxRights
+ExifIFD	ISO	200
+ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
+ExifIFD	SerialNumber	MxSerial
+IFD1	Compression	6
+IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
+IFD1	ThumbnailLength	25
+IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
+Composite	ImageSize	2 2
+Composite	Megapixels	4e-06

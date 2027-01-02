@@ -149,3 +149,11 @@ Part 4's set of categories an Exif segment can hold gains `Rights` (DEC-008 amen
 ## Amendment (2026-11-24, SPEC-040): a JFIF segment with a thumbnail is removed under `Thumbnail`
 
 Rule 3's list of segments that carry no category and stay now reads "`JFIF\0` **without a thumbnail**". A JFIF APP0 segment with a `JfifThumbnail` region (DEC-012 amendment of the same date) carries the `Thumbnail` category. A policy that removes `Thumbnail` deletes that whole segment (`RemovalKind::Jfif`), as `exiftool -JFIF:all=` does. The unit of removal is still the segment, and nothing else in this DEC changes.
+
+## Amendment (2027-01-01, SPEC-095): a segment past the end of the input is a refusal
+
+Part 2 says a walk that cannot be trusted is not cut, and part 10 lists the JPEG cases. Part 10 accepted a truncated JPEG, because it "still has removable segments". That is true of the segments before the cut and false of the one it falls in. The walk leaves that segment out (DEC-006), so the audit does not name it, and `strip` returned it inside an `Ok`.
+
+- **Part 10 gains a case.** A JPEG whose walk ended at a segment that runs past the end of the input is `Unstrippable { ChunkPastEnd }` under every policy, at that segment's offset. This is the rule PNG and WebP already have (DEC-021, DEC-022), and ExifTool refuses to write such a file too.
+- **Still accepted:** `MissingSos` and `MissingEoi`, a file cut inside its scan data or between two segments, and one that ends in a marker with no length (at most 3 unread bytes).
+- **Rejected: cutting the file at the segment.** It would return a shorter file than the policy asks for, and part 1 allows only the policy's own targets to change.

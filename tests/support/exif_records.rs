@@ -656,6 +656,16 @@ pub fn entry_seeds() -> Vec<(String, Vec<u8>)> {
     out
 }
 
+/// A verbatim crash seed with the segment that runs past the end, at
+/// `cut` in its JPEG (after `head` policy bytes), replaced by a lone `FF`: the
+/// walk still records a `Truncated`, so the input still reaches the case the
+/// crash was kept for (SPEC-095).
+pub fn lone_ff_variant(crash: &[u8], head: usize, cut: usize) -> Vec<u8> {
+    let mut v = crash[..head + cut].to_vec();
+    v.push(0xFF);
+    v
+}
+
 /// The seeds of the joined-stray-bytes class (found by the 60 s smoke).
 pub fn stray_seeds() -> Vec<(String, Vec<u8>)> {
     let mut built = vec![6, 0x40, 0x00];
@@ -677,6 +687,18 @@ pub fn stray_seeds() -> Vec<(String, Vec<u8>)> {
         (
             "crash-kept-offset-array-nothing-to-edit".to_string(),
             CRASH_NOTHING_TO_EDIT.to_vec(),
+        ),
+        (
+            "crash-mpf-fields-joined-stray-lone-ff".to_string(),
+            lone_ff_variant(CRASH_MPF_FIELDS, 3, 848),
+        ),
+        (
+            "crash-entries-joined-stray-lone-ff".to_string(),
+            lone_ff_variant(CRASH_ENTRIES, 3, 977),
+        ),
+        (
+            "crash-kept-offset-array-nothing-to-edit-lone-ff".to_string(),
+            lone_ff_variant(CRASH_NOTHING_TO_EDIT, 1, 216),
         ),
     ]
 }
@@ -706,8 +728,8 @@ pub const CRASH_NOTHING_TO_EDIT: &[u8] =
     include_bytes!("../../fuzz/seeds/rewrite_jpeg/crash-kept-offset-array-nothing-to-edit");
 
 /// The same shape built by hand: fill bytes, an XMP segment, stray bytes that
-/// start with a non-marker byte, an MPF index and a segment that runs past the
-/// end. The stray bytes are skipped while the XMP segment stands; once it is
+/// start with a non-marker byte, an MPF index and a lone `FF` at the end. The
+/// stray bytes are skipped while the XMP segment stands; once it is
 /// removed the fill bytes in front of it meet them and `FF FF 41 7F FF` reads
 /// as a marker of length 32767, which swallows the index.
 pub fn joined_stray_bytes_input() -> Vec<u8> {
@@ -725,9 +747,10 @@ pub fn joined_stray_bytes_input() -> Vec<u8> {
         32,
         true,
     ));
-    // The input already has a `Truncated` issue (a segment that runs past the
-    // end), so the output's one is not a new kind of issue.
-    v.extend_from_slice(&[0xFF, 0xE3, 0xFF, 0xF0, 0x01]);
+    // The input already has a `Truncated` issue (a marker with no code), so
+    // the output's one is not a new kind of issue. A segment past the end
+    // would be refused before this case is reached (SPEC-095).
+    v.push(0xFF);
     v
 }
 

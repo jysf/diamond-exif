@@ -204,6 +204,13 @@ strip-device, strip-AllPii, strip-All} × {with ICC present, with C2PA present,
 with thumbnail}. `tests/metadata_oracle.rs` enumerates it; a cell without a
 test is a failing assertion, not a TODO comment.
 
+The matrix that was built is `tests/oracle_matrix.rs` (SPEC-093), not
+`tests/metadata_oracle.rs`. It covers read and the five strip presets over JPEG,
+TIFF, DNG, PNG, WebP and HEIC with each of the three conditions. Each cell is
+measured against ExifTool or pinned as refused. The orientation and XMP writes
+are not in M1. The thumbnail is IFD1's: a preview elsewhere, such as in a DNG's
+SubIFD, is kept by every preset and is not in the matrix.
+
 Three comparison layers per cell:
 
 - **I1 — pixel integrity (free, always runs)**: after any write/strip, the

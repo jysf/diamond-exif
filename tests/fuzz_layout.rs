@@ -6979,13 +6979,70 @@ fn typed_tag_tables_match_the_library_on_every_id() {
     }
 }
 
+/// The `rewrite_jpeg` crash inputs that hold a segment past the end, and where
+/// it starts in the JPEG. Since SPEC-095 each is refused there, before the case
+/// it was kept for, so that case is tested on its `lone_ff_variant`.
+const PAST_END_REGRESSIONS: [(&str, usize); 2] = [
+    ("crash-0b49845902ca3acdbcbecf12384dcb1e4f39e39e", 3810),
+    ("crash-35029b51bb6294a12b1efdd20bec0f7efd15a6c2", 14966),
+];
+
+/// A crash input of [`PAST_END_REGRESSIONS`] as found, and its variant.
+fn past_end_regression(i: usize) -> (Vec<u8>, Vec<u8>) {
+    let (name, cut) = PAST_END_REGRESSIONS[i];
+    let data = fs::read(root().join("fuzz/regressions/rewrite_jpeg").join(name)).unwrap();
+    let variant = exif_records::lone_ff_variant(&data, 1, cut);
+    (data, variant)
+}
+
+/// SPEC-095: a crash input refused for its cut-off segment no longer reaches
+/// its own case. Every such input is in the table, refused where the table
+/// says, and its variant gives the result the input gave before.
+#[test]
+fn past_end_regressions_keep_their_case_in_a_variant() {
+    // No other JPEG among the crash inputs is refused this way. (One input is a
+    // WebP with a chunk past the end, refused before SPEC-095 too.)
+    let mut refused: Vec<String> = Vec::new();
+    for e in fs::read_dir(root().join("fuzz/regressions/rewrite_jpeg")).unwrap() {
+        let e = e.unwrap();
+        let data = fs::read(e.path()).unwrap();
+        let (policy, jpeg) = rewrite_invariants::decode(&data);
+        if jpeg.starts_with(&[0xFF, 0xD8])
+            && matches!(
+                rewrite_invariants::facts(jpeg, policy).result,
+                Err(rewrite_invariants::ErrFact::Unstrippable("past-end", _))
+            )
+        {
+            refused.push(e.file_name().to_string_lossy().into_owned());
+        }
+    }
+    refused.sort();
+    assert_eq!(refused, PAST_END_REGRESSIONS.map(|(name, _)| name));
+
+    for (i, (_, cut)) in PAST_END_REGRESSIONS.into_iter().enumerate() {
+        let (data, variant) = past_end_regression(i);
+        assert_past_end(&data, cut);
+        rewrite_invariants::check(&variant);
+    }
+
+    // SPEC-085: a scrub inside a kept embedded image.
+    let (_, v) = past_end_regression(0);
+    let (policy, jpeg) = rewrite_invariants::decode(&v);
+    assert_eq!(
+        exif_core::strip(jpeg, policy),
+        Err(exif_core::StripError::VerifyFailed {
+            check: exif_core::write::Check::MpfFields
+        })
+    );
+    // SPEC-086: an entry the harness's tag table did not know.
+    let (_, v) = past_end_regression(1);
+    let (policy, jpeg) = rewrite_invariants::decode(&v);
+    exif_core::strip(jpeg, policy).expect("the variant strips, as the input did");
+}
+
+/// The SPEC-085 crash input, in the form that still reaches its case.
 fn rewrite_crash_input() -> Vec<u8> {
-    // By name: `read_dir` order is unspecified, and the directory holds more
-    // than one input.
-    fs::read(
-        root().join("fuzz/regressions/rewrite_jpeg/crash-0b49845902ca3acdbcbecf12384dcb1e4f39e39e"),
-    )
-    .unwrap()
+    past_end_regression(0).1
 }
 
 /// A scrub that lands inside a kept embedded image makes the library refuse
@@ -6999,9 +7056,13 @@ fn verify_allowed_excuses_a_scrub_inside_a_kept_image() {
         "the crash input's policy byte is gps_and_device"
     );
     rewrite_invariants::check(&data);
+    let (policy, jpeg) = rewrite_invariants::decode(&data);
+    assert!(matches!(
+        rewrite_invariants::facts(jpeg, policy).result,
+        Err(rewrite_invariants::ErrFact::VerifyFailed("mpf-fields"))
+    ));
 
     // The same JPEG with the embedded images removed as well.
-    let (policy, jpeg) = rewrite_invariants::decode(&data);
     let spec = policy
         .spec()
         .include(exif_core::audit::Category::EmbeddedImage);
@@ -7202,6 +7263,26 @@ fn rewrite_seeds_are_committed_and_cover_every_fixture_and_policy_class() {
 
 use exif_records::joined_stray_bytes_input;
 
+fn committed_seed(name: &str) -> Vec<u8> {
+    rewrite_seed_files()
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap_or_else(|| panic!("the seed {name} is committed"))
+        .1
+}
+
+/// SPEC-095: `seed`, under its own policy, is refused at the cut segment.
+fn assert_past_end(seed: &[u8], at: usize) {
+    let (policy, jpeg) = rewrite_invariants::decode(seed);
+    assert_eq!(
+        exif_core::strip(jpeg, policy),
+        Err(exif_core::StripError::Unstrippable {
+            reason: exif_core::write::UnstrippableReason::ChunkPastEnd,
+            offset: at
+        })
+    );
+}
+
 #[test]
 fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly() {
     let input = joined_stray_bytes_input();
@@ -7238,18 +7319,21 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
         .expect("the crash seed is committed");
     assert_eq!(crash.1, exif_records::CRASH_MPF_FIELDS);
     rewrite_invariants::check(&crash.1);
-    // This input's index lists more than 16 images, so since PATCH-001 the
-    // library refuses it up front (it used to be caught by the self-check).
+    // It ends in a segment past the end, which SPEC-095 refuses first.
+    assert_past_end(&crash.1, 848);
+    // Without that segment, its index lists more than 16 images, so since
+    // PATCH-001 the library refuses it up front (it used to be caught by the
+    // self-check).
+    let variant = committed_seed("crash-mpf-fields-joined-stray-lone-ff");
+    let (p1, j1) = rewrite_invariants::decode(&variant);
     assert!(matches!(
-        exif_core::strip(
-            rewrite_invariants::decode(&crash.1).1,
-            rewrite_invariants::decode(&crash.1).0
-        ),
+        exif_core::strip(j1, p1),
         Err(exif_core::StripError::Unstrippable {
             reason: exif_core::write::UnstrippableReason::TooManyMpfImages,
-            ..
+            offset: 507
         })
     ));
+    rewrite_invariants::check(&variant);
     // Strictness: the excuse is not a blanket one. The same input with the
     // refusal planted on a policy that removes nothing joined is rejected.
     let policy = exif_core::StripPolicy::Custom(
@@ -7275,14 +7359,17 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
         .find(|(n, _)| n == "crash-entries-joined-stray")
         .expect("the second crash seed is committed");
     assert_eq!(crash2.1, exif_records::CRASH_ENTRIES);
-    let (p2, j2) = rewrite_invariants::decode(&crash2.1);
+    assert_past_end(&crash2.1, 977);
+    rewrite_invariants::check(&crash2.1);
+    let variant2 = committed_seed("crash-entries-joined-stray-lone-ff");
+    let (p2, j2) = rewrite_invariants::decode(&variant2);
     assert!(matches!(
         exif_core::strip(j2, p2),
         Err(exif_core::StripError::VerifyFailed {
             check: exif_core::write::Check::Entries
         })
     ));
-    rewrite_invariants::check(&crash2.1);
+    rewrite_invariants::check(&variant2);
     // HANDOFF-044 L12: an index whose entry array lies on its own IFD table. The
     // primary-size patch would rewrite the MPEntry tag's count; refused up front.
     let (p3, j3) = rewrite_invariants::decode(exif_records::CRASH_MPF_TABLE);
@@ -7302,10 +7389,13 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
 
     // A kept offset array that cannot be read does not matter when nothing is
     // edited: the library returns the input unchanged and the harness agrees.
-    let (p4, j4) = rewrite_invariants::decode(exif_records::CRASH_NOTHING_TO_EDIT);
+    assert_past_end(exif_records::CRASH_NOTHING_TO_EDIT, 216);
+    rewrite_invariants::check(exif_records::CRASH_NOTHING_TO_EDIT);
+    let variant4 = committed_seed("crash-kept-offset-array-nothing-to-edit-lone-ff");
+    let (p4, j4) = rewrite_invariants::decode(&variant4);
     let out = exif_core::strip(j4, p4).expect("nothing to edit is Ok");
     assert_eq!(out.bytes(), j4, "the block is untouched");
-    rewrite_invariants::check(exif_records::CRASH_NOTHING_TO_EDIT);
+    rewrite_invariants::check(&variant4);
     // L4: on the joined input itself only the checks that see a changed walk
     // are excused; a refusal by any other check is not.
     let xspec = xmp.spec();
@@ -7318,7 +7408,7 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
         ("scan", false),
         ("entries", true),
         ("scrubbed", false),
-        ("idempotent", false),
+        ("idempotent", true),
     ] {
         let mut f = rewrite_invariants::facts(&input, xmp);
         f.result = Err(rewrite_invariants::ErrFact::VerifyFailed(check));
@@ -7341,8 +7431,9 @@ fn a_removal_that_joins_stray_bytes_into_a_marker_is_refused_and_excused_exactly
 /// joined-stray seeds, SPEC-033's one Artist-and-Copyright seed, the nothing-to-edit crash and the 180 seeds of the
 /// round-4 leak inputs (HANDOFF-045) and the 144 seeds of the round-5 ones
 /// (HANDOFF-046) plus PATCH-001's six MPF-index seeds (17 and 16 entries under
-/// three policies).
-const REWRITE_SEEDS: usize = 1101;
+/// three policies) and SPEC-095's five (a cut Exif segment, the joined
+/// past-end case and the three crash seeds with a lone `FF`).
+const REWRITE_SEEDS: usize = 1106;
 
 #[test]
 fn seed_count_is_pinned() {
@@ -7364,8 +7455,8 @@ fn seed_count_is_pinned() {
     assert_eq!(want.len(), entry, "every generated entry seed is committed");
     assert_eq!(
         entry,
-        REWRITE_SEEDS - 188 - 6 - 56,
-        "SPEC-020's 186, SPEC-023's one CI crash seed, SPEC-033's one Rights seed, PATCH-001's six MPF seeds, SPEC-040's 56 JFIF seeds (4 JFIF strip shapes x 4 policy heads, plus 8 JFIF jpeg shapes x 5), plus the entry seeds"
+        REWRITE_SEEDS - 188 - 6 - 56 - 2,
+        "SPEC-020's 186, SPEC-023's one CI crash seed, SPEC-033's one Rights seed, SPEC-095's two non-entry seeds, PATCH-001's six MPF seeds, SPEC-040's 56 JFIF seeds (4 JFIF strip shapes x 4 policy heads, plus 8 JFIF jpeg shapes x 5), plus the entry seeds"
     );
 }
 
@@ -10886,4 +10977,79 @@ fn jpeg_harness_ignores_an_empty_kept_thumbnail() {
         "the harness refuses a one-byte thumbnail inside a scrub"
     );
     rewrite_invariants::check_input(&one, policy);
+}
+
+// ── SPEC-095: the `rewrite_jpeg` harness and a cut-off JPEG ─────────────────
+
+#[test]
+fn rewrite_jpeg_harness_holds_on_cut_seeds() {
+    let seeds = rewrite_seed_files();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let checked = std::sync::atomic::AtomicUsize::new(0);
+    let bad = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let Some((name, data)) = seeds.get(i) else {
+                    break;
+                };
+                let (_, jpeg) = rewrite_invariants::decode(data);
+                let head = data.len() - jpeg.len();
+                // Every length of a short seed, else 60 or more spread over it.
+                let step = (jpeg.len() / 60).max(1);
+                for cut in (0..=jpeg.len()).step_by(step) {
+                    checked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let v = &data[..head + cut];
+                    if std::panic::catch_unwind(|| rewrite_invariants::check(v)).is_err() {
+                        bad.lock().unwrap().push((name.clone(), cut));
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    let bad = bad.into_inner().unwrap();
+    let checked = checked.into_inner();
+    println!("rewrite_jpeg_harness_holds_on_cut_seeds: {checked} cut seeds");
+    assert!(
+        bad.is_empty(),
+        "the harness fails on a cut of {} seeds, e.g. {:?}",
+        bad.len(),
+        &bad[..bad.len().min(5)]
+    );
+}
+
+#[test]
+fn rewrite_jpeg_harness_accepts_the_refusal_of_joined_fill_and_stray_bytes() {
+    // `FF D8 FF FF`, a comment, stray bytes: removing the comment makes the
+    // joined bytes a segment past the end, and the library refuses (e).
+    let tails: [&[u8]; 4] = [
+        &[0x41, 0x10, 0x00, 0xFF],
+        &[0x41, 0x10, 0x00, 0xFF, 0xE1, 0x00],
+        &[0xE1, 0x10, 0x00, 0xFF],
+        &[0x41, 0x00, 0x03, 0xFF],
+    ];
+    for tail in tails {
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x08];
+        jpeg.extend_from_slice(b"SECRET");
+        jpeg.extend_from_slice(tail);
+        for head in [vec![3u8], vec![4], vec![7], vec![6, 0x88, 0x00]] {
+            let mut v = head;
+            v.extend_from_slice(&jpeg);
+            rewrite_invariants::check(&v);
+        }
+        let joined = tail[1..3] != [0x00, 0x03];
+        assert_eq!(
+            matches!(
+                exif_core::strip(&jpeg, exif_core::StripPolicy::Everything),
+                Err(exif_core::StripError::VerifyFailed {
+                    check: exif_core::write::Check::Idempotent
+                })
+            ),
+            joined,
+            "{tail:02x?}"
+        );
+    }
 }
