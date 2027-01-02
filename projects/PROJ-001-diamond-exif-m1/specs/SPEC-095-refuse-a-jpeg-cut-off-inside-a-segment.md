@@ -7,7 +7,7 @@ task:
   id: SPEC-095
   type: story                      # epic | story | task | bug | chore
   cycle: build  # frame | design | build | verify | ship
-  blocked: true
+  blocked: false
   priority: high                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
@@ -109,7 +109,7 @@ The full suite on the prototype failed in three test files only: `fuzz_layout`, 
 ### The fuzz harness
 
 - `fuzz/shared/rewrite_invariants.rs`: the naive walk records `"past-end"` instead of `"truncated"` where a segment's end is past the input, and that sets the refusal (the first refusal wins, as for `"bad-length"`). The reason table maps `ChunkPastEnd` to it. The two short forms stay `"truncated"`, with no refusal.
-- No new excuse is needed for the consequence above: `predicted_output_breaks` already excuses a refusal when predicting the output again is itself a refusal. A test shows it.
+- `predicted_output_breaks` excuses every self-check failure when predicting the output again is itself a refusal. For the new refusal that is too wide: any failed check on such an input would pass. It takes the name of the failed check, and a second prediction of `Unstrippable("past-end", _)` excuses `"idempotent"` only. In the strictness test on `joined_stray_bytes_input`, `idempotent` is now excused, and the other expectations stay.
 - `fuzz/fuzz_targets/rewrite_jpeg.rs`: the module comment's list of refusals.
 - Two new seeds in `examples/fuzz_seeds.rs` for `rewrite_jpeg`: a JPEG cut inside its Exif segment, and the joined case above.
 
@@ -165,3 +165,4 @@ Inputs for AC5, all after `FF D8 FF FF` and a comment segment `FF FE 00 08 "SECR
 ## Changed at build / verify
 
 - **The crash seeds and the golden rule** (architect, 2027-01-01, on HANDOFF-265's first report). The prototype's suite run stopped at the first failing assertion of a test that pins three crash seeds, so the design named one input of that kind and missed these. The builder stopped and reported them, as asked, and proposed the variants.
+- **The excuse is narrower than designed** (architect, 2027-01-01, on HANDOFF-265's second report). The design said the existing excuse covered the joined case. It did, and would also have hidden a wrong `preview`, `kept`, `scan` or `scrubbed` failure on any input of that shape. The strictness test caught it, and the builder measured the narrow form.
