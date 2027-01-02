@@ -6,7 +6,7 @@
 task:
   id: SPEC-093
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -68,11 +68,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 600000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-262
+      agent: claude-sonnet-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 332739
+      estimated_usd: null
+      duration_minutes: 25
+      recorded_at: 2027-01-01
+      notes: "From the final task-notification usage: 332,739 subagent tokens, 1,449,923 ms (24.2 min, rounded up to 25)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 332739
+    estimated_usd: 0.00
+    session_count: 1
 ---
 
 # SPEC-093: The oracle matrix: every read and strip cell measured against ExifTool
@@ -142,6 +152,7 @@ Offsets (`StripOffsets`, `ThumbnailOffset`) are compared by the bytes they point
   - TIFF and DNG `everything` (4): SPEC-092's classes W2 and W3. We keep `ExifIFD:ISO`; ExifTool keeps IFD0's `Make`, `Model`, `Software`, `ModifyDate`, `Artist`, `Copyright` and, in `thumb`, IFD1.
   - WebP `everything` (3): we keep a `VP8X` header with no flags (DEC-023's existing class).
   - PNG `gps` with C2PA (1): ExifTool moves IFD0 back to offset 8 and then cannot read its own C2PA chunk (the address collision above), so the six `JUMBF` lines are only in ours and two warnings only in its.
+- **M7, the removed bytes** (added after the build, see below). ExifTool does not report bytes nothing points at. So each removed value is searched for in the output: the GPS reference entry and latitude, serial number, both dates, make, model, artist, software, copyright, and the thumbnail, profile (compressed, in a PNG) or C2PA store. Each must be absent from the first preset that removes it on, and present before.
 - **M6, refusals.** The 10 and the 15 refused cells are pinned by the error's variant and reason, and a cell that stops refusing fails.
 
 ## Acceptance Criteria
@@ -153,6 +164,7 @@ Offsets (`StripOffsets`, `ThumbnailOffset`) are compared by the bytes they point
 - [ ] AC5: M6 holds for the 25 refused cells.
 - [ ] AC6: 18 records are committed; replay needs no ExifTool and binds each output section to today's bytes by length and digest; a live re-record gives the same text. With `DIAMOND_EXIF_REQUIRE_ORACLE=1` a missing ExifTool fails.
 - [ ] AC7: each rule is shown red (below).
+- [ ] AC8: M7 holds for the 18 inputs and the 65 outputs, and each value put back after the end of an output turns it red.
 
 ## Failing Tests
 
@@ -184,3 +196,9 @@ Write these first, in `tests/oracle_matrix.rs`, and commit them red:
 - Reuse `write_records.rs` (`Line`, `parse_record`, `substitute_payloads`, `check_digest`) and `exiftool_write.rs`. Do not copy them. Its `File` handling already drops the lines that hold a path, a date or a size.
 - Do not derive M3's list from the library's categories: the library would then judge itself.
 - HEIC prints no offset line that needs substitution beyond `ThumbnailOffset`, and has no output to compare.
+
+## Changed at build / verify
+
+- **M7 and AC8 are new** (architect, 2027-01-01, after HANDOFF-262). The builder put faults into a scratch copy of the library and re-recorded. Two passed every judge but the digest: thumbnail bytes left unreferenced under `all_pii`, and removed values not zeroed. The design judged only what ExifTool reads. The unmodified library leaves no such bytes.
+- **PNG thumbnail offsets** (build): ExifTool prints an offset inside `eXIf` from the start of that chunk's TIFF block, not of the file, so the records resolve it there, and M2 requires a printed thumbnail offset to point at the thumbnail. Without this the M5 counts were 17, 9 and 4; with it they are the designed 18, 8 and 4.
+- `write_records::read_path`, `c2pa_shapes::app11` and `c2pa_shapes::c2pa_uuid` became `pub`.

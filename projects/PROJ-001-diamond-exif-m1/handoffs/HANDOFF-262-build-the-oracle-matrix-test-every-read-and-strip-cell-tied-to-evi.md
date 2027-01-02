@@ -50,15 +50,15 @@ handback:
   agent: claude-sonnet-5-6                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 332739               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 25
   branch: spec/oracle-matrix
   pr: 143
   completed_at: 2027-01-01               # YYYY-MM-DD
-  notes: "tokens_total, estimated_usd and duration_minutes are left null: the orchestrator fills them from the harness report"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 332,739 subagent tokens, 1,449,923 ms (24.2 min, rounded up to 25)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2027-01-01
 ---
 
 # HANDOFF-262: The oracle matrix, every read and strip cell measured against ExifTool (SPEC-093) (build)
