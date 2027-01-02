@@ -15,10 +15,10 @@
 //! Well-formed files only: damage is covered by the write differential and the
 //! strip tests.
 //!
-//! **What a reading cannot see.** A strip is judged here by what ExifTool reads:
-//! bytes left in the output that nothing points at, such as an unlinked
-//! thumbnail or GPS value that was not zeroed, pass every judge. Only the
-//! digest notices that they changed.
+//! **What a reading cannot see.** ExifTool does not report bytes that nothing
+//! points at, such as an unlinked thumbnail that was not zeroed. So each removed
+//! value, and the thumbnail, profile or manifest, is also searched for in the
+//! output's bytes. The inline values of no person (ISO, orientation) are not.
 //!
 //! The records (`tests/oracle-fixtures/exiftool-matrix/`, one per fixture)
 //! replay without ExifTool: our `strip` is recomputed and must match the length
@@ -77,9 +77,9 @@ use std::sync::OnceLock;
 use exif_core::StripPolicy;
 
 use matrix_records::{
-    cells, coverage, judge_m1, judge_m2, judge_m3, judge_m4, judge_m5, judge_m6, judge_replay,
-    our_reading, refusal_text, stale_pins, unused_entries, Cell, Coverage, Op, Parity, Records,
-    PARITY, REFUSED,
+    cells, condition_bytes, coverage, judge_m1, judge_m2, judge_m3, judge_m4, judge_m5, judge_m6,
+    judge_m7, judge_replay, our_reading, pinned_refusal, refusal_text, stale_pins, unused_entries,
+    Cell, Coverage, Op, Parity, Records, PARITY, REFUSED, REMOVED_BYTES,
 };
 use matrix_shapes::{is_tiff_file, MatrixFixture, CONDITIONS, CONTAINERS};
 use write_records::{parse_record, Line, Record};
@@ -384,6 +384,33 @@ fn image_bytes_do_not_change() {
     }
     no_faults(faults);
     assert_eq!(outputs().len(), 65);
+}
+
+// ── M7 ──────────────────────────────────────────────────────────────────────
+
+#[test]
+fn no_removed_bytes_are_left_behind() {
+    let mut faults = Vec::new();
+    for fx in fixtures() {
+        faults.extend(judge_m7(
+            &fx.name,
+            fx.container,
+            fx.condition,
+            "input",
+            &fx.bytes,
+        ));
+    }
+    for o in outputs() {
+        let at = format!("{} {}", o.fx.name, o.preset);
+        faults.extend(judge_m7(
+            &at,
+            o.fx.container,
+            o.fx.condition,
+            o.preset,
+            &o.bytes,
+        ));
+    }
+    no_faults(faults);
 }
 
 // ── M5 ──────────────────────────────────────────────────────────────────────
@@ -851,6 +878,40 @@ fn red_m4_one_changed_image_byte() {
         red(&judge(&bytes), &["M4: the image bytes differ"]);
         red(&judge(&o.bytes[..10]), &["M4: no image region"]);
     }
+}
+
+#[test]
+fn red_m7_removed_bytes_left_in_or_kept_bytes_gone() {
+    for container in ["jpeg", "tiff", "dng", "png", "webp"] {
+        for condition in CONDITIONS {
+            if pinned_refusal(container, condition).is_some() {
+                continue;
+            }
+            let name = format!("{container}-{condition}");
+            let judge =
+                |preset: &str, bytes: &[u8]| judge_m7(&name, container, condition, preset, bytes);
+            let (first, own) = condition_bytes(container, condition);
+            let values = REMOVED_BYTES
+                .iter()
+                .map(|(what, first, value)| (*what, *first, value.to_vec()))
+                .chain([(condition, first, own)]);
+            for (what, first, value) in values {
+                // Put back unreferenced, after the end, where no reading sees it.
+                let out = &output(&name, first).bytes;
+                no_faults(judge(first, out));
+                let left = [&out[..], &value].concat();
+                red(
+                    &judge(first, &left),
+                    &[&format!("M7: the bytes of the {what} are still there")],
+                );
+            }
+        }
+    }
+    // An output that kept nothing is not a pass.
+    red(
+        &judge_m7("x", "jpeg", "icc", "gps", b""),
+        &["M7: the bytes of the serial number are gone"],
+    );
 }
 
 #[test]

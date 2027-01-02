@@ -855,6 +855,77 @@ pub fn judge_m4(at: &str, container: &str, input: &[u8], output: &[u8]) -> Vec<S
     }
 }
 
+// ── M7: the removed bytes ───────────────────────────────────────────────────
+
+/// The bytes each removed value has in every fixture, and the first preset that
+/// removes it. Typed by hand from the fixtures' Exif block. A reading cannot
+/// see a value that nothing points at any more, so these are searched for.
+pub const REMOVED_BYTES: [(&str, &str, &[u8]); 10] = [
+    (
+        "latitude reference",
+        "gps",
+        b"\x01\0\x02\0\x02\0\0\0N\0\0\0",
+    ),
+    (
+        "latitude",
+        "gps",
+        b"\x0a\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0",
+    ),
+    ("serial number", "gps_and_device", b"MxSerial"),
+    ("capture time", "all_pii", b"2024:05:06 07:08:08"),
+    ("modify time", "all_pii", b"2024:05:06 07:08:09"),
+    ("make", "all_pii", b"MxMake"),
+    ("model", "all_pii", b"MxModel"),
+    ("artist", "all_pii", b"MxArtist"),
+    ("software", "all", b"MxSoft"),
+    ("copyright", "all", b"MxRights"),
+];
+
+/// The condition's own bytes as they lie in the file, and the first preset that
+/// removes them. A PNG holds its profile compressed.
+pub fn condition_bytes(container: &str, condition: &str) -> (&'static str, Vec<u8>) {
+    match condition {
+        "icc" if container == "png" => {
+            let chunk = p::iccp(b"icc", &p::icc_profile());
+            // Without the length, the type and the CRC.
+            ("everything", chunk[8..chunk.len() - 4].to_vec())
+        }
+        "icc" => ("everything", p::icc_profile()),
+        "c2pa" => ("everything", c2pa_shapes::store()),
+        "thumb" => ("all_pii", thumb_jpeg()),
+        other => panic!("no condition {other}"),
+    }
+}
+
+/// M7: a value the preset removes has no copy left in the output, and a value
+/// it keeps is still there. `"input"` keeps everything.
+pub fn judge_m7(
+    at: &str,
+    container: &str,
+    condition: &str,
+    preset: &str,
+    bytes: &[u8],
+) -> Vec<String> {
+    let order = |name: &str| LOST.iter().position(|(p, _)| *p == name);
+    let (first, own) = condition_bytes(container, condition);
+    let values = REMOVED_BYTES
+        .iter()
+        .map(|(what, first, value)| (*what, *first, value.to_vec()))
+        .chain([(condition, first, own)]);
+    let mut faults = Vec::new();
+    for (what, first, value) in values {
+        let removed = order(preset) >= order(first);
+        let held = bytes.windows(value.len()).any(|w| w == value);
+        if removed && held {
+            faults.push(format!("{at}: M7: the bytes of the {what} are still there"));
+        }
+        if !removed && !held {
+            faults.push(format!("{at}: M7: the bytes of the {what} are gone"));
+        }
+    }
+    faults
+}
+
 // ── M5: write parity ────────────────────────────────────────────────────────
 
 /// `(our preset, ExifTool's section)`: `-gps:all=` and `-all=`.
