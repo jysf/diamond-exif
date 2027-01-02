@@ -106,7 +106,17 @@ fn exif_block(condition: &str, page: bool, dng: bool) -> Vec<u8> {
         ];
         let gps = vec![
             t::ascii(t::T_GPS_LAT_REF, b"N\0"),
-            t::rational(false, t::T_GPS_LAT, &[(10, 1), (0, 1), (0, 1)]),
+            // 10 degrees, 30 minutes, 36 seconds. The terms are large so that
+            // no 4 bytes of the value look like anything else in a file.
+            t::rational(
+                false,
+                t::T_GPS_LAT,
+                &[
+                    (109_905_330, 10_990_533),
+                    (310_086_810, 10_336_227),
+                    (476_188_164, 13_227_449),
+                ],
+            ),
         ];
         let first = if condition == "thumb" {
             t::ifd_next(ifd0, 3 + shift)

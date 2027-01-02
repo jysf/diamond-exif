@@ -23,14 +23,14 @@ ExifIFD	ISO	200
 ExifIFD	DateTimeOriginal	2024:05:06 07:08:08
 ExifIFD	SerialNumber	MxSerial
 GPS	GPSLatitudeRef	N
-GPS	GPSLatitude	10
+GPS	GPSLatitude	10.51
 IFD1	Compression	6
 IFD1	ThumbnailOffset	payload 25:0c9851f9d4452ea1
 IFD1	ThumbnailLength	25
 IFD1	ThumbnailImage	(Binary data 25 bytes, use -b option to extract)
 Composite	ImageSize	1 1
 Composite	Megapixels	1e-06
-Composite	GPSLatitude	10
+Composite	GPSLatitude	10.51
 ## gps
 # output: 432 eed278025d0dec21
 File	FileType	Extended WEBP (lossless)

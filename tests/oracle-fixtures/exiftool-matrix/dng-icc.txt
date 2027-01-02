@@ -45,10 +45,10 @@ ICC-header	ProfileCreator
 ICC-header	ProfileID	0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 ICC_Profile	ProfileDescription	abcd
 GPS	GPSLatitudeRef	N
-GPS	GPSLatitude	10
+GPS	GPSLatitude	10.51
 Composite	ImageSize	2 2
 Composite	Megapixels	4e-06
-Composite	GPSLatitude	10
+Composite	GPSLatitude	10.51
 ## gps
 # output: 610 736d61d4826a12dc
 File	FileType	DNG

@@ -18,7 +18,9 @@
 //! **What a reading cannot see.** ExifTool does not report bytes that nothing
 //! points at, such as an unlinked thumbnail that was not zeroed. So each removed
 //! value, and the thumbnail, profile or manifest, is also searched for in the
-//! output's bytes, piece by piece. The inline values of no person (ISO, orientation) are not.
+//! output's bytes, in pieces of 4 bytes (8 for the last three). Less than a
+//! piece, and a run with fewer than 4 different bytes, is not seen here. Nor are
+//! the inline values that say nothing of a person (ISO, orientation).
 //!
 //! The records (`tests/oracle-fixtures/exiftool-matrix/`, one per fixture)
 //! replay without ExifTool: our `strip` is recomputed and must match the length
@@ -995,15 +997,24 @@ fn red_m7_removed_bytes_left_in_or_kept_bytes_gone() {
                     &judge(first, &left),
                     &[&format!("M7: bytes of the {what} are still there")],
                 );
-                // Only its start zeroed: 4 bytes, or what leaves 4 of a short
-                // value. Of a coordinate nothing telling is left then.
-                if !what.starts_with("latitude") {
-                    let cut = 4.min(value.len() - 4);
-                    let part = [&out[..], &vec![0; cut], &value[cut..]].concat();
-                    red(
-                        &judge(first, &part),
-                        &[&format!("M7: bytes of the {what} are still there")],
-                    );
+                // Zeroed in part, from either end. Of a tag's value 4 bytes are
+                // left, of a longer one all but 4. The reference is one letter.
+                if what != "latitude reference" {
+                    let left = if value.len() <= 24 {
+                        4
+                    } else {
+                        value.len() - 4
+                    };
+                    let zeros = vec![0; value.len() - left];
+                    for part in [
+                        [&value[..left], &zeros].concat(),
+                        [&zeros, &value[value.len() - left..]].concat(),
+                    ] {
+                        red(
+                            &judge(first, &[&out[..], &part].concat()),
+                            &[&format!("M7: bytes of the {what} are still there")],
+                        );
+                    }
                 }
             }
         }
