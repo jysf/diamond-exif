@@ -6,19 +6,19 @@
 task:
   id: SPEC-093
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,31 @@ cost:
       duration_minutes: 16
       recorded_at: 2027-01-01
       notes: "From the final task-notification usage: 238,558 subagent tokens, 934,532 ms (15.6 min, rounded up to 16)."
+    - cycle: verify
+      handoff: HANDOFF-266
+      agent: claude-opus-5-6
+      interface: other
+      basis: agent-result
+      tokens_total: 194205
+      estimated_usd: null
+      duration_minutes: 9
+      recorded_at: 2027-01-01
+      notes: "From the final task-notification usage: 194,205 subagent tokens, 528,042 ms (8.8 min, rounded up to 9)."
+    - cycle: ship
+      handoff: null
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: null
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2027-01-01
+      notes: "Main-loop ship; counted in STAGE-022's orchestration cost."
   totals:
-    tokens_total: 828781
+    tokens_total: 1022986
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 5
+shipped_at: 2027-01-01
 ---
 
 # SPEC-093: The oracle matrix: every read and strip cell measured against ExifTool
@@ -177,14 +198,14 @@ Offsets (`StripOffsets`, `ThumbnailOffset`) are compared by the bytes they point
 
 ## Acceptance Criteria
 
-- [ ] AC1: the cell list is computed from the containers, `StripPolicy::PRESETS` and the conditions: 108 cells, each measured or pinned as refused, with the counts of the table in Context asserted. A cell with neither fails, naming the cell.
-- [ ] AC2: M1 holds for all 18 inputs, and M2 for the 18 inputs and the 65 outputs.
-- [ ] AC3: M3 and M4 hold for the 65 outputs.
-- [ ] AC4: M5 gives 18 the same, 8 different and 4 only we refuse; an unpinned difference and a stale pin both fail.
-- [ ] AC5: M6 holds for the 25 refused cells.
-- [ ] AC6: 18 records are committed; replay needs no ExifTool and binds each output section to today's bytes by length and digest; a live re-record gives the same text. With `DIAMOND_EXIF_REQUIRE_ORACLE=1` a missing ExifTool fails.
-- [ ] AC7: each rule is shown red (below).
-- [ ] AC8: M7 holds for the 18 inputs and the 65 outputs, and each value put back after the end of an output turns it red.
+- [x] AC1: the cell list is computed from the containers, `StripPolicy::PRESETS` and the conditions: 108 cells, each measured or pinned as refused, with the counts of the table in Context asserted. A cell with neither fails, naming the cell.
+- [x] AC2: M1 holds for all 18 inputs, and M2 for the 18 inputs and the 65 outputs.
+- [x] AC3: M3 and M4 hold for the 65 outputs.
+- [x] AC4: M5 gives 18 the same, 8 different and 4 only we refuse; an unpinned difference and a stale pin both fail.
+- [x] AC5: M6 holds for the 25 refused cells.
+- [x] AC6: 18 records are committed; replay needs no ExifTool and binds each output section to today's bytes by length and digest; a live re-record gives the same text. With `DIAMOND_EXIF_REQUIRE_ORACLE=1` a missing ExifTool fails.
+- [x] AC7: each rule is shown red (below).
+- [x] AC8: M7 holds for the 18 inputs and the 65 outputs, and each value put back after the end of an output turns it red.
 
 ## Failing Tests
 
@@ -225,3 +246,35 @@ Write these first, in `tests/oracle_matrix.rs`, and commit them red:
 - **HANDOFF-263's punch list** (fixed by the architect). (1) M7 searched for whole values, so a strip that zeroed only the first 4 bytes of each passed. It now searches for pieces. (2) The JPEG fixtures had no DQT, SOF0 or DHT, and M4 began at `SOS`, so a strip that deleted them passed everything. The fixtures have them and M4 compares them; the three JPEG records were re-recorded. Also taken from the optional items: PNG CRCs, all PNG chunks that are not metadata, the RIFF size and the TIFF's length in M4; M7's list checked against M3's; "IFD1 thumbnail" in the README and design §8. Left: a kept entry's field type is seen only by the digest.
 - **HANDOFF-264's punch list** (one item, fixed by the architect). The latitude was 10/1 0/1 0/1, whose pieces are found in any file, so M7 searched only for the whole of it, and a partly zeroed latitude passed every `gps` cell. It now has distinctive terms and is searched for in runs of 4. The red proof leaves 4 bytes of each value, from either end. All 18 records were re-recorded; only the latitude lines and the digests changed. Left, and stated: fewer than 4 bytes of a value, deleted entries in the freed tail of a rewritten IFD table, and the order of carriers are seen only by the digest here, and by the writer's own tests.
 - `tests/lossless_decode.rs` was red for the matrix's decode of our own reading, which had no `lossy-ok` mark. The verify handoffs did not list that test. It has the mark now.
+- **Verify 3 (HANDOFF-266, Opus): approved at `9c62e43e`.** Its first optional item is done: the module comment states the piece sizes. Left as they are: a non-zero WebP pad byte is caught by `tests/strip.rs` and the digests, not here; the thumbnail fixture is not a whole JPEG.
+
+## Reflection
+
+*Appended during **ship**. Three questions, short answers.*
+
+1. **What would I do differently next time?**
+   — Judge bytes as well as readings from the start. The design judged what ExifTool prints, and the gaps found later were in what it does not print: unreferenced values, partly zeroed values, and the tables of a JPEG.
+
+2. **Does any template, constraint, or decision need updating?**
+   — No. The last verify handoff lists `lossless_decode`, which scans every test file and went red in CI for a file added here.
+
+3. **Is there a follow-up spec I should write now before I forget?**
+   — No. SPEC-095 (a JPEG cut off inside a segment) is being built, and SPEC-094 documents what the matrix leaves out, previews outside IFD1.
+
+4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
+   the defect-escape distribution is greppable across specs:
+   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
+   `none` (clean first try).
+   — verify
+   *(Runtime/operational defects — the escape-prone class — only exist once the
+   artifact meets its real host. `escaped` here is a signal to strengthen the
+   §12 behavioral pre-flight for that surface.)*
+
+5. **What can a user do now that they couldn't before?** — one sentence,
+   before → after; quote the confirming number if one exists, name the outcome
+   if not. Write `none` if this spec has no user-visible outcome — that is a
+   real, greppable result, not a blank. This is the line a downstream work-log's
+   `impact` field is transcribed from, and both halves are already written above
+   (## Context is the before, ## Goal is the after): confirm the prediction,
+   don't reconstruct it from memory.
+   — none: tests and records only. A reader of the README can now see that each of 108 read and strip cells is measured against ExifTool or refused for a stated reason, where before no list of them existed.

@@ -18,7 +18,9 @@
 //! **What a reading cannot see.** ExifTool does not report bytes that nothing
 //! points at, such as an unlinked thumbnail that was not zeroed. So each removed
 //! value, and the thumbnail, profile or manifest, is also searched for in the
-//! output's bytes, piece by piece. The inline values of no person (ISO, orientation) are not.
+//! output's bytes, in pieces of 4 bytes (8 for the last three). Less than a
+//! piece, and a run with fewer than 4 different bytes, is not seen here. Nor are
+//! the inline values that say nothing of a person (ISO, orientation).
 //!
 //! The records (`tests/oracle-fixtures/exiftool-matrix/`, one per fixture)
 //! replay without ExifTool: our `strip` is recomputed and must match the length

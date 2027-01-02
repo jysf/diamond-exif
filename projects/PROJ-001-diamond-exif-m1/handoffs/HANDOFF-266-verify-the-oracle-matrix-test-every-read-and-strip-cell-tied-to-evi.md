@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: agent-result              # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 194205               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  duration_minutes: 9
   branch: spec/oracle-matrix
   pr: 143
   completed_at: 2027-01-01               # YYYY-MM-DD
-  notes: "tokens_total and duration_minutes are left null for the orchestrator, who has the harness report."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "From the final task-notification usage: 194,205 subagent tokens, 528,042 ms (8.8 min, rounded up to 9)."
+  synced_at: 2027-01-01
 ---
 
 # HANDOFF-266: The oracle matrix, every read and strip cell measured against ExifTool (SPEC-093) (verify)
